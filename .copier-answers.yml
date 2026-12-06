@@ -1,0 +1,22 @@
+# Written by Copier; never edit by hand. Change an answer with .template\Update-Project.ps1 -Data.
+_commit: v0.186.0
+_src_path: https://github.com/NCodeGroup/project-template.git
+author_name: NCode Group
+build_command: pnpm run build
+code_review: true
+conduct_contact: ''
+contributions: curated
+coverage_gate: true
+file_headers: true
+license: GPL-3.0-or-later
+node_lint: true
+package_manager: pnpm
+project_description: A fully compatible Commodore 64 emulator for the web, exact to
+    the cycle, in TypeScript and WebAssembly.
+project_name: NCode C64
+stack: node
+test_command: pnpm run test
+uses_node: true
+workflow_tools:
+- claude
+- copilot

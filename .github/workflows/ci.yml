@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  # A required check must also report in a merge queue.
+  merge_group:
+    types: [checks_requested]
+  # tag-release.yml runs this workflow before it tags a release and grants it only contents: read: GitHub fails that
+  # run as it starts when a job here asks for more, whatever its if: says, so such a job goes in a workflow of its own
+  # (ADR-0026).
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request or a topic branch cancels the run it supersedes. A run for a default-branch commit or
+# a merge queue entry is never cancelled: its group holds its commit SHA, because cancel-in-progress: false alone still
+# lets a newer run in the same group cancel a pending one, which would leave that commit without a verdict.
+concurrency:
+  group: ci-${{ github.ref }}-${{ (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || github.event_name == 'merge_group') && github.sha || 'latest' }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name != 'merge_group' }}
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The decision index check compares the records with the default branch, so it needs every branch's history.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      # Installs the pnpm version package.json's packageManager field names (ADR-0202).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: hashFiles('package.json') != ''
+      - name: Install dependencies
+        if: hashFiles('pnpm-lock.yaml') != ''
+        run: pnpm install --frozen-lockfile
+      - name: Check the decision index
+        run: ./.template/Test-AdrIndex.ps1
+      # Each source file starts with the copyright line and the SPDX license line (ADR-0027).
+      - name: Check the file headers
+        run: ./.template/Test-FileHeaders.ps1
+      # Biome's formatter and linter, with the rules in biome.json (ADR-0201).
+      - name: Lint
+        if: hashFiles('package.json') != ''
+        run: pnpm run lint
+      - name: Build
+        if: hashFiles('package.json') != ''
+        run: |
+          pnpm run build
+      - name: Test
+        if: hashFiles('package.json') != ''
+        run: |
+          pnpm run test
+      # Fails below 90% of the statements or 80% of the branches, from the reports the tests wrote (ADR-0026).
+      - name: Coverage
+        if: hashFiles('package.json') != ''
+        run: ./.template/Test-Coverage.ps1
+
+  # Checks every Markdown file Git tracks outside a vendor/ folder, whose copies keep their source's links: each
+  # relative link and heading anchor points to something that exists. The merge gate requires this job (the template's
+  # ADR-0064). It runs on the runner's own Node.js, in any stack, and holds no permission beyond the workflow's
+  # contents: read.
+  markdown:
+    name: Markdown checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the Markdown links
+        run: node .template/check-markdown.mjs
