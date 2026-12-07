@@ -114,4 +114,11 @@ describe('MAGIC', () => {
     expect(MAGIC.harte).toBe(0xee);
     expect(MAGIC.oracle).toBe(0xee);
   });
+
+  it('has 0xef as the default of ANE and LXA, with bit 0 set and a high nibble of 4, 5, 14 or 15', () => {
+    expect(MAGIC.aneDefault).toBe(0xef);
+    expect(MAGIC.lxaDefault).toBe(0xef);
+    expect(MAGIC.aneDefault & 1).toBe(1);
+    expect([4, 5, 14, 15]).toContain(MAGIC.aneDefault >> 4);
+  });
 });

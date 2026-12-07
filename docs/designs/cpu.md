@@ -28,8 +28,8 @@ The central decisions:
 4. [D4](#d4-interrupt-lines-are-sampled-into-two-latches-at-the-end-of-every-cycle): interrupt lines are sampled into
    two latches at the end of every cycle, and polled where Peddle polls them.
 5. [D5](#d5-rdy-is-one-test-before-the-dispatch): RDY is one test before the dispatch.
-6. [D6](#d6-the-magic-constants-are-configuration): the magic constants of ANE and LXA are configuration: `$EF` and
-   `$EE` in the product, `$EE` for both in the test suites and the oracle.
+6. [D6](#d6-the-magic-constants-are-configuration): the magic constants of ANE and LXA are configuration: `$EF` for
+   both in the product, `$EE` for both in the test suites and the oracle.
 7. [D7](#d7-a-jam-opcode-keeps-reading-the-bus): a JAM opcode keeps reading the bus as SingleStepTests records it.
 8. [D8](#d8-reset-is-the-seven-cycle-sequence): reset is the seven-cycle sequence, and the trace starts at its sixth
    cycle.
@@ -588,11 +588,11 @@ The constant "is chip- and/or temperature dependent (common values may be $ee, $
 | Setting | Default | Evidence |
 | --- | --- | --- |
 | `aneMagic` | `$EF` | The summary's two programs: Turrican 3 "expects $EF, works with $EE", and the Mastertronic loader needs a high nibble of `$4`, `$5`, `$E` or `$F` with bit 0 set, which `$EF` meets and `$EE` does not |
-| `lxaMagic` | `$EE` | 64doc and Peddle; no summary names a program that needs another value |
+| `lxaMagic` | `$EF` | The same default as ANE's, by [ADR-1021](../decisions/1021-the-ane-and-lxa-magic-constants-are-ef-in-the-product-and-ee-under-test.md). 64doc and Peddle have `$EE`, and no summary names a program that needs either value |
 
 The suites and the oracle need `$EE` for both: `$EE` is the only value of 256 that satisfies all 10,000 tests of
 `8b.json`, and the only one for `ab.json` (measured at the pin), and Peddle has `0xEE` in both cases (read at the pin).
-So the Harte harness and every trace comparison set `aneMagic` to `$EE`; the constants are in
+So the Harte harness and every trace comparison set both constants to `$EE`; the constants are in
 [the lookup](../lookups/opcodes.ts) as `MAGIC`. The tests that fix the values:
 
 - `test/cpu/magic.test.ts`: with `aneMagic` and `lxaMagic` at `MAGIC.harte`, every test of `8b.json` and `ab.json`
@@ -763,9 +763,10 @@ Chosen: one test. It keeps every reading case free of a branch, and the table is
 
 Options: one fixed constant; one configurable constant for both opcodes; one per opcode.
 
-Chosen: one per opcode, defaults `$EF` for ANE and `$EE` for LXA, with `$EE` for both wherever a suite or the oracle is
-the judge. Section 9.4 has the evidence. A fixed `$EE` would pass every suite and fail a loader the summary names; a
-fixed `$EF` would fail 8b.json.
+Chosen: one per opcode, default `$EF` for both, with `$EE` for both wherever a suite or the oracle is the judge, as
+[ADR-1021](../decisions/1021-the-ane-and-lxa-magic-constants-are-ef-in-the-product-and-ee-under-test.md) records.
+Section 9.4 has the evidence. A fixed `$EE` would pass every suite and fail a loader the summary names; a fixed
+`$EF` would fail 8b.json and ab.json.
 
 ### D7. A JAM opcode keeps reading the bus
 
