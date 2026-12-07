@@ -433,7 +433,7 @@ handler's first opcode is fetched in `c + 9`.
 
 Both take 7 cycles and have BRK's shape, with the program counter held and B pushed clear
 ([6510-interrupt-timing.md](../references/6510-interrupt-timing.md)). They are pseudo-opcodes `0x101` (IRQ) and `0x102`
-(NMI):
+(NMI), so their steps are the states `0x1012` to `0x1017` and `0x1022` to `0x1027`; cycle 1 is the `FETCH` state:
 
 | Cycle | Access | Work |
 | --- | --- | --- |
@@ -461,11 +461,12 @@ Neither sequence touches D: "interrupts do not affect flags"
 #### 6.5 Reset
 
 Reset "goes through the same sequence, but suppresses writes, decrementing the stack pointer thrice without modifying
-memory" ([6510-interrupt-timing.md](../references/6510-interrupt-timing.md)). It is pseudo-opcode `0x100`:
+memory" ([6510-interrupt-timing.md](../references/6510-interrupt-timing.md)). It is pseudo-opcode `0x100`, whose
+steps are the states `0x1001` to `0x1007`, cycle 1 included:
 
 | Cycle | Access | Work |
 | --- | --- | --- |
-| 1, 2 | R `pc`, dummy | `reset()` clears `jammed`, `doIrq`, `doNmi`, `nmiSeen` and `held`, and sets `state` to the first of these |
+| 1, 2 | R `pc`, dummy | `reset()` clears `jammed`, `doIrq`, `doNmi`, `nmiSeen` and `held`, and sets `state` to `0x1001`, the first of these |
 | 3, 4, 5 | R `$0100 + s`, dummy | `s--` |
 | 6 | R `$FFFC` → low byte of `pc` | Set I |
 | 7 | R `$FFFD` → high byte of `pc` | Done, with no poll |
@@ -614,7 +615,7 @@ the same for all 10,000 tests of `02.json` (measured at the pin):
 | 2 | R `pc`, dummy | `pc` is not incremented; `jammed = 1` |
 | 3 | R `$FFFF`, dummy | |
 | 4, 5 | R `$FFFE`, dummy | |
-| 6 | R `$FFFF`, dummy | `state` becomes the jam loop, pseudo-opcode `0x103` |
+| 6 | R `$FFFF`, dummy | `state` becomes the jam loop, pseudo-opcode `0x103`, whose one state is `0x1030` |
 | 7 onwards | R `$FFFF`, dummy | Stays in the jam loop; never polls |
 
 `kind` is `KIND_JAM` from cycle 2. The machine's run stops with "CPU jammed" at the first of them
@@ -623,12 +624,15 @@ other chips go on. The Harte harness runs a JAM test for as many cycles as the t
 
 ### 10. The dispatch and the hot path
 
-- `state` is `(opcode << 4) | cycle`, with `cycle` the number of the cycle about to run, 2 to 8. Every `case` label is
-  a hexadecimal literal whose first digits are the opcode and whose last digit is the cycle: `case 0xad4:` is cycle 4
-  of `$AD`, LDA absolute. Opcodes that share a step share its body, as in Peddle:
+- `state` is `(opcode << 4) | cycle`, with `cycle` the number of the cycle about to run, 2 to 8 for an opcode. Every
+  `case` label is a hexadecimal literal whose first digits are the opcode and whose last digit is the cycle:
+  `case 0xad4:` is cycle 4 of `$AD`, LDA absolute. Opcodes that share a step share its body, as in Peddle:
   `case 0xad2: case 0xae2: case 0xac2: …` is "read `pc` into the low byte of `ad`" for every absolute instruction.
-- `FETCH` is 0. The pseudo-opcodes are `0x100` reset, `0x101` IRQ, `0x102` NMI and `0x103` the jam loop, so `state` is
-  below `0x1040` and `WRITE_STEP` has that many entries.
+- `FETCH` is 0. The pseudo-opcodes are `0x100` reset, `0x101` IRQ, `0x102` NMI and `0x103` the jam loop, numbers above
+  every opcode, and their states follow the same rule: reset is `0x1001` to `0x1007`, its cycle 1 included, since
+  `reset()` enters it without a `FETCH`; the IRQ is `0x1012` to `0x1017` and the NMI `0x1022` to `0x1027`, entered
+  from the `FETCH` state at cycle 2; the jam loop is the one state `0x1030`, which repeats, so its last digit counts
+  no cycle. So `state` is below `0x1040`, and `WRITE_STEP` and `VALID_STEP` each have that many entries.
 - "Continue" is `this.state = st + 1`. "Done" is `this.state = FETCH`. No table is read to find the next step.
 - Labels are literals, never expressions over named constants, so the engine sees integer cases. `default:` calls a
   function that throws: no `state` reaches it, and a test runs every opcode through every path to prove it.
