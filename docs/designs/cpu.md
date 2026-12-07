@@ -809,19 +809,14 @@ in [vice-testprogs.md](../references/vice-testprogs.md).
 
 ### Requests to other documents
 
-These are not this document's to change; the session that ran this design passes them on.
+Three of this document's findings are recorded where they belong:
+[ADR-1017](../decisions/1017-the-6510-is-ported-from-peddle.md) says the CPU is ported from Peddle, whose table
+holds micro-instruction numbers; [ADR-1018](../decisions/1018-in-scope-cpu-a-singlesteptests-file-is-evidence-for-a-skip.md)
+accepts a SingleStepTests file as the evidence of a skip in scope `cpu`; and
+[the whole design](emulator-design.md#112-the-trace-format), section 11.2, carries the two trace rules of
+section 11 here. One request is open:
 
-1. **[ADR-1008](../decisions/1008-each-chip-is-ported-from-virtualc64-first.md), item 3,** says Peddle "dispatches
-   through a table of functions". The table holds micro-instruction numbers and the dispatch is a `switch` (D1). The
-   record should say so and record that the CPU is ported.
-2. **[ADR-1014](../decisions/1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md), item 6,**
-   accepts only a VICE test program as the evidence of a skip entry. For the CPU, SingleStepTests is the acceptance
-   suite (G1), and a Peddle case that fails it has no VICE test program to name. The record should accept a
-   SingleStepTests file as evidence in scope `cpu`.
-3. **[The whole design](emulator-design.md#112-the-trace-format), section 11.2,** should carry the two trace rules of
-   section 11 here: an `h` line's address is the waiting read's, filled in by the writer, and a `j` line is
-   `j ffff --` from cycle 2 of a JAM opcode.
-4. **The summaries** [peddle.md](../references/peddle.md), [6510-cpu.md](../references/6510-cpu.md) and
+1. **The summaries** [peddle.md](../references/peddle.md), [6510-cpu.md](../references/6510-cpu.md) and
    [singlestep-tests.md](../references/singlestep-tests.md) should quote what was read at the pin for this document:
    Peddle's executor and its constants, 64doc's opcode matrix, and the JAM tests' bus pattern.
 

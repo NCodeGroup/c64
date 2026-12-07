@@ -106,16 +106,15 @@ design document or [the lookups](lookups/README.md) uses it.
    `.cpp` files under `vice/src/` at tag 3.10.0, in the groups a port could draw on, and found the "or any later
    version" clause in every one. It did not read `vice/README`, which holds the copyright notice the headers point
    to, any file under `src/arch/`, or any data file.
-   [ADR-1009](decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md) gates a port on its own file's
-   header either way; whether the audit lets that gate be met once for the audited paths is Marcin's decision.
+   [ADR-1019](decisions/1019-the-audit-of-vices-source-headers-meets-the-per-file-licence-check.md) lets the audit meet
+   the per-file check for the paths it covers; a file outside it has its own header read first.
 3. **The libraries wasi-sdk links into the SID module.** The SDK is Apache-2.0; the licences of its libc and libc++
    are listed in `NOTICE.md` by E4's kickoff story before the module ships
    ([ADR-1000](decisions/1000-the-project-is-licensed-under-gpl-3-0-or-later.md)).
 4. **The palettes' values.** Colodore's site allows downloading its palette "in PNG format" for use "in pixel apps of
    your choice", Pepto's article states no terms, and VICE's `.vpl` files have no header. Marcin decided that the
    sixteen RGB values of each palette are copied as facts and credited in `NOTICE.md`;
-   [ADR-1006](decisions/1006-the-core-outputs-palette-indexes-and-webgl2-draws-them.md), item 5, is the record that
-   holds this question. No source has granted the terms, so the question stays listed here.
+   [ADR-1020](decisions/1020-the-palettes-rgb-values-are-copied-as-facts.md) is the record of that decision. No source has granted the terms, so the question stays listed here.
 5. **VICE's test programs as a collection.** The mirror has no licence file. The project fetches the programs at a
    pinned commit to run them and redistributes none
    ([ADR-1014](decisions/1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md)).

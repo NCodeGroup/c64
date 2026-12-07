@@ -73,9 +73,8 @@ assumptions, and the records carry each correction:
   [peddle.md](../references/peddle.md)).
 - reSIDfp's engine is libresidfp v1.3.0, a repository of its own, GPL-2.0-or-later
   ([resid-fp.md](../references/resid-fp.md)).
-- VICE's `COPYING` is GPL-2.0; "or any later version" is confirmed only for the files whose headers a summary quotes
-  ([vice.md](../references/vice.md), [cia-6526.md](../references/cia-6526.md),
-  [vic-ii-models.md](../references/vic-ii-models.md)).
+- VICE's `COPYING` is GPL-2.0; "or any later version" is confirmed for the 526 source files an audit of their
+  headers covers ([vice.md](../references/vice.md)).
 - VICE's test programs and Lorenz's suite come from a mirror with no licence file
   ([vice-testprogs.md](../references/vice-testprogs.md), [lorenz-suite.md](../references/lorenz-suite.md)).
 - Open ROMs' BASIC stops BASIC programs, and it has no drive ROM ([open-roms.md](../references/open-roms.md)).
@@ -835,12 +834,14 @@ brief have no record of their own, because they follow the template's:
 - **Q1.** Does the embed page also need `Cross-Origin-Resource-Policy: cross-origin`, so that a cross-origin isolated
   host page can frame it at all? Decided: [ADR-1004](../decisions/1004-the-site-is-github-pages-behind-cloudflare-which-adds-the-isolation-headers.md);
   the site sends it with the two isolation headers.
-- **Q2.** Which VICE files carry "or any later version"? Only the files whose headers a summary quotes are known to;
-  [ADR-1009](../decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md) gates each port on its file.
+- **Q2.** Which VICE files carry "or any later version"? Decided: the 526 source files the audit in
+  [vice.md](../references/vice.md) covers, and
+  [ADR-1019](../decisions/1019-the-audit-of-vices-source-headers-meets-the-per-file-licence-check.md) lets a port
+  from them meet the per-file check.
 - **Q3.** Under which terms may the Colodore and Pepto colour values be shipped?
-  [palettes.md](../references/palettes.md) finds none stated;
-  [ADR-1006](../decisions/1006-the-core-outputs-palette-indexes-and-webgl2-draws-them.md) says what the lookups do
-  meanwhile.
+  [palettes.md](../references/palettes.md) finds none stated. Decided:
+  [ADR-1020](../decisions/1020-the-palettes-rgb-values-are-copied-as-facts.md) copies the values as facts, with
+  credit.
 - **Q4.** Does VirtualC64's core build with MSVC, and how is it stepped synchronously? E1's oracle story answers both.
 - **Q5.** The 1541's clock and the crystal divisors against a primary source: E6's kickoff.
 
@@ -864,7 +865,7 @@ Each phase is an epic; [ROADMAP.md](../../ROADMAP.md) links each one and its iss
 
 - [The original brief](emulator-prompt.md).
 - The source summaries in [docs/references/](../references/), each cited where it is used.
-- The decision records in [docs/decisions/](../decisions/README.md), ADR-1000 to ADR-1016.
+- The decision records in [docs/decisions/](../decisions/README.md), ADR-1000 to ADR-1021.
 - The template's records [ADR-0015](../decisions/project-template/0015-a-pre-release-project-describes-the-product-as-it-is.md),
   [ADR-0021](../decisions/project-template/0021-tooling-is-written-in-nodejs-then-go-then-powershell.md),
   [ADR-0027](../decisions/project-template/0027-source-files-carry-a-copyright-and-spdx-license-header.md) and
