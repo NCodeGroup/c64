@@ -1,6 +1,6 @@
 # reSIDfp (SID emulation) via libsidplayfp / libresidfp
 
-## Sources (CORRECTION to the brief)
+## Sources
 
 - https://github.com/libsidplayfp/libsidplayfp holds only the builder wrapper `src/builders/residfp-builder/` (4 files: `residfp-builder.cpp`, `residfp-emu.cpp`, `residfp-emu.h`, `residfp.h`). There is no `residfp/` engine directory in it. Its `configure.ac` detects the engine as a separate package: `PKG_CHECK_MODULES([RESIDFP], [libresidfp >= 1.0.0], ...)`.
 - The engine is its own repository: https://github.com/libsidplayfp/libresidfp. A sibling repo https://github.com/libsidplayfp/resid is the classic reSID (GitHub reports no licence for it).
