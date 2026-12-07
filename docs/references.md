@@ -1,0 +1,121 @@
+# References
+
+Every source the design, the lookups and the tests rest on: where it is, which version was read, under which terms,
+and what the project uses it for. Each row links the summary in [references/](references/) that quotes it; a design
+document or a plan cites the summary, never its own memory of the source.
+
+All were read on 2026-12-06. "Open" in the last column is a licence question nobody has answered; the list at
+[the end](#open-licence-questions) says what each one blocks. A fact a summary marks UNCONFIRMED is named where a
+design document or [the lookups](lookups/README.md) uses it.
+
+## The CPU
+
+| Source | URL | Version or commit | Licence | Used for | Summary | Open |
+| --- | --- | --- | --- | --- | --- | --- |
+| Commodore Semiconductor Group, "6510 Microprocessor with I/O" datasheet | <http://archive.6502.org/datasheets/mos_6510_mpu.pdf> | No revision or date printed | Commodore's; no open licence | The port, reset, the vectors | [6510-cpu.md](references/6510-cpu.md) | Quoted briefly only |
+| John West and Marko Makela, "Documentation for the NMOS 65xx/85xx Instruction Set" (64doc) | <https://ftp.funet.fi/pub/cbm/documents/chipdata/64doc> | `$Id: 64doc,v 1.8 1994/06/03` | "See README for copyright notice"; the README was not read | The bus access of every cycle, the opcode matrix, decimal mode, interrupts, the port | [6510-cpu.md](references/6510-cpu.md), [6510-interrupt-timing.md](references/6510-interrupt-timing.md), [6510-processor-port.md](references/6510-processor-port.md), [c64-memory-map.md](references/c64-memory-map.md) | Open (1) |
+| groepaz/solution, "NMOS 6510 Unintended Opcodes - no more secrets" | <https://csdb.dk/release/?id=238036> | v0.98, 2023-12-24 | "free as in free beer. All rights reversed."; no formal licence | Every undocumented opcode, the unstable ones, JAM, the B flag | [6510-unintended-opcodes.md](references/6510-unintended-opcodes.md) | Open (1) |
+| NESdev wiki, "CPU interrupts" | <https://nesdev.org/wiki/CPU_interrupts> | The page as fetched | None seen on the page | Edge and level detection, the poll, the branch delay, hijacking | [6510-interrupt-timing.md](references/6510-interrupt-timing.md) | Open (1) |
+| Visual6502 wiki, "6502 Timing of Interrupt Handling" and "6502 Interrupt Recognition Stages and Tolerances" | <https://nesdev.org/wiki/Visual6502wiki/6502_Timing_of_Interrupt_Handling>, <https://nesdev.org/wiki/Visual6502wiki/6502_Interrupt_Recognition_Stages_and_Tolerances> | The pages as fetched | None seen | The same, from the transistor level | [6510-interrupt-timing.md](references/6510-interrupt-timing.md) | Open (1) |
+| perfect6502, Michael Steil | <https://github.com/mist64/perfect6502> | `09fc542877a84318291aa42dab143a3e2c3db974` | MIT | A transistor-level 6502 to read; not run by any test | [visual6502.md](references/visual6502.md) | — |
+| visual6502 simulator, Brian and Barry Silverman | <https://github.com/trebonian/visual6502> | `d8ecc129b34e0eaf320e0400fcf33329475bdb1e` | Per file; `chipsim.js` is MIT-style, the data files were not checked | To read only | [visual6502.md](references/visual6502.md) | Not used in code |
+| Peddle, Dirk W. Hoffmann | <https://github.com/dirkwhoffmann/Peddle>; the copy ported is `VCCore/Components/CPU/Peddle/` of VirtualC64 | VirtualC64 v6.2, `9ca323a3d51a68aa7a888ad7d948fac8b26ac89a` | MIT | The CPU's port source ([the CPU design](designs/cpu.md), D1) | [peddle.md](references/peddle.md) | — |
+| 6510 processor port: VICE `c64mem.c` and `c64.h`; code198x, "6510: The C64's Custom Core" | <https://github.com/VICE-Team/svn-mirror/tree/main/vice/src/c64>, <https://code198x.com/vault/hardware/6510/> | VICE: the commit was not recorded | `c64mem.c`: GPL-2.0-or-later by its header at tag 3.10.0 ([vice.md](references/vice.md)); `c64.h` is outside that audit | The fading bits 6 and 7 | [6510-processor-port.md](references/6510-processor-port.md) | — |
+
+## The reference emulators
+
+| Source | URL | Version or commit | Licence | Used for | Summary | Open |
+| --- | --- | --- | --- | --- | --- | --- |
+| VirtualC64, Dirk W. Hoffmann | <https://github.com/dirkwhoffmann/VirtualC64> | v6.2, `9ca323a3d51a68aa7a888ad7d948fac8b26ac89a` | Core files: `GPL-3.0-or-later OR MPL-2.0` by their headers; the root `LICENSE` says MPL-2.0; its reSID is GPL-2.0-or-later | The oracle, and the first port source of every chip | [virtualc64.md](references/virtualc64.md) | Each port step quotes its file's header (ADR-1009) |
+| VICE | <https://github.com/VICE-Team/svn-mirror> (mirror of <https://svn.code.sf.net/p/vice-emu/code/>) | Tag 3.10.0, `4d283a2e7dd59b7e378524878e81ecc7826b700c`; paths also read at r46514, `f29db75f4810308875cfe4b37351b03ac30c949d` | `COPYING` is GPL version 2; the 526 source files audited at the tag all say "either version 2 of the License, or (at your option) any later version" | The second port source; `x64sc` for differential screenshots; the debug cartridge's contract | [vice.md](references/vice.md) | Open (2) |
+| ty64 | <https://ty64.krissz.hu/> | None published | None stated; no source published | Nothing: a public example only | [ty64.md](references/ty64.md) | Nothing is used |
+
+## The VIC-II, clocks and video
+
+| Source | URL | Version or commit | Licence | Used for | Summary | Open |
+| --- | --- | --- | --- | --- | --- | --- |
+| Christian Bauer, "The MOS 6567/6569 video controller (VIC-II) and its application in the Commodore 64" | <https://www.cebix.net/VIC-Article.txt> | Revised edition of 2024-09-29 | None stated | The VIC-II's rules: accesses, bad lines, sprites, borders, interrupts; the clocks | [vic-ii-bauer.md](references/vic-ii-bauer.md), [clocks-and-video-standards.md](references/clocks-and-video-standards.md) | Open (1) |
+| VICE `viciisc`: `vicii-chip-model.c`, `vicii-draw-cycle.c`, `vicii-cycle.c`, `vicii-resources.c` | <https://github.com/VICE-Team/svn-mirror/tree/main/vice/src/viciisc> | Branch `main`; the commit was not recorded | GPL-2.0-or-later by the files' headers | The per-cycle tables of each model, the grey dots | [vic-ii-models.md](references/vic-ii-models.md) | — |
+| C64-Wiki, "VIC" | <https://www.c64-wiki.com/wiki/VIC> | The page as fetched | Not seen | Revisions, the grey dots | [vic-ii-models.md](references/vic-ii-models.md) | Facts only |
+| Wikipedia, "MOS Technology VIC-II" | <https://en.wikipedia.org/wiki/MOS_Technology_VIC-II> | The page as fetched | CC BY-SA 4.0 by Wikipedia's convention; the line was not seen | Revisions and process | [vic-ii-models.md](references/vic-ii-models.md) | Facts only |
+| VICE `c64.h` and the manual's TAP table | <https://github.com/VICE-Team/svn-mirror> | Head `72b2ec50a890083ab94f228015bf18904d01298d`; `vice.texi` at `b9fc3cb2a78c2fc8d1470ae10dcfca51989a2025` | `COPYING` is GPL version 2; `c64.h` is outside the audit of [vice.md](references/vice.md); the manual's text has no stated licence | Cycles per second, per line and per frame | [clocks-and-video-standards.md](references/clocks-and-video-standards.md) | Facts only |
+
+## The PLA and memory
+
+| Source | URL | Version or commit | Licence | Used for | Summary | Open |
+| --- | --- | --- | --- | --- | --- | --- |
+| Thomas Giesel, "The C64 PLA Dissected" | <https://mirrors.nic.funet.fi/pub/cbm/documents/chipdata/c64_pla_dissected_r1.1_a4ds.pdf> | Revision 1.1, 2012-12-24 | CC BY-SA 3.0 | The PLA's product terms, the BA rule for dummy reads | [c64-pla.md](references/c64-pla.md), [c64-memory-map.md](references/c64-memory-map.md) | Attribution in `NOTICE.md`; the equations are re-expressed, not copied |
+| Sheldon Leemon, *Mapping the Commodore 64* | <https://archive.org/details/Compute_s_Mapping_the_Commodore_64> | COMPUTE! Publications, 1984 | "All rights reserved" | Memory locations, to cross-check | [c64-memory-map.md](references/c64-memory-map.md) | Quoted briefly only |
+
+## The CIA and the keyboard
+
+| Source | URL | Version or commit | Licence | Used for | Summary | Open |
+| --- | --- | --- | --- | --- | --- | --- |
+| MOS, "6526 Complex Interface Adapter (CIA)" datasheet, recreated by Markku Alen | <http://archive.6502.org/datasheets/mos_6526_cia_recreated.pdf> | 2001-02-22 | Commodore's; no open licence | Registers, reset, timers | [cia-6526.md](references/cia-6526.md) | Quoted briefly only |
+| Wolfgang Lorenz, "A Software Model of the CIA6526" | <https://ist.uwaterloo.ca/~schepers/MJK/cia6526.html> | Version 2.15, May 1997 | None stated | The timer pipeline and the interrupt delay | [cia-6526.md](references/cia-6526.md) | Open (1) |
+| VICE `core/ciacore.c` | <https://github.com/VICE-Team/svn-mirror/tree/main/vice/src/core> | The commit was not recorded | GPL-2.0-or-later by its header | The 6526 and 6526A models | [cia-6526.md](references/cia-6526.md) | — |
+| comp.sys.cbm, "SX-64 6526 vs 6526A"; Wikipedia, "MOS Technology CIA"; C64-Wiki, "CIA" | <https://groups.google.com/g/comp.sys.cbm/c/8ARNvBMjlls>, <https://en.wikipedia.org/wiki/MOS_Technology_CIA>, <https://www.c64-wiki.com/wiki/CIA> | The pages as fetched | Not seen | Anecdote and register summary | [cia-6526.md](references/cia-6526.md) | Facts only |
+| C64-Wiki, "Keyboard" | <https://www.c64-wiki.com/wiki/Keyboard> | The page as fetched | Not seen | The keyboard matrix | [c64-keyboard-matrix.md](references/c64-keyboard-matrix.md) | Facts only |
+| C64 OS, "How the Keyboard Works"; Elite on the BBC, "Reading the Commodore 64 keyboard matrix" | <https://c64os.com/post/howthekeyboardworks>, <https://elite.bbcelite.com/deep_dives/reading_the_commodore_64_keyboard_matrix.html> | The pages as fetched | Not seen | Pull-ups and ghosting | [c64-keyboard-matrix.md](references/c64-keyboard-matrix.md) | Facts only |
+
+## The SID
+
+| Source | URL | Version or commit | Licence | Used for | Summary | Open |
+| --- | --- | --- | --- | --- | --- | --- |
+| MOS, "6581 Sound Interface Device (SID)" datasheet | <http://archive.6502.org/datasheets/mos_6581_sid.pdf> | No revision or date printed | Commodore's; no open licence | Registers | [sid-6581-8580.md](references/sid-6581-8580.md) | Quoted briefly only |
+| reSID, Dag Lem | <https://github.com/libsidplayfp/resid> | `3bf8eff22bc81743d2d5fa089eaf2414bf3ed6e4` | GPL-2.0-or-later by its file headers | Read for the envelope, waveforms and filter | [sid-6581-8580.md](references/sid-6581-8580.md) | Not compiled in |
+| libresidfp, the reSIDfp engine | <https://github.com/libsidplayfp/libresidfp> | v1.3.0, `5393471a02a505ff43aa710148b2d35289b72c31` | GPL-2.0-or-later | The SID, compiled to WebAssembly unmodified | [resid-fp.md](references/resid-fp.md) | — |
+| libsidplayfp | <https://github.com/libsidplayfp/libsidplayfp> | v3.2.0, `0ec6e4a4bc66dde05fb79e3d47cae988cb7d7030` | GPL-2.0-or-later | Read for its builder; not used | [resid-fp.md](references/resid-fp.md) | — |
+| wasi-sdk | No URL is in the summary; E4's kickoff story records it with the pin | `wasi-sdk-34`, released 2026-08-25 | Apache-2.0 | The SID module's toolchain ([ADR-1010](decisions/1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md)) | [resid-fp.md](references/resid-fp.md) | Open (3) |
+| Wikipedia, "MOS Technology 6581" | <https://en.wikipedia.org/wiki/MOS_Technology_6581> | The page as fetched | CC BY-SA by Wikipedia's convention | The models' differences | [sid-6581-8580.md](references/sid-6581-8580.md) | Facts only |
+
+## Palettes and ROMs
+
+| Source | URL | Version or commit | Licence | Used for | Summary | Open |
+| --- | --- | --- | --- | --- | --- | --- |
+| VICE palette files: `colodore.vpl`, `pepto-pal.vpl`, `pepto-ntsc.vpl`, `vice.vpl` | <https://github.com/VICE-Team/svn-mirror/tree/main/vice/data/C64> | Head `72b2ec50a890083ab94f228015bf18904d01298d` | No header in the files | The sixteen RGB values of each palette, copied as facts | [palettes.md](references/palettes.md) | Open (4) |
+| Colodore | <https://www.colodore.com/> | The page as fetched | None stated | The default palette's model | [palettes.md](references/palettes.md) | Open (4) |
+| Pepto's article on the VIC-II's colours | <https://www.pepto.de/projects/colorvic/> | The page as fetched | None stated | The Pepto palettes' model | [palettes.md](references/palettes.md) | Open (4) |
+| The ROM images VICE ships, and `vice/src/c64/c64rom.h` | <https://github.com/VICE-Team/svn-mirror/tree/main/vice/data> | Head `72b2ec50a890083ab94f228015bf18904d01298d` | The images are Commodore's; only their hashes are used | Part numbers, sizes, SHA-1 and CRC32 of known dumps | [rom-checksums.md](references/rom-checksums.md) | No image is committed or shipped |
+| MEGA65 Open ROMs | <https://github.com/MEGA65/open-roms> | `ad178dbe4d48cd6a317737a8e0e7e662f7e33d32` | LGPL-3.0-or-later; some BASIC files MIT | The free ROM profile ([ADR-1012](decisions/1012-the-site-offers-the-mega65-open-roms-as-a-free-rom-profile.md)) | [open-roms.md](references/open-roms.md) | — |
+
+## File formats
+
+| Source | URL | Version or commit | Licence | Used for | Summary | Open |
+| --- | --- | --- | --- | --- | --- | --- |
+| The VICE manual, "The emulator file formats" (after Peter Schepers' format documents) | `vice/doc/vice.texi` in <https://github.com/VICE-Team/svn-mirror>; rendered at <https://vice-emu.sourceforge.io/vice_17.html> | `b9fc3cb2a78c2fc8d1470ae10dcfca51989a2025` | The manual's text has no stated licence | `.d64`, `.g64`, `.tap`, `.t64`, `.crt` and its type numbers, `.p00` | [formats-disk.md](references/formats-disk.md), [formats-tape.md](references/formats-tape.md), [formats-crt.md](references/formats-crt.md), [formats-prg-p00.md](references/formats-prg-p00.md) | Layouts are re-expressed, not copied |
+| High Voltage SID Collection, "SID FILE FORMAT DESCRIPTION (V1-V5)" | <https://www.hvsc.c64.org/download/C64Music/DOCUMENTS/SID_file_format.txt> | Last updated 2026-10-09 | None stated | `.sid`, PSID and RSID | [formats-sid.md](references/formats-sid.md) | Layouts are re-expressed, not copied |
+
+## Test suites and programs
+
+| Source | URL | Version or commit | Licence | Used for | Summary | Open |
+| --- | --- | --- | --- | --- | --- | --- |
+| SingleStepTests 65x02, Thomas Harte and others | <https://github.com/SingleStepTests/65x02> | `2f6980a2d95757486c7bee24355c360e40e2a224`, set `6502/v1` | MIT | Every opcode, every bus cycle | [singlestep-tests.md](references/singlestep-tests.md) | Fetched, never committed |
+| Klaus Dormann, 6502 functional test | <https://github.com/Klaus2m5/6502_65C02_functional_tests> | `7954e2dbb49c469ea286070bf46cdd71aeb29e4b`; the binary's SHA-256 is `fa12bfc761e6f9057e4cc01a665a7b800ff01ae91f598af1e39a1201d01953fd` | GPL-3.0-or-later | The documented opcodes as one program | [dormann-functional-test.md](references/dormann-functional-test.md) | Fetched, never committed |
+| Wolfgang Lorenz, C64 Emulator Test Suite | `general/Lorenz-2.15/` of <https://github.com/libsidplayfp/VICE-testprogs> | 2.15, at `e7aa2aab2e5ac4208fcd53acd4bb237902149e4f` | Public domain by its own headers | The CPU, the port, banking and the CIAs on the whole machine | [lorenz-suite.md](references/lorenz-suite.md) | Fetched, never committed |
+| VICE's test programs | <https://sourceforge.net/p/vice-emu/code/HEAD/tree/testprogs/>; pinned through the mirror <https://github.com/libsidplayfp/VICE-testprogs> | `e7aa2aab2e5ac4208fcd53acd4bb237902149e4f` (SVN r46309) | No licence file; each program has its own header or none | Every chip's acceptance tests | [vice-testprogs.md](references/vice-testprogs.md) | Open (5) |
+| C64 Tank Wars, Marcin Polewski | <https://github.com/polewskm/c64-tank-wars> | v1.4.0, `1115cffd961d1279ee3c82e32e87e30cb1fb1ecf` | MIT | The first library program and an end-to-end test | [c64-tank-wars.md](references/c64-tank-wars.md) | — |
+
+## Open licence questions
+
+1. **Documents with no stated licence:** 64doc, "No More Secrets", the NESdev and Visual6502 wiki pages, Bauer's
+   article and Lorenz's CIA model. The project reads them, cites them and quotes a sentence at a time; it copies no
+   table or passage whole, and the lookups hold facts re-expressed. Nothing waits on an answer; 64doc's README, which
+   its header points to for its copyright notice, is worth reading when someone next fetches the document.
+2. **VICE files outside the audit.** The audit in [vice.md](references/vice.md) covers 526 `.c`, `.h`, `.cc` and
+   `.cpp` files under `vice/src/` at tag 3.10.0, in the groups a port could draw on, and found the "or any later
+   version" clause in every one. It did not read `vice/README`, which holds the copyright notice the headers point
+   to, any file under `src/arch/`, or any data file.
+   [ADR-1009](decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md) gates a port on its own file's
+   header either way; whether the audit lets that gate be met once for the audited paths is Marcin's decision.
+3. **The libraries wasi-sdk links into the SID module.** The SDK is Apache-2.0; the licences of its libc and libc++
+   are listed in `NOTICE.md` by E4's kickoff story before the module ships
+   ([ADR-1000](decisions/1000-the-project-is-licensed-under-gpl-3-0-or-later.md)).
+4. **The palettes' values.** Colodore's site allows downloading its palette "in PNG format" for use "in pixel apps of
+   your choice", Pepto's article states no terms, and VICE's `.vpl` files have no header. Marcin decided that the
+   sixteen RGB values of each palette are copied as facts and credited in `NOTICE.md`;
+   [ADR-1006](decisions/1006-the-core-outputs-palette-indexes-and-webgl2-draws-them.md), item 5, is the record that
+   holds this question. No source has granted the terms, so the question stays listed here.
+5. **VICE's test programs as a collection.** The mirror has no licence file. The project fetches the programs at a
+   pinned commit to run them and redistributes none
+   ([ADR-1014](decisions/1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md)).
