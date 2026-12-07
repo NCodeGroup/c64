@@ -13,7 +13,7 @@ The exact bus-decode logic that decides, per access (CPU or VIC), whether RAM, B
 ## PLA connections (section 2.4; schematic #251138)
 
 Inputs (I0..I15): `#CAS` (I0, from VIC-II); `#LORAM` (I1), `#HIRAM` (I2), `#CHAREN` (I3) from the 6510 port bits 0..2 ("pulled up by R43, R44 and R45"; after reset the CPU sets them to input so they read 1); `#VA14` (I4, from CIA2 via the 74LS258 address multiplexer; "Note that these two video address bits do not appear on the global C64 address bus"); A15..A12 (I5..I8; "pulled up by RP4 during VIC-II cycles when AEC is low"; they are "also evaluated in the PLA in Ultimax mode when AEC is low"); `BA` (I9); `#AEC` (I10; "an inverted version of AEC ... high whenever the VIC-II is going to control the address bus"); `R/#W` (I11, pulled up by R51); `#EXROM`, `#GAME` (I12, I13; pulled up by RP4); `VA13`, `VA12` (I14, I15, from the VIC-II).
-Outputs (F0..F7): `#CASRAM` (F0), `#BASIC` (F1), `#KERNAL` (F2), `#CHARROM` (F3), `#GRW` (F4? the document lists #GRW, #IO, #ROML, #ROMH after F3: pin numbers F4..F7 in that order UNCONFIRMED), `#IO`, `#ROML`, `#ROMH`.
+Outputs (F0..F7): `#CASRAM` (F0), `#BASIC` (F1), `#KERNAL` (F2), `#CHARROM` (F3), then `#GRW`, `#IO`, `#ROML`, `#ROMH` in the document's order (their pin numbers: see Open items).
 
 BA/dummy read rule (appendix A intro, verbatim): "If write accesses by the CPU address the I/O area during this phase [VIC halting CPU, 3 cycles], the PLA selects the I/O chips accordingly. But to make sure that the (dummy) read cycles in this phase will never accidentally acknowledge an interrupt, the PLA redirects them to RAM. The signals BA and R/#W are used to identify this situation." (Terms p9, p11, p13, p15, p17 require `BA`; p10, p12, p14, p16, p18 are the write terms.)
 
@@ -74,6 +74,6 @@ Hardware section highlights (not needed for logic): timing/electrical requiremen
 ## Open items
 
 - The appendix memory-map tables were mangled in text extraction; the derived tables in `c64-memory-map.md` are from the equations, not copied.
-- Output pin names F4..F7 mapping: UNCONFIRMED.
+- Output pin names F4..F7 mapping: the document lists `#GRW`, `#IO`, `#ROML`, `#ROMH` after F3; that they are F4..F7 in that order is UNCONFIRMED.
 - The product term p17 in the block above is written consistent with p18: UNCONFIRMED against the PDF page 13.
 - Timing/propagation behaviour of the PLA (relevant only to analog hardware): not summarised.

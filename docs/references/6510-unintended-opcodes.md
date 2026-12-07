@@ -101,7 +101,7 @@ Written as in the extracted table; verify against the PDF page 48 when implement
 - "CONST is chip- and/or temperature dependent (common values may be $ee, $00, $ff ...)." "Bit 0 and Bit 4 are 'weaker' than the other bits, and may drop to 0 in the first cycle of DMA when RDY goes low."
 - "Do not use ANE with any immediate value other than 0, or when the accumulator value is $ff (both take the magic constant out of the equation)!"
 - Real-world code using ANE: Ocean/Imagine tape loader (stable use), Mastertronic "burner" loader ("the high nibble of the 'magic constant' must be $4, $5, $E or $F and bit 0 must be 1 ... $EF does [work]"), Turrican 3 (expects $EF, works with $EE).
-- Emulator policy (decide in planning): the document gives no single mandatory value; pick CONST=$EE or $EF per project decision. The document sections "Emulation" under ANE and LAX #imm contain suggested implementations (not read in full here).
+- The document gives no single mandatory value. The project's values are in [ADR-1021](../decisions/1021-the-ane-and-lxa-magic-constants-are-ef-in-the-product-and-ee-under-test.md): `$EF` in the product and `$EE` under test, kept as `MAGIC` in [opcodes.ts](../lookups/opcodes.ts). The document sections "Emulation" under ANE and LAX #imm contain suggested implementations (not read in full here).
 
 ## Unintended memory accesses (dummy fetches/writes)
 
