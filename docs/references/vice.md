@@ -126,6 +126,8 @@ Result: all 526 files carry the same GNU GPL clause, "either version 2 of the Li
 
 Note on the `resid/*` row: all 36 reSID and reSID-DTV files read have the Dag Lem copyright line and the OR_LATER clause.
 
+Note on the counts: the rows add up to 533 files, 7 more than the 526 read, and the VICE-authored rows (every row but `resid/*` and `resid-dtv/*`) to 497, 7 more than the 490 stated. `drive/*` names `rotation.*` among its files, so the `drive/rotation.c` row may count one of them a second time, which leaves 532 and 496. The rest of the difference is not traced: which group counts are high is UNCONFIRMED, and the 526, 490 and 36 totals are the audit's own. The `resid/*` and `resid-dtv/*` rows, 21 and 15, add up to the 36 stated.
+
 The distinct clause texts found in `c64/cart/*` are one: "This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation; either version 2 of the License, or (at your option) any later version." plus the 59 Temple Place address. A few files wrap the lines differently (for example `c64/cart/uc1.c` splits "published by / the Free Software Foundation") but the words are the same.
 
 ### Files not OR_LATER or not read
