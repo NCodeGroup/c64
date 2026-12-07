@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import type { Bus, EventHandler, Machine } from '../../packages/core/src/index.ts';
 import {
   C64Machine,
+  CLK_FOURCC,
   CLK_SIZE,
+  CLK_VERSION,
   Clock,
   CPU_SIZE,
   createBlock,
@@ -134,18 +136,10 @@ describe('C64Machine', () => {
     const handler: EventHandler = new C64Machine();
     expect(m.cycle).toBe(0);
     expect(bus.read(0)).toBe(0);
-    expect(handler).toBeDefined();
-    for (const value of [
-      C64Machine,
-      Clock,
-      FlatBus,
-      LineState,
-      CLK_SIZE,
-      CPU_SIZE,
-      SLOT_COUNT,
-      STOP_BUDGET,
-      createBlock,
-    ])
-      expect(value).toBeDefined();
+    expect(m).toBeInstanceOf(C64Machine);
+    expect(() => handler.dispatch(12, 0)).toThrow(/slot 12/);
+    expect([CLK_SIZE, CPU_SIZE, SLOT_COUNT, STOP_BUDGET]).toEqual([296, 48, 32, 1]);
+    expect(new Clock(createBlock(CLK_FOURCC, CLK_VERSION, CLK_SIZE), handler).cycle).toBe(0);
+    expect(new LineState().irqLine).toBe(0);
   });
 });
