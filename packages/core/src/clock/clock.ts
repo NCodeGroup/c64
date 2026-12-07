@@ -3,11 +3,14 @@
 
 import { checkBlock } from '../state/block.ts';
 import {
+  CLK_BA_LOW,
   CLK_CYCLE,
   CLK_DRIVE8_ACC,
+  CLK_DRIVE9_ACC,
   CLK_DUE,
   CLK_FOURCC,
   CLK_IRQ_LINE,
+  CLK_NMI_LINE,
   CLK_SIZE,
   CLK_VERSION,
   SLOT_COUNT,
@@ -39,6 +42,7 @@ export class Clock {
   drive9Acc = 0;
 
   private readonly handler: EventHandler;
+  // Views on the whole block, indexed by a field's offset divided by the view's element size.
   private readonly f64: Float64Array;
   private readonly u32: Uint32Array;
   private readonly u8: Uint8Array;
@@ -47,9 +51,9 @@ export class Clock {
     checkBlock(block, CLK_FOURCC, CLK_VERSION, CLK_SIZE);
     this.block = block;
     this.handler = handler;
-    this.f64 = new Float64Array(block, CLK_CYCLE, 1);
-    this.u32 = new Uint32Array(block, CLK_DRIVE8_ACC, 2);
-    this.u8 = new Uint8Array(block, CLK_IRQ_LINE, 3);
+    this.f64 = new Float64Array(block);
+    this.u32 = new Uint32Array(block);
+    this.u8 = new Uint8Array(block);
     this.due = new Float64Array(block, CLK_DUE, SLOT_COUNT);
     this.lines = new LineState();
     this.powerOn();
@@ -57,10 +61,13 @@ export class Clock {
 
   /** Writes the block's reset image and adopts it. */
   powerOn(): void {
-    this.f64[0] = 0;
+    this.f64[CLK_CYCLE / 8] = 0;
     this.due.fill(Number.POSITIVE_INFINITY);
-    this.u32.fill(0);
-    this.u8.fill(0);
+    this.u32[CLK_DRIVE8_ACC / 4] = 0;
+    this.u32[CLK_DRIVE9_ACC / 4] = 0;
+    this.u8[CLK_IRQ_LINE] = 0;
+    this.u8[CLK_NMI_LINE] = 0;
+    this.u8[CLK_BA_LOW] = 0;
     this.adopt();
   }
 
@@ -96,18 +103,18 @@ export class Clock {
 
   /** Writes the numeric fields into the block, at a cycle boundary. */
   flush(): void {
-    this.f64[0] = this.cycle;
-    this.u32[0] = this.drive8Acc;
-    this.u32[1] = this.drive9Acc;
-    this.u8[0] = this.lines.irqLine;
-    this.u8[1] = this.lines.nmiLine;
-    this.u8[2] = this.lines.baLow;
+    this.f64[CLK_CYCLE / 8] = this.cycle;
+    this.u32[CLK_DRIVE8_ACC / 4] = this.drive8Acc;
+    this.u32[CLK_DRIVE9_ACC / 4] = this.drive9Acc;
+    this.u8[CLK_IRQ_LINE] = this.lines.irqLine;
+    this.u8[CLK_NMI_LINE] = this.lines.nmiLine;
+    this.u8[CLK_BA_LOW] = this.lines.baLow;
   }
 
   /** Reads the block back, at a cycle boundary; refuses a bad block and then changes no field. */
   adopt(): void {
     checkBlock(this.block, CLK_FOURCC, CLK_VERSION, CLK_SIZE);
-    const c = this.f64[0]!;
+    const c = this.f64[CLK_CYCLE / 8]!;
     if (!Number.isSafeInteger(c) || c < 0) {
       throw new Error(`'CLK ' block holds cycle ${c}`);
     }
@@ -118,11 +125,11 @@ export class Clock {
       }
     }
     this.cycle = c;
-    this.drive8Acc = this.u32[0]!;
-    this.drive9Acc = this.u32[1]!;
-    this.lines.irqLine = this.u8[0]!;
-    this.lines.nmiLine = this.u8[1]!;
-    this.lines.baLow = this.u8[2]!;
+    this.drive8Acc = this.u32[CLK_DRIVE8_ACC / 4]!;
+    this.drive9Acc = this.u32[CLK_DRIVE9_ACC / 4]!;
+    this.lines.irqLine = this.u8[CLK_IRQ_LINE]!;
+    this.lines.nmiLine = this.u8[CLK_NMI_LINE]!;
+    this.lines.baLow = this.u8[CLK_BA_LOW]!;
     this.nextDue = this.minDue();
   }
 
