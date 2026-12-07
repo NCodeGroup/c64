@@ -1,6 +1,6 @@
 # 1003. One master clock steps every chip each cycle
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1022)
 - **Date:** 2026-12-06
 - **Deciders:** Marcin Polewski
 
