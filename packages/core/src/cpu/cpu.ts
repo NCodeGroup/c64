@@ -359,7 +359,13 @@ export class Cpu6510 {
           this.state = FETCH;
           break;
 
+        case 0x1a2:
+        case 0x3a2:
+        case 0x5a2:
+        case 0x7a2:
+        case 0xda2:
         case 0xea2:
+        case 0xfa2:
           // IMPLIED_NOP: R pc; poll
           this.read(this.pc);
           this.poll();
@@ -501,7 +507,8 @@ export class Cpu6510 {
           break;
         }
 
-        case 0xe92: {
+        case 0xe92:
+        case 0xeb2: {
           // IMMEDIATE_SBC: R pc -> operand; pc++; A -= operand + not C; poll
           const v = this.read(this.pc);
           this.pc = (this.pc + 1) & 0xffff;
@@ -2020,6 +2027,90 @@ export class Cpu6510 {
           this.state = FETCH;
           break;
 
+        case 0x0b2:
+        case 0x2b2: {
+          // IMMEDIATE_ANC: R pc -> operand; pc++; A &= operand; C = N; poll
+          const v = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.and(v);
+          this.p = (this.p & 0xfe) | (this.p >> 7);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0x4b2: {
+          // IMMEDIATE_ALR: R pc -> operand; pc++; A &= operand; A = A >> 1; poll
+          const v = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.and(v);
+          this.a = this.lsr(this.a);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0x6b2: {
+          // IMMEDIATE_ARR: R pc -> operand; pc++; A = (A & operand) ror 1, flags as ARR sets them; poll
+          const v = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.arr(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0xcb2: {
+          // IMMEDIATE_SBX: R pc -> operand; pc++; X = (A & X) - operand, C as CMP sets it; poll
+          const v = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          const t = this.a & this.x;
+          const r = (t - v) & 0xff;
+          this.p = (this.p & 0xfe) | (t >= v ? 0x01 : 0);
+          this.setNZ(r);
+          this.x = r;
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0x802:
+        case 0x822:
+        case 0x892:
+        case 0xc22:
+        case 0xe22: {
+          // IMMEDIATE_NOP: R pc (the value is unused); pc++; poll
+          this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0x8b2: {
+          // IMMEDIATE_ANE: R pc -> operand; pc++; A = (A | aneMagic) & X & operand; poll
+          const v = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.a = (this.a | this.aneMagic) & this.x & v;
+          this.setNZ(this.a);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0xab2: {
+          // IMMEDIATE_LXA: R pc -> operand; pc++; A = X = (A | lxaMagic) & operand; poll
+          const v = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          const r = (this.a | this.lxaMagic) & v;
+          this.x = r;
+          this.a = r;
+          this.setNZ(r);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
         default:
           noStep(st);
       }
@@ -2188,6 +2279,29 @@ export class Cpu6510 {
       this.a = ((hi << 4) | (lo & 0x0f)) & 0xff;
     }
     this.p = (this.p & 0x3c) | (sum >= 0 ? 0x01 : 0) | o | (r & 0x80) | (r === 0 ? 0x02 : 0);
+  }
+
+  // ARR (docs/designs/cpu.md, section 9.2): A = (A & v) ror 1, with its own flags; decimal mode follows 64doc's routine.
+  private arr(v: number): void {
+    const c = this.p & 0x01;
+    const t = this.a & v;
+    let r = (t >> 1) | (c << 7);
+    if ((this.p & 0x08) === 0) {
+      this.a = r;
+      this.p =
+        (this.p & 0x3c) | (r & 0x80) | (r === 0 ? 0x02 : 0) | ((r >> 6) & 0x01) | ((((r >> 6) ^ (r >> 5)) & 0x01) << 6);
+    } else {
+      let flags = (c << 7) | (r === 0 ? 0x02 : 0) | ((t ^ r) & 0x40);
+      if ((t & 0x0f) + (t & 0x01) > 5) {
+        r = (r & 0xf0) | ((r + 6) & 0x0f);
+      }
+      if ((t >> 4) + ((t >> 4) & 0x01) > 5) {
+        flags |= 0x01;
+        r = (r + 0x60) & 0xff;
+      }
+      this.a = r;
+      this.p = (this.p & 0x3c) | flags;
+    }
   }
 
   // Peddle's cmp.
