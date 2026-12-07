@@ -6,7 +6,8 @@
   https://github.com/dirkwhoffmann/VirtualC64 at the pinned commit `9ca323a3d51a68aa7a888ad7d948fac8b26ac89a` (`v6.2`,
   [virtualc64.md](virtualc64.md)). Fetched as
   `https://raw.githubusercontent.com/dirkwhoffmann/VirtualC64/9ca323a3d51a68aa7a888ad7d948fac8b26ac89a/VCCore/Components/<file>`.
-  Line numbers below are of those files at that commit. `Components/CPU/Peddle/` was not read here.
+  Line numbers below are of those files at that commit. Peddle and the interrupt lines are in
+  [virtualc64-c64-interrupts.md](virtualc64-c64-interrupts.md).
 - Headers of `C64.cpp`: "Copyright (C) Dirk W. Hoffmann", "dual-licensed ... GNU General Public License v3 (or any later
   version) - The Mozilla Public License v2", `SPDX-License-Identifier: GPL-3.0-or-later OR MPL-2.0` (lines 1 to 10).
 
@@ -64,5 +65,4 @@ lines 382, 383).
 | The counter is incremented at the end                                            | The counter is incremented at the start; the cycle's work sees the new value                   |
 | TOD ticks are scheduler events (`TOD1`, `TOD2`)                                  | TOD increments at the end of each scanline (`endScanline`, line 1291)                          |
 
-Unread: where the CPU samples the IRQ and NMI lines relative to this order (inside Peddle's `execute`), and how the VIC-II
-raises its IRQ and BA within `vicfunc[rasterCycle]`.
+The CPU's sampling of the IRQ and NMI lines and the VIC-II's IRQ and BA are in [virtualc64-c64-interrupts.md](virtualc64-c64-interrupts.md).
