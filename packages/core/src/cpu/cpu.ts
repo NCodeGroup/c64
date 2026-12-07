@@ -513,10 +513,13 @@ export class Cpu6510 {
 
         case 0x052:
         case 0x062:
+        case 0x072:
         case 0x0d2:
         case 0x0e2:
+        case 0x0f2:
         case 0x152:
         case 0x162:
+        case 0x172:
         case 0x192:
         case 0x1d2:
         case 0x1e2:
@@ -524,31 +527,40 @@ export class Cpu6510 {
         case 0x242:
         case 0x252:
         case 0x262:
+        case 0x272:
         case 0x2c2:
         case 0x2d2:
         case 0x2e2:
+        case 0x2f2:
         case 0x352:
         case 0x362:
+        case 0x372:
         case 0x392:
         case 0x3d2:
         case 0x3e2:
         case 0x452:
         case 0x462:
+        case 0x472:
         case 0x4c2:
         case 0x4d2:
         case 0x4e2:
+        case 0x4f2:
         case 0x552:
         case 0x562:
+        case 0x572:
         case 0x592:
         case 0x5d2:
         case 0x5e2:
         case 0x652:
         case 0x662:
+        case 0x672:
         case 0x6c2:
         case 0x6d2:
         case 0x6e2:
+        case 0x6f2:
         case 0x752:
         case 0x762:
+        case 0x772:
         case 0x792:
         case 0x7d2:
         case 0x7e2:
@@ -579,22 +591,28 @@ export class Cpu6510 {
         case 0xc42:
         case 0xc52:
         case 0xc62:
+        case 0xc72:
         case 0xcc2:
         case 0xcd2:
         case 0xce2:
+        case 0xcf2:
         case 0xd52:
         case 0xd62:
+        case 0xd72:
         case 0xd92:
         case 0xdd2:
         case 0xde2:
         case 0xe42:
         case 0xe52:
         case 0xe62:
+        case 0xe72:
         case 0xec2:
         case 0xed2:
         case 0xee2:
+        case 0xef2:
         case 0xf52:
         case 0xf62:
+        case 0xf72:
         case 0xf92:
         case 0xfd2:
         case 0xfe2:
@@ -605,28 +623,46 @@ export class Cpu6510 {
           break;
 
         case 0x063:
+        case 0x073:
         case 0x0e4:
+        case 0x0f4:
         case 0x164:
+        case 0x174:
         case 0x1e5:
         case 0x263:
+        case 0x273:
         case 0x2e4:
+        case 0x2f4:
         case 0x364:
+        case 0x374:
         case 0x3e5:
         case 0x463:
+        case 0x473:
         case 0x4e4:
+        case 0x4f4:
         case 0x564:
+        case 0x574:
         case 0x5e5:
         case 0x663:
+        case 0x673:
         case 0x6e4:
+        case 0x6f4:
         case 0x764:
+        case 0x774:
         case 0x7e5:
         case 0xc63:
+        case 0xc73:
         case 0xce4:
+        case 0xcf4:
         case 0xd64:
+        case 0xd74:
         case 0xde5:
         case 0xe63:
+        case 0xe73:
         case 0xee4:
+        case 0xef4:
         case 0xf64:
+        case 0xf74:
         case 0xfe5:
           // RMW_READ: R ad -> d
           this.d = this.read(this.ad);
@@ -796,8 +832,11 @@ export class Cpu6510 {
         }
 
         case 0x064:
+        case 0x074:
         case 0x0e5:
+        case 0x0f5:
         case 0x165:
+        case 0x175:
         case 0x1e6:
           // RMW_OLD_ASL: W ad <- old d; d = ASL d
           this.write(this.ad, this.d);
@@ -806,8 +845,11 @@ export class Cpu6510 {
           break;
 
         case 0xc64:
+        case 0xc74:
         case 0xce5:
+        case 0xcf5:
         case 0xd65:
+        case 0xd75:
         case 0xde6:
           // RMW_OLD_DEC: W ad <- old d; d = d - 1
           this.write(this.ad, this.d);
@@ -816,8 +858,11 @@ export class Cpu6510 {
           break;
 
         case 0xe64:
+        case 0xe74:
         case 0xee5:
+        case 0xef5:
         case 0xf65:
+        case 0xf75:
         case 0xfe6:
           // RMW_OLD_INC: W ad <- old d; d = d + 1
           this.write(this.ad, this.d);
@@ -826,8 +871,11 @@ export class Cpu6510 {
           break;
 
         case 0x464:
+        case 0x474:
         case 0x4e5:
+        case 0x4f5:
         case 0x565:
+        case 0x575:
         case 0x5e6:
           // RMW_OLD_LSR: W ad <- old d; d = LSR d
           this.write(this.ad, this.d);
@@ -836,8 +884,11 @@ export class Cpu6510 {
           break;
 
         case 0x264:
+        case 0x274:
         case 0x2e5:
+        case 0x2f5:
         case 0x365:
+        case 0x375:
         case 0x3e6:
           // RMW_OLD_ROL: W ad <- old d; d = ROL d
           this.write(this.ad, this.d);
@@ -846,8 +897,11 @@ export class Cpu6510 {
           break;
 
         case 0x664:
+        case 0x674:
         case 0x6e5:
+        case 0x6f5:
         case 0x765:
+        case 0x775:
         case 0x7e6:
           // RMW_OLD_ROR: W ad <- old d; d = ROR d
           this.write(this.ad, this.d);
@@ -918,20 +972,26 @@ export class Cpu6510 {
 
         case 0x153:
         case 0x163:
+        case 0x173:
         case 0x353:
         case 0x363:
+        case 0x373:
         case 0x553:
         case 0x563:
+        case 0x573:
         case 0x753:
         case 0x763:
+        case 0x773:
         case 0x943:
         case 0x953:
         case 0xb43:
         case 0xb53:
         case 0xd53:
         case 0xd63:
+        case 0xd73:
         case 0xf53:
         case 0xf63:
+        case 0xf73:
           // ZP_X: R ad (dummy); ad = (ad + X) & $ff
           this.read(this.ad);
           this.ad = (this.ad + this.x) & 0xff;
@@ -948,14 +1008,18 @@ export class Cpu6510 {
 
         case 0x0d3:
         case 0x0e3:
+        case 0x0f3:
         case 0x2c3:
         case 0x2d3:
         case 0x2e3:
+        case 0x2f3:
         case 0x4d3:
         case 0x4e3:
+        case 0x4f3:
         case 0x6c3:
         case 0x6d3:
         case 0x6e3:
+        case 0x6f3:
         case 0x8c3:
         case 0x8d3:
         case 0x8e3:
@@ -965,9 +1029,11 @@ export class Cpu6510 {
         case 0xcc3:
         case 0xcd3:
         case 0xce3:
+        case 0xcf3:
         case 0xec3:
         case 0xed3:
         case 0xee3:
+        case 0xef3:
           // ABS_HI: R pc -> high byte of ad; pc++
           this.ad |= this.read(this.pc) << 8;
           this.pc = (this.pc + 1) & 0xffff;
@@ -1569,6 +1635,66 @@ export class Cpu6510 {
           this.read(0x100 | this.s);
           this.s = (this.s - 1) & 0xff;
           this.state = st + 1;
+          break;
+
+        case 0x075:
+        case 0x0f6:
+        case 0x176:
+          // RMW_NEW_SLO: W ad <- d; A |= d; poll
+          this.write(this.ad, this.d);
+          this.ora(this.d);
+          this.poll();
+          this.state = FETCH;
+          break;
+
+        case 0x275:
+        case 0x2f6:
+        case 0x376:
+          // RMW_NEW_RLA: W ad <- d; A &= d; poll
+          this.write(this.ad, this.d);
+          this.and(this.d);
+          this.poll();
+          this.state = FETCH;
+          break;
+
+        case 0x475:
+        case 0x4f6:
+        case 0x576:
+          // RMW_NEW_SRE: W ad <- d; A ^= d; poll
+          this.write(this.ad, this.d);
+          this.eor(this.d);
+          this.poll();
+          this.state = FETCH;
+          break;
+
+        case 0x675:
+        case 0x6f6:
+        case 0x776:
+          // RMW_NEW_RRA: W ad <- d; A += d + C; poll
+          this.write(this.ad, this.d);
+          this.adc(this.d);
+          this.poll();
+          this.state = FETCH;
+          break;
+
+        case 0xc75:
+        case 0xcf6:
+        case 0xd76:
+          // RMW_NEW_DCP: W ad <- d; compare A with d; poll
+          this.write(this.ad, this.d);
+          this.compare(this.a, this.d);
+          this.poll();
+          this.state = FETCH;
+          break;
+
+        case 0xe75:
+        case 0xef6:
+        case 0xf76:
+          // RMW_NEW_ISC: W ad <- d; A -= d + not C; poll
+          this.write(this.ad, this.d);
+          this.sbc(this.d);
+          this.poll();
+          this.state = FETCH;
           break;
 
         default:
