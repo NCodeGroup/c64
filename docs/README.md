@@ -27,6 +27,9 @@ the contracts it offers. Every document in `docs/` has a line here.
   cites for every claim about hardware.
 - [replies.md](replies.md): the standard replies to people outside the project, for declining an issue, closing a pull
   request and answering a claim, which the maintainers post word for word.
+- [runbooks/](runbooks/fable-story.md): procedures a coordinator session follows when the maintainer asks for them:
+  [runbooks/fable-story.md](runbooks/fable-story.md) plans and runs one `plan:fable` story, and
+  [runbooks/fable-replan.md](runbooks/fable-replan.md) re-plans one step on Fable.
 
 ## Rules
 
