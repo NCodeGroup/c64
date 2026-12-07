@@ -21,7 +21,7 @@ the contracts it offers. Every document in `docs/` has a line here.
   names its source and has a test.
 - [references.md](references.md): the index of every source the design, the lookups and the tests rest on, with its
   URL, version or commit, licence and use, and the licence questions still open.
-- [references/](references.md): one summary per source, with links and quotes, which a design document or a plan
+- [references/](references/): one summary per source, with links and quotes, which a design document or a plan
   cites for every claim about hardware.
 - [replies.md](replies.md): the standard replies to people outside the project, for declining an issue, closing a pull
   request and answering a claim, which the maintainers post word for word.

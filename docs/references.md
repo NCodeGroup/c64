@@ -114,7 +114,8 @@ design document or [the lookups](lookups/README.md) uses it.
 4. **The palettes' values.** Colodore's site allows downloading its palette "in PNG format" for use "in pixel apps of
    your choice", Pepto's article states no terms, and VICE's `.vpl` files have no header. Marcin decided that the
    sixteen RGB values of each palette are copied as facts and credited in `NOTICE.md`;
-   [ADR-1020](decisions/1020-the-palettes-rgb-values-are-copied-as-facts.md) is the record of that decision. No source has granted the terms, so the question stays listed here.
+   [ADR-1020](decisions/1020-the-palettes-rgb-values-are-copied-as-facts.md) is the record of that decision. No source
+   has granted the terms, so the question stays listed here.
 5. **VICE's test programs as a collection.** The mirror has no licence file. The project fetches the programs at a
    pinned commit to run them and redistributes none
    ([ADR-1014](decisions/1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md)).
