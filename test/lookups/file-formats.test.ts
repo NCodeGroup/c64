@@ -10,6 +10,7 @@ import {
   CRT_SIGNATURE,
   D64_BAM,
   D64_DIRECTORY_ENTRY,
+  D64_ERROR_CODES,
   D64_SECTOR_SIZE,
   D64_VARIANTS,
   D64_ZONES,
@@ -17,16 +18,22 @@ import {
   G64_FIRST_TRACK_OFFSET,
   G64_HEADER,
   G64_SIGNATURE,
+  G64_SPEED_BLOCK_SIZE,
   P00_HEADER,
   P00_HEADER_SIZE,
   P00_SIGNATURE,
+  RSID_MIN_LOAD_ADDRESS,
+  SID_CLOCKS,
+  SID_FLAGS,
   SID_HEADER,
   SID_HEADER_SIZES,
+  SID_MODELS,
   SID_SIGNATURES,
   T64_FILE_RECORD,
   T64_FILE_RECORD_SIZE,
   T64_TAPE_RECORD,
   T64_TAPE_RECORD_SIZE,
+  TAP_C64_CLOCKS,
   TAP_HEADER,
   TAP_HEADER_SIZE,
   TAP_SIGNATURES,
@@ -325,5 +332,48 @@ describe('file format layouts', () => {
       ['zero', 0],
       ['recordSize', 0],
     ]);
+  });
+});
+
+// The values the summaries in docs/references/ give: formats-disk.md's error byte codes (code, then DOS error) and
+// speed block of 1982 bytes, the C64 row of formats-tape.md's clock table, and formats-sid.md's flags table and RSID
+// rules.
+describe('file format constants', () => {
+  it('maps each .d64 error code to the DOS error formats-disk.md gives', () => {
+    expect(D64_ERROR_CODES.map((row) => [row.code, row.dosError])).toEqual([
+      [0x01, 0],
+      [0x02, 20],
+      [0x03, 21],
+      [0x04, 22],
+      [0x05, 23],
+      [0x06, 24],
+      [0x07, 25],
+      [0x08, 26],
+      [0x09, 27],
+      [0x0a, 28],
+      [0x0b, 29],
+      [0x0f, 74],
+    ]);
+  });
+
+  it('sizes the .g64 speed block and gives the C64 tape clocks as the summaries do', () => {
+    expect(G64_SPEED_BLOCK_SIZE).toBe(1982);
+    expect(TAP_C64_CLOCKS).toEqual({ pal: 985248, ntsc: 1022730, ntscOld: 1022730, palN: 1023440 });
+  });
+
+  it('places each .sid flag and names its values as formats-sid.md does', () => {
+    expect(Object.entries(SID_FLAGS).map(([name, field]) => [name, field.bit, field.bits])).toEqual([
+      ['musPlayer', 0, 1],
+      ['psidSpecificOrBasic', 1, 1],
+      ['clock', 2, 2],
+      ['sidModel', 4, 2],
+      ['secondSidModelOrPanning', 6, 2],
+      ['thirdSidModelOrPanningMode', 8, 2],
+      ['embeddedSongLengths', 10, 1],
+      ['fmOplRequired', 11, 1],
+    ]);
+    expect([...SID_CLOCKS]).toEqual(['unknown', 'PAL', 'NTSC', 'both']);
+    expect([...SID_MODELS]).toEqual(['unknown', '6581', '8580', 'both']);
+    expect(RSID_MIN_LOAD_ADDRESS).toBe(0x07e8);
   });
 });
