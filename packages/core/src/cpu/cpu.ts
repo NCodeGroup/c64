@@ -67,6 +67,7 @@ import {
   KIND_HELD,
   KIND_JAM,
   KIND_READ,
+  KIND_WRITE,
   STATE_COUNT,
   VALID_STEP,
   WRITE_STEP,
@@ -460,6 +461,230 @@ export class Cpu6510 {
           break;
         }
 
+        case 0x052:
+        case 0x062:
+        case 0x242:
+        case 0x252:
+        case 0x262:
+        case 0x452:
+        case 0x462:
+        case 0x652:
+        case 0x662:
+        case 0x842:
+        case 0x852:
+        case 0x862:
+        case 0xa42:
+        case 0xa52:
+        case 0xa62:
+        case 0xc42:
+        case 0xc52:
+        case 0xc62:
+        case 0xe42:
+        case 0xe52:
+        case 0xe62:
+          // OPERAND_LO: R pc -> low byte of ad; pc++
+          this.ad = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.state = st + 1;
+          break;
+
+        case 0x063:
+        case 0x263:
+        case 0x463:
+        case 0x663:
+        case 0xc63:
+        case 0xe63:
+          // RMW_READ: R ad -> d
+          this.d = this.read(this.ad);
+          this.state = st + 1;
+          break;
+
+        case 0x653: {
+          // READ_ADC: R ad -> operand; A += operand + C; poll
+          const v = this.read(this.ad);
+          this.adc(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0x253: {
+          // READ_AND: R ad -> operand; A &= operand; poll
+          const v = this.read(this.ad);
+          this.and(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0x243: {
+          // READ_BIT: R ad -> operand; Z from A & operand, N and V from operand; poll
+          const v = this.read(this.ad);
+          this.bit(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0xc53: {
+          // READ_CMP: R ad -> operand; compare A with operand; poll
+          const v = this.read(this.ad);
+          this.compare(this.a, v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0xe43: {
+          // READ_CPX: R ad -> operand; compare X with operand; poll
+          const v = this.read(this.ad);
+          this.compare(this.x, v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0xc43: {
+          // READ_CPY: R ad -> operand; compare Y with operand; poll
+          const v = this.read(this.ad);
+          this.compare(this.y, v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0x453: {
+          // READ_EOR: R ad -> operand; A ^= operand; poll
+          const v = this.read(this.ad);
+          this.eor(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0xa53: {
+          // READ_LDA: R ad -> A; N and Z; poll
+          const v = this.read(this.ad);
+          this.a = v;
+          this.setNZ(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0xa63: {
+          // READ_LDX: R ad -> X; N and Z; poll
+          const v = this.read(this.ad);
+          this.x = v;
+          this.setNZ(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0xa43: {
+          // READ_LDY: R ad -> Y; N and Z; poll
+          const v = this.read(this.ad);
+          this.y = v;
+          this.setNZ(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0x053: {
+          // READ_ORA: R ad -> operand; A |= operand; poll
+          const v = this.read(this.ad);
+          this.ora(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0xe53: {
+          // READ_SBC: R ad -> operand; A -= operand + not C; poll
+          const v = this.read(this.ad);
+          this.sbc(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0x064:
+          // RMW_OLD_ASL: W ad <- old d; d = ASL d
+          this.write(this.ad, this.d);
+          this.d = this.asl(this.d);
+          this.state = st + 1;
+          break;
+
+        case 0xc64:
+          // RMW_OLD_DEC: W ad <- old d; d = d - 1
+          this.write(this.ad, this.d);
+          this.d = this.dec(this.d);
+          this.state = st + 1;
+          break;
+
+        case 0xe64:
+          // RMW_OLD_INC: W ad <- old d; d = d + 1
+          this.write(this.ad, this.d);
+          this.d = this.inc(this.d);
+          this.state = st + 1;
+          break;
+
+        case 0x464:
+          // RMW_OLD_LSR: W ad <- old d; d = LSR d
+          this.write(this.ad, this.d);
+          this.d = this.lsr(this.d);
+          this.state = st + 1;
+          break;
+
+        case 0x264:
+          // RMW_OLD_ROL: W ad <- old d; d = ROL d
+          this.write(this.ad, this.d);
+          this.d = this.rol(this.d);
+          this.state = st + 1;
+          break;
+
+        case 0x664:
+          // RMW_OLD_ROR: W ad <- old d; d = ROR d
+          this.write(this.ad, this.d);
+          this.d = this.ror(this.d);
+          this.state = st + 1;
+          break;
+
+        case 0x065:
+        case 0x265:
+        case 0x465:
+        case 0x665:
+        case 0xc65:
+        case 0xe65:
+          // RMW_WRITE_NEW: W ad <- d; poll
+          this.write(this.ad, this.d);
+          this.poll();
+          this.state = FETCH;
+          break;
+
+        case 0x853:
+          // STORE_A: W ad <- A; poll
+          this.write(this.ad, this.a);
+          this.poll();
+          this.state = FETCH;
+          break;
+
+        case 0x863:
+          // STORE_X: W ad <- X; poll
+          this.write(this.ad, this.x);
+          this.poll();
+          this.state = FETCH;
+          break;
+
+        case 0x843:
+          // STORE_Y: W ad <- Y; poll
+          this.write(this.ad, this.y);
+          this.poll();
+          this.state = FETCH;
+          break;
+
         default:
           noStep(st);
       }
@@ -541,6 +766,14 @@ export class Cpu6510 {
     return value;
   }
 
+  // Peddle's write8 into memory: every write goes through here.
+  private write(address: number, value: number): void {
+    this.addr = address;
+    this.data = value;
+    this.kind = KIND_WRITE;
+    this.bus.write(address, value);
+  }
+
   // Peddle's POLL_INT (docs/designs/cpu.md, section 6.2).
   private poll(): void {
     this.doIrq = this.irqSeen & ((this.p >> 2) ^ 1) & 1;
@@ -620,6 +853,25 @@ export class Cpu6510 {
   private compare(register: number, v: number): void {
     const t = (register - v) & 0xff;
     this.p = (this.p & 0x7c) | (register >= v ? 0x01 : 0) | (t & 0x80) | (t === 0 ? 0x02 : 0);
+  }
+
+  // Peddle's BIT case: Z from A & operand, N and V from bits 7 and 6 of the operand.
+  private bit(v: number): void {
+    this.p = (this.p & 0x3d) | (v & 0xc0) | ((this.a & v) === 0 ? 0x02 : 0);
+  }
+
+  // Peddle's INC case: N and Z from the incremented byte.
+  private inc(v: number): number {
+    const r = (v + 1) & 0xff;
+    this.setNZ(r);
+    return r;
+  }
+
+  // Peddle's DEC case: N and Z from the decremented byte.
+  private dec(v: number): number {
+    const r = (v - 1) & 0xff;
+    this.setNZ(r);
+    return r;
   }
 
   // Peddle's ASL case: the old bit 7 goes to C.
