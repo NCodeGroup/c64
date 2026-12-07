@@ -18,11 +18,33 @@ interface TableCase {
   readonly frameWidth: number;
   readonly lines: number;
   readonly geometry: keyof typeof VIC_GEOMETRY;
+  /** The cycles whose x the source gives as the previous cycle's. */
+  readonly xRepeats: readonly number[];
 }
 
+// docs/references/vic-ii-models.md, section "VICE per-half-cycle tables": in all three tables X wraps in cycle 14,
+// which "starts at x=$004", and the 6567R8 table gives cycles 62 and 63 the same x, 0x184.
+const X_AT_WRAP = 0x004;
+
 const TABLES: readonly TableCase[] = [
-  { name: 'VIC_CYCLES_6569', table: VIC_CYCLES_6569, rows: 63, frameWidth: 504, lines: 312, geometry: '6569' },
-  { name: 'VIC_CYCLES_6567R8', table: VIC_CYCLES_6567R8, rows: 65, frameWidth: 520, lines: 263, geometry: '6567R8' },
+  {
+    name: 'VIC_CYCLES_6569',
+    table: VIC_CYCLES_6569,
+    rows: 63,
+    frameWidth: 504,
+    lines: 312,
+    geometry: '6569',
+    xRepeats: [],
+  },
+  {
+    name: 'VIC_CYCLES_6567R8',
+    table: VIC_CYCLES_6567R8,
+    rows: 65,
+    frameWidth: 520,
+    lines: 263,
+    geometry: '6567R8',
+    xRepeats: [63],
+  },
   {
     name: 'VIC_CYCLES_6567R56A',
     table: VIC_CYCLES_6567R56A,
@@ -30,10 +52,11 @@ const TABLES: readonly TableCase[] = [
     frameWidth: 512,
     lines: 262,
     geometry: '6567R56A',
+    xRepeats: [],
   },
 ];
 
-describe.each(TABLES)('$name', ({ name, table, rows, frameWidth, lines, geometry }) => {
+describe.each(TABLES)('$name', ({ name, table, rows, frameWidth, lines, geometry, xRepeats }) => {
   it('has its rows, numbered from 1 with no gap', () => {
     expect(table.length).toBe(rows);
     table.forEach((row, i) => {
@@ -75,7 +98,7 @@ describe.each(TABLES)('$name', ({ name, table, rows, frameWidth, lines, geometry
     }
   });
 
-  it('has x rise by 8 from each row to the next, except at the wrap and in the 6567R8 tail', () => {
+  it('has x rise by 8 from each row to the next, except at the wrap and where the source repeats it', () => {
     for (let i = 1; i < table.length; i++) {
       const previous = table[i - 1];
       const row = table[i];
@@ -83,9 +106,9 @@ describe.each(TABLES)('$name', ({ name, table, rows, frameWidth, lines, geometry
         throw new Error('row missing');
       }
       if (row.cycle === 14) {
-        expect(row.x, `${name} cycle 14`).toBeLessThan(previous.x);
-      } else if (name === 'VIC_CYCLES_6567R8' && row.cycle === 63) {
-        expect(row.x, `${name} cycle 63`).toBe(previous.x);
+        expect(row.x, `${name} cycle 14`).toBe(X_AT_WRAP);
+      } else if (xRepeats.includes(row.cycle)) {
+        expect(row.x, `${name} cycle ${row.cycle}`).toBe(previous.x);
       } else {
         expect(row.x - previous.x, `${name} cycle ${row.cycle}`).toBe(8);
       }

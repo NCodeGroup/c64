@@ -178,6 +178,7 @@ export const VIC_CYCLES_6567R8: readonly VicCycle[] = [
   vc(60, 0x174, 's0.1', 's0.2', false, [0, 1, 2]),
   vc(61, 0x17c, 'p1', 's1.0', false, [1, 2]),
   vc(62, 0x184, 's1.1', 's1.2', false, [1, 2, 3]),
+  // docs/references/vic-ii-models.md gives cycles 62 and 63 the same x, 0x184; the summary does not say why.
   vc(63, 0x184, 'p2', 's2.0', false, [2, 3]),
   vc(64, 0x18c, 's2.1', 's2.2', false, [2, 3, 4]),
   vc(65, 0x194, 'p3', 's3.0', false, [3, 4]),
