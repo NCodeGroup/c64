@@ -463,41 +463,62 @@ export class Cpu6510 {
 
         case 0x052:
         case 0x062:
+        case 0x0d2:
+        case 0x0e2:
         case 0x152:
         case 0x162:
         case 0x242:
         case 0x252:
         case 0x262:
+        case 0x2c2:
+        case 0x2d2:
+        case 0x2e2:
         case 0x352:
         case 0x362:
         case 0x452:
         case 0x462:
+        case 0x4d2:
+        case 0x4e2:
         case 0x552:
         case 0x562:
         case 0x652:
         case 0x662:
+        case 0x6d2:
+        case 0x6e2:
         case 0x752:
         case 0x762:
         case 0x842:
         case 0x852:
         case 0x862:
+        case 0x8c2:
+        case 0x8d2:
+        case 0x8e2:
         case 0x942:
         case 0x952:
         case 0x962:
         case 0xa42:
         case 0xa52:
         case 0xa62:
+        case 0xac2:
+        case 0xad2:
+        case 0xae2:
         case 0xb42:
         case 0xb52:
         case 0xb62:
         case 0xc42:
         case 0xc52:
         case 0xc62:
+        case 0xcc2:
+        case 0xcd2:
+        case 0xce2:
         case 0xd52:
         case 0xd62:
         case 0xe42:
         case 0xe52:
         case 0xe62:
+        case 0xec2:
+        case 0xed2:
+        case 0xee2:
         case 0xf52:
         case 0xf62:
           // OPERAND_LO: R pc -> low byte of ad; pc++
@@ -507,16 +528,22 @@ export class Cpu6510 {
           break;
 
         case 0x063:
+        case 0x0e4:
         case 0x164:
         case 0x263:
+        case 0x2e4:
         case 0x364:
         case 0x463:
+        case 0x4e4:
         case 0x564:
         case 0x663:
+        case 0x6e4:
         case 0x764:
         case 0xc63:
+        case 0xce4:
         case 0xd64:
         case 0xe63:
+        case 0xee4:
         case 0xf64:
           // RMW_READ: R ad -> d
           this.d = this.read(this.ad);
@@ -524,6 +551,7 @@ export class Cpu6510 {
           break;
 
         case 0x653:
+        case 0x6d4:
         case 0x754: {
           // READ_ADC: R ad -> operand; A += operand + C; poll
           const v = this.read(this.ad);
@@ -534,6 +562,7 @@ export class Cpu6510 {
         }
 
         case 0x253:
+        case 0x2d4:
         case 0x354: {
           // READ_AND: R ad -> operand; A &= operand; poll
           const v = this.read(this.ad);
@@ -543,7 +572,8 @@ export class Cpu6510 {
           break;
         }
 
-        case 0x243: {
+        case 0x243:
+        case 0x2c4: {
           // READ_BIT: R ad -> operand; Z from A & operand, N and V from operand; poll
           const v = this.read(this.ad);
           this.bit(v);
@@ -553,6 +583,7 @@ export class Cpu6510 {
         }
 
         case 0xc53:
+        case 0xcd4:
         case 0xd54: {
           // READ_CMP: R ad -> operand; compare A with operand; poll
           const v = this.read(this.ad);
@@ -562,7 +593,8 @@ export class Cpu6510 {
           break;
         }
 
-        case 0xe43: {
+        case 0xe43:
+        case 0xec4: {
           // READ_CPX: R ad -> operand; compare X with operand; poll
           const v = this.read(this.ad);
           this.compare(this.x, v);
@@ -571,7 +603,8 @@ export class Cpu6510 {
           break;
         }
 
-        case 0xc43: {
+        case 0xc43:
+        case 0xcc4: {
           // READ_CPY: R ad -> operand; compare Y with operand; poll
           const v = this.read(this.ad);
           this.compare(this.y, v);
@@ -581,6 +614,7 @@ export class Cpu6510 {
         }
 
         case 0x453:
+        case 0x4d4:
         case 0x554: {
           // READ_EOR: R ad -> operand; A ^= operand; poll
           const v = this.read(this.ad);
@@ -591,6 +625,7 @@ export class Cpu6510 {
         }
 
         case 0xa53:
+        case 0xad4:
         case 0xb54: {
           // READ_LDA: R ad -> A; N and Z; poll
           const v = this.read(this.ad);
@@ -602,6 +637,7 @@ export class Cpu6510 {
         }
 
         case 0xa63:
+        case 0xae4:
         case 0xb64: {
           // READ_LDX: R ad -> X; N and Z; poll
           const v = this.read(this.ad);
@@ -613,6 +649,7 @@ export class Cpu6510 {
         }
 
         case 0xa43:
+        case 0xac4:
         case 0xb44: {
           // READ_LDY: R ad -> Y; N and Z; poll
           const v = this.read(this.ad);
@@ -624,6 +661,7 @@ export class Cpu6510 {
         }
 
         case 0x053:
+        case 0x0d4:
         case 0x154: {
           // READ_ORA: R ad -> operand; A |= operand; poll
           const v = this.read(this.ad);
@@ -634,6 +672,7 @@ export class Cpu6510 {
         }
 
         case 0xe53:
+        case 0xed4:
         case 0xf54: {
           // READ_SBC: R ad -> operand; A -= operand + not C; poll
           const v = this.read(this.ad);
@@ -644,6 +683,7 @@ export class Cpu6510 {
         }
 
         case 0x064:
+        case 0x0e5:
         case 0x165:
           // RMW_OLD_ASL: W ad <- old d; d = ASL d
           this.write(this.ad, this.d);
@@ -652,6 +692,7 @@ export class Cpu6510 {
           break;
 
         case 0xc64:
+        case 0xce5:
         case 0xd65:
           // RMW_OLD_DEC: W ad <- old d; d = d - 1
           this.write(this.ad, this.d);
@@ -660,6 +701,7 @@ export class Cpu6510 {
           break;
 
         case 0xe64:
+        case 0xee5:
         case 0xf65:
           // RMW_OLD_INC: W ad <- old d; d = d + 1
           this.write(this.ad, this.d);
@@ -668,6 +710,7 @@ export class Cpu6510 {
           break;
 
         case 0x464:
+        case 0x4e5:
         case 0x565:
           // RMW_OLD_LSR: W ad <- old d; d = LSR d
           this.write(this.ad, this.d);
@@ -676,6 +719,7 @@ export class Cpu6510 {
           break;
 
         case 0x264:
+        case 0x2e5:
         case 0x365:
           // RMW_OLD_ROL: W ad <- old d; d = ROL d
           this.write(this.ad, this.d);
@@ -684,6 +728,7 @@ export class Cpu6510 {
           break;
 
         case 0x664:
+        case 0x6e5:
         case 0x765:
           // RMW_OLD_ROR: W ad <- old d; d = ROR d
           this.write(this.ad, this.d);
@@ -692,16 +737,22 @@ export class Cpu6510 {
           break;
 
         case 0x065:
+        case 0x0e6:
         case 0x166:
         case 0x265:
+        case 0x2e6:
         case 0x366:
         case 0x465:
+        case 0x4e6:
         case 0x566:
         case 0x665:
+        case 0x6e6:
         case 0x766:
         case 0xc65:
+        case 0xce6:
         case 0xd66:
         case 0xe65:
+        case 0xee6:
         case 0xf66:
           // RMW_WRITE_NEW: W ad <- d; poll
           this.write(this.ad, this.d);
@@ -710,6 +761,7 @@ export class Cpu6510 {
           break;
 
         case 0x853:
+        case 0x8d4:
         case 0x954:
           // STORE_A: W ad <- A; poll
           this.write(this.ad, this.a);
@@ -718,6 +770,7 @@ export class Cpu6510 {
           break;
 
         case 0x863:
+        case 0x8e4:
         case 0x964:
           // STORE_X: W ad <- X; poll
           this.write(this.ad, this.x);
@@ -726,6 +779,7 @@ export class Cpu6510 {
           break;
 
         case 0x843:
+        case 0x8c4:
         case 0x944:
           // STORE_Y: W ad <- Y; poll
           this.write(this.ad, this.y);
@@ -760,6 +814,33 @@ export class Cpu6510 {
           // ZP_Y: R ad (dummy); ad = (ad + Y) & $ff
           this.read(this.ad);
           this.ad = (this.ad + this.y) & 0xff;
+          this.state = st + 1;
+          break;
+
+        case 0x0d3:
+        case 0x0e3:
+        case 0x2c3:
+        case 0x2d3:
+        case 0x2e3:
+        case 0x4d3:
+        case 0x4e3:
+        case 0x6d3:
+        case 0x6e3:
+        case 0x8c3:
+        case 0x8d3:
+        case 0x8e3:
+        case 0xac3:
+        case 0xad3:
+        case 0xae3:
+        case 0xcc3:
+        case 0xcd3:
+        case 0xce3:
+        case 0xec3:
+        case 0xed3:
+        case 0xee3:
+          // ABS_HI: R pc -> high byte of ad; pc++
+          this.ad |= this.read(this.pc) << 8;
+          this.pc = (this.pc + 1) & 0xffff;
           this.state = st + 1;
           break;
 
