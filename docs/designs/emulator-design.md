@@ -1,0 +1,861 @@
+# Design: NCode C64, the emulator as a whole
+
+- **Status:** Accepted
+- **Date:** 2026-12-06
+- **Issue:** the epics E1 to E9 that [ROADMAP.md](../../ROADMAP.md) links
+- **Authors:** Marcin Polewski
+
+This document describes the design every epic builds to. A part of it is built once its epic under
+[Rollout and Phases](#rollout-and-phases) is closed. Each chip has a design document of its own, written by its epic's
+kickoff story; the CPU's is `docs/designs/cpu.md`. Where this document and
+[the original brief](emulator-prompt.md) differ, this document and the decision records win.
+
+Every claim about hardware names its source summary in [docs/references/](../references/). A fact a summary marks
+UNCONFIRMED is treated as unknown: the design works for either answer and says which story settles it.
+
+## Summary
+
+NCode C64 is a Commodore 64 emulator for the web, exact to the cycle. Its core is TypeScript that runs as plain
+JavaScript in a dedicated Worker; the SID is libresidfp compiled to WebAssembly; the page is React and MUI and only
+draws, plays sound and collects input. One master clock steps every chip once per cycle, the audio device's clock paces
+the machine, and a second emulator, VirtualC64, serves as the oracle the core's traces are compared with.
+
+The central decisions, each a decision record:
+
+1. [ADR-1000](../decisions/1000-the-project-is-licensed-under-gpl-3-0-or-later.md): GPL-3.0-or-later.
+2. [ADR-1001](../decisions/1001-the-core-is-typescript-and-the-sid-is-cpp-compiled-to-webassembly.md): TypeScript
+   core, WebAssembly SID.
+3. [ADR-1002](../decisions/1002-the-emulator-runs-in-a-worker-over-shared-memory-with-a-transfer-fallback.md): a
+   Worker, shared memory, and a transfer fallback.
+4. [ADR-1003](../decisions/1003-one-master-clock-steps-every-chip-each-cycle.md): the timing model.
+5. [ADR-1004](../decisions/1004-the-site-is-github-pages-behind-cloudflare-which-adds-the-isolation-headers.md):
+   hosting and headers.
+6. [ADR-1005](../decisions/1005-the-audio-clock-paces-the-machine.md): pacing by audio.
+7. [ADR-1006](../decisions/1006-the-core-outputs-palette-indexes-and-webgl2-draws-them.md): video.
+8. [ADR-1007](../decisions/1007-each-chip-keeps-its-state-in-one-block-at-offsets-from-one-layout-file.md): the
+   state layout.
+9. [ADR-1008](../decisions/1008-each-chip-is-ported-from-virtualc64-first.md) and
+   [ADR-1009](../decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md): porting and where upstream
+   code lives.
+10. [ADR-1010](../decisions/1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md): toolchains.
+11. [ADR-1011](../decisions/1011-commodores-roms-come-from-the-user-a-local-folder-or-ci-secrets.md),
+    [ADR-1012](../decisions/1012-the-site-offers-the-mega65-open-roms-as-a-free-rom-profile.md) and
+    [ADR-1013](../decisions/1013-library-programs-are-fetched-at-build-time-from-a-locked-manifest.md): ROMs, the
+    Open ROMs profile and the program library.
+12. [ADR-1014](../decisions/1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md) and
+    [ADR-1015](../decisions/1015-a-benchmark-gates-the-average-frame-time.md): the oracle and the benchmark gate.
+13. [ADR-1016](../decisions/1016-fable-plans-the-timing-critical-stories-through-the-fable-planner-agent.md): model
+    routing and planning tiers.
+
+## Goals and Non-Goals
+
+- **G1.** Every chip is exact to the cycle: the core's trace equals the oracle's on the test programs, and the test
+  suites under [The reference oracle](#11-the-reference-oracle-and-the-test-suites) pass.
+- **G2.** The machine runs at its own speed, never faster: 50.1245 frames a second on PAL, 59.8261 on NTSC and 60.9928
+  on old NTSC ([clocks-and-video-standards.md](../references/clocks-and-video-standards.md)), with no dropped or doubled
+  frame of emulation and no audible crackle.
+- **G3.** The average emulation time per frame is under 25% of a frame's time on an iPhone 11 and a Pixel 6a.
+- **G4.** The page works with and without cross-origin isolation, and both paths are tested.
+- **G5.** A visitor without ROMs can play a library program in one click.
+- **G6.** Another page can embed the emulator and supply programs, disks and ROMs.
+
+Non-goals: other Commodore machines, netplay, a built-in assembler, printers, modems, RS-232, IEEE-488 drives, warp
+mode, run-ahead and any speed above real time.
+
+## Context
+
+The repository holds the project template's files and no product code. The brief fixes thirteen architecture decisions
+"from studying VICE, VirtualC64 and ty64"; the source summaries in `docs/references/` correct several of its
+assumptions, and the records carry each correction:
+
+- VirtualC64's core is `VCCore/` at v6.2, it has a `VC64Headless` CMake target, and its files carry the dual header
+  `GPL-3.0-or-later OR MPL-2.0`, with Peddle under MIT ([virtualc64.md](../references/virtualc64.md),
+  [peddle.md](../references/peddle.md)).
+- reSIDfp's engine is libresidfp v1.3.0, a repository of its own, GPL-2.0-or-later
+  ([resid-fp.md](../references/resid-fp.md)).
+- VICE's `COPYING` is GPL-2.0; "or any later version" is confirmed only for the files whose headers a summary quotes
+  ([vice.md](../references/vice.md), [cia-6526.md](../references/cia-6526.md),
+  [vic-ii-models.md](../references/vic-ii-models.md)).
+- VICE's test programs and Lorenz's suite come from a mirror with no licence file
+  ([vice-testprogs.md](../references/vice-testprogs.md), [lorenz-suite.md](../references/lorenz-suite.md)).
+- Open ROMs' BASIC stops BASIC programs, and it has no drive ROM ([open-roms.md](../references/open-roms.md)).
+- ty64 publishes no source and no licence ([ty64.md](../references/ty64.md)): nothing from it is used.
+
+## Design
+
+### 1. Components
+
+```
+ main thread (packages/web, packages/embed)              emulator Worker (packages/core)
+ +--------------------------------------------+          +------------------------------------------------+
+ | React + MUI pages, settings, ROM manager   |  msgs    | worker shell: protocol, pacer, publisher       |
+ | input collector -> input block ------------+--------->|   Machine                                      |
+ | presenter (WebGL2) <- video triple buffer <+----------+     clock + scheduler                          |
+ | performance panel <- status block <--------+----------+     CPU 6510 -- bus/PLA -- RAM, ROMs, colour   |
+ +--------------------------------------------+          |     VIC-II, CIA1, CIA2, SID proxy              |
+ audio thread (AudioWorklet, packages/web)               |     keyboard/joystick, cartridge port, tape    |
+ +--------------------------------------------+          |     1541 x2: 6502, VIA x2, GCR head, disk      |
+ | ring reader, drift controller, resampler <-+----------+   SID engine (packages/sid-wasm, WebAssembly)  |
+ +--------------------------------------------+  audio   +------------------------------------------------+
+                                                 ring
+```
+
+Packages, in a pnpm workspace:
+
+| Package | Holds | Depends on |
+| --- | --- | --- |
+| `packages/core` (`@ncode-c64/core`) | The machine, the worker shell, the headless runner, the trace writer, the shared layouts and protocol types. No DOM: it runs in Node and in a Worker. | `sid-wasm`'s built module, loaded by its host |
+| `packages/sid-wasm` (`@ncode-c64/sid-wasm`) | The C++ wrapper, the build, and libresidfp under `vendor/libresidfp/`. | nothing at run time |
+| `packages/web` (`@ncode-c64/web`) | The React app, the presenter, the AudioWorklet processor, the ROM manager, the library, the embed page. | `core`'s typed API and protocol only |
+| `packages/embed` (`@ncode-c64/embed`) | The host-side client of the embedding API: an ES module with no dependency, and the message types the embed page shares. | nothing |
+| `tools/` | Node `.mjs` scripts: fetches, the trace comparison, the benchmark gate; `tools/oracle/` holds the oracle's runner and patch set. | — |
+| `test/` | Harnesses that span packages: Harte, Dormann, Lorenz, VICE test programs, oracle comparisons. | `core` |
+
+`core` exports three entry points: `@ncode-c64/core` (the `Machine` API, for Node and tests),
+`@ncode-c64/core/protocol` (message types and shared-memory layouts, constants only) and
+`@ncode-c64/core/worker` (the Worker's entry module). `web` imports the last two and never a chip.
+
+The `Machine` API, which the worker shell, the headless runner and the tests all use:
+
+```ts
+interface Machine {
+  readonly cycle: number;                       // master cycle counter
+  configure(config: MachineConfig): void;      // model, CIA and SID models, drives; takes effect at the next power-on
+  setRoms(roms: RomSet): void;
+  powerOn(): void;                              // RAM pattern, chip reset state, then reset()
+  reset(): void;
+  run(maxCycles: number): number;               // runs until a stop condition; returns a StopReason bitmask
+  readonly frame: Uint8Array;                   // the back buffer the VIC-II is drawing into
+  takeAudio(out: Float32Array): number;         // moves produced stereo frames out; returns the frame count
+  setInput(words: Int32Array): void;            // the input block of section 4.3, latched at the next cycle boundary
+  attach(slot: MediaSlot, image: Uint8Array, options: AttachOptions): void;
+  detach(slot: MediaSlot): void;
+  poke(address: number, bytes: Uint8Array): void;   // writes RAM directly, bypassing the bus (injection, tests)
+  save(): Uint8Array;                           // snapshot, section 4.5
+  load(snapshot: Uint8Array): void;
+  trace(sink: TraceSink | null, columns: number): void;
+}
+// StopReason bits: 1 budget spent, 2 frame complete, 4 audio block ready, 8 CPU jammed, 16 debug cartridge written,
+// 32 breakpoint.
+```
+
+### 2. Order of events within a cycle
+
+One master cycle is one phi2 period: 1/985,248.61 s on PAL and 1/1,022,727.27 s on NTSC
+([clocks-and-video-standards.md](../references/clocks-and-video-standards.md)). The hardware facts the order rests
+on:
+
+- "The VIC accesses in the first phase (phi2 low), the processor in the second phase (phi2 high)"
+  ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
+- The bad line condition is evaluated "at the negative edge of phi0 at the beginning of the cycle"
+  ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
+- BA goes low three cycles before the VIC takes the bus; in those cycles the processor "may do write accesses, stops on
+  first read", and RDY is ignored during writes ([vic-ii-bauer.md](../references/vic-ii-bauer.md),
+  [6510-cpu.md](../references/6510-cpu.md)).
+- A CPU read of `$D000-$DFFF` while BA is low selects RAM, not I/O, so a stalled read acknowledges nothing
+  ([c64-pla.md](../references/c64-pla.md), [c64-memory-map.md](../references/c64-memory-map.md)).
+- The CPU samples NMI and IRQ during phi2 of each cycle, and the internal signal rises in phi1 of the next
+  ([6510-interrupt-timing.md](../references/6510-interrupt-timing.md)).
+- A CIA raises its interrupt one phi2 clock after the underflow, and its timers start two clocks after the start bit
+  is set ([cia-6526.md](../references/cia-6526.md)).
+
+The loop, for master cycle `c`:
+
+| Step | What runs | Notes |
+| --- | --- | --- |
+| 0 | `if (c >= nextDue) scheduler.runDue(c)` | Sparse events fire before any chip steps. |
+| 1 | `vic.cycle()` | Phase 1: raster counter and compare, bad line condition, the phi1 access (p, s, r, g or idle), BA for this cycle, the IRQ line. Then its own phase-2 access (c or s) when it holds the bus, and the cycle's 8 pixels. The byte of the phi1 access is latched as the bus's last VIC byte. |
+| 2 | `cia1.cycle()`, `cia2.cycle()` | Timers, the delay pipelines as shifted bitmasks, the IRQ and NMI lines. |
+| 3 | `expansion.cycle()` | Only while a cartridge or the REU asks for a per-cycle step. |
+| 4 | `cpu.cycle()` | One bus access through the PLA. With RDY low, a read cycle does nothing and repeats; a write proceeds. At its end the CPU samples the IRQ and NMI lines. |
+| 5 | drive clocks | Section 2.1. |
+| 6 | `c = c + 1` | |
+
+The chips step before the CPU within the cycle, so a register the CPU reads in cycle `c` shows the chip after its
+step of `c`, and a register the CPU writes in cycle `c` is first seen by the chip's step of `c + 1`. The ported delay
+pipelines are calibrated to that convention. Which order VirtualC64's own loop uses is in no summary: E1's clock story
+reads `VCCore/Components/C64.cpp` at the pinned commit, and corrects this table in the same pull request when the
+oracle's order differs, since the oracle's trace is the arbiter.
+
+The VIC-II is called once per cycle. Whether it also needs a hook after the CPU's access, for a register write that
+changes pixels of the same cycle, is its design document's decision (E2's kickoff).
+
+Lines between chips are numbers in the clock's state, one bit per source, so a wired-OR is a comparison with zero:
+
+- `irqLine`: bit 0 VIC-II, bit 1 CIA1, bit 2 expansion port.
+- `nmiLine`: bit 0 CIA2, bit 1 RESTORE key, bit 2 expansion port.
+- `baLow`: bit 0 VIC-II, bit 1 expansion port (DMA).
+
+The sources of each line are from [6510-interrupt-timing.md](../references/6510-interrupt-timing.md) and
+[c64-keyboard-matrix.md](../references/c64-keyboard-matrix.md).
+
+The hot loop exists twice, as `runPlain` and `runTraced`, so tracing costs nothing when it is off. Both follow
+"Performance rules for the core's hot path" in the brief.
+
+#### 2.1 The 1541's clock ratio
+
+The drive's 6502 runs on its own clock, nominally 1 MHz, not locked to the C64's
+([clocks-and-video-standards.md](../references/clocks-and-video-standards.md); the summary marks the 1 MHz figure and
+the crystal divisors UNCONFIRMED against a primary source, and E6's kickoff confirms them before the ratio ships).
+
+Each C64 cycle adds `NUM` to an integer accumulator per drive; while the accumulator is at least `DEN`, it subtracts
+`DEN` and steps the drive one cycle (its 6502, both VIAs, the head). Integers keep the ratio exact, with no drift:
+
+| Machine | C64 clock | Drive cycles per C64 cycle | `NUM` / `DEN` |
+| --- | --- | --- | --- |
+| PAL | 17,734,475 / 18 Hz | 18,000,000 / 17,734,475 ≈ 1.014972 | 720000 / 709379 |
+| NTSC, old NTSC | 14,318,181.8 / 14 Hz | 14,000,000 / 14,318,181.8 ≈ 0.977778 | 44 / 45 |
+
+`NUM` and `DEN` are fields of the machine's configuration: the product uses the values above, and an oracle comparison
+that includes the drive uses the oracle's ratio when it differs. A drive cycle that falls inside a C64 cycle runs at
+that cycle's end, so each side sees the other's serial bus lines at most one cycle late. A drive that is switched off
+costs one comparison per cycle.
+
+### 3. The scheduler
+
+The master cycle counter is a plain `number`: at about one million cycles a second it stays exact for over 280 years.
+
+The scheduler is a fixed table of 32 slots, one per event source, in the clock's state block: `due[slot]` is a
+`Float64Array` entry holding the cycle the event fires at, or `Infinity`. `nextDue` is the smallest entry. The hot loop
+pays one comparison per cycle.
+
+```ts
+schedule(slot: number, atCycle: number): void   // due[slot] = atCycle; nextDue = min(nextDue, atCycle)
+cancel(slot: number): void                      // due[slot] = Infinity; nextDue = min over the table
+runDue(cycle: number): void                     // every slot with due <= cycle, in ascending slot order:
+                                                //   due[slot] = Infinity, then dispatch by `switch (slot)`
+```
+
+Events at the same cycle fire in ascending slot order, which makes runs repeatable. Slots, fixed in the layout file:
+
+| Slot | Event |
+| --- | --- |
+| 0 | `SID_FLUSH`: catch the SID up and stop the run with "audio block ready" (section 6) |
+| 1 | `INPUT_LATCH`: apply the pending input block |
+| 2, 3 | `TOD1`, `TOD2`: the CIAs' time-of-day ticks |
+| 4, 5 | `PORT_FADE6`, `PORT_FADE7`: the processor port's unused bits fall to 0, about 350,000 cycles after they float ([6510-processor-port.md](../references/6510-processor-port.md)) |
+| 6 | `TAPE_PULSE`: the Datasette's next pulse ([formats-tape.md](../references/formats-tape.md)) |
+| 7 | `INJECT`: a trace start state's or a harness's RAM write (section 11.3) |
+| 8, 9 | `DRIVE8`, `DRIVE9`: a sleeping drive's wake-up |
+| 10 | `EXPANSION`: a cartridge's or the REU's timed event |
+| 11 | `LIGHT_PEN` |
+| 12–31 | reserved |
+
+Delays of one to a few cycles (CIA timer start, the CIA's interrupt delay, the CPU's interrupt recognition) are never
+scheduler events: they are bitmasks shifted once per cycle inside the chip, as the performance rules say. A chip may
+put itself to sleep and schedule its own wake-up; whether it does is its design document's decision, taken when the
+benchmark shows the need.
+
+### 4. Shared memory
+
+When `crossOriginIsolated` is true, the main thread allocates three `SharedArrayBuffer`s and passes them in `init`:
+`ctl` (input and status), `audio` and `video`. All multi-byte fields are little-endian `Int32` words read and written
+with `Atomics`, except pixel bytes and audio samples, which a single-writer, single-reader discipline protects. Offsets
+are constants in `packages/core/src/shared/layout.ts`, exported through `@ncode-c64/core/protocol`.
+
+#### 4.1 Audio ring: `audio`, 64 + 131,072 bytes
+
+A single-producer (Worker), single-consumer (AudioWorklet) ring of interleaved stereo `Float32` frames.
+
+| Word (`Int32`) | Name | Writer | Meaning |
+| --- | --- | --- | --- |
+| 0 | `A_MAGIC` | main | `0x41433634` ("AC64") |
+| 1 | `A_VERSION` | main | 1 |
+| 2 | `A_CAPACITY` | main | Frames in the ring, a power of two: 16384 |
+| 3 | `A_SAMPLE_RATE` | main | `AudioContext.sampleRate`, in Hz |
+| 4 | `A_WRITE` | Worker | Frames written since start, modulo 2^32 |
+| 5 | `A_READ` | worklet | Frames consumed since start, modulo 2^32 |
+| 6 | `A_TARGET` | main | Target fill, in frames |
+| 7 | `A_STATE` | main | 0 stopped, 1 running (the AudioContext is running) |
+| 8 | `A_UNDERRUNS` | worklet | Render quanta that found too few frames |
+| 9 | `A_RATIO_PPM` | worklet | The resampling ratio's offset from 1, in parts per million, signed |
+| 10 | `A_WAKE` | worklet | Incremented, then `Atomics.notify`, after every render quantum |
+| 11–15 | reserved | | |
+
+Samples start at byte 64: `Float32` index `2 * (frame & (A_CAPACITY - 1))` is the left sample, the next the right.
+Fill is `(A_WRITE - A_READ) >>> 0`. The Worker writes samples, then stores `A_WRITE`; the worklet reads samples, then
+stores `A_READ`.
+
+#### 4.2 Video triple buffer: `video`, 256 + 3 × 163,840 bytes
+
+The VIC-II writes one palette index per pixel, borders and blanking included. A cycle is 8 pixels wide
+([vic-ii-bauer.md](../references/vic-ii-bauer.md)), so a frame is cycles per line × 8 wide and lines per frame high
+([clocks-and-video-standards.md](../references/clocks-and-video-standards.md)):
+
+| Model | Cycles × lines | Frame |
+| --- | --- | --- |
+| 6569, 8565 (PAL) | 63 × 312 | 504 × 312 |
+| 6567R8, 8562 (NTSC) | 65 × 263 | 520 × 263 |
+| 6567R56A (old NTSC) | 64 × 262 | 512 × 262 |
+
+The pixel of raster line `y`, cycle `n` (1-based, as [vic-ii-bauer.md](../references/vic-ii-bauer.md) numbers them)
+and position `p` (0–7) within the cycle is byte `y * width + (n - 1) * 8 + p`. Columns follow cycle order, not the
+VIC-II's X coordinate; the presenter crops to the visible window with a per-model rectangle from `docs/lookups/`.
+
+| Bytes | Content |
+| --- | --- |
+| 0–63 | `Int32[16]` header: word 0 `V_MAGIC` `0x56433634` ("VC64"); 1 `V_VERSION` 1; 2 `V_READY`; 3 `V_SLOT_BYTES` 163840; 4 `V_PUBLISHED` (frames published); 5 `V_TAKEN` (frames the presenter took); 6–15 reserved |
+| 64–159 | Three slot headers, `Int32[8]` each: word 0 frame number; 1 width; 2 height; 3 model id; 4 cycle at frame end, low 32 bits; 5 its high bits; 6 flags; 7 reserved |
+| 256 + `s` × 163,840 | Slot `s`'s pixels, `Uint8`, 0–15 |
+
+`V_READY` holds a slot index in bits 0–1 and a dirty flag in bit 2. The Worker owns the back slot and the presenter the
+front slot; the third waits in `V_READY`:
+
+- **Publish** (Worker, at frame end): write the back slot's header, then
+  `back = Atomics.exchange(hdr, V_READY, back | 4) & 3`.
+- **Take** (presenter, each `requestAnimationFrame`): when `Atomics.load(hdr, V_READY) & 4`, then
+  `front = Atomics.exchange(hdr, V_READY, front) & 3`.
+
+The newest complete frame always wins, neither side waits, and no frame is ever half-drawn.
+
+#### 4.3 Input block: `ctl` words 16–31
+
+Written by the main thread, read by the Worker. The same sixteen words are the payload of `Machine.setInput` and of the
+fallback's `input` message.
+
+| Word | Name | Meaning |
+| --- | --- | --- |
+| 16 | `I_SEQ` | Odd while the main thread is writing; even when the block is consistent. The Worker re-reads until it sees the same even value before and after. |
+| 17 | `I_KEYS_LO` | Keyboard matrix, PA0–PA3: bit `pa * 8 + pb` is 1 while that key is down |
+| 18 | `I_KEYS_HI` | PA4–PA7: bit `(pa - 4) * 8 + pb` |
+| 19 | `I_SPECIAL` | Bit 0 RESTORE, bit 1 SHIFT LOCK |
+| 20 | `I_JOY1` | Control port 1: bit 0 up, 1 down, 2 left, 3 right, 4 fire; 1 = pressed |
+| 21 | `I_JOY2` | Control port 2, the same bits |
+| 22 | `I_POT1` | Port 1 paddles or mouse: X in bits 0–7, Y in bits 8–15 |
+| 23 | `I_POT2` | Port 2, the same |
+| 24 | `I_PEN` | Light pen: X in bits 0–15, Y in bits 16–30, bit 31 active |
+| 25–31 | reserved | |
+
+`pa` is the CIA1 port A line that selects the key and `pb` the port B line that reads it; RESTORE is not in the matrix
+but on the NMI line, SHIFT LOCK shares LEFT SHIFT's wire, and the joystick bits are in the CIA's own bit order
+([c64-keyboard-matrix.md](../references/c64-keyboard-matrix.md)). Ghosting is the core's work, from the whole matrix.
+The Worker latches the block at the start of every run slice (section 7), through scheduler slot `INPUT_LATCH`. The
+page holds a key it synthesizes, such as a tap on the on-screen keyboard, for at least two frames, so a latch never
+misses it.
+
+#### 4.4 Status block: `ctl` words 32–95
+
+Written by the Worker, read by the performance panel and the page.
+
+| Word | Name | Meaning |
+| --- | --- | --- |
+| 32 | `S_RUN_STATE` | 0 off, 1 paused, 2 running, 3 CPU jammed, 4 error |
+| 33 | `S_PATH` | 1 shared memory, 2 transfer fallback |
+| 34 | `S_PACER` | 1 audio clock, 2 timer |
+| 35 | `S_MODEL` | VIC-II model id |
+| 36 | `S_FRAME` | Frames emulated since power-on |
+| 37, 38 | `S_CYCLE_LO`, `S_CYCLE_HI` | The master cycle counter |
+| 39 | `S_EMU_US_AVG` | Emulation time per frame, microseconds, mean of the last 64 frames |
+| 40 | `S_EMU_US_WORST` | The worst of the last 64 frames |
+| 41 | `S_AUDIO_FILL` | Ring fill in frames, as the Worker last saw it |
+| 42 | `S_AUDIO_UNDERRUNS` | Copied from the worklet's count |
+| 43 | `S_AUDIO_RATIO_PPM` | Copied from the worklet |
+| 44 | `S_SPEED_PPM` | Emulated speed against the nominal clock, signed |
+| 45, 46 | `S_DRIVE8`, `S_DRIVE9` | Bit 0 motor, bit 1 LED, bits 8–15 half track |
+| 47 | `S_TAPE` | Bit 0 motor, bit 1 play pressed, bits 8–31 counter |
+| 48 | `S_MEDIA_DIRTY` | One bit per media slot whose image the machine changed |
+| 49 | `S_WARNINGS` | Bit 0 emulation slower than real time, bit 1 audio underrun in the last second, bit 2 unknown ROM |
+| 50–95 | reserved | |
+
+`ctl` words 0–15 are its header: word 0 `C_MAGIC` `0x43433634` ("CC64"), word 1 `C_VERSION` 1, the rest reserved.
+`ctl` is 1,024 bytes.
+
+#### 4.5 Chip state and snapshots
+
+Chip state is not shared: each chip owns one plain `ArrayBuffer` in the Worker, with typed-array views at offsets from
+one file, `packages/core/src/state/layout.ts`, as plain exported numeric constants. A block starts with a 16-byte
+header: `Uint32` FourCC, `Uint16` layout version, `Uint16` reserved, `Uint32` byte length, `Uint32` reserved. Fields
+follow in descending alignment: `Float64`, then `Int32` and `Uint32`, then `Uint16`, then `Uint8`.
+
+| Block | Holds | Built by |
+| --- | --- | --- |
+| `CLK ` | The cycle counter, the scheduler's `due[32]`, the line bitmasks, the drive accumulators | E1 |
+| `CPU ` | The 6510's registers and its per-instruction state; fields in `docs/designs/cpu.md` | E1 |
+| `MEM ` | RAM (65,536 bytes), colour RAM (1,024), the processor port and its fade state, the banking configuration | E2 |
+| `CIA1`, `CIA2` | Timers, latches, pipelines, time of day, serial register, ports | E2 |
+| `VIC ` | Registers, raster and sprite state, pipelines; the frame buffers are not state | E2, E3 |
+| `SID ` | Shadow registers for each SID, the write log, the engine's configuration; `SIDW` is the engine's memory | E4 |
+| `INP ` | The latched input block | E4 |
+| `DRV8`, `DRV9` | The drive's 6502, 2 KB RAM, both VIAs, head and motor | E6 |
+| `DSK8`, `DSK9` | The mounted disk's GCR data and its dirty tracks | E6 |
+| `TAPE`, `CART`, `REU ` | The Datasette, the cartridge with its RAM or flash, the REU or GeoRAM | E7 |
+
+E1 sketches every block's size and implements `CLK ` and `CPU `. A chip may keep its hottest scalars, such as the
+CPU's registers, in numeric fields, as the performance rules allow; it then implements `flush()`, which writes the
+fields into its block, and `adopt()`, which reads them back. `save`, `load`, rewind and reset call them at a cycle
+boundary, so a snapshot is still a copy of whole blocks. `SIDW` is a copy of the SID module's linear memory, which
+never grows.
+
+A snapshot is: the bytes `NC64SNAP`; `Uint32` format version; `Uint32` block count; the machine configuration and the
+SHA-1 of each ROM and the SHA-256 of the SID module, as a length-prefixed UTF-8 JSON object; a directory of FourCC,
+layout version, offset and length per block; then the blocks. ROMs are never in a snapshot. `load` refuses a snapshot
+whose format version, any block's layout version or the SID module's hash differs, and names what differs. Timeline
+rewind keeps a ring of snapshots in the Worker; a power-on is `adopt()` of each block's reset image.
+
+#### 4.6 The non-isolated fallback
+
+When `crossOriginIsolated` is false, `init` carries `mode: "transfer"` and no shared buffer. The machine, the pacer and
+the protocol are the same; only the transport differs:
+
+| Channel | Shared path | Transfer path |
+| --- | --- | --- |
+| Audio | The ring of 4.1 | The Worker posts `audio` messages with a transferred `Float32Array` of 512 stereo frames over a `MessagePort` to the worklet, which queues them in a private ring of the same layout and returns emptied buffers with its `audioStatus` |
+| Video | The triple buffer of 4.2 | The Worker posts `frame` with a transferred `ArrayBuffer` from a pool of three; the page returns each with `frameReturn`. With no buffer free, the Worker keeps drawing over its back buffer, so the newest frame still wins |
+| Input | The block of 4.3 | The page posts `input` with the sixteen words on every change |
+| Status | The block of 4.4 | The Worker posts `status` with the 64 words ten times a second |
+
+The worklet's `audioStatus`, every fourth render quantum, carries its consumed-frame total, its fill and its underrun
+count; the Worker estimates the fill between reports from the frames it has sent. The fallback's default target fill is
+80 ms against the shared path's 50 ms, since messages arrive with more jitter. Every protocol and pacing test runs on
+both paths, and `S_PATH` shows which is running.
+
+### 5. The Worker and main-thread protocol
+
+Messages are plain objects with a `type` string; a request carries `requestId` and gets exactly one `ok` or `error`
+with the same id. The protocol version is 1, sent in `init` and echoed in `ready`; a Worker that gets another version
+answers `error` with code `protocol`.
+
+Main thread to Worker:
+
+| `type` | Fields | Effect |
+| --- | --- | --- |
+| `init` | `protocol`, `mode` (`"shared"` or `"transfer"`), `buffers?` (`ctl`, `audio`, `video`), `audioPort?`, `sidModule` (a compiled `WebAssembly.Module`), `sampleRate`, `config` | Builds the machine; answered by `ready` |
+| `configure` | `config`: VIC-II model, CIA model, SID models and addresses, drives, RAM pattern | Applies at the next `power` |
+| `roms` | `kernal`, `basic`, `chargen`, `dos1541?` (transferred `ArrayBuffer`s), `profile` | Installs the ROM set |
+| `power` | `on` | Power-on or power-off |
+| `reset` | — | The reset line |
+| `run`, `pause` | — | Starts or stops the pacer |
+| `audioClock` | `running`, `sampleRate` | The AudioContext's state changed; selects the pacer (section 7) |
+| `audioTarget` | `ms` | The latency setting |
+| `attach` | `slot` (`drive8`, `drive9`, `tape`, `cartridge`, `reu`), `format`, `name`, `data`, `readOnly` | Mounts an image |
+| `detach` | `slot` | |
+| `loadProgram` | `data`, `name`, `run` | Writes a `.prg` into RAM at its load address, and starts it when `run` |
+| `typeText` | `codes` | Types PETSCII codes through the keyboard |
+| `tape` | `action` (`play`, `stop`, `rewind`) | |
+| `input` | `words` | Transfer path only |
+| `frameReturn` | `buffer` | Transfer path only |
+| `snapshot` | `requestId` | Answered by `snapshotData` |
+| `restore` | `requestId`, `data` | |
+| `rewind` | `frames` | |
+| `mediaRead` | `requestId`, `slot` | Answered by `mediaData`, to save a changed image |
+| `shutdown` | — | |
+
+Worker to main thread:
+
+| `type` | Fields |
+| --- | --- |
+| `ready` | `protocol`, `coreVersion`, `mode` |
+| `ok`, `error` | `requestId?`, and for `error`: `code`, `message` |
+| `state` | `runState`, `reason?` (such as `jam`, with the program counter) |
+| `frame` | `buffer`, `width`, `height`, `frameNumber`, `model` (transfer path only) |
+| `status` | `words` (transfer path only) |
+| `snapshotData`, `mediaData` | `requestId`, `data` |
+| `debugExit` | `code`, `cycle`: a write to the debug cartridge's register, when the configuration enables it |
+| `log` | `level`, `message` |
+
+Worker and AudioWorklet, over the `MessagePort`, transfer path only: `audio` (`buffer`, `frames`) one way, and
+`audioStatus` (`consumed`, `fill`, `underruns`, `buffers`) the other. The page creates the worklet node with
+`processorOptions` holding the mode, the target fill and, on the shared path, the `audio` buffer.
+
+The Worker's loop serves both transports. One iteration: latch input, run slices until the audio fill reaches its
+target (section 7), publish what completed, then wait. On the shared path the wait is
+`Atomics.wait(hdr, A_WAKE, seen, 4)`, at most 4 ms, followed by a macrotask yield so queued messages are delivered
+between iterations. On the transfer path the loop is driven by `audioStatus` messages and a 4 ms timer. A command
+therefore takes effect within about 4 ms.
+
+### 6. The SID catch-up
+
+The SID engine is a WebAssembly module in the Worker, holding up to three SIDs. The core never calls it per cycle.
+
+- **Writes:** a CPU write to a SID register appends an 8-byte entry to the write log, a region of the module's linear
+  memory the core writes through typed-array views: `Uint32` cycles since the engine's own cycle,
+  `Uint8` SID index, `Uint8` register, `Uint8` value, `Uint8` reserved. The log holds 4,096 entries. The core also
+  keeps the value in a shadow register.
+- **Catch-up:** `sid_run(cycles)` clocks every SID forward by that many cycles, applying each logged write at its
+  cycle, mixes the SIDs to stereo `Float32` at the output sample rate, and returns the number of frames it appended to
+  its output region. The core calls it in three cases only:
+  1. scheduler slot `SID_FLUSH`, once per audio block: every 128 output frames' worth of cycles, about 2,627 on PAL at
+     48 kHz;
+  2. before any CPU read of a SID register. `$D419` to `$D41C` (POTX, POTY, OSC3, ENV3) are the read-only registers,
+     and a read of a write-only register returns the engine's decaying bus value
+     ([sid-6581-8580.md](../references/sid-6581-8580.md)), so every read needs the engine's present state;
+  3. when the log is full.
+- **Reads:** after the catch-up, `sid_read(index, register)` returns the value.
+- **Digis:** `$D418` sample playback needs each write at its own cycle
+  ([sid-6581-8580.md](../references/sid-6581-8580.md)), which the cycle stamps give.
+
+The wrapper's exports, a flat C API over libresidfp's `SID` class ([resid-fp.md](../references/resid-fp.md)):
+
+```c
+void     sid_init(double clock_hz, double sample_rate, int sid_count);
+void     sid_set_model(int index, int model);            /* 0 = 6581, 1 = 8580 */
+void     sid_set_pan(int index, float left, float right);
+void     sid_set_paddles(int index, int x, int y);
+void     sid_reset(void);
+uint8_t* sid_log_ptr(void);                              /* 4096 entries of 8 bytes */
+void     sid_log_count(int entries);
+int      sid_run(unsigned cycles);                       /* returns frames appended */
+float*   sid_out_ptr(void);                              /* interleaved stereo */
+int      sid_read(int index, int reg);
+```
+
+`clock_hz` is the machine's exact phi2 frequency and `sample_rate` the AudioContext's, so the engine's own resampler
+produces the nominal output rate; the small correction for drift happens in the worklet (section 7). How libresidfp's
+resampler is set up, and whether its sources build without exceptions and RTTI, are UNCONFIRMED in
+[resid-fp.md](../references/resid-fp.md): E4's kickoff story settles both with a build, and its design document fixes
+the wrapper's final signatures.
+
+### 7. Pacing and drift control
+
+The AudioWorklet's clock is the master: the Worker emulates only as much as the sound device consumes, so the machine
+runs at its own speed to within the sound card's clock error, and can never run ahead.
+
+- **Producing:** one loop iteration runs slices of at most 2 ms of machine time while
+  `fill < target + one slice`. A slice ends early at a frame end, which publishes the frame, and at an audio block,
+  which moves the SID's frames into the ring. The target is 50 ms by default and a setting from 20 to 200 ms.
+- **Never ahead, never catching up:** the loop stops at the target, so emulation cannot outrun real time. When the
+  device is too slow, or the tab was stalled, the ring underruns: the worklet plays silence for the missing frames,
+  counts the underrun and sets `S_WARNINGS`; the machine continues from where it is. No frame of emulation is dropped
+  or doubled.
+- **Drift:** the worklet reads the ring through a 4-point Hermite resampler whose step is the ratio
+  `1 + clamp(0.01 × f, -0.005, +0.005)`, where `f` is the error `(fill - target) / target`, smoothed by
+  `f += (e - f) / 64` once per render quantum. The ratio therefore moves at most ±0.5%. It absorbs the residue the
+  producer's coarse wake-ups leave and lets the fill glide back to the target after an underrun. The constants are
+  E4's to tune by measurement.
+- **Without audio:** while the AudioContext is not running, which the page reports with `audioClock`, a timer paces the
+  machine: every 4 ms the Worker runs the cycles that `performance.now()` says are due at the nominal clock, at most
+  100 ms' worth after a stall, and discards the SID's frames. When the context starts, the Worker clears the ring and
+  switches to the audio clock; `S_PACER` shows which is in charge.
+- **Video:** the presenter never paces anything. Each `requestAnimationFrame` it takes the newest complete frame, on a
+  display of any refresh rate.
+
+### 8. The shader pipeline
+
+The presenter lives on the main thread and draws with WebGL2 on a canvas created with `desynchronized: true`,
+`alpha: false` and `antialias: false`. Each `requestAnimationFrame`:
+
+1. **Take:** take the newest frame (4.2 or 4.6) and copy its pixels into a private `Uint8Array`, so no WebGL call
+   reads shared memory.
+2. **Upload:** `texSubImage2D` into `uFrame`, an `R8` texture of 520 × 312 with `NEAREST` filtering.
+3. **Pass "decode":** look each index up in `uPalette`, an `RGBA8` texture 16 wide, and write the cropped visible
+   window into a framebuffer at the machine's own resolution.
+4. **Pass "pal"** (optional): blend chroma between neighbouring lines and soften it horizontally.
+5. **Pass "bloom"** (optional): a bright pass at half size, then a separable blur at quarter size.
+6. **Pass "screen":** draw to the canvas, at the canvas's size in device pixels: curvature, a sharp-bilinear
+   horizontal filter, the scanline profile, the shadow mask from fragment coordinates, the bloom added, a vignette.
+   With the TV look off, this pass only scales with the sharp-bilinear filter.
+
+The picture is letterboxed at the model's pixel aspect ratio, a uniform whose value per model is a lookup with its own
+source. The palette is data: sixteen RGB triples per palette from `docs/lookups/`, Colodore by default
+([palettes.md](../references/palettes.md)). The TV frame is SVG or CSS around the canvas, never part of the shader.
+On `webglcontextlost` the presenter rebuilds its textures and programs.
+
+Shaders are presentation, not emulation: screenshot tests compare palette-index frames, never shader output.
+
+### 9. The ROM manager
+
+The ROM manager is in `packages/web`; the Worker only receives bytes.
+
+- **Storage:** the origin private file system (`navigator.storage.getDirectory()`), with IndexedDB where it is
+  missing. One file per image, named by its SHA-1, and an index of `{ sha1, crc32, size, kind, part, label, addedAt }`.
+  The page asks for persistent storage when the first ROM is stored. Nothing is uploaded anywhere.
+- **Identification:** by size, then SHA-1 against the table of known dumps in `docs/lookups/`, with CRC32 shown for
+  the user. Sizes are 8,192 bytes for a KERNAL or BASIC, 4,096 for a character ROM and 16,384 for a 1541 ROM; SHA-1 is
+  the key, because two KERNAL revisions share VICE's 16-bit checksum
+  ([rom-checksums.md](../references/rom-checksums.md)). The KERNAL hashes are confirmed against a second source; the
+  BASIC, character and drive hashes have one source only, so a mismatch there reads "unknown dump", a warning that
+  never blocks the image. An unknown 8,192-byte image is a KERNAL or a BASIC as the user says.
+- **Profiles:** a profile names one image per slot: KERNAL, BASIC, character, 1541. The manager warns about a KERNAL
+  without a BASIC, about Open ROMs images mixed with any other KERNAL or BASIC, which their own rules forbid
+  ([open-roms.md](../references/open-roms.md)), and about an empty 1541 slot when a disk is mounted on a true drive.
+- **The Open ROMs profile** is built in ([ADR-1012](../decisions/1012-the-site-offers-the-mega65-open-roms-as-a-free-rom-profile.md)):
+  its three images are files of the site, checked against the SHA-256 in the asset lock before use. It has no 1541 ROM.
+- **Embeds:** an embed has no access to the site's stored ROMs; the host page passes images in, and they are held in
+  memory only.
+- **Tests:** Node tests and the oracle read `kernal.bin`, `basic.bin`, `chargen.bin` and `dos1541.bin` from the folder
+  in `C64_ROMS` ([ADR-1011](../decisions/1011-commodores-roms-come-from-the-user-a-local-folder-or-ci-secrets.md)).
+
+### 10. The embedding API
+
+A host page embeds `https://c64.ncode.io/embed/` in an iframe and talks to it with `postMessage`, directly or through
+`@ncode-c64/embed`.
+
+```html
+<iframe src="https://c64.ncode.io/embed/?model=pal&roms=open&program=tank-wars"
+        allow="cross-origin-isolated; autoplay; gamepad; fullscreen"></iframe>
+```
+
+URL parameters, all optional:
+
+| Parameter | Values | Default |
+| --- | --- | --- |
+| `model` | `pal`, `ntsc`, `ntsc-old`, `pal-8565`, `ntsc-8562` | `pal` |
+| `sid` | `6581`, `8580` | `6581` |
+| `roms` | `open` (the Open ROMs profile), `host` (wait for `setRoms`) | `open` |
+| `program` | A library program's id | none |
+| `prg`, `d64`, `crt` | A URL the embed fetches with CORS | none |
+| `autostart` | `0`, `1` | `1` |
+| `joyport` | `1`, `2` | `2` |
+| `keymap` | `positional`, `symbolic` | `positional` |
+| `tv` | `0`, `1`: the TV look | `1` |
+| `controls` | `0`, `1`: the embed's own toolbar | `1` |
+
+Every message is an object with `ns: "ncode-c64"`, `v: 1` and `type`; a request may carry `id`, echoed in its `result`.
+The embed posts `ready` to its parent with target origin `*`; that message carries no data. It accepts messages only
+from `window.parent`, binds to the origin of the first valid `hello`, and from then on posts only to that origin and
+ignores every other.
+
+| Host to embed | Fields |
+| --- | --- |
+| `hello` | — |
+| `setRoms` | `kernal`, `basic`, `chargen`, `dos1541?` (`ArrayBuffer`s, transferred) |
+| `configure` | `model?`, `sid?`, `joyport?`, `keymap?`, `tv?` |
+| `loadProgram` | `data`, `name`, `autostart` |
+| `attachDisk`, `attachTape`, `attachCartridge` | `data`, `name`, and for a disk `drive` (8 or 9) |
+| `detach` | `slot` |
+| `reset`, `pause`, `resume` | — |
+| `mapInput` | `keys`: a map from `KeyboardEvent.code` to a C64 key or a joystick action |
+| `key` | `key`, `down` |
+| `joystick` | `port`, `state` (the five bits of 4.3) |
+| `typeText` | `text` |
+| `screenshot` | answered with `result` holding a PNG `Blob` |
+
+| Embed to host | Fields |
+| --- | --- |
+| `ready` | — |
+| `state` | `running`, `isolated`, `path` (`shared` or `transfer`), `model` |
+| `needRoms` | `missing`: the empty slots |
+| `result` | `id`, `ok`, `value?`, `error?` |
+| `error` | `code`, `message` |
+
+An iframe is cross-origin isolated only when its host page is and allows it, so most embeds run on the transfer path;
+`state.isolated` says which. Every incoming message is validated against its type's shape and size limits before use:
+at most 64 KB for a KERNAL, BASIC, character or drive ROM, 1 MB for a program, tape or cartridge and 16 MB for an REU
+image.
+
+### 11. The reference oracle and the test suites
+
+#### 11.1 The oracle
+
+The oracle is VirtualC64's core at v6.2, commit `9ca323a3d51a68aa7a888ad7d948fac8b26ac89a`
+([virtualc64.md](../references/virtualc64.md)), built natively. Nothing of it is committed:
+`tools/oracle/fetch.mjs` clones that commit into `.cache/oracle/`, applies `tools/oracle/patches/*.patch`, and builds
+`tools/oracle/src/`, the project's own runner, against the `VCCore` library target with CMake. The runner is a program
+of its own beside `VC64Headless`, because that target runs RetroShell scripts on the core's emulator thread and a trace
+needs synchronous stepping; which entry points step the core synchronously is UNCONFIRMED in
+[virtualc64.md](../references/virtualc64.md), and E1's oracle story finds them first.
+
+Two scopes, selected by the start state:
+
+- **`cpu`** (E1): Peddle alone over 64 KB of flat RAM, through its `read` and `write` hooks and its per-cycle
+  `execute` ([peddle.md](../references/peddle.md)). No ROMs.
+- **`c64`** (E2): the whole machine. With the Open ROMs profile it needs no Commodore ROM, since VirtualC64's headless
+  path installs Open ROMs itself ([open-roms.md](../references/open-roms.md)), so these comparisons run in CI on every
+  push; comparisons on Commodore's ROMs run where `C64_ROMS` is set.
+
+Both emulators have the same command line:
+
+```
+<runner> --start <file.start.json> [--out <trace file>]     # the trace goes to stdout without --out
+```
+
+`pnpm trace:compare <file.start.json>` (`tools/trace-compare.mjs`) starts both, reads the two streams side by side
+without storing them, and exits 0 when they are equal to the end. On the first difference it prints the cycle, the
+columns that differ with both values, and the 16 lines before it from each side, and exits 1.
+
+Where VirtualC64 fails a VICE test program, the test program wins: `tools/oracle/skips.json` lists each such behaviour
+as `{ id, tests, columns, from?, to?, reason, evidence }`, where `evidence` names the VICE test program; the comparison
+masks those columns for those tests and prints the note. A skip without evidence is never added.
+
+#### 11.2 The trace format
+
+A trace is UTF-8 text, one line per master cycle, fields separated by one space, numbers in lowercase hexadecimal of
+fixed width except the cycle. The first line is a header:
+
+```
+#ncode-c64-trace {"v":1,"scope":"c64","producer":"ncode-c64 0.1.0","model":"6569","columns":["bus","cpu","vic","cia1","cia2","port"],"start":"<SHA-256 of the start state file>"}
+```
+
+Then one line per cycle, starting at cycle 0, the cycle of the first fetch from the reset vector, the read of `$FFFC`
+([6510-cpu.md](../references/6510-cpu.md)); the reset sequence before it is not traced. A line is the cycle number in
+decimal, then one group per column set, each introduced by its letter:
+
+```
+<cycle> b <k> <addr> <data> <lines> [c <pc> <a> <x> <y> <s> <p>] [v <raster> <linecycle> <irqs>] [1 <ta> <tb> <icr> <cra> <crb>] [2 ...] [p <dir> <data>]
+```
+
+| Group | Fields | Meaning |
+| --- | --- | --- |
+| `b` (bus), every line | `k` | `r` read, `w` write, `s` opcode fetch, `h` the CPU is held by RDY and made no access, `j` the CPU is jammed |
+| | `addr` (4), `data` (2) | The CPU's address bus, and the byte read or written; `data` is `--` for `h` and `j` |
+| | `lines` (2) | At the cycle's end: bit 0 IRQ asserted, bit 1 NMI asserted, bit 2 BA low, bit 3 the VIC-II holds the bus in phase 2 |
+| `c` (CPU), only on `s` lines | `pc` (4), `a`, `x`, `y`, `s`, `p` (2 each) | The registers as the instruction about to be fetched finds them; `pc` equals `addr`. Bits 4 and 5 of `p` are written as 1. |
+| `v` (VIC-II) | `raster` (3), `linecycle` (2), `irqs` (2) | The raster counter and `$D019` as a read at this cycle's end returns them, and the cycle within the line, from 1 |
+| `1`, `2` (CIAs) | `ta`, `tb` (4 each), `icr`, `cra`, `crb` (2 each) | Timer counters and registers as a read at this cycle's end returns them; `icr` is read without clearing it |
+| `p` (processor port) | `dir`, `data` (2 each) | `$00` and `$01` as read |
+
+Registers appear only at instruction boundaries because the two emulators may update a register in different cycles
+inside an instruction while agreeing on every bus access and on the state between instructions
+([6510-cpu.md](../references/6510-cpu.md) describes the overlap of an instruction's last cycle with the next fetch).
+Scope `cpu` has the groups `b` and `c`. Pixels are never in a trace; from E3 they are compared by screenshot.
+
+Example, scope `cpu`:
+
+```
+#ncode-c64-trace {"v":1,"scope":"cpu","producer":"ncode-c64 0.1.0","columns":["bus","cpu"],"start":"…"}
+0 b r fffc 00 00
+1 b r fffd 04 00
+2 b s 0400 d8 00 c 0400 00 00 00 fd 34
+3 b r 0401 a2 00
+4 b s 0401 a2 00 c 0401 00 00 00 fd 34
+```
+
+#### 11.3 The start state
+
+A start state is one JSON file both runners read, so a comparison is repeatable from one input:
+
+```json
+{
+  "v": 1,
+  "scope": "c64",
+  "model": "6569", "cia": "6526", "sid": "6581",
+  "roms": "open-roms",
+  "ram": { "pattern": "blocks", "period": 128, "first": 0, "second": 255 },
+  "columns": ["bus", "cpu", "vic", "cia1", "cia2", "port"],
+  "inject": [ { "cycle": 2500000, "address": 2049, "file": "irq-test.prg", "skip": 2 } ],
+  "events": [ { "cycle": 2600000, "type": "keys", "words": [0, 0, 0] } ],
+  "stop": { "cycles": 4000000, "debugCart": true }
+}
+```
+
+- **Power-on:** both runners build the machine from `model`, `cia` and `sid`, install the same ROMs (`"open-roms"`, or
+  `"env"` for the folder in `C64_ROMS`), fill RAM with the same pattern, and pull reset. Each runner writes the
+  pattern into RAM itself before reset, so neither depends on the other's power-on default. `"blocks"` alternates
+  `period / 2` bytes of `first` with as many of `second`; the product's own power-on pattern is a setting of the
+  machine, chosen with a source by E2's memory story.
+- **Alignment:** cycle 0 is the read of `$FFFC`. Every `cycle` in the file counts from there.
+- **Injection:** at the named cycle, before any chip steps (scheduler slot `INJECT` in the core), the bytes are written
+  straight into RAM in both emulators. A harness starts a program with injections alone, by writing the program and
+  the memory locations that make the ROM run it; those locations are the harness story's to cite. Snapshots are never
+  used: the two formats differ.
+- **Events:** input changes and, in scope `cpu`, `irq` and `nmi` line changes, each at a cycle.
+- **Scope `cpu`:** `ram` may instead name an image file loaded at `$0000`, and `"vector": 1024` writes the reset
+  vector, so Dormann's image starts at `$0400` ([dormann-functional-test.md](../references/dormann-functional-test.md)).
+- **Stop:** after `cycles`, at a debug cartridge write, or, in scope `cpu`, when the program counter stays on one
+  address (`"pcLoop": true`).
+
+#### 11.4 The test suites
+
+| Suite | Checks | Source and pin | Needs |
+| --- | --- | --- | --- |
+| SingleStepTests 65x02, `6502/v1` | Every opcode, every bus cycle | [singlestep-tests.md](../references/singlestep-tests.md); MIT | nothing |
+| Dormann's functional test | Documented opcodes, whole program; passes when the program counter stays at `$3469` | [dormann-functional-test.md](../references/dormann-functional-test.md); GPL-3.0 | nothing |
+| Lorenz 2.15 | CPU, port, banking, CIA on the whole machine | [lorenz-suite.md](../references/lorenz-suite.md); public domain by its own headers | Commodore's KERNAL |
+| VICE test programs | Every chip; exit code at `$D7FF` (`$00` pass, `$FF` fail) or a reference screenshot | [vice-testprogs.md](../references/vice-testprogs.md); no licence file | per test |
+| Oracle comparisons | Trace equality | section 11.1 | Open ROMs or `C64_ROMS` |
+| VICE `x64sc` screenshots | A second opinion where the oracle skips a behaviour | [vice.md](../references/vice.md) | `C64_ROMS`, a VICE install |
+
+All test data is fetched, never committed: `tools/fetch-test-data.mjs <set>` reads `test/data.lock.json`, which names
+each set's repository, commit and the SHA-256 of every file used, downloads into `.cache/test-data/<set>/`, and fails
+on a mismatch. The story that adds a set computes its hashes at the first fetch from the pinned commit and commits them
+in the lock. CI restores `.cache/` keyed by the lock's hash. Locally the Harte harness runs the opcode files present in
+the cache, a small sample by default; CI runs all 256.
+
+The core implements the debug cartridge as a machine option: a write to `$D7FF` stops the run with the "debug
+cartridge written" stop reason and the value written ([vice-testprogs.md](../references/vice-testprogs.md)). Lorenz's
+harness injects each test, runs it, and stops at its LOAD of the next test, as the brief describes; the mirror's
+converted sources also write their result to `$D7FF` ([lorenz-suite.md](../references/lorenz-suite.md)).
+
+The exact `x64sc` command line is UNCONFIRMED in [vice.md](../references/vice.md); the story that wires the
+differential screenshots runs it first and records the working options.
+
+### 12. The benchmark
+
+`pnpm bench` runs the headless runner for 60 seconds of machine time on PAL and on NTSC, 3,008 and 3,590 frames, with
+the tracing off, and writes `{ avgMsPerFrame, worstMsPerFrame, calibrationMs }` per standard. `calibrationMs` is the
+time of a fixed pure-JavaScript loop on the same machine; the gate compares `avgMsPerFrame / calibrationMs` with
+`bench/baseline.json`, to take the runner's own speed out of the comparison
+([ADR-1015](../decisions/1015-a-benchmark-gates-the-average-frame-time.md)). The page has a `/bench` route that runs
+the same workload in the Worker, for the device measurements.
+
+## Security Analysis
+
+| Threat | Mitigation | What remains |
+| --- | --- | --- |
+| A crafted media file (`.d64`, `.g64`, `.crt`, `.tap`, `.t64`, `.sid`, a snapshot) crashes or misleads the parser | Parsers run in the Worker over typed arrays, check every length and offset against the file's size, and reject a file instead of guessing; a snapshot's versions and hashes are checked before any block is adopted | A valid image can still run any C64 program, which is the product's purpose; the machine has no access beyond its own memory |
+| A hostile page embeds the emulator and sends messages | The embed accepts messages only from `window.parent`, binds to one origin, validates each message's shape and size, and exposes no storage: an embed cannot read the ROMs stored on the site | The host controls what the embed runs, as intended |
+| Another window posts messages to the embed | `event.source` and the bound origin are checked on every message | — |
+| A user's ROM images leak | ROMs stay in the browser's storage and the Worker's memory; the site has no server side and sends no request with user data | A browser extension or the host of an embed can read what the user gives it |
+| A fetched input changes upstream (test data, Open ROMs, Tank Wars, wasi-sdk, VirtualC64) | Every fetch is pinned to a commit or release and checked against a SHA-256 in a committed lock file | The first hash is trusted when it is recorded |
+| The SID module is given a bad log | The wrapper bounds the entry count, register and index; a WebAssembly module cannot reach memory outside its own | A wrong sound |
+| Shared memory widens side-channel attacks | The page gets `SharedArrayBuffer` only when it is cross-origin isolated, which is what the two headers are for | — |
+| The site is framed to trick clicks | Only `/embed/` is meant for framing; it holds no account, no stored ROM and no setting worth a click | The main page can be framed too, since GitHub Pages sets no frame policy |
+
+## Failure Modes
+
+| Failure | Impact | Detection | Response |
+| --- | --- | --- | --- |
+| The isolation headers are missing | No `SharedArrayBuffer` | `crossOriginIsolated` is false | The page runs on the transfer path and the panel shows it; the deploy story's check fails on the live site |
+| WebAssembly or the JIT is blocked, as in Lockdown Mode | No SID; a slow core | `typeof WebAssembly`, and instantiating the SID module fails | The page says what is blocked and why the emulator cannot start |
+| The AudioContext is suspended | No audio clock | `AudioContext.state` | The timer paces the machine until a user gesture starts audio |
+| The device is too slow | Underruns, slow motion | `A_UNDERRUNS`, `S_EMU_US_AVG`, `S_WARNINGS` bit 0 | The page shows a warning and offers to turn the TV look off; emulation is never thinned |
+| The tab is hidden and its timers throttled | The machine stalls | The page's visibility | The page pauses the machine while hidden, by default, and resumes with a cleared ring |
+| The WebGL context is lost | A blank screen | `webglcontextlost` | The presenter rebuilds; the machine keeps running |
+| The CPU executes a jam opcode | The machine halts, as the real one does ([6510-unintended-opcodes.md](../references/6510-unintended-opcodes.md)) | The "CPU jammed" stop reason | `S_RUN_STATE` 3; the page offers a reset |
+| Browser storage is evicted or unavailable | Stored ROMs are gone | The index is empty or a file is missing | The ROM manager asks for the images again; the Open ROMs profile still works |
+| A ROM is an unknown dump | Possibly wrong behaviour | SHA-1 not in the table | A warning that never blocks |
+| A fetch of pinned data fails or its hash differs | A build or a test cannot run | The fetch script's exit code | The build fails; a test that needs the data fails, never skips |
+| ROM secrets or `C64_ROMS` are missing | ROM tests cannot run | The variable is empty | Those tests are skipped with a message, never failed |
+| The oracle does not build on a platform | No comparison there | CMake's exit code | The oracle story proves the build on Linux and Windows before any step depends on it |
+
+## Decisions
+
+Every decision is a record in [docs/decisions/](../decisions/README.md), linked from the Summary. Two decisions of the
+brief have no record of their own, because they follow the template's:
+
+- **D1. The front end** is Vite, React, MUI and strict TypeScript, as the template's
+  [ADR-0095](../decisions/project-template/0095-a-web-frontend-uses-typescript-react-and-mui-and-a-documentation-site-uses-starlight.md)
+  sets for every NCode web front end. It depends on the core's typed API and protocol, never on a chip.
+- **D2. The repository layout** is the pnpm workspace of section 1, with tooling as Node `.mjs` scripts under
+  `tools/`, as the template's
+  [ADR-0021](../decisions/project-template/0021-tooling-is-written-in-nodejs-then-go-then-powershell.md) says.
+
+## Open Questions
+
+- **Q1.** Does the embed page also need `Cross-Origin-Resource-Policy: cross-origin`, so that a cross-origin isolated
+  host page can frame it at all? [ADR-1004](../decisions/1004-the-site-is-github-pages-behind-cloudflare-which-adds-the-isolation-headers.md)
+  says how it is settled.
+- **Q2.** Which VICE files carry "or any later version"? Only the files whose headers a summary quotes are known to;
+  [ADR-1009](../decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md) gates each port on its file.
+- **Q3.** Under which terms may the Colodore and Pepto colour values be shipped?
+  [palettes.md](../references/palettes.md) finds none stated;
+  [ADR-1006](../decisions/1006-the-core-outputs-palette-indexes-and-webgl2-draws-them.md) says what the lookups do
+  meanwhile.
+- **Q4.** Does VirtualC64's core build with MSVC, and how is it stepped synchronously? E1's oracle story answers both.
+- **Q5.** The 1541's clock and the crystal divisors against a primary source: E6's kickoff.
+
+## Rollout and Phases
+
+Each phase is an epic; [ROADMAP.md](../../ROADMAP.md) links each one and its issue lists its stories.
+
+| Epic | Delivers | Builds from this document |
+| --- | --- | --- |
+| E1. Foundation and the CPU | The workspace and CI, the clock, scheduler and bus, the state layout, the 6510, the test-data fetch, the headless runner, the oracle on the CPU, the benchmark | Sections 1 to 3, 4.5, 11, 12 |
+| E2. The C64 without pixels | PLA, processor port, CIAs, keyboard, ROM manager, the VIC-II's timing core, the whole-machine oracle | Sections 2, 9, 11 |
+| E3. The VIC-II on PAL | Graphics, the Worker and both transports, the presenter, the deploy, the first page | Sections 4, 5, 8 |
+| E4. Sound and input | The SID module, the ring, pacing and drift, input, the library and the Open ROMs profile | Sections 4.1, 4.3, 6, 7, 9 |
+| E5. NTSC and chip revisions | The other VIC-II models and the 6526A | Section 4.2 |
+| E6. The true 1541 | The drive on its own clock, GCR, the serial bus | Section 2.1 |
+| E7. Media | Tape, cartridges, REU and GeoRAM, the SID player | Sections 3, 5 |
+| E8. Polish | Snapshots and rewind, the TV look, settings, offline use, the embedding API | Sections 4.5, 8, 10 |
+| E9. Compatibility long tail | The full test programs and the compatibility list | Section 11 |
+
+## References
+
+- [The original brief](emulator-prompt.md).
+- The source summaries in [docs/references/](../references/), each cited where it is used.
+- The decision records in [docs/decisions/](../decisions/README.md), ADR-1000 to ADR-1016.
+- The template's records [ADR-0015](../decisions/project-template/0015-a-pre-release-project-describes-the-product-as-it-is.md),
+  [ADR-0021](../decisions/project-template/0021-tooling-is-written-in-nodejs-then-go-then-powershell.md),
+  [ADR-0027](../decisions/project-template/0027-source-files-carry-a-copyright-and-spdx-license-header.md) and
+  [ADR-0095](../decisions/project-template/0095-a-web-frontend-uses-typescript-react-and-mui-and-a-documentation-site-uses-starlight.md).
