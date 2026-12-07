@@ -24,7 +24,7 @@ As designed, and built epic by epic:
 
 ## Status
 
-The design is written and the emulator is not. The repository holds the design documents, the decision records, the source summaries in [docs/references/](docs/references.md) the lookup tables in [docs/lookups/](docs/lookups/README.md) with their tests, and the workspace the emulator is built in, whose packages are empty. [ROADMAP.md](ROADMAP.md) lists the nine epics that build it, each with its issue.
+The design is written and the emulator is not. The repository holds the design documents, the decision records, the source summaries in [docs/references/](docs/references/), the lookup tables in [docs/lookups/](docs/lookups/README.md) with their tests, and the workspace the emulator is built in, whose packages hold no emulator code: only their manifests and, in `core`, `web` and `embed`, an entry module and its build settings. [ROADMAP.md](ROADMAP.md) lists the nine epics that build it, each with its issue.
 
 ## Site
 
