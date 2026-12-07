@@ -16,8 +16,6 @@ import {
   CLK_SIZE,
   CLK_VERSION,
   CPU_FOURCC,
-  CPU_SIZE,
-  CPU_VERSION,
   SLOT_COUNT,
 } from '../../packages/core/src/state/layout.ts';
 
@@ -57,7 +55,9 @@ describe('Clock', () => {
   });
 
   it('refuses a block of another kind', () => {
-    expect(() => new Clock(createBlock(CPU_FOURCC, CPU_VERSION, CPU_SIZE), new Recorder())).toThrow();
+    expect(() => new Clock(createBlock(CPU_FOURCC, CLK_VERSION, CLK_SIZE), new Recorder())).toThrow(
+      /block is 'CPU ', expected 'CLK '/,
+    );
   });
 
   it('dispatches due slots in ascending slot order', () => {
