@@ -4,7 +4,7 @@
 
 1. **6510 datasheet** (Commodore Semiconductor Group, see `6510-cpu.md`): "An 8-bit Bi-Directional I/O Port is located on-chip with the Output Register at Address 0001 and the Data-Direction Register at Address 0000."
 2. **64doc** section "Memory Management" (West/Makela, 1994-06-03): <https://ftp.funet.fi/pub/cbm/documents/chipdata/64doc>. Licence UNCONFIRMED.
-3. **VICE source** (header: "This program is free software; you can redistribute it and/or modify it..."; the GPL version/"or later" clause was not seen, UNCONFIRMED): `vice/src/c64/c64mem.c` and `vice/src/c64/c64.h` from the VICE-Team svn mirror, <https://github.com/VICE-Team/svn-mirror/tree/main/vice/src/c64>, fetched 2026-12-06 (revision not recorded: UNCONFIRMED which commit). These are an emulator authors' calibration, "not Commodore specifications".
+3. **VICE source** (header: "This program is free software; you can redistribute it and/or modify it..."; this fetch did not show the "or later" clause; at tag 3.10.0, `c64mem.c` carries "either version 2 of the License, or (at your option) any later version" by the audit in `vice.md`, and `c64.h` is outside that audit): `vice/src/c64/c64mem.c` and `vice/src/c64/c64.h` from the VICE-Team svn mirror, <https://github.com/VICE-Team/svn-mirror/tree/main/vice/src/c64>, fetched 2026-12-06 (revision not recorded: UNCONFIRMED which commit). These are an emulator authors' calibration, "not Commodore specifications".
 4. Bauer VIC article section 4 (see `vic-ii-bauer.md`): reading/writing `$00/$01` via the VIC.
 5. Secondary: code198x "6510: The C64's Custom Core" <https://code198x.com/vault/hardware/6510/> (summary of VICE comments; not primary). It cites Sheldon Leemon, *Mapping the Commodore 64* (COMPUTE!, 1984), pp. 1-3: locations 0 and 1 (D6510, R6510), bits 6 and 7 "Not connected".
 
@@ -25,7 +25,7 @@ CPU reads/writes of `$0000/$0001` (never reach RAM; reads return port registers)
 | out | P1 | HIRAM |
 | out | P0 | LORAM |
 
-"The default value of the DDR register is $2F, so all lines except Cassette sense are outputs. The default PR value is $37 (Datassette motor stopped, and all three memory management lines high). If you turn any memory management line to input, the external pull-up resistors make it to look like it is outputting logical '1'. ... Pulling the -RESET line low resets all Peripheral lines to inputs, thus setting all three processor-driven memory management lines to logical '1' level." (Note: the 64doc lines that say "Pulling RESET resets all lines to inputs" means DDR reads 0 after reset; then the Kernal sets `$00=$2F`, `$01=$37`. Whether `$01` reads $37 right after reset before the Kernal runs: UNCONFIRMED.)
+"The default value of the DDR register is $2F, so all lines except Cassette sense are outputs. The default PR value is $37 (Datassette motor stopped, and all three memory management lines high). If you turn any memory management line to input, the external pull-up resistors make it to look like it is outputting logical '1'. ... Pulling the -RESET line low resets all Peripheral lines to inputs, thus setting all three processor-driven memory management lines to logical '1' level." (By 64doc, a reset makes every port line an input, and `$2F` and `$37` are the defaults; what `$01` reads right after a reset, before the KERNAL runs, is UNCONFIRMED, as under Open items.)
 
 "The 8502 processor, which is used in the Commodore 128, has seven Peripheral lines in its I/O port." (Not relevant to C64.)
 

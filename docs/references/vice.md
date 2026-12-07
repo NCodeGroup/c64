@@ -14,8 +14,8 @@
 
 ## Licence
 
-- `vice/COPYING` is the GNU GPL, "Version 2, June 1991". The brief says GPL-2.0-or-later; the COPYING text alone does not say "or later" (per-file notices not checked: UNCONFIRMED). GitHub reports no SPDX licence for the repo.
-- Consequence: do not copy VICE code into the emulator. Use it as a behavioural oracle: run it, compare exit codes, traces and screenshots, and read it for understanding only.
+- `vice/COPYING` is the GNU GPL, "Version 2, June 1991", and does not itself say "or later"; GitHub reports no SPDX licence for the repo. Each source file's own header decides: the audit under "Licence clause per file (tag 3.10.0)" below found "either version 2 of the License, or (at your option) any later version" in all 526 files it read.
+- Consequence: a file the audit covers may be ported into the emulator, under the per-file rule of [ADR-1009](../decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md) as [ADR-1019](../decisions/1019-the-audit-of-vices-source-headers-meets-the-per-file-licence-check.md) applies it; a file outside the audit has its header read first, and a file without the clause is never ported. VICE is also run as an oracle and read for understanding, as the next section says.
 
 ## What the emulator uses it for
 
