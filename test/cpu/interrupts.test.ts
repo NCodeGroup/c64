@@ -147,3 +147,113 @@ describe('IRQ and NMI', () => {
     expect(cpu.nmiSeen).toBe(1);
   });
 });
+
+describe('where the poll differs', () => {
+  it("delays an IRQ first seen in a taken branch's second cycle by one instruction", () => {
+    const { lines, cpu } = boot([0x90, 0x00, 0xea, 0xea]);
+    run(cpu, 1);
+    lines.irqLine = IRQ_CIA1;
+    run(cpu, 2);
+    expect(cpu.state).toBe(FETCH);
+    expect(cpu.doIrq).toBe(0);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_FETCH);
+    expect(cpu.addr).toBe(0x0202);
+    run(cpu, 1);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_READ);
+    expect(cpu.addr).toBe(0x0203);
+  });
+
+  it("takes an IRQ seen before a taken branch's second cycle after the branch", () => {
+    const { lines, cpu } = boot([0x90, 0x00, 0xea, 0xea]);
+    lines.irqLine = IRQ_CIA1;
+    run(cpu, 3);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_READ);
+    expect(cpu.addr).toBe(0x0202);
+    expect(cpu.state).toBe(0x1012);
+  });
+
+  it("polls again in a page-crossing branch's fourth cycle", () => {
+    const { lines, cpu } = boot([0x90, 0x01], 0x02fd);
+    run(cpu, 2);
+    lines.irqLine = IRQ_CIA1;
+    run(cpu, 2);
+    expect(cpu.addr).toBe(0x0200);
+    expect(cpu.pc).toBe(0x0300);
+    expect(cpu.doIrq).toBe(1);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_READ);
+    expect(cpu.addr).toBe(0x0300);
+    expect(cpu.state).toBe(0x1012);
+  });
+
+  it('lets CLI take effect one instruction late', () => {
+    const { lines, cpu } = boot([0x58, 0xea, 0xea], 0x0200, 0x04);
+    lines.irqLine = IRQ_CIA1;
+    run(cpu, 2);
+    expect(cpu.p & 0x04).toBe(0);
+    expect(cpu.doIrq).toBe(0);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_FETCH);
+    expect(cpu.addr).toBe(0x0201);
+    run(cpu, 1);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_READ);
+    expect(cpu.addr).toBe(0x0202);
+  });
+
+  it('lets SEI take effect one instruction late', () => {
+    const { bus, lines, cpu } = boot([0x78, 0xea], 0x0200, 0);
+    lines.irqLine = IRQ_CIA1;
+    run(cpu, 2);
+    expect(cpu.p & 0x04).toBe(0x04);
+    expect(cpu.doIrq).toBe(1);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_READ);
+    expect(cpu.addr).toBe(0x0201);
+    run(cpu, 6);
+    expect(bus.ram[0x01fb]).toBe(0x24);
+    expect(cpu.pc).toBe(0x0300);
+  });
+
+  it("polls in PLP's last cycle before P is pulled", () => {
+    const first = boot([0x28, 0xea, 0xea], 0x0200, 0x04);
+    first.bus.ram[0x01fe] = 0x00;
+    first.lines.irqLine = IRQ_CIA1;
+    run(first.cpu, 4);
+    expect(first.cpu.p).toBe(0);
+    expect(first.cpu.doIrq).toBe(0);
+    run(first.cpu, 1);
+    expect(first.cpu.kind).toBe(KIND_FETCH);
+    expect(first.cpu.addr).toBe(0x0201);
+
+    const second = boot([0x28, 0xea, 0xea], 0x0200, 0);
+    second.bus.ram[0x01fe] = 0x04;
+    second.lines.irqLine = IRQ_CIA1;
+    run(second.cpu, 4);
+    expect(second.cpu.p).toBe(0x04);
+    expect(second.cpu.doIrq).toBe(1);
+    run(second.cpu, 1);
+    expect(second.cpu.kind).toBe(KIND_READ);
+    expect(second.cpu.addr).toBe(0x0201);
+  });
+
+  it("polls in RTI's last cycle with the I it pulled", () => {
+    const { bus, lines, cpu } = boot([0x40], 0x0200, 0x04);
+    cpu.s = 0xfa;
+    bus.ram[0x01fb] = 0x00;
+    bus.ram[0x01fc] = 0x00;
+    bus.ram[0x01fd] = 0x05;
+    lines.irqLine = IRQ_CIA1;
+    run(cpu, 6);
+    expect(cpu.pc).toBe(0x0500);
+    expect(cpu.p).toBe(0);
+    expect(cpu.doIrq).toBe(1);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_READ);
+    expect(cpu.addr).toBe(0x0500);
+    expect(cpu.state).toBe(0x1012);
+  });
+});
