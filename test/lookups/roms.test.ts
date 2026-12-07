@@ -49,13 +49,15 @@ describe('ROM_DUMPS', () => {
 describe('the local ROM folder', () => {
   const folder = process.env['C64_ROMS'];
 
-  it.skipIf(!folder)('holds only known dumps', () => {
-    for (const name of ['kernal.bin', 'basic.bin', 'chargen.bin', 'dos1541.bin']) {
-      const path = join(folder ?? '', name);
-      if (!existsSync(path)) {
-        continue;
-      }
-      const sha1 = createHash('sha1').update(readFileSync(path)).digest('hex');
+  const names = ['kernal.bin', 'basic.bin', 'chargen.bin', 'dos1541.bin'];
+
+  it.skipIf(!folder)('holds the four files, each a known dump (skipped where C64_ROMS is unset)', () => {
+    const missing = names.filter((name) => !existsSync(join(folder ?? '', name)));
+    expect(missing, `missing from ${folder}`).toEqual([]);
+    for (const name of names) {
+      const sha1 = createHash('sha1')
+        .update(readFileSync(join(folder ?? '', name)))
+        .digest('hex');
       const known = ROM_DUMPS.some((row) => row.sha1 === sha1);
       expect(known, `${name} has an unknown SHA-1: ${sha1}`).toBe(true);
     }
