@@ -15,15 +15,15 @@ The epics are in the order they start. An epic's stories are in its issue alone,
 
 | Epic | Outcome | Depends on | Issue |
 | --- | --- | --- | --- |
-| E1. Foundation and the CPU | The workspace, tooling and CI; the master clock, scheduler, bus and state layout; a 6510 that passes SingleStepTests and Dormann's functional test; the reference oracle comparing the CPU's trace with VirtualC64's; the benchmark | — | Issue: to be linked |
-| E2. The C64 without pixels | The machine boots headless to READY on the user's ROMs: PLA and banking, the processor port, both CIAs, the keyboard matrix, and the VIC-II's raster and bus timing on the 6569. Lorenz's suite passes, and the oracle compares the whole machine without pixels | E1 | Issue: to be linked |
-| E3. The VIC-II on PAL | The 6569's graphics, sprites and border, exact to the cycle; the emulator in a Worker; the WebGL2 presenter; the first page at `https://c64.ncode.io/`, which plays a `.prg`. VICE's VIC-II test programs pass | E2 | Issue: to be linked |
-| E4. Sound and input | The SID in WebAssembly, audio that paces the machine with no crackle, the keyboard, joysticks, gamepads and touch, and a library of free programs: C64 Tank Wars plays on the site in one click | E3 | Issue: to be linked |
-| E5. NTSC and chip revisions | The 6567R8, 6567R56A, 8565 and 8562 and the 6526A; the test programs pass on every model | E4 | Issue: to be linked |
-| E6. The true 1541 | The drive's own 6502 and VIAs on their own clock, GCR, `.d64` and `.g64`, and serial bus timing. VICE's drive tests pass, and fast loaders and protected disks work | E2, and E4 for the page | Issue: to be linked |
-| E7. Media | The Datasette with `.tap` and `.t64`, cartridges, the REU and GeoRAM, and the `.sid` player | E6 | Issue: to be linked |
-| E8. Polish | Snapshots and rewind, the TV look and frame, palettes and settings, offline use, and the embedding API with a demo page | E4 | Issue: to be linked |
-| E9. Compatibility long tail | Every VICE test program and every entry of the compatibility list passes or has a recorded reason; the page is accessible and meets its frame-time budget on the weakest target devices | E4, then every epic as it closes | Issue: to be linked |
+| E1. Foundation and the CPU | The workspace, tooling and CI; the master clock, scheduler, bus and state layout; a 6510 that passes SingleStepTests and Dormann's functional test; the reference oracle comparing the CPU's trace with VirtualC64's; the benchmark | — | [#4](https://github.com/NCodeGroup/c64/issues/4) |
+| E2. The C64 without pixels | The machine boots headless to READY on the user's ROMs: PLA and banking, the processor port, both CIAs, the keyboard matrix, and the VIC-II's raster and bus timing on the 6569. Lorenz's suite passes, and the oracle compares the whole machine without pixels | E1 | [#5](https://github.com/NCodeGroup/c64/issues/5) |
+| E3. The VIC-II on PAL | The 6569's graphics, sprites and border, exact to the cycle; the emulator in a Worker; the WebGL2 presenter; the first page at `https://c64.ncode.io/`, which plays a `.prg`. VICE's VIC-II test programs pass | E2 | [#6](https://github.com/NCodeGroup/c64/issues/6) |
+| E4. Sound and input | The SID in WebAssembly, audio that paces the machine with no crackle, the keyboard, joysticks, gamepads and touch, and a library of free programs: C64 Tank Wars plays on the site in one click | E3 | [#7](https://github.com/NCodeGroup/c64/issues/7) |
+| E5. NTSC and chip revisions | The 6567R8, 6567R56A, 8565 and 8562 and the 6526A; the test programs pass on every model | E4 | [#8](https://github.com/NCodeGroup/c64/issues/8) |
+| E6. The true 1541 | The drive's own 6502 and VIAs on their own clock, GCR, `.d64` and `.g64`, and serial bus timing. VICE's drive tests pass, and fast loaders and protected disks work | E2, and E4 for the page | [#9](https://github.com/NCodeGroup/c64/issues/9) |
+| E7. Media | The Datasette with `.tap` and `.t64`, cartridges, the REU and GeoRAM, and the `.sid` player | E6 | [#10](https://github.com/NCodeGroup/c64/issues/10) |
+| E8. Polish | Snapshots and rewind, the TV look and frame, palettes and settings, offline use, and the embedding API with a demo page | E4 | [#11](https://github.com/NCodeGroup/c64/issues/11) |
+| E9. Compatibility long tail | Every VICE test program and every entry of the compatibility list passes or has a recorded reason; the page is accessible and meets its frame-time budget on the weakest target devices | E4, then every epic as it closes | [#12](https://github.com/NCodeGroup/c64/issues/12) |
 
 E1 to E4 run in order, and E4's end is the first playable C64. After it, E5 and E6 are independent of each other,
 E7 follows E6, E8 can run beside either, and E9 runs beside everything.
