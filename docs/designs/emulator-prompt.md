@@ -70,8 +70,8 @@ starts the first Fable run.
       `c64.ncode.io`, so nothing else on `ncode.io` changes:
       - a **Configuration Rule** setting SSL to **Full** (not Full (strict), so a lapse in GitHub's
         certificate renewal behind the proxy never takes the site down);
-      - a **Response Header Transform Rule** that sets `Cross-Origin-Opener-Policy: same-origin` and
-        `Cross-Origin-Embedder-Policy: require-corp`.
+      - a **Response Header Transform Rule** that sets `Cross-Origin-Opener-Policy: same-origin`,
+        `Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Resource-Policy: cross-origin`.
 
    Both rules are on Cloudflare's free plan, and need nothing again after this. The deploy story's check then
    confirms the headers on the live site.
@@ -358,9 +358,10 @@ overturn one only with evidence, recording why.
 5. **Hosting:** a static site at `https://c64.ncode.io/`, deployed by the template's own GitHub Pages
    workflow, with GitHub's tooling only: no other deploy tool and no deploy secrets.
    - **The headers:** GitHub Pages can't set response headers, so Cloudflare's proxy in front of it adds
-     `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, through a
-     Response Header Transform Rule set once in Cloudflare's dashboard (One-time setup, step 5). Not
-     `credentialless`: Safari doesn't support it, and Safari on iOS is a target.
+     `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp` and
+     `Cross-Origin-Resource-Policy: cross-origin`, through a Response Header Transform Rule set once in
+     Cloudflare's dashboard (One-time setup, step 5). The third lets an isolated host page frame `/embed/` and
+     load the site's files. Not `credentialless`: Safari doesn't support it, and Safari on iOS is a target.
    - **The fallback:** if the headers are ever missing, the page isn't cross-origin isolated and runs on
      decision 3's fallback, so it slows nothing a visitor would notice and breaks nothing. A
      `coi-serviceworker` is not used: it reloads every first visit and would clash with the offline service
@@ -368,7 +369,7 @@ overturn one only with evidence, recording why.
    - **Same origin only:** every file the page loads comes from `c64.ncode.io`, so `require-corp` blocks
      nothing; a cross-origin resource, such as a library program from GitHub, is copied into the site at
      build time instead.
-   - **Locally:** the Vite dev and preview servers send the same two headers.
+   - **Locally:** the Vite dev and preview servers send the same three headers.
    - **No pull request previews:** GitHub Pages has none; a pull request's site is checked with the local
      preview server.
 6. **Pacing by audio:** the AudioWorklet's clock is the master.
@@ -787,8 +788,8 @@ fits one plan.
     non-isolated fallback.
   - `plan:opus`: the WebGL2 presenter; the first React page, which sets the UI's pattern; the deploy, as
     decision 5 says: the template's GitHub Pages workflow builds and publishes the web app, and the Vite
-    servers send the two headers. Its plan has a step that asks Marcin to move the domain (One-time setup,
-    step 5) and stops until he has. Its acceptance: `https://c64.ncode.io/` returns both headers (checked
+    servers send the three headers. Its plan has a step that asks Marcin to move the domain (One-time setup,
+    step 5) and stops until he has. Its acceptance: `https://c64.ncode.io/` returns all three headers (checked
     with `curl -sI`), and `crossOriginIsolated` is true on the live page. A follow-up in
     `polewskm/c64-tank-wars` points its README at the game's new home in the library.
   - `plan:pattern`: the multicolour and extended-colour modes, following the text and bitmap modes; the

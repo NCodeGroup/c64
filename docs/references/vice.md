@@ -90,3 +90,45 @@ Prerequisites in the readme: VICE installed (petcat, c1541), a C compiler, the `
 
 - The pass/fail contract is portable: a write-only register at $D7FF that ends the run with the written value ($00 pass, $FF fail) and reports the cycle count; compare screenshots to `references/<test>.prg.png` (pepto palette).
 - Test sources are mostly assembled; many ship as ready `.prg`/`.d64`/`.crt`. Per-test licences are not uniform: UNCONFIRMED. Treat binaries as test inputs only and check before redistributing.
+
+## Licence clause per file (tag 3.10.0)
+
+Method: the first 3000 bytes (about 40 lines) of every `.c`, `.h`, `.cc`, `.cpp` file in the groups below were fetched from `raw.githubusercontent.com/VICE-Team/svn-mirror/4d283a2e7dd59b7e378524878e81ecc7826b700c/vice/src/...` and matched for the clause text. Paths below are relative to `vice/src/`. 526 files were read; none failed to fetch. Not covered: non-source data files (ROM images, `.inc`/`.s` assembly if any, `Makefile.am`, resid's `AUTHORS`/`README`/`NEWS`, the top-level `vice/COPYING` and `vice/README`).
+
+Result: all 526 files carry the same GNU GPL clause, "either version 2 of the License, or (at your option) any later version" (OR_LATER), with the old FSF address "59 Temple Place, Suite 330, Boston, MA 02111-1307 USA". No file says "version 2 only", GPL-3, or has no header. Two header families exist:
+
+- 490 files (all VICE-authored ones): "This file is part of VICE, the Versatile Commodore Emulator. See README for copyright notice." They carry no copyright year or holder line; the holders are the "Written by" authors listed in the header, and the copyright notice is in `vice/README`. The "Copyright line" column below therefore gives those authors.
+- 36 files (reSID and reSID-DTV): their own header, "Copyright (C) 2010 Dag Lem <resid@nimrod.no>" (reSID; `voice.cc` says 2004) or "Copyright (C) 2004 Dag Lem" (reSID-DTV), then the same OR_LATER clause.
+
+| Path (group) | Files | Clause | Copyright line / "Written by" |
+|---|---|---|---|
+| `6510core.c`, `6510core.h` | 2 | OR_LATER | Ettore Perazzoli, Andreas Boose |
+| `core/ciacore.c`, `core/ciatimer.c` | 2 | OR_LATER | Andre Fachat |
+| `core/viacore.c` | 1 | OR_LATER | Andre Fachat, Andreas Boose, Olaf Seibert |
+| `c64/c64mem.c`, `c64mem.h`, `c64memsc.c` | 3 | OR_LATER | Andreas Boose, Ettore Perazzoli, Marco van den Heuvel |
+| `c64/c64meminit.*`, `c64memlimit.*`, `c64pla.*` | 6 | OR_LATER | Andreas Boose, Marco van den Heuvel |
+| `c64/c64memrom.*`, `c64memsnapshot.*` | 4 | OR_LATER | Andreas Boose (snapshot .c also Ettore Perazzoli) |
+| `c64/c64cia1.c`, `c64cia2.c` | 2 | OR_LATER | Andre Fachat, Ettore Perazzoli, Andreas Boose, Marco van den Heuvel |
+| `c64/c64cia.h` | 1 | OR_LATER | Andre Fachat |
+| `viciisc/*` (VIC-II cycle-exact, x64sc) | 30 | OR_LATER | mostly Andreas Boose, Ettore Perazzoli, Daniel Kahlin, Hannu Nuotio; also Gunnar Ruthenberg, John Selck |
+| `vicii/*` (VIC-II, x64) | 31 | OR_LATER | mostly Andreas Boose, Ettore Perazzoli; also Gunnar Ruthenberg, John Selck, Hannu Nuotio, Daniel Kahlin, Marco van den Heuvel |
+| `drive/*` (recursive: `iec`, `iecieee`, `ieee`, `iec128dcr`, `c64exp`, `plus4exp`, `rotation.*`, `drive.c`, VIAs, WD1770, ...) | 119 | OR_LATER | mostly Andreas Boose; also Andre Fachat, Kajtar Zsolt, groepaz, Ettore Perazzoli, Daniel Sladic, Andreas Dehmel, Roberto Muscedere |
+| `drive/rotation.c` | 1 | OR_LATER | Andreas Boose; "1541 circuitry simulation code by" Istvan Fabian; Benjamin 'BeRo' Rosseaux; "GCR Hardware tests by" (names truncated in my read) |
+| `gcr.c`, `gcr.h` (outside `drive/`) | 2 | OR_LATER | Andreas Boose, Daniel Sladic, Kajtar Zsolt; `gcr.h` also Robert McIntyre, Benjamin 'BeRo' Rosseaux |
+| `iecbus/iecbus.c`, `iecbus/iecbus.h`, `iecbus.h` | 3 | OR_LATER | Andreas Boose (`iecbus.h` has no "Written by" block) |
+| `diskimage/*` (incl. `fsimage-p64.*` by Benjamin 'BeRo' Rosseaux, `fsimage-dxx.*` by Kajtar Zsolt) and `diskimage.h` | 22 | OR_LATER | mostly Andreas Boose |
+| `vdrive/*` | 18 | OR_LATER | Andreas Boose; also Ingo Korb, Roberto Muscedere |
+| `tape/*` | 10 | OR_LATER | Andreas Boose, Ettore Perazzoli, Andreas Matthies, Compyx, David Hansel |
+| `sid/*` (VICE's SID wrappers, `resid.cc`, `fastsid.c`, `sid.c`, ...) | 19 | OR_LATER | Andreas Boose, Marco van den Heuvel, Teemu Rantanen, Ettore Perazzoli, Michael Schwendt, Dag Lem, Dirk Jagdmann, HardSID Support |
+| `resid/*` (reSID) | 21 | OR_LATER | Copyright (C) 2010 Dag Lem (`voice.cc`: 2004) |
+| `resid-dtv/*` (reSID-DTV) | 15 | OR_LATER | Copyright (C) 2004 Dag Lem |
+| `c64/cart/*` | 221 | OR_LATER | one clause text throughout (OR_LATER, 59 Temple Place); authors mostly Marco van den Heuvel, groepaz/Groepaz/Groepaz-Hitmen, Andreas Boose, Andre Fachat, Roberto Muscedere, Thomas Winkler; all have "See README for copyright notice" |
+
+Note on the `resid/*` row: all 36 reSID and reSID-DTV files read have the Dag Lem copyright line and the OR_LATER clause.
+
+The distinct clause texts found in `c64/cart/*` are one: "This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation; either version 2 of the License, or (at your option) any later version." plus the 59 Temple Place address. A few files wrap the lines differently (for example `c64/cart/uc1.c` splits "published by / the Free Software Foundation") but the words are the same.
+
+### Files not OR_LATER or not read
+
+- None found. All 526 files read from the pinned commit were OR_LATER; no "version 2 only", GPL-3 or headerless file was seen in the groups listed.
+- UNCONFIRMED: files beyond the first 40 lines are not checked (a licence note lower in a file would be missed); non-source files in these directories (data, ROM images, assembly) were not read; `vice/README` (the copyright holders list the headers point to) and `vice/COPYING` were not read, so the full set of copyright holders and any whole-project licence exceptions are UNCONFIRMED; `src/arch/*` and other directories were out of scope; the status of ROM images (Commodore firmware, not VICE-authored) is UNCONFIRMED here and is not covered by these headers.

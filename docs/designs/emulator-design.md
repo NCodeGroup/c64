@@ -788,7 +788,7 @@ the same workload in the Worker, for the device measurements.
 | A user's ROM images leak | ROMs stay in the browser's storage and the Worker's memory; the site has no server side and sends no request with user data | A browser extension or the host of an embed can read what the user gives it |
 | A fetched input changes upstream (test data, Open ROMs, Tank Wars, wasi-sdk, VirtualC64) | Every fetch is pinned to a commit or release and checked against a SHA-256 in a committed lock file | The first hash is trusted when it is recorded |
 | The SID module is given a bad log | The wrapper bounds the entry count, register and index; a WebAssembly module cannot reach memory outside its own | A wrong sound |
-| Shared memory widens side-channel attacks | The page gets `SharedArrayBuffer` only when it is cross-origin isolated, which is what the two headers are for | — |
+| Shared memory widens side-channel attacks | The page gets `SharedArrayBuffer` only when it is cross-origin isolated, which is what the COOP and COEP headers are for | — |
 | The site is framed to trick clicks | Only `/embed/` is meant for framing; it holds no account, no stored ROM and no setting worth a click | The main page can be framed too, since GitHub Pages sets no frame policy |
 
 ## Failure Modes
@@ -823,8 +823,8 @@ brief have no record of their own, because they follow the template's:
 ## Open Questions
 
 - **Q1.** Does the embed page also need `Cross-Origin-Resource-Policy: cross-origin`, so that a cross-origin isolated
-  host page can frame it at all? [ADR-1004](../decisions/1004-the-site-is-github-pages-behind-cloudflare-which-adds-the-isolation-headers.md)
-  says how it is settled.
+  host page can frame it at all? Decided: [ADR-1004](../decisions/1004-the-site-is-github-pages-behind-cloudflare-which-adds-the-isolation-headers.md);
+  the site sends it with the two isolation headers.
 - **Q2.** Which VICE files carry "or any later version"? Only the files whose headers a summary quotes are known to;
   [ADR-1009](../decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md) gates each port on its file.
 - **Q3.** Under which terms may the Colodore and Pepto colour values be shipped?
