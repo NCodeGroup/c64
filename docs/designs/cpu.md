@@ -79,6 +79,10 @@ the pins the summaries record. What was found is cited below as "read at the pin
   `02.json`, `6b.json`, `8b.json`, `93.json`, `9b.json`, `9c.json`, `9e.json`, `9f.json`, `ab.json` and `bb.json`, and
   the first 300,000 bytes of each of the 256 files, 186,553 tests in all.
 
+[peddle.md](../references/peddle.md), [6510-cpu.md](../references/6510-cpu.md) and
+[singlestep-tests.md](../references/singlestep-tests.md) quote what was read and measured there, each in a section of
+its own, so a plan cites them rather than this document.
+
 ## Design
 
 ### 1. Shape
@@ -813,16 +817,14 @@ in [vice-testprogs.md](../references/vice-testprogs.md).
 
 ### Requests to other documents
 
-Three of this document's findings are recorded where they belong:
+Four of this document's findings are recorded where they belong:
 [ADR-1017](../decisions/1017-the-6510-is-ported-from-peddle.md) says the CPU is ported from Peddle, whose table
 holds micro-instruction numbers; [ADR-1018](../decisions/1018-in-scope-cpu-a-singlesteptests-file-is-evidence-for-a-skip.md)
-accepts a SingleStepTests file as the evidence of a skip in scope `cpu`; and
+accepts a SingleStepTests file as the evidence of a skip in scope `cpu`;
 [the whole design](emulator-design.md#112-the-trace-format), section 11.2, carries the two trace rules of
-section 11 here. One request is open:
-
-1. **The summaries** [peddle.md](../references/peddle.md), [6510-cpu.md](../references/6510-cpu.md) and
-   [singlestep-tests.md](../references/singlestep-tests.md) should quote what was read at the pin for this document:
-   Peddle's executor and its constants, 64doc's opcode matrix, and the JAM tests' bus pattern.
+section 11 here; and [peddle.md](../references/peddle.md), [6510-cpu.md](../references/6510-cpu.md) and
+[singlestep-tests.md](../references/singlestep-tests.md) quote what was read at the pin: Peddle's executor and its
+constants, 64doc's opcode matrix, and the JAM tests' bus pattern. No request is open.
 
 ## Rollout and Phases
 
