@@ -687,7 +687,7 @@ decimal, then one group per column set, each introduced by its letter:
 | Group | Fields | Meaning |
 | --- | --- | --- |
 | `b` (bus), every line | `k` | `r` read, `w` write, `s` opcode fetch, `h` the CPU is held by RDY and made no access, `j` the CPU is jammed |
-| | `addr` (4), `data` (2) | The CPU's address bus, and the byte read or written; `data` is `--` for `h` and `j` |
+| | `addr` (4), `data` (2) | The CPU's address bus, and the byte read or written; `data` is `--` for `h` and `j`, and `addr` follows the two rules below the table |
 | | `lines` (2) | At the cycle's end: bit 0 IRQ asserted, bit 1 NMI asserted, bit 2 BA low, bit 3 the VIC-II holds the bus in phase 2 |
 | `c` (CPU), only on `s` lines | `pc` (4), `a`, `x`, `y`, `s`, `p` (2 each) | The registers as the instruction about to be fetched finds them; `pc` equals `addr`. Bits 4 and 5 of `p` are written as 1. |
 | `v` (VIC-II) | `raster` (3), `linecycle` (2), `irqs` (2) | The raster counter and `$D019` as a read at this cycle's end returns them, and the cycle within the line, from 1 |
@@ -698,6 +698,16 @@ Registers appear only at instruction boundaries because the two emulators may up
 inside an instruction while agreeing on every bus access and on the state between instructions
 ([6510-cpu.md](../references/6510-cpu.md) describes the overlap of an instruction's last cycle with the next fetch).
 Scope `cpu` has the groups `b` and `c`. Pixels are never in a trace; from E3 they are compared by screenshot.
+
+Two rules belong to the trace writer, the same in both emulators, so that the two CPUs, which differ in what they do
+in these cycles, write the same lines ([the CPU design](cpu.md#11-the-trace), section 11):
+
+- **An `h` line's address is the waiting read's.** A held CPU makes no access, so the writer keeps `h` lines back
+  and fills in their `addr` from the next line that is not `h`, the read that was waiting. An `h` line still waiting
+  when the trace ends is written with `----`.
+- **A `j` line is `j ffff --`,** from cycle 2 of a JAM opcode until reset, whatever the bus shows: the oracle's CPU
+  makes no access after a JAM opcode's fetch, and this CPU makes the reads SingleStepTests records
+  ([the CPU design](cpu.md#95-jam), section 9.5).
 
 Example, scope `cpu`:
 

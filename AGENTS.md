@@ -14,6 +14,7 @@ For an agent working for someone without write access to this repository. First 
 
 - @.github/instructions/project-template.instructions.md — the plan-then-execute workflow and base conventions, from the project template. Template updates replace it; never edit it. To change one of its rules, override it below or in a listed file.
 - `docs/decisions/` — this project's architecture decision records, and in `project-template/` the template's; read the ones a change touches before deciding otherwise.
+- [docs/designs/emulator-prompt.md](docs/designs/emulator-prompt.md) — the project's original brief, to read when a task needs its background. The decision records, the design documents in `docs/designs/` and this file override it wherever they differ, and its "Running E0" section is history, never to be run again.
 - Project instruction files: add one line for each, `@<path> — what it covers`.
 
 ## Commands
@@ -42,10 +43,34 @@ How `/ship-plan` lands a reviewed plan. `integrate`: `pull-request` pushes the p
 - review-bots: ncode-review
 - max-review-rounds: 3
 - board: none
-- planning: none
+- planning: NCodeGroup/planning
 - prelude: ./.template/Use-Node.ps1
 - template-feedback: NCodeGroup/project-template
 
+## Model routing and Fable budget
+
+Which model plans what, for every session in every tool ([ADR-1016](docs/decisions/1016-fable-plans-the-timing-critical-stories-through-the-fable-planner-agent.md)). It overrides the template's ADR-0097 in one part: a `plan:fable` story is planned and re-planned on Fable, not on Opus. Everything else is as ADR-0097 says: planning and re-planning on Opus, every other stage on Sonnet, and a coordinating command started on Sonnet.
+
+- **Tiers.** Every story carries one label, set when its epic's stories are written:
+  - `plan:fable`: design that is timing-critical or that every later epic builds on, where a wrong choice is expensive to undo: the clock, bus and state layout; the reference oracle; the VIC-II's raster and bus timing, sprites and border; the Worker and shared-memory protocol; the SID's catch-up; the audio pacing and drift control; the 1541's GCR, rotation and serial bus timing; the kickoff story of E2, E3, E4 and E6, which writes the epic's design documents; anything that changes a decision record.
+  - `plan:opus`: work whose design a port, the oracle or an earlier design document mostly settles, such as tooling, a chip's port, a page, a file format's first reader, or a compatibility bug.
+  - `plan:pattern`: another member of a family an earlier plan set the pattern for. Its issue has a line `Pattern plan: docs/plans/<family>-<name>.md` naming the example, and its plan follows the example.
+- **Example plans.** The planner of a family's first story also writes the finished plan as `docs/plans/<family>-<name>.md`, with a note on what changes from one member to the next; the plan's first step commits it.
+- **A tier is raised, never lowered.** A `plan:pattern` story that doesn't fit its example is relabelled `plan:opus` and planned fully. A `plan:opus` story that needs a timing-critical design or a change to a decision record is relabelled `plan:fable`, and its session stops and names the runbook.
+- **Fable** plans only through the `fable-planner` agent, `.claude/agents/fable-planner.md`, started by a Sonnet session in Claude Code that follows `docs/runbooks/fable-story.md`, to plan and run one `plan:fable` story, or `docs/runbooks/fable-replan.md`, to re-plan one step. Never through a `/` command, and never as a session's own model. Only Claude Code has Fable: a session in another tool does everything but plan a `plan:fable` story.
+- **Opus** plans `plan:opus` and `plan:pattern` stories, through the planning stages of the built-in commands: `/plan-issue`, `/decompose-issue`, `/replan-step`, and the planning inside `/run-issues`, `/run-issues-all-in`, `/run-epic`, `/address-feedback` and `/run-feedback`.
+- **Sonnet** runs everything else: each coordinating session, the `plan-executor` agent, reviews, landing, feedback passes, source summaries, context packs, issue filing and the ledger.
+- **A model that isn't available** stops the session, which says which model is missing. Nothing is planned on a weaker model to get around a limit, and when the week's Fable allowance is spent, Fable's stories and re-plans wait for the next week.
+- **`/run-issues`, `/run-issues-all-in` and `/run-epic`** plan on Opus, so they take no `plan:fable` story: name only other stories, and run `/run-epic` on an epic only once each of its `plan:fable` stories is closed or has its pull request open.
+- **Keeping a Fable run small.** One run has one purpose: it plans one story, writes one kickoff's design, or re-plans one step. Before it, a Sonnet subagent writes `PLAN-CONTEXT.md` next to `PLAN.md`, both untracked: the story's acceptance, the files and interfaces involved, the failing tests or oracle differences, and the relevant passages of the sources, each cited. Sonnet also fetches and summarizes any source `docs/references/` lacks into `docs/references/<topic>.md`. The planner reads the pack and each chip's design document in `docs/designs/`, and opens other files only when they aren't enough.
+- **The ladder.** In a `plan:opus` or `plan:pattern` story, Opus re-plans a step marked `[?]` or `[!]` up to twice; after that, or when a re-plan would need a timing-critical design or a change to a decision record, the step goes to Fable through `docs/runbooks/fable-replan.md`. In a `plan:fable` story, the coordinator retries the executor on a failed step up to twice, then marks it `[!]`, and Fable re-plans every `[?]` or `[!]` step; after two Fable re-plans of one step that still fails, the session stops and asks Marcin.
+- **Evidence.** Every retry and escalation carries the failing output, the oracle's first difference from `pnpm trace:compare`, and what the earlier retries and re-plans tried.
+- **Weekly rhythm.** With two stories in progress at once, pair a Fable story with an Opus one. A `plan:fable` story is planned only once every issue it is blocked by is closed and a slot is free. Hold about a quarter of a week's Fable runs for re-plans until late in the week, then spend what is left, in this order: the next Fable kickoff, the next `plan:fable` story, E9's hardest bugs, a `plan:opus` story without relabelling it. Ahead of time a coordinator prepares source summaries and context packs, never plans, which would put a story in progress.
+- **The ledger.** The coordinator that starts a Fable run adds one line for it to the comment that starts `Ledger: Fable runs` on the initiative, in the planning repository: the date, the story or epic, the purpose and the run's token count. Budget figures and timing go there only, never into this repository's issues, pull requests or files.
+- **Every plan,** on any tier, follows "Rules for `PLAN.md`" in [the original brief](docs/designs/emulator-prompt.md): a step changes one to three files and names them all; its Change line gives the interfaces, signatures and algorithm; its Done-when command finishes within about two minutes; a claim about hardware cites `docs/references/` or `docs/lookups/`, never memory; a step that ports a file names the upstream file and commit and the header [ADR-1009](docs/decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md) gives it; and once the oracle exists, a step that changes a chip's behaviour also runs the trace comparison on one of that chip's test programs.
+- **A session stops and asks Marcin** when the evidence argues against a decision record, when a story needs the ROM secrets or the site's domain move before he has done it, and in the cases above.
+
 ## Conventions
 
-- (Add the project's conventions here, and any template rule this project overrides.)
+- Overrides the template's ADR-0097 in part, by [ADR-1016](docs/decisions/1016-fable-plans-the-timing-critical-stories-through-the-fable-planner-agent.md): a `plan:fable` story is planned and re-planned on Fable, through the `fable-planner` agent, as "Model routing and Fable budget" says. Every other stage runs on the model ADR-0097 gives it.
+- (Add the project's other conventions here, and any further template rule this project overrides.)

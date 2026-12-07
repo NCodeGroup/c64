@@ -1,6 +1,6 @@
 # 1006. The core outputs palette indexes, and WebGL2 draws them
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1020)
 - **Date:** 2026-12-06
 - **Deciders:** Marcin Polewski
 

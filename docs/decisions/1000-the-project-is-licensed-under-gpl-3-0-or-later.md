@@ -1,6 +1,6 @@
 # 1000. The project is licensed under GPL-3.0-or-later
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1019)
 - **Date:** 2026-12-06
 - **Deciders:** Marcin Polewski
 

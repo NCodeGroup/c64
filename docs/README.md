@@ -16,6 +16,13 @@ the contracts it offers. Every document in `docs/` has a line here.
 - [designs/](designs/_template.md): design documents for work bigger than one plan, started from
   [designs/_template.md](designs/_template.md). Each keeps its status current, and its decisions become records in
   `decisions/` as its phases land.
+- [lookups/](lookups/README.md): data tables the emulator and its tests read, such as the opcodes, the VIC-II's
+  cycles, the keyboard matrix, the palettes, the ROM checksums and the file formats, each a TypeScript module that
+  names its source and has a test.
+- [references.md](references.md): the index of every source the design, the lookups and the tests rest on, with its
+  URL, version or commit, licence and use, and the licence questions still open.
+- [references/](references.md): one summary per source, with links and quotes, which a design document or a plan
+  cites for every claim about hardware.
 - [replies.md](replies.md): the standard replies to people outside the project, for declining an issue, closing a pull
   request and answering a claim, which the maintainers post word for word.
 

@@ -1,6 +1,6 @@
 # 1008. Each chip is ported from VirtualC64 first
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1017)
 - **Date:** 2026-12-06
 - **Deciders:** Marcin Polewski
 

@@ -1,6 +1,6 @@
 # 1009. Upstream code is placed by the licence of each file
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1019)
 - **Date:** 2026-12-06
 - **Deciders:** Marcin Polewski
 
