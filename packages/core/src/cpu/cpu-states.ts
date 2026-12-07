@@ -63,3 +63,5 @@ define([0x4c], 3, []); // JMP absolute
 define([0x6c], 5, []); // JMP indirect
 define([0x20], 6, [4, 5]); // JSR
 define([0x60], 6, []); // RTS
+define([0x40], 6, []); // RTI
+define([0x00], 7, [3, 4, 5]); // BRK

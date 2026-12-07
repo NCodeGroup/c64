@@ -1307,6 +1307,7 @@ export class Cpu6510 {
 
         case 0x082:
         case 0x282:
+        case 0x402:
         case 0x482:
         case 0x602:
         case 0x682:
@@ -1332,6 +1333,7 @@ export class Cpu6510 {
           break;
 
         case 0x283:
+        case 0x403:
         case 0x603:
         case 0x683:
           // STACK_DUMMY: R stack (dummy); s++
@@ -1383,6 +1385,7 @@ export class Cpu6510 {
           this.state = st + 1;
           break;
 
+        case 0x003:
         case 0x204:
           // PUSH_PCH: W stack <- high byte of pc; s--
           this.write(0x100 | this.s, this.pc >> 8);
@@ -1390,6 +1393,7 @@ export class Cpu6510 {
           this.state = st + 1;
           break;
 
+        case 0x004:
         case 0x205:
           // PUSH_PCL: W stack <- low byte of pc; s--
           this.write(0x100 | this.s, this.pc & 0xff);
@@ -1397,6 +1401,7 @@ export class Cpu6510 {
           this.state = st + 1;
           break;
 
+        case 0x405:
         case 0x604:
           // PULL_PCL: R stack -> low byte of pc; s++
           this.pc = (this.pc & 0xff00) | this.read(0x100 | this.s);
@@ -1415,6 +1420,55 @@ export class Cpu6510 {
           this.read(this.pc);
           this.pc = (this.pc + 1) & 0xffff;
           this.poll();
+          this.state = FETCH;
+          break;
+
+        case 0x404:
+          // RTI_P: R stack -> P; s++
+          this.p = this.read(0x100 | this.s) & 0xcf;
+          this.s = (this.s + 1) & 0xff;
+          this.state = st + 1;
+          break;
+
+        case 0x406:
+          // RTI_PCH: R stack -> high byte of pc; poll (sees the I that cycle 4 pulled)
+          this.pc = (this.read(0x100 | this.s) << 8) | (this.pc & 0xff);
+          this.poll();
+          this.state = FETCH;
+          break;
+
+        case 0x002:
+          // BRK_PC: R pc (dummy); pc++
+          this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.state = st + 1;
+          break;
+
+        case 0x005:
+          // BRK_P: choose the vector (an NMI seen so far hijacks it); W stack <- P with B and bit 5 set; s--
+          if (this.nmiSeen !== 0) {
+            this.nmiSeen = 0;
+            this.ad = 0xfffa;
+          } else {
+            this.ad = 0xfffe;
+          }
+          this.write(0x100 | this.s, this.p | 0x30);
+          this.s = (this.s - 1) & 0xff;
+          this.state = st + 1;
+          break;
+
+        case 0x006:
+          // VECTOR_LO: R vector -> low byte of pc; set I
+          this.pc = (this.pc & 0xff00) | this.read(this.ad);
+          this.p |= 0x04;
+          this.state = st + 1;
+          break;
+
+        case 0x007:
+          // BRK_VECTOR_HI: R vector + 1 -> high byte of pc; poll the IRQ only
+          this.pc = (this.read((this.ad + 1) & 0xffff) << 8) | (this.pc & 0xff);
+          this.doIrq = this.irqSeen & ((this.p >> 2) ^ 1) & 1;
+          this.doNmi = 0;
           this.state = FETCH;
           break;
 
