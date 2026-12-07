@@ -227,9 +227,9 @@ Each C64 cycle adds `NUM` to an integer accumulator per drive; while the accumul
 | NTSC, old NTSC | 14,318,181.8 / 14 Hz | 14,000,000 / 14,318,181.8 ≈ 0.977778 | 44 / 45 |
 
 `NUM` and `DEN` are fields of the machine's configuration: the product uses the values above, and an oracle comparison
-that includes the drive uses the oracle's ratio when it differs. A drive cycle that falls inside a C64 cycle runs at
-the CPU's step of that cycle, so each side sees the other's serial bus lines at most one cycle late. A drive that is switched off
-costs one comparison per cycle.
+that includes the drive uses the oracle's ratio when it differs. A drive cycle that falls inside a C64 cycle runs after
+the CPU's step of that cycle, so each side sees the other's serial bus lines at most one cycle late. A drive that is
+switched off costs one comparison per cycle.
 
 ### 3. The scheduler
 
