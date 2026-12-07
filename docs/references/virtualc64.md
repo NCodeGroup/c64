@@ -20,6 +20,7 @@ GitHub reports `NOASSERTION` (mixed). Root `LICENSE` ("LICENSE INFORMATION"):
 > 4. reSID ... License: GPL-2.0-or-later
 
 That text still says the core lives in `Emulator/` and Peddle in `Emulator/Components/CPU/Peddle`. At v6.2 the core directory is `VCCore/` and there is no `Emulator/`.
+
 Source files carry a dual header, e.g. `VCCore/Headless.h`: "This FILE is dual-licensed. You are free to choose between: The GNU General Public License v3 (or any later version) - The Mozilla Public License v2 ... SPDX-License-Identifier: GPL-3.0-or-later OR MPL-2.0". `Peddle*` files say "Published under the terms of the MIT License". reSID under `VCCore/Components/SID/resid` is GPL.
 
 Use: a core file whose header offers `GPL-3.0-or-later OR MPL-2.0` is taken under GPL-3.0-or-later, the project's own licence, and its port lives among the project's files; a file with an MPL-2.0 notice only stays MPL-2.0, under `packages/core/src/vendor/virtualc64/` ([ADR-1000](../decisions/1000-the-project-is-licensed-under-gpl-3-0-or-later.md), item 1; [ADR-1009](../decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md)). VirtualC64 is the first port source of every chip ([ADR-1008](../decisions/1008-each-chip-is-ported-from-virtualc64-first.md)) and the reference oracle ([ADR-1014](../decisions/1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md)).
