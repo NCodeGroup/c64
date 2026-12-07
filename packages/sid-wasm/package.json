@@ -1,0 +1,8 @@
+{
+  "name": "@ncode-c64/sid-wasm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The SID: libresidfp compiled to WebAssembly, with the project's wrapper.",
+  "license": "GPL-3.0-or-later",
+  "type": "module"
+}
