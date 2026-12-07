@@ -87,6 +87,8 @@ define(
   2,
   [],
 ); // immediate, implied
+define([0x93], 6, [6]); // SHA indirect indexed
+define([0x9f, 0x9b, 0x9c, 0x9e], 5, [5]); // SHA, TAS, SHY, SHX: absolute indexed
 definePseudo(0x1001, 0x1007, []); // reset, cycles 1 to 7: no step writes
 definePseudo(0x1012, 0x1017, [0x1013, 0x1014, 0x1015]); // IRQ, cycles 2 to 7
 definePseudo(0x1022, 0x1027, [0x1023, 0x1024, 0x1025]); // NMI, cycles 2 to 7

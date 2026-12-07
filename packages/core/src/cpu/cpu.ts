@@ -604,7 +604,11 @@ export class Cpu6510 {
         case 0x962:
         case 0x972:
         case 0x992:
+        case 0x9b2:
+        case 0x9c2:
         case 0x9d2:
+        case 0x9e2:
+        case 0x9f2:
         case 0xa42:
         case 0xa52:
         case 0xa62:
@@ -1158,6 +1162,7 @@ export class Cpu6510 {
         case 0x7d3:
         case 0x7e3:
         case 0x7f3:
+        case 0x9c3:
         case 0x9d3:
         case 0xbc3:
         case 0xbd3:
@@ -1187,6 +1192,9 @@ export class Cpu6510 {
         case 0x793:
         case 0x7b3:
         case 0x993:
+        case 0x9b3:
+        case 0x9e3:
+        case 0x9f3:
         case 0xb93:
         case 0xbb3:
         case 0xbe3:
@@ -1399,6 +1407,7 @@ export class Cpu6510 {
         case 0x812:
         case 0x832:
         case 0x912:
+        case 0x932:
         case 0xa12:
         case 0xa32:
         case 0xb12:
@@ -1458,6 +1467,7 @@ export class Cpu6510 {
         case 0x814:
         case 0x834:
         case 0x913:
+        case 0x933:
         case 0xa14:
         case 0xa34:
         case 0xb13:
@@ -1506,6 +1516,7 @@ export class Cpu6510 {
         case 0x714:
         case 0x734:
         case 0x914:
+        case 0x934:
         case 0xb14:
         case 0xb34:
         case 0xd14:
@@ -2110,6 +2121,63 @@ export class Cpu6510 {
           this.state = FETCH;
           break;
         }
+
+        case 0x935:
+        case 0x9f4: {
+          // SH_SHA: R ad (dummy); d = A & X, & (high byte + 1) unless held; when cross, the high byte becomes that
+          this.read(this.ad);
+          const h = this.ad >> 8;
+          const value = this.a & this.x;
+          this.d = this.held !== 0 ? value : value & (h + 1);
+          if (this.cross !== 0) this.ad = ((value & (h + 1)) << 8) | (this.ad & 0xff);
+          this.state = st + 1;
+          break;
+        }
+
+        case 0x9b4: {
+          // SH_TAS: R ad (dummy); S = A & X; d = S, & (high byte + 1) unless held; when cross, the high byte becomes that
+          this.read(this.ad);
+          const h = this.ad >> 8;
+          this.s = this.a & this.x;
+          const value = this.a & this.x;
+          this.d = this.held !== 0 ? value : value & (h + 1);
+          if (this.cross !== 0) this.ad = ((value & (h + 1)) << 8) | (this.ad & 0xff);
+          this.state = st + 1;
+          break;
+        }
+
+        case 0x9c4: {
+          // SH_SHY: R ad (dummy); d = Y, & (high byte + 1) unless held; when cross, the high byte becomes that
+          this.read(this.ad);
+          const h = this.ad >> 8;
+          const value = this.y;
+          this.d = this.held !== 0 ? value : value & (h + 1);
+          if (this.cross !== 0) this.ad = ((value & (h + 1)) << 8) | (this.ad & 0xff);
+          this.state = st + 1;
+          break;
+        }
+
+        case 0x9e4: {
+          // SH_SHX: R ad (dummy); d = X, & (high byte + 1) unless held; when cross, the high byte becomes that
+          this.read(this.ad);
+          const h = this.ad >> 8;
+          const value = this.x;
+          this.d = this.held !== 0 ? value : value & (h + 1);
+          if (this.cross !== 0) this.ad = ((value & (h + 1)) << 8) | (this.ad & 0xff);
+          this.state = st + 1;
+          break;
+        }
+
+        case 0x936:
+        case 0x9b5:
+        case 0x9c5:
+        case 0x9e5:
+        case 0x9f5:
+          // STORE_D: W ad <- d; poll
+          this.write(this.ad, this.d);
+          this.poll();
+          this.state = FETCH;
+          break;
 
         default:
           noStep(st);
