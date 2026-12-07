@@ -580,8 +580,10 @@ export class Cpu6510 {
           this.state = st + 1;
           break;
 
+        case 0x616:
         case 0x653:
         case 0x6d4:
+        case 0x716:
         case 0x754:
         case 0x795:
         case 0x7d5: {
@@ -593,8 +595,10 @@ export class Cpu6510 {
           break;
         }
 
+        case 0x216:
         case 0x253:
         case 0x2d4:
+        case 0x316:
         case 0x354:
         case 0x395:
         case 0x3d5: {
@@ -616,8 +620,10 @@ export class Cpu6510 {
           break;
         }
 
+        case 0xc16:
         case 0xc53:
         case 0xcd4:
+        case 0xd16:
         case 0xd54:
         case 0xd95:
         case 0xdd5: {
@@ -649,8 +655,10 @@ export class Cpu6510 {
           break;
         }
 
+        case 0x416:
         case 0x453:
         case 0x4d4:
+        case 0x516:
         case 0x554:
         case 0x595:
         case 0x5d5: {
@@ -662,8 +670,10 @@ export class Cpu6510 {
           break;
         }
 
+        case 0xa16:
         case 0xa53:
         case 0xad4:
+        case 0xb16:
         case 0xb54:
         case 0xb95:
         case 0xbd5: {
@@ -702,8 +712,10 @@ export class Cpu6510 {
           break;
         }
 
+        case 0x016:
         case 0x053:
         case 0x0d4:
+        case 0x116:
         case 0x154:
         case 0x195:
         case 0x1d5: {
@@ -715,8 +727,10 @@ export class Cpu6510 {
           break;
         }
 
+        case 0xe16:
         case 0xe53:
         case 0xed4:
+        case 0xf16:
         case 0xf54:
         case 0xf95:
         case 0xfd5: {
@@ -818,8 +832,10 @@ export class Cpu6510 {
           this.state = FETCH;
           break;
 
+        case 0x816:
         case 0x853:
         case 0x8d4:
+        case 0x916:
         case 0x954:
         case 0x995:
         case 0x9d5:
@@ -950,6 +966,7 @@ export class Cpu6510 {
         case 0x3e4:
         case 0x5e4:
         case 0x7e4:
+        case 0x915:
         case 0x994:
         case 0x9d4:
         case 0xde4:
@@ -960,6 +977,7 @@ export class Cpu6510 {
           this.state = st + 1;
           break;
 
+        case 0x715:
         case 0x794:
         case 0x7d4: {
           // READ_FIX_ADC: R ad; when cross, fix the high byte and go on, else A += operand + C; poll
@@ -975,6 +993,7 @@ export class Cpu6510 {
           break;
         }
 
+        case 0x315:
         case 0x394:
         case 0x3d4: {
           // READ_FIX_AND: R ad; when cross, fix the high byte and go on, else A &= operand; poll
@@ -990,6 +1009,7 @@ export class Cpu6510 {
           break;
         }
 
+        case 0xd15:
         case 0xd94:
         case 0xdd4: {
           // READ_FIX_CMP: R ad; when cross, fix the high byte and go on, else compare A with operand; poll
@@ -1005,6 +1025,7 @@ export class Cpu6510 {
           break;
         }
 
+        case 0x515:
         case 0x594:
         case 0x5d4: {
           // READ_FIX_EOR: R ad; when cross, fix the high byte and go on, else A ^= operand; poll
@@ -1020,6 +1041,7 @@ export class Cpu6510 {
           break;
         }
 
+        case 0xb15:
         case 0xb94:
         case 0xbd4: {
           // READ_FIX_LDA: R ad; when cross, fix the high byte and go on, else A = operand; poll
@@ -1066,6 +1088,7 @@ export class Cpu6510 {
           break;
         }
 
+        case 0x115:
         case 0x194:
         case 0x1d4: {
           // READ_FIX_ORA: R ad; when cross, fix the high byte and go on, else A |= operand; poll
@@ -1081,6 +1104,7 @@ export class Cpu6510 {
           break;
         }
 
+        case 0xf15:
         case 0xf94:
         case 0xfd4: {
           // READ_FIX_SBC: R ad; when cross, fix the high byte and go on, else A -= operand + not C; poll
@@ -1093,6 +1117,93 @@ export class Cpu6510 {
             this.poll();
             this.state = FETCH;
           }
+          break;
+        }
+
+        case 0x012:
+        case 0x112:
+        case 0x212:
+        case 0x312:
+        case 0x412:
+        case 0x512:
+        case 0x612:
+        case 0x712:
+        case 0x812:
+        case 0x912:
+        case 0xa12:
+        case 0xb12:
+        case 0xc12:
+        case 0xd12:
+        case 0xe12:
+        case 0xf12:
+          // POINTER: R pc -> ptr; pc++
+          this.ptr = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.state = st + 1;
+          break;
+
+        case 0x013:
+        case 0x213:
+        case 0x413:
+        case 0x613:
+        case 0x813:
+        case 0xa13:
+        case 0xc13:
+        case 0xe13:
+          // POINTER_X: R ptr (dummy); ptr = ptr + X in page zero
+          this.read(this.ptr);
+          this.ptr = (this.ptr + this.x) & 0xff;
+          this.state = st + 1;
+          break;
+
+        case 0x014:
+        case 0x113:
+        case 0x214:
+        case 0x313:
+        case 0x414:
+        case 0x513:
+        case 0x614:
+        case 0x713:
+        case 0x814:
+        case 0x913:
+        case 0xa14:
+        case 0xb13:
+        case 0xc14:
+        case 0xd13:
+        case 0xe14:
+        case 0xf13:
+          // POINTER_LO: R ptr -> low byte of ad; ptr++ in page zero
+          this.ad = this.read(this.ptr);
+          this.ptr = (this.ptr + 1) & 0xff;
+          this.state = st + 1;
+          break;
+
+        case 0x015:
+        case 0x215:
+        case 0x415:
+        case 0x615:
+        case 0x815:
+        case 0xa15:
+        case 0xc15:
+        case 0xe15:
+          // POINTER_HI: R ptr -> high byte of ad
+          this.ad |= this.read(this.ptr) << 8;
+          this.state = st + 1;
+          break;
+
+        case 0x114:
+        case 0x314:
+        case 0x514:
+        case 0x714:
+        case 0x914:
+        case 0xb14:
+        case 0xd14:
+        case 0xf14: {
+          // POINTER_HI_Y: R ptr -> high byte of ad; add Y to the low byte, cross = carry
+          const lo = (this.ad & 0xff) + this.y;
+          this.ad = (this.read(this.ptr) << 8) | (lo & 0xff);
+          this.cross = lo >> 8;
+          this.state = st + 1;
           break;
         }
 
