@@ -1207,6 +1207,100 @@ export class Cpu6510 {
           break;
         }
 
+        case 0x102:
+          // BRANCH_BPL: R pc -> offset; pc++; poll; taken when N is clear
+          this.d = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.poll();
+          this.state = (this.p & 0x80) === 0 ? st + 1 : FETCH;
+          break;
+
+        case 0x302:
+          // BRANCH_BMI: R pc -> offset; pc++; poll; taken when N is set
+          this.d = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.poll();
+          this.state = (this.p & 0x80) !== 0 ? st + 1 : FETCH;
+          break;
+
+        case 0x502:
+          // BRANCH_BVC: R pc -> offset; pc++; poll; taken when V is clear
+          this.d = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.poll();
+          this.state = (this.p & 0x40) === 0 ? st + 1 : FETCH;
+          break;
+
+        case 0x702:
+          // BRANCH_BVS: R pc -> offset; pc++; poll; taken when V is set
+          this.d = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.poll();
+          this.state = (this.p & 0x40) !== 0 ? st + 1 : FETCH;
+          break;
+
+        case 0x902:
+          // BRANCH_BCC: R pc -> offset; pc++; poll; taken when C is clear
+          this.d = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.poll();
+          this.state = (this.p & 0x01) === 0 ? st + 1 : FETCH;
+          break;
+
+        case 0xb02:
+          // BRANCH_BCS: R pc -> offset; pc++; poll; taken when C is set
+          this.d = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.poll();
+          this.state = (this.p & 0x01) !== 0 ? st + 1 : FETCH;
+          break;
+
+        case 0xd02:
+          // BRANCH_BNE: R pc -> offset; pc++; poll; taken when Z is clear
+          this.d = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.poll();
+          this.state = (this.p & 0x02) === 0 ? st + 1 : FETCH;
+          break;
+
+        case 0xf02:
+          // BRANCH_BEQ: R pc -> offset; pc++; poll; taken when Z is set
+          this.d = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.poll();
+          this.state = (this.p & 0x02) !== 0 ? st + 1 : FETCH;
+          break;
+
+        case 0x103:
+        case 0x303:
+        case 0x503:
+        case 0x703:
+        case 0x903:
+        case 0xb03:
+        case 0xd03:
+        case 0xf03: {
+          // BRANCH_TAKEN: R pc; pc += offset; done unless the page changed
+          this.read(this.pc);
+          const old = this.pc;
+          this.pc = (this.pc + ((this.d << 24) >> 24)) & 0xffff;
+          this.state = ((old ^ this.pc) & 0xff00) === 0 ? FETCH : st + 1;
+          break;
+        }
+
+        case 0x104:
+        case 0x304:
+        case 0x504:
+        case 0x704:
+        case 0x904:
+        case 0xb04:
+        case 0xd04:
+        case 0xf04:
+          // BRANCH_FIX: R pc -/+ $100 (the target before its high byte is fixed); poll again
+          this.read((this.d & 0x80) !== 0 ? (this.pc + 0x100) & 0xffff : (this.pc - 0x100) & 0xffff);
+          this.pollAgain();
+          this.state = FETCH;
+          break;
+
         default:
           noStep(st);
       }
@@ -1300,6 +1394,12 @@ export class Cpu6510 {
   private poll(): void {
     this.doIrq = this.irqSeen & ((this.p >> 2) ^ 1) & 1;
     this.doNmi = this.nmiSeen;
+  }
+
+  // Peddle's POLL_INT_AGAIN: the second poll of a page-crossing branch keeps what the first found.
+  private pollAgain(): void {
+    this.doIrq |= this.irqSeen & ((this.p >> 2) ^ 1) & 1;
+    this.doNmi |= this.nmiSeen;
   }
 
   // Peddle's setN and setZ.
