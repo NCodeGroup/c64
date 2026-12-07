@@ -1,0 +1,120 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The state layout: the block header, the scheduler's slots, the offsets of the `CLK ` and `CPU ` blocks and a
+// sketched size for every other block.
+//
+// Sources: docs/designs/emulator-design.md section 4.5 (the block header, the FourCCs, the order of the blocks),
+// section 3 (the slots), docs/designs/cpu.md section 3 (the `CPU ` block) and ADR-1007 (each chip keeps its state in
+// one block at offsets from this file). A FourCC constant is its four ASCII characters with the first in the most
+// significant byte. A layout change raises the block's version in the same change.
+
+// The block header, 16 bytes at the start of every block.
+export const BLOCK_FOURCC = 0; // Uint32
+export const BLOCK_VERSION = 4; // Uint16
+export const BLOCK_LENGTH = 8; // Uint32
+export const BLOCK_HEADER_SIZE = 16;
+
+// The scheduler's slots (design section 3).
+export const SLOT_SID_FLUSH = 0;
+export const SLOT_INPUT_LATCH = 1;
+export const SLOT_TOD1 = 2;
+export const SLOT_TOD2 = 3;
+export const SLOT_PORT_FADE6 = 4;
+export const SLOT_PORT_FADE7 = 5;
+export const SLOT_TAPE_PULSE = 6;
+export const SLOT_INJECT = 7;
+export const SLOT_DRIVE8 = 8;
+export const SLOT_DRIVE9 = 9;
+export const SLOT_EXPANSION = 10;
+export const SLOT_LIGHT_PEN = 11;
+export const SLOT_COUNT = 32;
+
+// The `CLK ` block, layout version 1 (design section 4.5): the cycle counter, the 32 due cycles, the two drive
+// accumulators and the three line numbers.
+export const CLK_FOURCC = 0x434c4b20;
+export const CLK_VERSION = 1;
+export const CLK_SIZE = 296;
+export const CLK_CYCLE = 16; // Float64
+export const CLK_DUE = 24; // Float64 x SLOT_COUNT
+export const CLK_DRIVE8_ACC = 280; // Uint32
+export const CLK_DRIVE9_ACC = 284; // Uint32
+export const CLK_IRQ_LINE = 288; // Uint8
+export const CLK_NMI_LINE = 289; // Uint8
+export const CLK_BA_LOW = 290; // Uint8
+
+// The `CPU ` block, layout version 1 (docs/designs/cpu.md section 3).
+export const CPU_FOURCC = 0x43505520;
+export const CPU_VERSION = 1;
+export const CPU_SIZE = 48;
+export const CPU_PC = 16; // Uint16
+export const CPU_PC0 = 18; // Uint16
+export const CPU_STATE = 20; // Uint16
+export const CPU_AD = 22; // Uint16
+export const CPU_ADDR = 24; // Uint16
+export const CPU_A = 28; // Uint8
+export const CPU_X = 29;
+export const CPU_Y = 30;
+export const CPU_S = 31;
+export const CPU_P = 32;
+export const CPU_D = 33;
+export const CPU_PTR = 34;
+export const CPU_CROSS = 35;
+export const CPU_IRQ_SEEN = 36;
+export const CPU_NMI_SEEN = 37;
+export const CPU_NMI_LEVEL = 38;
+export const CPU_DO_IRQ = 39;
+export const CPU_DO_NMI = 40;
+export const CPU_HELD = 41;
+export const CPU_JAMMED = 42;
+export const CPU_KIND = 43;
+export const CPU_DATA = 44;
+
+// Sketched blocks: each size is an estimate that its chip's design document replaces (ADR-1007, consequences).
+
+// `MEM ` sketch: 16 header + 65,536 RAM + 1,024 colour RAM + 16 (design section 4.5).
+export const MEM_FOURCC = 0x4d454d20;
+export const MEM_SIZE_SKETCH = 66592;
+
+// `CIA1`, `CIA2` sketch: 128 bytes each, an estimate.
+export const CIA1_FOURCC = 0x43494131;
+export const CIA2_FOURCC = 0x43494132;
+export const CIA_SIZE_SKETCH = 128;
+
+// `VIC ` sketch: 1,024 bytes, an estimate.
+export const VIC_FOURCC = 0x56494320;
+export const VIC_SIZE_SKETCH = 1024;
+
+// `SID ` sketch: 16 header + 3 SIDs x 32 + a write log of 4,096 entries x 8 bytes + 48 (design section 6).
+export const SID_FOURCC = 0x53494420;
+export const SID_SIZE_SKETCH = 32928;
+
+// `SIDW` sketch: 1,048,576 bytes, an estimate of 16 WebAssembly pages; E4's build fixes it.
+export const SIDW_FOURCC = 0x53494457;
+export const SIDW_SIZE_SKETCH = 1048576;
+
+// `INP ` sketch: 16 header + sixteen Int32 words (design section 4.3).
+export const INP_FOURCC = 0x494e5020;
+export const INP_SIZE_SKETCH = 80;
+
+// `DRV8`, `DRV9` sketch: 16 header + 48 for the 6502 + 2,048 RAM + 2 x 64 for the VIAs + 64 (design section 4.5).
+export const DRV8_FOURCC = 0x44525638;
+export const DRV9_FOURCC = 0x44525639;
+export const DRV_SIZE_SKETCH = 2304;
+
+// `DSK8`, `DSK9` sketch: 16 header + 84 half-tracks x 7,928 bytes + 84 x 4 + 16 (docs/references/formats-disk.md).
+export const DSK8_FOURCC = 0x44534b38;
+export const DSK9_FOURCC = 0x44534b39;
+export const DSK_SIZE_SKETCH = 666320;
+
+// `TAPE` sketch: 64 bytes, an estimate, the image not included.
+export const TAPE_FOURCC = 0x54415045;
+export const TAPE_SIZE_SKETCH = 64;
+
+// `CART` sketch: 16 header + 1,048,576 image + 240 (design section 5).
+export const CART_FOURCC = 0x43415254;
+export const CART_SIZE_SKETCH = 1048832;
+
+// `REU ` sketch: 16 header + 16,777,216 image + 48 (design section 5).
+export const REU_FOURCC = 0x52455520;
+export const REU_SIZE_SKETCH = 16777280;
