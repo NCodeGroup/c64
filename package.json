@@ -10,6 +10,7 @@
     "node": ">=26"
   },
   "scripts": {
+    "build": "pnpm --recursive --if-present run build && tsc --project test/tsconfig.json",
     "lint": "biome ci --error-on-warnings .",
     "format": "biome check --write ."
   },
