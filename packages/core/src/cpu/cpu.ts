@@ -2179,6 +2179,97 @@ export class Cpu6510 {
           this.state = FETCH;
           break;
 
+        case 0x022:
+        case 0x122:
+        case 0x222:
+        case 0x322:
+        case 0x422:
+        case 0x522:
+        case 0x622:
+        case 0x722:
+        case 0x922:
+        case 0xb22:
+        case 0xd22:
+        case 0xf22:
+          // JAM_HALT: R pc (pc stays); jammed
+          this.read(this.pc);
+          this.jammed = 1;
+          this.kind = KIND_JAM;
+          this.state = st + 1;
+          break;
+
+        case 0x023:
+        case 0x123:
+        case 0x223:
+        case 0x323:
+        case 0x423:
+        case 0x523:
+        case 0x623:
+        case 0x723:
+        case 0x923:
+        case 0xb23:
+        case 0xd23:
+        case 0xf23:
+          // JAM_FFFF: R $ffff
+          this.read(0xffff);
+          this.kind = KIND_JAM;
+          this.state = st + 1;
+          break;
+
+        case 0x024:
+        case 0x025:
+        case 0x124:
+        case 0x125:
+        case 0x224:
+        case 0x225:
+        case 0x324:
+        case 0x325:
+        case 0x424:
+        case 0x425:
+        case 0x524:
+        case 0x525:
+        case 0x624:
+        case 0x625:
+        case 0x724:
+        case 0x725:
+        case 0x924:
+        case 0x925:
+        case 0xb24:
+        case 0xb25:
+        case 0xd24:
+        case 0xd25:
+        case 0xf24:
+        case 0xf25:
+          // JAM_FFFE: R $fffe
+          this.read(0xfffe);
+          this.kind = KIND_JAM;
+          this.state = st + 1;
+          break;
+
+        case 0x026:
+        case 0x126:
+        case 0x226:
+        case 0x326:
+        case 0x426:
+        case 0x526:
+        case 0x626:
+        case 0x726:
+        case 0x926:
+        case 0xb26:
+        case 0xd26:
+        case 0xf26:
+          // JAM_ENTER: R $ffff; enter the jam loop
+          this.read(0xffff);
+          this.kind = KIND_JAM;
+          this.state = 0x1030;
+          break;
+
+        case 0x1030:
+          // JAM_LOOP: R $ffff, forever
+          this.read(0xffff);
+          this.kind = KIND_JAM;
+          break;
+
         default:
           noStep(st);
       }
