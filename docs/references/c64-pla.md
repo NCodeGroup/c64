@@ -52,7 +52,6 @@ p28 <= a15 and a14 and not a13 and not a12 and n_exrom and not n_game;   -- $C00
 p29 <= not n_cas;   -- unused         p30 <= n_cas;   -- forwards #CAS: #CASRAM high when #CAS high
 p31 <= not n_cas and a15 and a14 and not a13 and a12 and not n_aec and not rd;   -- #GRW (colour RAM write pulse)
 ```
-(The extracted text of p17's header lines was interleaved with the comment; the equation above is reconstructed as the document intends, consistent with p18: UNCONFIRMED against the PDF page 13.)
 
 Sum terms (verbatim):
 ```
@@ -76,4 +75,5 @@ Hardware section highlights (not needed for logic): timing/electrical requiremen
 
 - The appendix memory-map tables were mangled in text extraction; the derived tables in `c64-memory-map.md` are from the equations, not copied.
 - Output pin names F4..F7 mapping: UNCONFIRMED.
+- The product term p17 in the block above is written consistent with p18: UNCONFIRMED against the PDF page 13.
 - Timing/propagation behaviour of the PLA (relevant only to analog hardware): not summarised.
