@@ -104,8 +104,9 @@ design document or [the lookups](lookups/README.md) uses it.
    its header points to for its copyright notice, is worth reading when someone next fetches the document.
 2. **VICE files outside the audit.** The audit in [vice.md](references/vice.md) covers 526 `.c`, `.h`, `.cc` and
    `.cpp` files under `vice/src/` at tag 3.10.0, in the groups a port could draw on, and found the "or any later
-   version" clause in every one. It did not read `vice/README`, which holds the copyright notice the headers point
-   to, any file under `src/arch/`, or any data file.
+   version" clause in every one. It did not read any file under `src/arch/` or any data file. `vice/README`, which
+   holds the copyright notice the headers point to, gives VICE as a whole the same clause;
+   [vice.md](references/vice.md) and `NOTICE.md` quote it in full.
    [ADR-1019](decisions/1019-the-audit-of-vices-source-headers-meets-the-per-file-licence-check.md) lets the audit meet
    the per-file check for the paths it covers; a file outside it has its own header read first.
 3. **The libraries wasi-sdk links into the SID module.** The SDK is Apache-2.0; the licences of its libc and libc++
