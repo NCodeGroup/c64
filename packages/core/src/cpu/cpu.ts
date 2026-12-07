@@ -470,6 +470,7 @@ export class Cpu6510 {
         case 0x192:
         case 0x1d2:
         case 0x1e2:
+        case 0x202:
         case 0x242:
         case 0x252:
         case 0x262:
@@ -483,6 +484,7 @@ export class Cpu6510 {
         case 0x3e2:
         case 0x452:
         case 0x462:
+        case 0x4c2:
         case 0x4d2:
         case 0x4e2:
         case 0x552:
@@ -492,6 +494,7 @@ export class Cpu6510 {
         case 0x5e2:
         case 0x652:
         case 0x662:
+        case 0x6c2:
         case 0x6d2:
         case 0x6e2:
         case 0x752:
@@ -900,6 +903,7 @@ export class Cpu6510 {
         case 0x2e3:
         case 0x4d3:
         case 0x4e3:
+        case 0x6c3:
         case 0x6d3:
         case 0x6e3:
         case 0x8c3:
@@ -1298,6 +1302,119 @@ export class Cpu6510 {
           // BRANCH_FIX: R pc -/+ $100 (the target before its high byte is fixed); poll again
           this.read((this.d & 0x80) !== 0 ? (this.pc + 0x100) & 0xffff : (this.pc - 0x100) & 0xffff);
           this.pollAgain();
+          this.state = FETCH;
+          break;
+
+        case 0x082:
+        case 0x282:
+        case 0x482:
+        case 0x602:
+        case 0x682:
+          // DUMMY_PC: R pc (dummy)
+          this.read(this.pc);
+          this.state = st + 1;
+          break;
+
+        case 0x483:
+          // PUSH_A: W stack <- A; s--; poll
+          this.write(0x100 | this.s, this.a);
+          this.s = (this.s - 1) & 0xff;
+          this.poll();
+          this.state = FETCH;
+          break;
+
+        case 0x083:
+          // PUSH_P: W stack <- P with B and bit 5 set; s--; poll
+          this.write(0x100 | this.s, this.p | 0x30);
+          this.s = (this.s - 1) & 0xff;
+          this.poll();
+          this.state = FETCH;
+          break;
+
+        case 0x283:
+        case 0x603:
+        case 0x683:
+          // STACK_DUMMY: R stack (dummy); s++
+          this.read(0x100 | this.s);
+          this.s = (this.s + 1) & 0xff;
+          this.state = st + 1;
+          break;
+
+        case 0x684:
+          // PULL_A: R stack -> A; set N and Z; poll
+          this.a = this.read(0x100 | this.s);
+          this.setNZ(this.a);
+          this.poll();
+          this.state = FETCH;
+          break;
+
+        case 0x284:
+          // PULL_P: poll before P is pulled; R stack -> P
+          this.poll();
+          this.p = this.read(0x100 | this.s) & 0xcf;
+          this.state = FETCH;
+          break;
+
+        case 0x206:
+        case 0x4c3:
+          // JUMP: R pc -> high byte of pc, low byte from ad; poll
+          this.pc = (this.read(this.pc) << 8) | this.ad;
+          this.poll();
+          this.state = FETCH;
+          break;
+
+        case 0x6c4:
+          // JMP_IND_LO: R ad -> low byte of pc; the pointer's low byte wraps within its page
+          this.pc = (this.pc & 0xff00) | this.read(this.ad);
+          this.ad = (this.ad & 0xff00) | ((this.ad + 1) & 0xff);
+          this.state = st + 1;
+          break;
+
+        case 0x6c5:
+          // JMP_IND_HI: R ad -> high byte of pc; poll
+          this.pc = (this.read(this.ad) << 8) | (this.pc & 0xff);
+          this.poll();
+          this.state = FETCH;
+          break;
+
+        case 0x203:
+          // JSR_STACK: R stack (dummy)
+          this.read(0x100 | this.s);
+          this.state = st + 1;
+          break;
+
+        case 0x204:
+          // PUSH_PCH: W stack <- high byte of pc; s--
+          this.write(0x100 | this.s, this.pc >> 8);
+          this.s = (this.s - 1) & 0xff;
+          this.state = st + 1;
+          break;
+
+        case 0x205:
+          // PUSH_PCL: W stack <- low byte of pc; s--
+          this.write(0x100 | this.s, this.pc & 0xff);
+          this.s = (this.s - 1) & 0xff;
+          this.state = st + 1;
+          break;
+
+        case 0x604:
+          // PULL_PCL: R stack -> low byte of pc; s++
+          this.pc = (this.pc & 0xff00) | this.read(0x100 | this.s);
+          this.s = (this.s + 1) & 0xff;
+          this.state = st + 1;
+          break;
+
+        case 0x605:
+          // RTS_PCH: R stack -> high byte of pc
+          this.pc = (this.read(0x100 | this.s) << 8) | (this.pc & 0xff);
+          this.state = st + 1;
+          break;
+
+        case 0x606:
+          // RTS_INC: R pc (dummy); pc++; poll
+          this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.poll();
           this.state = FETCH;
           break;
 
