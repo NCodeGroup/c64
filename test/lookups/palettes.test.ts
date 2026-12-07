@@ -51,12 +51,17 @@ describe('PALETTES', () => {
     });
   });
 
+  // Each palette's .vpl file in vice/data/C64, as docs/references/palettes.md names it, and its credit: Colodore and
+  // Pepto by the addresses NOTICE.md gives them, and the VICE team for vice.vpl, the "original VICE palette".
   it('names, sources and credits each palette', () => {
-    for (const [id, palette] of Object.entries(PALETTES)) {
-      expect(palette.name.length, id).toBeGreaterThan(0);
-      expect(palette.source.length, id).toBeGreaterThan(0);
-      expect(palette.credit.length, id).toBeGreaterThan(0);
-    }
+    const colodore = 'Colodore, https://www.colodore.com/, as VICE ships it';
+    const pepto = 'Pepto, https://www.pepto.de/projects/colorvic/, as VICE ships it';
+    expect(Object.entries(PALETTES).map(([id, p]) => [id, p.name, p.source, p.credit])).toEqual([
+      ['colodore', 'Colodore (PAL)', 'vice/data/C64/colodore.vpl', colodore],
+      ['peptoPal', 'Pepto (PAL)', 'vice/data/C64/pepto-pal.vpl', pepto],
+      ['peptoNtsc', 'Pepto (NTSC)', 'vice/data/C64/pepto-ntsc.vpl', pepto],
+      ['vice', 'VICE (original)', 'vice/data/C64/vice.vpl', 'The VICE team'],
+    ]);
   });
 });
 
