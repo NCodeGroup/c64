@@ -31,8 +31,8 @@ An end-to-end acceptance program written by the same owner: boot, load, joystick
 - Two players alternate setting barrel angle (0-180) and shot power (0-100); the shell flies under gravity; hitting the other tank wins; fire starts a new game. Control: a joystick in either port, or cursor keys with RETURN or SPACE.
 - "Both run on a stock PAL or NTSC C64." Assembled with 64tass; BASIC tokenized by the project's Node.js tool.
 - Autostarting the `.d64` (for example `x64sc -autostart tankwars-v1.4.0.d64`) shows a BASIC V2 menu; `LOAD"TANK WARS",8,1` loads the assembly version directly; `LOAD"TANK WARS BASIC",8` loads BASIC.
-- The BASIC version and the disk menu need Commodore (or compatible) ROMs and a 1541 ROM. With MEGA65 Open ROMs only the assembly PRG runs (see `open-roms.md`); that version "keeps the KERNAL for the keyboard and the interrupt" (ADR-1008).
-- The project's web version embeds vc64web (VirtualC64) vendored at a pinned commit (ADR-1007).
+- The BASIC version and the disk menu need Commodore (or compatible) ROMs and a 1541 ROM. With MEGA65 Open ROMs only the assembly PRG runs (see `open-roms.md`); that version "keeps the KERNAL for the keyboard and the interrupt" (C64 Tank Wars' ADR-1008).
+- The project's web version embeds vc64web (VirtualC64) vendored at a pinned commit (C64 Tank Wars' ADR-1007).
 
 ## Repo layout
 

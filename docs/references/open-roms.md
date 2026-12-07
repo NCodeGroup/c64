@@ -18,7 +18,7 @@ The default redistributable ROM set, so the emulator boots with no Commodore ROM
 
 ## Prebuilt binaries (`bin/`, sizes in bytes from the contents API)
 
-`basic_generic.rom` 8192; `kernal_generic.rom` 8192; `chargen_openroms.rom` 4096; `chargen_pxlfont_2.3.rom` 4096; `basic_generic_crt.rom` 8192; `kernal_generic_crt.rom` 8192; `extrom_generic_crt.crt` 32896; `basic_ultimate64.rom` 8192; `kernal_ultimate64.rom` 8192; `mega65.rom` 131072; `mega65_orfont.rom` 131072; `README.md`. There is no 1541 drive ROM (ADR-1008 says the same).
+`basic_generic.rom` 8192; `kernal_generic.rom` 8192; `chargen_openroms.rom` 4096; `chargen_pxlfont_2.3.rom` 4096; `basic_generic_crt.rom` 8192; `kernal_generic_crt.rom` 8192; `extrom_generic_crt.crt` 32896; `basic_ultimate64.rom` 8192; `kernal_ultimate64.rom` 8192; `mega65.rom` 131072; `mega65_orfont.rom` 131072; `README.md`. There is no 1541 drive ROM (C64 Tank Wars' ADR-1008 says the same).
 
 `bin/README.md` rules (verbatim): "Don't mix ROMs for different platforms - use generic BASIC with generic KERNAL ..."; "Don't mix these ROMs with any other ROMs; exceptions: kernal_hybrid*.rom ... these hybrid ROMs cannot be distributed due to legal/copyright reasons"; "Don't mix ROMs from different builds/versions (again, CHARGEN is an exception)"; "The generic ROM set should be compatible with any C64-compatible machine". Use the generic set.
 
