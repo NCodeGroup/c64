@@ -233,9 +233,10 @@ cycle(): void {
 }
 ```
 
-- The loop calls `cycle()` after the VIC-II, the CIAs and the expansion port have stepped
-  ([the whole design](emulator-design.md#2-order-of-events-within-a-cycle)), so `lines` holds what the chips drive in
-  this cycle.
+- The loop calls `cycle()` after both CIAs and the VIC-II have stepped
+  ([the whole design](emulator-design.md#2-order-of-events-within-a-cycle)), so `lines` holds what those chips drive in
+  this cycle. The expansion port steps after the CPU, so a line it changes in cycle `c` is first sampled at the end of
+  `c + 1`.
 - `WRITE_STEP` is a `Uint8Array` indexed by `state`, 1 for the steps that write: the last cycle of a write instruction,
   the last two of a read-modify-write instruction, cycle 3 of PHA and PHP, cycles 4 and 5 of JSR, and cycles 3 to 5 of
   BRK and of the IRQ and NMI sequences ([6510-cpu.md](../references/6510-cpu.md)). It is built once, when the module
@@ -411,9 +412,10 @@ NMI sequence when `doNmi` is set, else an IRQ sequence when `doIrq` is set: "if 
 the end of an instruction, the NMI will be handled and the pending status of the IRQ forgotten". The IRQ, being a
 level, is found again by a later poll.
 
-With the loop's order, a line a chip pulls in its step of cycle `c` is sampled at the end of `c` and seen by a poll in
-`c + 1`. When `c + 1` is an instruction's final cycle, the interrupt sequence runs in cycles `c + 2` to `c + 8` and the
-handler's first opcode is fetched in `c + 9`.
+With the loop's order, a line a CIA or the VIC-II pulls in its step of cycle `c` is sampled at the end of `c` and seen
+by a poll in `c + 1`. When `c + 1` is an instruction's final cycle, the interrupt sequence runs in cycles `c + 2` to
+`c + 8` and the handler's first opcode is fetched in `c + 9`. A line the expansion port pulls in its step of cycle `c`
+is sampled at the end of `c + 1`.
 
 #### 6.3 Where the poll differs
 
@@ -800,7 +802,7 @@ in [vice-testprogs.md](../references/vice-testprogs.md).
 | Q2 | Where does a page-crossing taken branch poll? | Cycles 2 and 4 (6.3) | VICE `interrupts/branchquirk`; Lorenz `branchwrap` |
 | Q3 | Is an NMI that falls during an IRQ's vector fetch lost? The Visual6502 wiki says it "needs to be studied" | Not lost: it stays in `nmiSeen` (6.4) | VICE `interrupts/irqnmi` |
 | Q4 | Do the interrupt samples and the poll run while RDY holds the CPU? | Yes (7) | VICE `interrupts/irqdma`; the whole-machine oracle trace in E2 |
-| Q5 | The exact cycle a chip's line change reaches the detector | The loop's order: chips step first, the CPU samples at the cycle's end (6.2) | VICE `CIA/irqdelay`, `VICII/rasterirq`; E1's clock story reads the oracle's loop |
+| Q5 | The exact cycle a chip's line change reaches the detector | The loop's order, which is VirtualC64's ([virtualc64-c64-loop.md](../references/virtualc64-c64-loop.md)): the CIAs and the VIC-II step before the CPU, the expansion port after it, and the CPU samples at the end of its cycle (6.2) | VICE `CIA/irqdelay`, `VICII/rasterirq` and the oracle's trace in scope `c64`, in E2 |
 | Q6 | Do bits 0 and 4 of the magic constant drop when RDY falls in ANE's or LXA's second cycle? | Not emulated (9.4) | VICE `CPU/ane`, `CPU/lax`, in E9 |
 | Q7 | Are ANE's N and Z from the result or from A before? | The result (9.4) | Settled: all 10,000 tests of `8b.json` have N and Z of the result. Lorenz `aneb` confirms on the whole machine |
 | Q8 | The summary's table of SHA, SHX, SHY and TAS against the document's page 48 | Section 9.3 | Settled for RDY high by SingleStepTests. The held case: VICE `CPU/sha`, `CPU/shs`, `CPU/shxy` |
@@ -830,8 +832,8 @@ All of it is E1; [ROADMAP.md](../../ROADMAP.md) links the epic, whose issue list
 
 | Step of E1 | Builds from this document | Proved by |
 | --- | --- | --- |
-| The clock, scheduler, bus and state layout | Sections 1, 3 and 4: `Bus`, `LineState`, the `CPU ` block | Unit tests of `flush()` and `adopt()` |
-| The documented opcodes, ported | Sections 2, 5, 6, 7, 9.1 and 10 | The 151 documented files of SingleStepTests; Dormann's test |
+| The clock, scheduler, bus and state layout | Sections 1 and 3: `Bus`, `FlatBus`, `LineState`, the `CPU ` block's offsets | Unit tests of the bus, the layout's offsets, and the clock's `flush()` and `adopt()` |
+| The documented opcodes, ported | Sections 2, 4, 5, 6, 7, 9.1 and 10 | The 151 documented files of SingleStepTests; Dormann's test; unit tests of the CPU's `flush()` and `adopt()` |
 | The undocumented opcodes | Sections 9.2 to 9.5 | The other 105 files; `test/cpu/magic.test.ts` |
 | The reference oracle | Section 11 | `pnpm trace:compare` in scope `cpu` on Dormann's image and on an interrupt start state |
 

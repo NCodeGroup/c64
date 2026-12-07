@@ -27,7 +27,8 @@ The central decisions, each a decision record:
    core, WebAssembly SID.
 3. [ADR-1002](../decisions/1002-the-emulator-runs-in-a-worker-over-shared-memory-with-a-transfer-fallback.md): a
    Worker, shared memory, and a transfer fallback.
-4. [ADR-1003](../decisions/1003-one-master-clock-steps-every-chip-each-cycle.md): the timing model.
+4. [ADR-1003](../decisions/1003-one-master-clock-steps-every-chip-each-cycle.md) and
+   [ADR-1022](../decisions/1022-the-loop-steps-the-chips-in-the-oracles-order.md): the timing model.
 5. [ADR-1004](../decisions/1004-the-site-is-github-pages-behind-cloudflare-which-adds-the-isolation-headers.md):
    hosting and headers.
 6. [ADR-1005](../decisions/1005-the-audio-clock-paces-the-machine.md): pacing by audio.
@@ -162,19 +163,39 @@ The loop, for master cycle `c`:
 
 | Step | What runs | Notes |
 | --- | --- | --- |
-| 0 | `if (c >= nextDue) scheduler.runDue(c)` | Sparse events fire before any chip steps. |
-| 1 | `vic.cycle()` | Phase 1: raster counter and compare, bad line condition, the phi1 access (p, s, r, g or idle), BA for this cycle, the IRQ line. Then its own phase-2 access (c or s) when it holds the bus, and the cycle's 8 pixels. The byte of the phi1 access is latched as the bus's last VIC byte. |
-| 2 | `cia1.cycle()`, `cia2.cycle()` | Timers, the delay pipelines as shifted bitmasks, the IRQ and NMI lines. |
-| 3 | `expansion.cycle()` | Only while a cartridge or the REU asks for a per-cycle step. |
-| 4 | `cpu.cycle()` | One bus access through the PLA. With RDY low, a read cycle does nothing and repeats; a write proceeds. At its end the CPU samples the IRQ and NMI lines. |
-| 5 | drive clocks | Section 2.1. |
-| 6 | `c = c + 1` | |
+| 0 | `if (c >= clock.nextDue) clock.runDue(c)` | Sparse events fire before any chip steps. |
+| 1 | `cia1.cycle()`, `cia2.cycle()` | Timers, the delay pipelines as shifted bitmasks, the IRQ and NMI lines. |
+| 2 | `vic.cycle()` | Phase 1: raster counter and compare, bad line condition, the phi1 access (p, s, r, g or idle), BA for this cycle, the IRQ line. Then its own phase-2 access (c or s) when it holds the bus, and the cycle's 8 pixels. The byte of the phi1 access is latched as the bus's last VIC byte. |
+| 3 | `cpu.cycle()` | One bus access through the PLA. With RDY low, a read cycle does nothing and repeats; a write proceeds. At its end the CPU samples the IRQ and NMI lines. |
+| 4 | drive clocks | Drive 8, then drive 9. Section 2.1. |
+| 5 | `expansion.cycle()` | Only while a cartridge or the REU asks for a per-cycle step. It sees the CPU's access of this cycle; a line it changes is sampled by the CPU at the end of cycle `c + 1`. |
+| 6 | `clock.cycle = c + 1` | The counter holds the number of cycles completed. |
 
-The chips step before the CPU within the cycle, so a register the CPU reads in cycle `c` shows the chip after its
-step of `c`, and a register the CPU writes in cycle `c` is first seen by the chip's step of `c + 1`. The ported delay
-pipelines are calibrated to that convention. Which order VirtualC64's own loop uses is in no summary: E1's clock story
-reads `VCCore/Components/C64.cpp` at the pinned commit, and corrects this table in the same pull request when the
-oracle's order differs, since the oracle's trace is the arbiter.
+The order is that of VirtualC64's `C64::executeCycle` at the oracle's pinned commit
+([virtualc64-c64-loop.md](../references/virtualc64-c64-loop.md); [ADR-1003](../decisions/1003-one-master-clock-steps-every-chip-each-cycle.md),
+[ADR-1022](../decisions/1022-the-loop-steps-the-chips-in-the-oracles-order.md)).
+
+The CIAs and the VIC-II step before the CPU within the cycle, so a register the CPU reads in cycle `c` shows the chip
+after its step of `c`, and a register the CPU writes in cycle `c` is first seen by the chip's step of `c + 1`. The
+ported delay pipelines are calibrated to that convention. The expansion port steps after the CPU, so it sees a write
+of cycle `c` in its step of `c`.
+
+The loop keeps four forms of its own:
+
+- (a) each CIA is stepped by a direct call every cycle, where the oracle steps an awake CIA through an event it
+  reschedules every cycle and lets an idle one sleep (ADR-1003: sleeping is "a measured optimization");
+- (b) the counter is incremented at the end of the cycle, so the work of cycle `c` sees `clock.cycle === c`, `cycle`
+  counts completed cycles and the first cycle run is cycle 0, where the oracle increments `cpu.clock` first and its
+  counter reads one more during the same work (an event scheduled "one cycle from now" fires at the start of the next
+  cycle in both);
+- (c) every sparse event fires before the CIAs step, where the oracle services its two CIA events first and its other
+  events after them;
+- (d) the time-of-day ticks are the events `TOD1` and `TOD2`, where the oracle increments both at the end of each
+  raster line.
+
+The order is read from the oracle's source, and no trace compares it yet: scope `cpu` runs no chip but the CPU. E2's
+first comparisons in scope `c64` confirm it and settle the last two forms, and a VICE test program the order fails
+overrules the oracle, as ADR-1014 says.
 
 The VIC-II is called once per cycle. Whether it also needs a hook after the CPU's access, for a register write that
 changes pixels of the same cycle, is its design document's decision (E2's kickoff).
@@ -207,7 +228,7 @@ Each C64 cycle adds `NUM` to an integer accumulator per drive; while the accumul
 
 `NUM` and `DEN` are fields of the machine's configuration: the product uses the values above, and an oracle comparison
 that includes the drive uses the oracle's ratio when it differs. A drive cycle that falls inside a C64 cycle runs at
-that cycle's end, so each side sees the other's serial bus lines at most one cycle late. A drive that is switched off
+the CPU's step of that cycle, so each side sees the other's serial bus lines at most one cycle late. A drive that is switched off
 costs one comparison per cycle.
 
 ### 3. The scheduler
@@ -224,6 +245,11 @@ cancel(slot: number): void                      // due[slot] = Infinity; nextDue
 runDue(cycle: number): void                     // every slot with due <= cycle, in ascending slot order:
                                                 //   due[slot] = Infinity, then dispatch by `switch (slot)`
 ```
+
+The clock is built with a handler whose `dispatch(slot, cycle)` holds the `switch (slot)`, and the machine is that
+handler. `runDue` is one ascending pass: a slot is cleared before its handler runs, so a handler may reschedule its
+own slot. An event scheduled during the pass at or before the running cycle fires in the same pass when its slot is
+higher than the running one, and at the start of the next cycle otherwise. `schedule` only lowers `nextDue`.
 
 Events at the same cycle fire in ascending slot order, which makes runs repeatable. Slots, fixed in the layout file:
 
@@ -384,6 +410,27 @@ CPU's registers, in numeric fields, as the performance rules allow; it then impl
 fields into its block, and `adopt()`, which reads them back. `save`, `load`, rewind and reset call them at a cycle
 boundary, so a snapshot is still a copy of whole blocks. `SIDW` is a copy of the SID module's linear memory, which
 never grows.
+
+The sketched sizes are the `*_SIZE_SKETCH` constants of the layout file, estimates that each chip's design document
+fixes. A FourCC constant is its four ASCII characters with the first in the most significant byte, as `C_MAGIC`
+`0x43433634` ("CC64", section 4) is: `CLK ` is `0x434C4B20`. Every block's size is a multiple of 8, so a `Float64` view
+fits at any 8-byte offset and blocks laid end to end stay aligned.
+
+The `CLK ` block is 296 bytes, layout version 1:
+
+| Offset | Type | Field | Meaning |
+| --- | --- | --- | --- |
+| 0 | header (16 bytes) | FourCC `CLK `, version 1, length 296 | |
+| 16 | `Float64` | `cycle` | Master cycles completed. |
+| 24 | `Float64` x 32 | `due[slot]` | The scheduler's table; `Infinity` when nothing is scheduled. |
+| 280 | `Uint32` | `drive8Acc` | Drive 8's accumulator, section 2.1. |
+| 284 | `Uint32` | `drive9Acc` | Drive 9's accumulator, section 2.1. |
+| 288 | `Uint8` | `irqLine` | The IRQ source bits of section 2. |
+| 289 | `Uint8` | `nmiLine` | The NMI source bits of section 2. |
+| 290 | `Uint8` | `baLow` | The BA source bits of section 2. |
+| 291-295 | `Uint8` | reserved | 0 |
+
+`nextDue` is not in the block: `adopt()` computes it from `due`.
 
 A snapshot is: the bytes `NC64SNAP`; `Uint32` format version; `Uint32` block count; the machine configuration and the
 SHA-1 of each ROM and the SHA-256 of the SID module, as a length-prefixed UTF-8 JSON object; a directory of FourCC,
