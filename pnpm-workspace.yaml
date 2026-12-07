@@ -4,3 +4,7 @@
 minimumReleaseAge: 4320
 # An install fails on a dependency build script that no allowBuilds entry allows, whatever pnpm's default (ADR-0202).
 strictDepBuilds: true
+
+# The workspace's packages (docs/designs/emulator-design.md, section 1).
+packages:
+  - packages/*

@@ -1,0 +1,10 @@
+{
+  "name": "@ncode-c64/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The page: the React app, the presenter, the AudioWorklet processor and the ROM manager.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "build": "tsc --project tsconfig.json" }
+}

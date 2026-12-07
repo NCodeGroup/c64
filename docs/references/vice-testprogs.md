@@ -1,0 +1,51 @@
+# VICE testprogs
+
+Retrieved 2026-12-06 with read-only `gh api` and WebFetch.
+
+## Sources
+
+- Official: Subversion module `testprogs` of the VICE repository, https://sourceforge.net/p/vice-emu/code/HEAD/tree/testprogs/ (page header showed r46514; not labelled HEAD). It is NOT part of the `VICE-Team/svn-mirror` git mirror (that mirror holds only `vice/`; confirmed by tree listing: no `testprogs` path).
+- Git mirror used for pinning: https://github.com/libsidplayfp/VICE-testprogs ("mirror of VICE testprogs", unofficial).
+- Docs in the module: `readme.txt` (top level), `testbench/readme.txt`, `CPU/readme.txt`, `SID/readme.txt`, `drive/readme.txt`.
+
+## Pin
+
+`libsidplayfp/VICE-testprogs` branch `master`, commit `e7aa2aab2e5ac4208fcd53acd4bb237902149e4f` (2026-10-27, "add Makefile and .d81", `git-svn-id: ...testprogs@46309`, i.e. SVN r46309). Repository size about 309 MB (API `size` 308848 KB); full tree has about 11,994 entries.
+
+## Licence
+
+No repository-level licence file was found (none in the tree). `readme.txt` says only "a collection of test programs, primarily used for the VICE project, but useful for other commodore emulators too." The SourceForge page showed no licence. Individual programs carry their own headers (e.g. Lorenz suite: public domain). Licence of the collection as a whole is UNCONFIRMED; treat as "used as external fixtures, never vendored in bulk" and check per-test headers/readme before copying.
+
+## What the emulator uses it for
+
+Accuracy tests for VIC-II, CIA, SID, CPU, interrupts, 1541 drive, REU, cartridges and C64 specifics, run headless with an exit code, or compared with a reference screenshot.
+
+## Layout (top-level directories of the pinned commit)
+
+`C64`, `CBM2`, `CIA`, `CPU`, `CRTC`, `DTV`, `GEO-RAM`, `LTKernal`, `MIDI`, `Monitor`, `PET`, `Plus4`, `RAMLink`, `REU`, `RS232`, `RTC`, `SCPU`, `SID`, `TED`, `VDC`, `VIC20`, `VICII`, `audio-io`, `c128`, `c128-cpm`, `c1541`, `c64-cpm`, `cartconv`, `cp-clockf83`, `crtemulation`, `digimax`, `drive`, `general`, `interrupts`, `joystick`, `keypad`, `memory-expansions`, `mouse`, `petcat`, `plus256k`, `plus60k`, `printer`, `propmouse`, `ramcart`, `remotemonitor`, `sfx_soundexpander`, `sfx_soundsampler`, `tape`, `testbench`, `testjoy`, `userportrtc`, `userportsnes`, `vdrive`, `vsid` (+ `Makefile`, `readme.txt`).
+
+Relevant subdirectories for this project (names from the tree): `CIA/` (cia-timer, timerbasics, tod, shiftregister, irqdelay, reload0, pb6pb7, ciaports, mirrors, ...), `VICII/` (spritecollisions, spritedma, rasterirq, border, dentest, lp-trigger, phi1timing, vicii_timing, greydot, ...), `SID/` (waveforms, envelope, resid-test, noisewriteback, ...), `CPU/` (64doc, Acid800, ane, lax, sha, shs, shxy, asap, bclark, cpuport, decimalmode, kdormann, ...), `interrupts/` (irqnmi, nmitest, irqdma, branchquirk, cia-int, ...), `drive/` (1541-testsuite, rpm, skew, viavarious, ...), `REU/`, `general/` (incl. `Lorenz-2.15`), `C64/` (bankio, openio, raminitpattern, carts, freezer, autostart).
+
+## How results are reported (from `testbench/readme.txt`)
+
+Debug cartridge register ("debug cartridge" register locations): C64 `$d7ff`, C128 `$d7ff`, VSID `$d7ff`, SCPU `$d7ff`, DTV `$d7ff`, VIC20 `$910f`, PLUS4 `$fdcf`, PET `$8bff`, CBM510/610 `$fdaff` (as written in the readme).
+
+Quotes:
+
+- "the test program writes its exit code to the "debug cartridge" register, $00 - for success, $ff - for failure".
+- "when a value was written to the debug register, the emulator should exit with the value written as exit code."
+- "a typical test program will print its name on screen, and end with green or red border, followed by the respective write to the debug register."
+- Screenshot tests: "tests that have to be checked by screenshot must contain reference screenshots that are named the same as the tests with an additional .png extension, in a subdirectory called "references"", i.e. `./mytest.prg` and `./references/mytest.prg.png`.
+- "the reference screenshots should be taken with default screen dimensions, with CRT emulation disabled; for C64: use the "pepto" palette (pepto-pal.vpl)". They "should wait a frame before writing their exit code".
+
+Test lists (`testbench/c64-testlist.in`) have lines `<path to test>,<test executable name>,<test type>,<timeout>,<options>`; test types: `exitcode`, `screenshot`, `interactive`, `analyzer`. Options include `cia-old`, `cia-new`, `sid-old`, `sid-new`, `vicii-old`, `vicii-new`, `vicii-pal`, `vicii-ntsc`, `vicii-ntscold`, `vicii-drean`, `reu128k`..`reu16m`, `geo512k`, `mountd64:<image>`, `mountg64:<image>`, `mountcrt:<image>`, and so on. The timeout of the Lorenz entries is 30,000,000 (cycles).
+
+Emulator-side requirements (readme, "adding support for another target/emulator"): `-debugcart` (virtual write-only register that exits with the written value), `-limitcycles <n>` (exit with code 1 after N cycles so hangs end), `-exitscreenshot <name>` (save a screenshot at exit), plus autostart of a program and mounting of disk/cartridge images, ideally warp mode. `testbench.sh` runs a target filter with options like `--pal`, `--ntsc`, `--ciaold`, `--cianew`, `--6581`, `--8580`, `--8562early` etc. Prerequisites: VICE (petcat, c1541), a C compiler, `acme` crossassembler, `micro64disktool`.
+
+Environment variable `EMUDIR` selects the emulator binary directory; the default is a sibling `trunk` checkout. Known-incomplete status: the readme says "NOTE: this is still initial WIP".
+
+## Implications for this project
+
+- Build a headless runner: write to `$D7FF` ends the run with that exit code; a cycle limit guards hangs; a screenshot at exit is compared with `references/<test>.png` after palette mapping (VICE reference screenshots use the Pepto PAL palette; see `palettes.md`).
+- Many tests need specific chip models (old/new CIA, 6581/8580, VIC-II revision, PAL/NTSC): the runner must be able to select the model per test from the options column.
+- Assembling tests from source needs `acme` (some use 64tass, e.g. the Lorenz sources); prebuilt `.prg` files are committed in the repository.

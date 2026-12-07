@@ -8,7 +8,16 @@ requirements.
 
 ## Components
 
-Not described yet.
+A pnpm workspace. [The design](designs/emulator-design.md) describes what each part is built to hold.
+
+| Component | Role |
+| --- | --- |
+| `packages/core` | The emulator, in TypeScript with no DOM. It exports its version. |
+| `packages/sid-wasm` | The SID's package. It holds a manifest. |
+| `packages/web` | The page's package. Its entry module is empty. |
+| `packages/embed` | The embedding client's package. Its entry module is empty. |
+| `docs/lookups/` | Data tables with their sources: opcodes, VIC-II cycles, the keyboard, palettes, ROM checksums, cartridge types and file formats. |
+| `test/` | The tests: `test/lookups/` checks each table, `test/core/` the core. |
 
 ## Design Rules
 

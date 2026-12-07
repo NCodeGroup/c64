@@ -1,0 +1,10 @@
+{
+  "name": "@ncode-c64/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The emulator: the machine, the Worker's shell, the headless runner and the trace writer. No DOM.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "build": "tsc --project tsconfig.json" }
+}
