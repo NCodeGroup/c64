@@ -22,7 +22,7 @@ entry here, in the same pull request. The site's build writes `licenses.txt` fro
   ported file carries it in full below the project's header.
 - **Use:** the source the 6510 is ported from
   ([ADR-1017](docs/decisions/1017-the-6510-is-ported-from-peddle.md)).
-- **Files from it:** none.
+- **Files from it:** `packages/core/src/cpu/cpu.ts`.
 
 ### VirtualC64
 

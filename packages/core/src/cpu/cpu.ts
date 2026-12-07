@@ -163,6 +163,303 @@ export class Cpu6510 {
           break;
         }
 
+        case 0x182:
+          // IMPLIED_CLC: R pc; poll; C = 0
+          this.read(this.pc);
+          this.poll();
+          this.p &= 0xfe;
+          this.state = FETCH;
+          break;
+
+        case 0x382:
+          // IMPLIED_SEC: R pc; poll; C = 1
+          this.read(this.pc);
+          this.poll();
+          this.p |= 0x01;
+          this.state = FETCH;
+          break;
+
+        case 0x582:
+          // IMPLIED_CLI: R pc; poll; I = 0 (the poll saw the old I: the instruction acts one late)
+          this.read(this.pc);
+          this.poll();
+          this.p &= 0xfb;
+          this.state = FETCH;
+          break;
+
+        case 0x782:
+          // IMPLIED_SEI: R pc; poll; I = 1 (the poll saw the old I: the instruction acts one late)
+          this.read(this.pc);
+          this.poll();
+          this.p |= 0x04;
+          this.state = FETCH;
+          break;
+
+        case 0xb82:
+          // IMPLIED_CLV: R pc; poll; V = 0
+          this.read(this.pc);
+          this.poll();
+          this.p &= 0xbf;
+          this.state = FETCH;
+          break;
+
+        case 0xd82:
+          // IMPLIED_CLD: R pc; poll; D = 0
+          this.read(this.pc);
+          this.poll();
+          this.p &= 0xf7;
+          this.state = FETCH;
+          break;
+
+        case 0xf82:
+          // IMPLIED_SED: R pc; poll; D = 1
+          this.read(this.pc);
+          this.poll();
+          this.p |= 0x08;
+          this.state = FETCH;
+          break;
+
+        case 0xaa2:
+          // IMPLIED_TAX: R pc; poll; X = A
+          this.read(this.pc);
+          this.poll();
+          this.x = this.a;
+          this.setNZ(this.x);
+          this.state = FETCH;
+          break;
+
+        case 0xa82:
+          // IMPLIED_TAY: R pc; poll; Y = A
+          this.read(this.pc);
+          this.poll();
+          this.y = this.a;
+          this.setNZ(this.y);
+          this.state = FETCH;
+          break;
+
+        case 0x8a2:
+          // IMPLIED_TXA: R pc; poll; A = X
+          this.read(this.pc);
+          this.poll();
+          this.a = this.x;
+          this.setNZ(this.a);
+          this.state = FETCH;
+          break;
+
+        case 0x982:
+          // IMPLIED_TYA: R pc; poll; A = Y
+          this.read(this.pc);
+          this.poll();
+          this.a = this.y;
+          this.setNZ(this.a);
+          this.state = FETCH;
+          break;
+
+        case 0xba2:
+          // IMPLIED_TSX: R pc; poll; X = S
+          this.read(this.pc);
+          this.poll();
+          this.x = this.s;
+          this.setNZ(this.x);
+          this.state = FETCH;
+          break;
+
+        case 0x9a2:
+          // IMPLIED_TXS: R pc; poll; S = X (no flags)
+          this.read(this.pc);
+          this.poll();
+          this.s = this.x;
+          this.state = FETCH;
+          break;
+
+        case 0xe82:
+          // IMPLIED_INX: R pc; poll; X++
+          this.read(this.pc);
+          this.poll();
+          this.x = (this.x + 1) & 0xff;
+          this.setNZ(this.x);
+          this.state = FETCH;
+          break;
+
+        case 0xc82:
+          // IMPLIED_INY: R pc; poll; Y++
+          this.read(this.pc);
+          this.poll();
+          this.y = (this.y + 1) & 0xff;
+          this.setNZ(this.y);
+          this.state = FETCH;
+          break;
+
+        case 0xca2:
+          // IMPLIED_DEX: R pc; poll; X--
+          this.read(this.pc);
+          this.poll();
+          this.x = (this.x - 1) & 0xff;
+          this.setNZ(this.x);
+          this.state = FETCH;
+          break;
+
+        case 0x882:
+          // IMPLIED_DEY: R pc; poll; Y--
+          this.read(this.pc);
+          this.poll();
+          this.y = (this.y - 1) & 0xff;
+          this.setNZ(this.y);
+          this.state = FETCH;
+          break;
+
+        case 0xea2:
+          // IMPLIED_NOP: R pc; poll
+          this.read(this.pc);
+          this.poll();
+          this.state = FETCH;
+          break;
+
+        case 0x0a2:
+          // IMPLIED_ASL: R pc; poll; A = A << 1
+          this.read(this.pc);
+          this.poll();
+          this.a = this.asl(this.a);
+          this.state = FETCH;
+          break;
+
+        case 0x2a2:
+          // IMPLIED_ROL: R pc; poll; A = A rol 1
+          this.read(this.pc);
+          this.poll();
+          this.a = this.rol(this.a);
+          this.state = FETCH;
+          break;
+
+        case 0x4a2:
+          // IMPLIED_LSR: R pc; poll; A = A >> 1
+          this.read(this.pc);
+          this.poll();
+          this.a = this.lsr(this.a);
+          this.state = FETCH;
+          break;
+
+        case 0x6a2:
+          // IMPLIED_ROR: R pc; poll; A = A ror 1
+          this.read(this.pc);
+          this.poll();
+          this.a = this.ror(this.a);
+          this.state = FETCH;
+          break;
+
+        case 0x092: {
+          // IMMEDIATE_ORA: R pc -> operand; pc++; A |= operand; poll
+          const v = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.ora(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0x292: {
+          // IMMEDIATE_AND: R pc -> operand; pc++; A &= operand; poll
+          const v = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.and(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0x492: {
+          // IMMEDIATE_EOR: R pc -> operand; pc++; A ^= operand; poll
+          const v = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.eor(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0x692: {
+          // IMMEDIATE_ADC: R pc -> operand; pc++; A += operand + C; poll
+          const v = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.adc(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0xa02: {
+          // IMMEDIATE_LDY: R pc -> operand; pc++; Y = operand; poll
+          const v = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.y = v;
+          this.setNZ(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0xa22: {
+          // IMMEDIATE_LDX: R pc -> operand; pc++; X = operand; poll
+          const v = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.x = v;
+          this.setNZ(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0xa92: {
+          // IMMEDIATE_LDA: R pc -> operand; pc++; A = operand; poll
+          const v = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.a = v;
+          this.setNZ(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0xc02: {
+          // IMMEDIATE_CPY: R pc -> operand; pc++; compare Y with operand; poll
+          const v = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.compare(this.y, v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0xc92: {
+          // IMMEDIATE_CMP: R pc -> operand; pc++; compare A with operand; poll
+          const v = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.compare(this.a, v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0xe02: {
+          // IMMEDIATE_CPX: R pc -> operand; pc++; compare X with operand; poll
+          const v = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.compare(this.x, v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
+        case 0xe92: {
+          // IMMEDIATE_SBC: R pc -> operand; pc++; A -= operand + not C; poll
+          const v = this.read(this.pc);
+          this.pc = (this.pc + 1) & 0xffff;
+          this.sbc(v);
+          this.poll();
+          this.state = FETCH;
+          break;
+        }
+
         default:
           noStep(st);
       }
@@ -242,5 +539,118 @@ export class Cpu6510 {
     this.data = value;
     this.kind = KIND_READ;
     return value;
+  }
+
+  // Peddle's POLL_INT (docs/designs/cpu.md, section 6.2).
+  private poll(): void {
+    this.doIrq = this.irqSeen & ((this.p >> 2) ^ 1) & 1;
+    this.doNmi = this.nmiSeen;
+  }
+
+  // Peddle's setN and setZ.
+  private setNZ(v: number): void {
+    this.p = (this.p & 0x7d) | (v & 0x80) | (v === 0 ? 0x02 : 0);
+  }
+
+  // Peddle's ORA case: loadA(reg.a | op).
+  private ora(v: number): void {
+    this.a |= v;
+    this.setNZ(this.a);
+  }
+
+  // Peddle's AND case: loadA(reg.a & op).
+  private and(v: number): void {
+    this.a &= v;
+    this.setNZ(this.a);
+  }
+
+  // Peddle's EOR case: loadA(reg.a ^ op).
+  private eor(v: number): void {
+    this.a ^= v;
+    this.setNZ(this.a);
+  }
+
+  // Peddle's adc, adcBinary and adcBcd.
+  private adc(v: number): void {
+    const a = this.a;
+    const c = this.p & 0x01;
+    if ((this.p & 0x08) === 0) {
+      const sum = a + v + c;
+      const r = sum & 0xff;
+      this.a = r;
+      this.setNZ(r);
+      this.p =
+        (this.p & 0xbe) | (sum > 0xff ? 0x01 : 0) | (((a ^ v) & 0x80) === 0 && ((a ^ r) & 0x80) !== 0 ? 0x40 : 0);
+    } else {
+      let lo = (a & 0x0f) + (v & 0x0f) + c;
+      if (lo > 9) lo += 6;
+      let hi = (a >> 4) + (v >> 4) + (lo > 0x0f ? 1 : 0);
+      const z = ((a + v + c) & 0xff) === 0 ? 0x02 : 0;
+      const n = hi & 0x08 ? 0x80 : 0;
+      const o = (((hi << 4) ^ a) & 0x80) !== 0 && ((a ^ v) & 0x80) === 0 ? 0x40 : 0;
+      if (hi > 9) hi += 6;
+      this.a = ((hi << 4) | (lo & 0x0f)) & 0xff;
+      this.p = (this.p & 0x3c) | z | n | o | (hi > 0x0f ? 0x01 : 0);
+    }
+  }
+
+  // Peddle's sbc, sbcBinary and sbcBcd.
+  private sbc(v: number): void {
+    const a = this.a;
+    const borrow = (this.p & 0x01) ^ 1;
+    const sum = a - v - borrow;
+    const r = sum & 0xff;
+    const o = ((a ^ r) & 0x80) !== 0 && ((a ^ v) & 0x80) !== 0 ? 0x40 : 0;
+    if ((this.p & 0x08) === 0) {
+      this.a = r;
+    } else {
+      let lo = (a & 0x0f) - (v & 0x0f) - borrow;
+      let hi = (a >> 4) - (v >> 4);
+      if (lo & 0x10) {
+        lo -= 6;
+        hi -= 1;
+      }
+      if (hi & 0x10) hi -= 6;
+      this.a = ((hi << 4) | (lo & 0x0f)) & 0xff;
+    }
+    this.p = (this.p & 0x3c) | (sum >= 0 ? 0x01 : 0) | o | (r & 0x80) | (r === 0 ? 0x02 : 0);
+  }
+
+  // Peddle's cmp.
+  private compare(register: number, v: number): void {
+    const t = (register - v) & 0xff;
+    this.p = (this.p & 0x7c) | (register >= v ? 0x01 : 0) | (t & 0x80) | (t === 0 ? 0x02 : 0);
+  }
+
+  // Peddle's ASL case: the old bit 7 goes to C.
+  private asl(v: number): number {
+    const r = (v << 1) & 0xff;
+    this.setNZ(r);
+    this.p = (this.p & 0xfe) | (v >> 7);
+    return r;
+  }
+
+  // Peddle's LSR case: the old bit 0 goes to C.
+  private lsr(v: number): number {
+    const r = v >> 1;
+    this.setNZ(r);
+    this.p = (this.p & 0xfe) | (v & 0x01);
+    return r;
+  }
+
+  // Peddle's ROL case: the old C enters bit 0, the old bit 7 goes to C.
+  private rol(v: number): number {
+    const r = ((v << 1) | (this.p & 0x01)) & 0xff;
+    this.setNZ(r);
+    this.p = (this.p & 0xfe) | (v >> 7);
+    return r;
+  }
+
+  // Peddle's ROR case: the old C enters bit 7, the old bit 0 goes to C.
+  private ror(v: number): number {
+    const r = (v >> 1) | ((this.p & 0x01) << 7);
+    this.setNZ(r);
+    this.p = (this.p & 0xfe) | (v & 0x01);
+    return r;
   }
 }

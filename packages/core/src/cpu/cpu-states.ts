@@ -22,4 +22,23 @@ export const LAST_CYCLE = new Uint8Array(256); // each opcode's last cycle, page
 export const VALID_STEP = new Uint8Array(STATE_COUNT); // 1 for each state some instruction reaches
 export const WRITE_STEP = new Uint8Array(STATE_COUNT); // 1 for each state that writes
 
+function define(opcodes: readonly number[], lastCycle: number, writeCycles: readonly number[]): void {
+  for (const opcode of opcodes) {
+    LAST_CYCLE[opcode] = lastCycle;
+    for (let c = 2; c <= lastCycle; c++) VALID_STEP[(opcode << 4) | c] = 1;
+    for (const c of writeCycles) WRITE_STEP[(opcode << 4) | c] = 1;
+  }
+}
+
 VALID_STEP[FETCH] = 1;
+
+// The instructions the CPU implements, by the table of docs/designs/cpu.md section 5 each follows.
+define(
+  [
+    0x18, 0x38, 0x58, 0x78, 0xb8, 0xd8, 0xf8, 0xaa, 0xa8, 0x8a, 0x98, 0xba, 0x9a, 0xe8, 0xc8, 0xca, 0x88, 0xea, 0x0a,
+    0x2a, 0x4a, 0x6a,
+  ],
+  2,
+  [],
+); // implied, accumulator
+define([0x09, 0x29, 0x49, 0x69, 0xa0, 0xa2, 0xa9, 0xc0, 0xc9, 0xe0, 0xe9], 2, []); // immediate
