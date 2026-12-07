@@ -165,6 +165,7 @@ describe('createBlock and checkBlock', () => {
   it('refuses a size that is too small or not a multiple of 8', () => {
     expect(() => createBlock(L.CLK_FOURCC, 1, 8)).toThrow(RangeError);
     expect(() => createBlock(L.CLK_FOURCC, 1, 20)).toThrow(RangeError);
+    expect(() => createBlock(L.CLK_FOURCC, 1, 16)).not.toThrow();
   });
 
   it('names what differs in a block it refuses', () => {
