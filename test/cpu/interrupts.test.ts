@@ -1,0 +1,149 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { describe, expect, it } from 'vitest';
+import { IRQ_CIA1, LineState, NMI_CIA2, NMI_RESTORE } from '../../packages/core/src/clock/lines.ts';
+import type { Cpu6510 } from '../../packages/core/src/cpu/cpu.ts';
+import { FETCH, KIND_FETCH, KIND_READ } from '../../packages/core/src/cpu/cpu-states.ts';
+import { createCpu, RecordingBus } from './helpers.ts';
+
+/** A CPU at `at` over a `RecordingBus` whose handlers are NOPs: the IRQ vector is `$0300`, the NMI vector `$0400`. */
+function boot(program: number[], at = 0x0200, p = 0) {
+  const bus = new RecordingBus();
+  const lines = new LineState();
+  const cpu = createCpu(bus, lines);
+  for (const base of [0x0300, 0x0400, 0x0500]) bus.ram.fill(0xea, base, base + 0x10);
+  bus.ram[0xfffe] = 0x00;
+  bus.ram[0xffff] = 0x03;
+  bus.ram[0xfffa] = 0x00;
+  bus.ram[0xfffb] = 0x04;
+  bus.ram.set(program, at);
+  cpu.pc = at;
+  cpu.s = 0xfd;
+  cpu.p = p;
+  cpu.state = FETCH;
+  return { bus, lines, cpu };
+}
+
+function run(cpu: Cpu6510, n: number): void {
+  for (let i = 0; i < n; i++) cpu.cycle();
+}
+
+describe('IRQ and NMI', () => {
+  it("takes an IRQ seen at the end of an instruction's second-to-last cycle", () => {
+    const { bus, lines, cpu } = boot([0xad, 0x00, 0x10, 0xea, 0xea]);
+    bus.ram[0x1000] = 0x01;
+    run(cpu, 2);
+    lines.irqLine = IRQ_CIA1;
+    run(cpu, 2);
+    expect(cpu.state).toBe(FETCH);
+    expect(cpu.doIrq).toBe(1);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_READ);
+    expect(cpu.addr).toBe(0x0203);
+    expect(cpu.state).toBe(0x1012);
+    run(cpu, 6);
+    expect(cpu.pc).toBe(0x0300);
+    expect(cpu.s).toBe(0xfa);
+    expect(bus.ram[0x01fd]).toBe(0x02);
+    expect(bus.ram[0x01fc]).toBe(0x03);
+    expect(bus.ram[0x01fb]).toBe(0x20);
+    expect(cpu.p & 0x04).toBe(0x04);
+    expect(cpu.state).toBe(FETCH);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_FETCH);
+    expect(cpu.addr).toBe(0x0300);
+  });
+
+  it('waits one instruction for an IRQ first seen in the last cycle', () => {
+    const { bus, lines, cpu } = boot([0xad, 0x00, 0x10, 0xea, 0xea]);
+    bus.ram[0x1000] = 0x01;
+    run(cpu, 3);
+    lines.irqLine = IRQ_CIA1;
+    run(cpu, 1);
+    expect(cpu.doIrq).toBe(0);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_FETCH);
+    expect(cpu.addr).toBe(0x0203);
+    run(cpu, 1);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_READ);
+    expect(cpu.addr).toBe(0x0204);
+    expect(cpu.state).toBe(0x1012);
+  });
+
+  it("lets an NMI seen in an IRQ's fourth cycle hijack it", () => {
+    const { bus, lines, cpu } = boot([0xea, 0xea]);
+    lines.irqLine = IRQ_CIA1;
+    run(cpu, 3);
+    expect(cpu.state).toBe(0x1012);
+    run(cpu, 2);
+    lines.nmiLine = NMI_CIA2;
+    run(cpu, 1);
+    run(cpu, 3);
+    expect(cpu.pc).toBe(0x0400);
+    expect(cpu.addr).toBe(0xfffb);
+    expect(cpu.nmiSeen).toBe(0);
+    expect(bus.ram[0x01fb]).toBe(0x20);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_FETCH);
+    expect(cpu.addr).toBe(0x0400);
+    run(cpu, 1);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_FETCH);
+    expect(cpu.addr).toBe(0x0401);
+  });
+
+  it("takes an NMI seen in an IRQ's fifth cycle after the handler's first instruction", () => {
+    const { lines, cpu } = boot([0xea, 0xea]);
+    lines.irqLine = IRQ_CIA1;
+    run(cpu, 3);
+    run(cpu, 3);
+    lines.nmiLine = NMI_CIA2;
+    run(cpu, 3);
+    expect(cpu.pc).toBe(0x0300);
+    expect(cpu.nmiSeen).toBe(1);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_FETCH);
+    expect(cpu.addr).toBe(0x0300);
+    run(cpu, 1);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_READ);
+    expect(cpu.addr).toBe(0x0301);
+    expect(cpu.state).toBe(0x1022);
+  });
+
+  it("lets an NMI seen in BRK's fourth cycle hijack it", () => {
+    const { bus, lines, cpu } = boot([0x00, 0x00]);
+    run(cpu, 3);
+    lines.nmiLine = NMI_CIA2;
+    run(cpu, 1);
+    run(cpu, 3);
+    expect(cpu.pc).toBe(0x0400);
+    expect(bus.ram[0x01fd]).toBe(0x02);
+    expect(bus.ram[0x01fc]).toBe(0x02);
+    expect(bus.ram[0x01fb]).toBe(0x30);
+    expect(cpu.nmiSeen).toBe(0);
+  });
+
+  it('makes no edge when a second source pulls the NMI line it already holds', () => {
+    const { lines, cpu } = boot([0xea, 0xea, 0xea, 0xea, 0xea, 0xea, 0xea, 0xea]);
+    lines.nmiLine = NMI_CIA2;
+    run(cpu, 2);
+    run(cpu, 7);
+    expect(cpu.pc).toBe(0x0400);
+    expect(cpu.state).toBe(FETCH);
+    lines.nmiLine = NMI_CIA2 | NMI_RESTORE;
+    run(cpu, 4);
+    expect(cpu.pc).toBe(0x0402);
+    expect(cpu.nmiSeen).toBe(0);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_FETCH);
+    expect(cpu.addr).toBe(0x0402);
+    lines.nmiLine = 0;
+    run(cpu, 1);
+    lines.nmiLine = NMI_RESTORE;
+    run(cpu, 1);
+    expect(cpu.nmiSeen).toBe(1);
+  });
+});

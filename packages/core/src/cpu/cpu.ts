@@ -155,12 +155,24 @@ export class Cpu6510 {
     } else {
       switch (st) {
         case 0x000: {
-          // FETCH: R pc -> opcode; pc++
-          this.pc0 = this.pc;
-          const opcode = this.read(this.pc);
-          this.kind = KIND_FETCH;
-          this.pc = (this.pc + 1) & 0xffff;
-          this.state = (opcode << 4) | 2;
+          // FETCH: R pc -> opcode; pc++ (an interrupt due: R pc (dummy), no pc++, and the interrupt sequence)
+          if (this.doNmi !== 0) {
+            this.read(this.pc);
+            this.nmiSeen = 0;
+            this.doIrq = 0;
+            this.doNmi = 0;
+            this.state = 0x1022;
+          } else if (this.doIrq !== 0) {
+            this.read(this.pc);
+            this.doIrq = 0;
+            this.state = 0x1012;
+          } else {
+            this.pc0 = this.pc;
+            const opcode = this.read(this.pc);
+            this.kind = KIND_FETCH;
+            this.pc = (this.pc + 1) & 0xffff;
+            this.state = (opcode << 4) | 2;
+          }
           break;
         }
 
@@ -1311,6 +1323,8 @@ export class Cpu6510 {
         case 0x482:
         case 0x602:
         case 0x682:
+        case 0x1012:
+        case 0x1022:
           // DUMMY_PC: R pc (dummy)
           this.read(this.pc);
           this.state = st + 1;
@@ -1387,6 +1401,8 @@ export class Cpu6510 {
 
         case 0x003:
         case 0x204:
+        case 0x1013:
+        case 0x1023:
           // PUSH_PCH: W stack <- high byte of pc; s--
           this.write(0x100 | this.s, this.pc >> 8);
           this.s = (this.s - 1) & 0xff;
@@ -1395,6 +1411,8 @@ export class Cpu6510 {
 
         case 0x004:
         case 0x205:
+        case 0x1014:
+        case 0x1024:
           // PUSH_PCL: W stack <- low byte of pc; s--
           this.write(0x100 | this.s, this.pc & 0xff);
           this.s = (this.s - 1) & 0xff;
@@ -1458,6 +1476,8 @@ export class Cpu6510 {
           break;
 
         case 0x006:
+        case 0x1016:
+        case 0x1026:
           // VECTOR_LO: R vector -> low byte of pc; set I
           this.pc = (this.pc & 0xff00) | this.read(this.ad);
           this.p |= 0x04;
@@ -1469,6 +1489,34 @@ export class Cpu6510 {
           this.pc = (this.read((this.ad + 1) & 0xffff) << 8) | (this.pc & 0xff);
           this.doIrq = this.irqSeen & ((this.p >> 2) ^ 1) & 1;
           this.doNmi = 0;
+          this.state = FETCH;
+          break;
+
+        case 0x1015:
+          // IRQ_P: choose the vector (an NMI seen so far hijacks it); W stack <- P with B clear and bit 5 set; s--
+          if (this.nmiSeen !== 0) {
+            this.nmiSeen = 0;
+            this.ad = 0xfffa;
+          } else {
+            this.ad = 0xfffe;
+          }
+          this.write(0x100 | this.s, this.p | 0x20);
+          this.s = (this.s - 1) & 0xff;
+          this.state = st + 1;
+          break;
+
+        case 0x1025:
+          // NMI_P: W stack <- P with B clear and bit 5 set; s--
+          this.ad = 0xfffa;
+          this.write(0x100 | this.s, this.p | 0x20);
+          this.s = (this.s - 1) & 0xff;
+          this.state = st + 1;
+          break;
+
+        case 0x1017:
+        case 0x1027:
+          // VECTOR_HI: R vector + 1 -> high byte of pc; no poll
+          this.pc = (this.read((this.ad + 1) & 0xffff) << 8) | (this.pc & 0xff);
           this.state = FETCH;
           break;
 

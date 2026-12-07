@@ -30,6 +30,11 @@ function define(opcodes: readonly number[], lastCycle: number, writeCycles: read
   }
 }
 
+function definePseudo(first: number, last: number, writeStates: readonly number[]): void {
+  for (let s = first; s <= last; s++) VALID_STEP[s] = 1;
+  for (const s of writeStates) WRITE_STEP[s] = 1;
+}
+
 VALID_STEP[FETCH] = 1;
 
 // The instructions the CPU implements, by the table of docs/designs/cpu.md section 5 each follows.
@@ -65,3 +70,5 @@ define([0x20], 6, [4, 5]); // JSR
 define([0x60], 6, []); // RTS
 define([0x40], 6, []); // RTI
 define([0x00], 7, [3, 4, 5]); // BRK
+definePseudo(0x1012, 0x1017, [0x1013, 0x1014, 0x1015]); // IRQ, cycles 2 to 7
+definePseudo(0x1022, 0x1027, [0x1023, 0x1024, 0x1025]); // NMI, cycles 2 to 7
