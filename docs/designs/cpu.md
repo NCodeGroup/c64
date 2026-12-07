@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-06
-- **Issue:** the epic E1 that [ROADMAP.md](../../ROADMAP.md) links
+- **Issue:** [#4](https://github.com/NCodeGroup/c64/issues/4), the epic E1 in [ROADMAP.md](../../ROADMAP.md)
 - **Authors:** Marcin Polewski
 
 This document is the design of the emulator's 6510: what it does in every cycle of every instruction, how it takes
@@ -780,9 +780,9 @@ trace masks them.
 Options: load the program counter at once, as Peddle; the sequence the NESdev wiki describes.
 
 Chosen: the sequence. It is what the sources describe, the stack pointer reaches `$FD` by the three suppressed
-pushes instead of by an assignment, and it costs five cycles per reset. The trace starts at the vector fetch in both
-emulators, so the oracle is unaffected; the offset between the CPU and the other chips at power-on is the
-whole-machine start state's to set (E2).
+pushes instead of by an assignment, and a reset takes seven cycles, five of them before the vector fetch. The trace
+starts at the vector fetch in both emulators, so the oracle is unaffected; the offset between the CPU and the other
+chips at power-on is the whole-machine start state's to set (E2).
 
 ## Open Questions
 
