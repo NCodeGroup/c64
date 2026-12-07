@@ -144,6 +144,44 @@ export class Cpu6510 {
     this.u8 = new Uint8Array(block);
   }
 
+  /** Powers the CPU on: every field from `pc` to `data` is 0, then the reset sequence is armed. */
+  powerOn(): void {
+    this.pc = 0;
+    this.pc0 = 0;
+    this.state = FETCH;
+    this.ad = 0;
+    this.addr = 0;
+    this.a = 0;
+    this.x = 0;
+    this.y = 0;
+    this.s = 0;
+    this.p = 0;
+    this.d = 0;
+    this.ptr = 0;
+    this.cross = 0;
+    this.irqSeen = 0;
+    this.nmiSeen = 0;
+    this.nmiLevel = 0;
+    this.doIrq = 0;
+    this.doNmi = 0;
+    this.held = 0;
+    this.jammed = 0;
+    this.kind = 0;
+    this.data = 0;
+    this.reset();
+  }
+
+  /** Arms the seven-cycle reset sequence (docs/designs/cpu.md, section 6.5): it starts with the next `cycle()`. */
+  reset(): void {
+    this.jammed = 0;
+    this.doIrq = 0;
+    this.doNmi = 0;
+    this.nmiSeen = 0;
+    this.held = 0;
+    this.ad = 0xfffc;
+    this.state = 0x1001;
+  }
+
   /** One master cycle: at most one bus access (docs/designs/cpu.md, section 4). */
   cycle(): void {
     const lines = this.lines;
@@ -1323,6 +1361,8 @@ export class Cpu6510 {
         case 0x482:
         case 0x602:
         case 0x682:
+        case 0x1001:
+        case 0x1002:
         case 0x1012:
         case 0x1022:
           // DUMMY_PC: R pc (dummy)
@@ -1476,6 +1516,7 @@ export class Cpu6510 {
           break;
 
         case 0x006:
+        case 0x1006:
         case 0x1016:
         case 0x1026:
           // VECTOR_LO: R vector -> low byte of pc; set I
@@ -1513,11 +1554,21 @@ export class Cpu6510 {
           this.state = st + 1;
           break;
 
+        case 0x1007:
         case 0x1017:
         case 0x1027:
           // VECTOR_HI: R vector + 1 -> high byte of pc; no poll
           this.pc = (this.read((this.ad + 1) & 0xffff) << 8) | (this.pc & 0xff);
           this.state = FETCH;
+          break;
+
+        case 0x1003:
+        case 0x1004:
+        case 0x1005:
+          // RESET_STACK: R stack (the push is suppressed); s--
+          this.read(0x100 | this.s);
+          this.s = (this.s - 1) & 0xff;
+          this.state = st + 1;
           break;
 
         default:

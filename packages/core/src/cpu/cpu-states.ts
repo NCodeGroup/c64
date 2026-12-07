@@ -70,5 +70,6 @@ define([0x20], 6, [4, 5]); // JSR
 define([0x60], 6, []); // RTS
 define([0x40], 6, []); // RTI
 define([0x00], 7, [3, 4, 5]); // BRK
+definePseudo(0x1001, 0x1007, []); // reset, cycles 1 to 7: no step writes
 definePseudo(0x1012, 0x1017, [0x1013, 0x1014, 0x1015]); // IRQ, cycles 2 to 7
 definePseudo(0x1022, 0x1027, [0x1023, 0x1024, 0x1025]); // NMI, cycles 2 to 7
