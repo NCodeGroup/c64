@@ -15,7 +15,106 @@
 ## Licence
 
 - `vice/COPYING` is the GNU GPL, "Version 2, June 1991", and does not itself say "or later"; GitHub reports no SPDX licence for the repo. Each source file's own header decides: the audit under "Licence clause per file (tag 3.10.0)" below found "either version 2 of the License, or (at your option) any later version" in all 526 files it read.
+- `vice/README`, at the same tag, holds the copyright notice the source headers point to, quoted in full under "Copyright notice in `vice/README`" below. It gives VICE as a whole the same "either version 2 of the License, or (at your option) any later version" clause. It does not replace the per-file rule: a file's own header still decides, as [ADR-1009](../decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md) says.
 - Consequence: a file the audit covers may be ported into the emulator, under the per-file rule of [ADR-1009](../decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md) as [ADR-1019](../decisions/1019-the-audit-of-vices-source-headers-meets-the-per-file-licence-check.md) applies it; a file outside the audit has its header read first, and a file without the clause is never ported. VICE is also run as an oracle and read for understanding, as the next section says.
+
+## Copyright notice in `vice/README`
+
+Read on 2026-12-07 from `https://raw.githubusercontent.com/VICE-Team/svn-mirror/4d283a2e7dd59b7e378524878e81ecc7826b700c/vice/README`, at tag `3.10.0`: 277 lines, 9,819 bytes, SHA-256 `0e3cda6c5fddb2a8a945bac5907f581a01dc990b8c9d2a0e331518aad7c60995`. Its section "Copyright notice", from the first line below its heading to the end of the file:
+
+```text
+ VICE, the Versatile Commodore Emulator
+
+    Core Team Members:
+    1999-2025 Pottendo
+    2005-2025 Marco van den Heuvel
+    2007-2025 Fabrizio Gennari
+    2009-2025 Groepaz
+    2009-2025 Errol Smith
+    2009-2025 Ingo Korb
+    2010-2025 Olaf Seibert
+    2011-2025 Marcus Sutton
+    2011-2025 Kajtar Zsolt
+    2016-2025 AreaScout
+    2016-2025 Bas Wassink
+    2017-2025 Michael C. Martin
+    2018-2025 Christopher Phillips
+    2019-2025 David Hogan
+    2020-2025 Empathic Qubit
+    2020-2025 Roberto Muscedere
+    2021-2025 June Tate-Gans
+    2021-2025 Pablo Roldan
+
+    Inactive/Ex Team Members:
+    2011-2016 Stefan Haubenthal
+    2015-2016 BSzili
+    1999-2016 Andreas Matthies
+    2007-2015 Daniel Kahlin
+    2012-2014 Benjamin 'BeRo' Rosseaux
+    2011-2014 Ulrich Schulz
+    2011-2014 Thomas Giesel
+    2008-2014 Antti S. Lankila
+    2006-2014 Christian Vogelgsang
+    1998-2014 Dag Lem
+    2000-2011 Spiro Trikaliotis
+    2007-2011 Hannu Nuotio
+    1998-2010 Andreas Boose
+    1998-2010 Tibor Biczo
+    2007-2010 M. Kiesel
+    1999-2007 Andreas Dehmel
+    2003-2005 David Hansel
+    2000-2004 Markus Brenner
+    1999-2004 Thomas Bretz
+    1997-2001 Daniel Sladic
+    1996-2001 Andre Fachat
+    1996-1999 Ettore Perazzoli
+    1993-1994, 1997-1999 Teemu Rantanen
+    1993-1996 Jouko Valta
+    1993-1994 Jarkko Sonninen
+
+    Translation Team Members:
+    2009-2017 Mikkel Holm Olsen
+    2000-2017 Pottendo
+    2011-2017 Manuel Antonio Rodriguez Bas
+    2004-2017 Paul Dube
+    2006-2017 Czirkos Zoltan
+    2006-2017 Karai Csaba
+    2001-2017 Andrea Musuruane
+    2011-2016 Jesse Lee
+    2005-2017 Marco van den Heuvel
+    2011-2017 Jarek Sobolewski
+    2010-2017 Michael Litvinov
+    2000-2017 Peter Krefting
+    2008-2017 Emir Akaydin
+
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License as
+  published by the Free Software Foundation; either version 2 of the
+  License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA
+  02111-1307  USA
+
+ The ROM files in the `C128', `C64', `CBM-II', `DRIVES', `PET', `PLUS4'
+ `PRINTER' and `VIC20' directories are Copyright C by Commodore
+ Business Machines.
+
+ The ROM files in the `C64DTV` directory are Copyright C by Commodore
+ Business Machines, as well as Mammoth Toys, a division of nsi ltd.,
+ Digital Concepts DC studios inc., Ironstone Partners ltd., and
+ Toy:Lobster company ltd.
+```
+
+- It names 56 people with their years: 18 core team members, 25 inactive or former team members and 13 translation team members. Pottendo and Marco van den Heuvel appear in two of the lists.
+- Its licence paragraph is the clause the audited headers carry, "either version 2 of the License, or (at your option) any later version", with the same 59 Temple Place address. It names no exception.
+- Its last two paragraphs give the ROM files of the `C128`, `C64`, `CBM-II`, `DRIVES`, `PET`, `PLUS4`, `PRINTER` and `VIC20` directories to Commodore Business Machines, and those of `C64DTV` also to the companies they list. The project commits, ships and downloads none of them ([ADR-1011](../decisions/1011-commodores-roms-come-from-the-user-a-local-folder-or-ci-secrets.md)).
 
 ## What the emulator uses it for
 
@@ -133,4 +232,4 @@ The distinct clause texts found in `c64/cart/*` are one: "This program is free s
 ### Files not OR_LATER or not read
 
 - None found. All 526 files read from the pinned commit were OR_LATER; no "version 2 only", GPL-3 or headerless file was seen in the groups listed.
-- UNCONFIRMED: files beyond the first 40 lines are not checked (a licence note lower in a file would be missed); non-source files in these directories (data, ROM images, assembly) were not read; `vice/README` (the copyright holders list the headers point to) and `vice/COPYING` were not read, so the full set of copyright holders and any whole-project licence exceptions are UNCONFIRMED; `src/arch/*` and other directories were out of scope; the status of ROM images (Commodore firmware, not VICE-authored) is UNCONFIRMED here and is not covered by these headers.
+- UNCONFIRMED: files beyond the first 40 lines are not checked (a licence note lower in a file would be missed); non-source files in these directories (data, ROM images, assembly) were not read; `src/arch/*` and other directories were out of scope. `vice/README`, which the headers point to, is quoted under "Copyright notice in `vice/README`" above: it lists the copyright holders, names no licence exception, and gives the ROM images to Commodore, so these headers do not cover them.
