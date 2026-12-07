@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { Clock, type EventHandler } from '../../packages/core/src/clock/clock.ts';
 import { createBlock } from '../../packages/core/src/state/block.ts';
 import {
+  BLOCK_VERSION,
   CLK_BA_LOW,
   CLK_CYCLE,
   CLK_DRIVE8_ACC,
@@ -36,6 +37,14 @@ function makeBlock(): ArrayBuffer {
 function makeClock(): { clock: Clock; rec: Recorder } {
   const rec = new Recorder();
   return { clock: new Clock(makeBlock(), rec), rec };
+}
+
+/** A clock at cycle 5 whose block holds that state. */
+function makeFlushedClock(): Clock {
+  const { clock } = makeClock();
+  clock.cycle = 5;
+  clock.flush();
+  return clock;
 }
 
 describe('Clock', () => {
@@ -213,33 +222,25 @@ describe('Clock', () => {
     expect(other.drive9Acc).toBe(12);
   });
 
-  it('refuses a bad block and leaves its fields', () => {
-    const { clock } = makeClock();
-    clock.cycle = 5;
-    clock.flush();
-    const good = clock.block.slice(0);
-
-    function restore(): void {
-      new Uint8Array(clock.block).set(new Uint8Array(good));
-    }
-
-    new Uint16Array(clock.block)[2] = 2;
+  it('refuses a block of another layout version and leaves its fields', () => {
+    const clock = makeFlushedClock();
+    new Uint16Array(clock.block)[BLOCK_VERSION / 2] = 2;
     expect(() => clock.adopt()).toThrow(/layout version 2/);
     expect(clock.cycle).toBe(5);
+  });
 
-    for (const bad of [-1, 0.5, Number.NaN]) {
-      restore();
-      new Float64Array(clock.block)[CLK_CYCLE / 8] = bad;
-      expect(() => clock.adopt()).toThrow(/cycle/);
-      expect(clock.cycle).toBe(5);
-    }
+  it.each([-1, 0.5, Number.NaN])('refuses a block whose cycle is %s and leaves its fields', (bad) => {
+    const clock = makeFlushedClock();
+    new Float64Array(clock.block)[CLK_CYCLE / 8] = bad;
+    expect(() => clock.adopt()).toThrow(/cycle/);
+    expect(clock.cycle).toBe(5);
+  });
 
-    for (const bad of [Number.NaN, -1]) {
-      restore();
-      new Float64Array(clock.block)[CLK_DUE / 8 + 4] = bad;
-      expect(() => clock.adopt()).toThrow(/due\[4\]/);
-      expect(clock.cycle).toBe(5);
-    }
+  it.each([Number.NaN, -1])('refuses a block whose due[4] is %s and leaves its fields', (bad) => {
+    const clock = makeFlushedClock();
+    new Float64Array(clock.block)[CLK_DUE / 8 + 4] = bad;
+    expect(() => clock.adopt()).toThrow(/due\[4\]/);
+    expect(clock.cycle).toBe(5);
   });
 
   it('powerOn after use restores the fresh block', () => {
