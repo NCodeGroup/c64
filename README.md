@@ -24,7 +24,7 @@ As designed, and built epic by epic:
 
 ## Status
 
-The design is written and the emulator is not. The repository holds the design documents, the decision records, the source summaries in [docs/references/](docs/references.md) and the lookup tables in [docs/lookups/](docs/lookups/README.md), and no emulator code. [ROADMAP.md](ROADMAP.md) lists the nine epics that build it, each with its issue.
+The design is written and the emulator is not. The repository holds the design documents, the decision records, the source summaries in [docs/references/](docs/references.md) the lookup tables in [docs/lookups/](docs/lookups/README.md) with their tests, and the workspace the emulator is built in, whose packages are empty. [ROADMAP.md](ROADMAP.md) lists the nine epics that build it, each with its issue.
 
 ## Site
 
@@ -48,6 +48,8 @@ Run from the repository root in PowerShell 7.6 or later:
 |---|---|
 | Build | `pnpm run build` |
 | Test | `pnpm run test` |
+| Lint and check the formatting | `pnpm run lint` |
+| Format, with Biome's safe fixes | `pnpm run format` |
 
 ## AI-Assisted Workflow
 
