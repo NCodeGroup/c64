@@ -30,3 +30,44 @@ An independent cycle-accurate 6510 reference with documented interrupt-polling s
 - Memory API: a "simple" API (`read`, `write`, `readDasm`) from which the higher-level accessors are synthesised, or an optimised high-level API (VirtualC64 implements its own).
 - The $00/$01 processor port is virtual: `readPort/writePort/readPortDir/writePortDir/externalPortBits`.
 - JAM handling: `cpuDidJam()` hook.
+
+## Read at the pin (VirtualC64 v6.2)
+
+Read on 2026-12-06 for [the CPU design](../designs/cpu.md), and again on 2026-12-07 for this section, at VirtualC64 v6.2, commit `9ca323a3d51a68aa7a888ad7d948fac8b26ac89a`, in `VCCore/Components/CPU/Peddle/`: `Peddle.h`, `Peddle.cpp`, `PeddleTypes.h`, `PeddleInit_cpp.h` and `PeddleExec_cpp.h`. Each file's header reads "Copyright (C) Dirk W. Hoffmann. www.dirkwhoffmann.de" and "Published under the terms of the MIT License". Every line of code below is quoted from them, with a macro's continuation lines joined into one.
+
+### The executor
+
+- `PeddleTypes.h` declares the micro-instructions as one dense enumeration, `enum MicroInstruction`. It starts `fetch,`, then `JAM, JAM_2,`, then `irq_2` to `irq_7` and `nmi_2` to `nmi_7`, then one entry per instruction, addressing mode and cycle, such as `ADC_zpg, ADC_zpg_2,`.
+- `Peddle.h`: "Table storing the first microinstruction for each opcode", declared `static MicroInstruction actionFunc[256];`. The table holds numbers of that enumeration.
+- `PeddleInit_cpp.h` fills the table through `registerCallback(u8 opcode, const char *mnemonic, AddrMode mode, MicroInstruction mInstr)`, commented "Table is write-once". Every opcode is first registered as `JAM`, by `registerCallback((u8)i, "???", AddrMode::ADDR_IMPLIED, JAM);`, and is then overwritten by its own entry, such as `registerCallback(0x8B, "ANE*", AddrMode::ADDR_IMMEDIATE, ANE_imm);`.
+- `PeddleExec_cpp.h`: `execute<C>()`, called once per cycle, is one `switch (next)`. Its `case fetch:` checks `doNmi`, then `doIrq`, and otherwise runs `FETCH_IR` and `next = actionFunc[reg.ir];`.
+- Instructions that share a step share its body, as in `case BCC_rel_2: case BCS_rel_2: case BEQ_rel_2: case BMI_rel_2:` and the other four branches.
+- `#define CONTINUE next = (MicroInstruction)((int)next+1); return;` and `#define DONE     done<C>(); return;`. `done<C>()` ends with `reg.pc0 = reg.pc;` and `next = fetch;`.
+
+### RDY
+
+- `Peddle.h`, on `rdyLine`: "If the variable differs from 0, the RDY line is considered low. In this case, the CPU freezes on the next read (writes are unaffected)."
+- Every read macro has the form `#define FETCH_IR if (likely(!rdyLine)) { LATCH_INSTR(read<C>(reg.pc++)); } else return;`. In a held cycle the step returns before it calls the memory, and `next` stays as it was. The write macros, such as `#define PUSH_PCH writeStack<C>(reg.sp--, HI_BYTE(reg.pc));`, have no such test.
+- `rdyLineUp` is the "Cycle of the most recent rising edge of the RDY line", set in `releaseRdyLine`.
+- SHA, SHX, SHY and TAS compute the stored value in the step that makes the dummy read, such as `case SHA_abs_y_3:`, with `reg.d = reg.a & reg.x & (rdyLineUp == clock ? 0xFF : reg.adh + 1);`. SHX has `reg.d = reg.x & (rdyLineUp == clock ? 0xFF : reg.adh + 1);` and SHY has `reg.y` in its place. On a page crossing, SHA continues `if (PAGE_BOUNDARY_CROSSED) { FIX_ADDR_HI; reg.adh = reg.a & reg.x & reg.adh; }`, and SHX and SHY do the same with `reg.x` and `reg.y`. TAS first sets `reg.sp = reg.a & reg.x;`.
+
+### Interrupts
+
+- `#define POLL_IRQ doIrq = (levelDetector.delayed() && !getI());`, `#define POLL_NMI doNmi = edgeDetector.delayed();` and `#define POLL_INT POLL_IRQ POLL_NMI`.
+- `#define POLL_INT_AGAIN doIrq |= (levelDetector.delayed() != 0 && !getI()); doNmi |= (edgeDetector.delayed() != 0);`. It is used in `case branch_3_underflow:` and `case branch_3_overflow:`, the extra cycle of a taken branch that crosses a page.
+- `case CLI:` runs `POLL_INT` before `setI(0);`. `case SEI:` runs `POLL_IRQ` before `setI(1);`, and `POLL_NMI` after its idle read.
+- `case PLP_3:` runs `POLL_INT // Interrupts are polled before P is pulled`, then `PULL_P`.
+- `case BRK_6:` runs `POLL_INT`, then `doNmi = false;`, commented "Only the level detector is polled here. This is the reason why only IRQs can be triggered right after a BRK command, but not NMIs."
+- In `case fetch:`, with `doNmi` set, the step calls `nmiWillTrigger();`, makes an idle fetch, calls `edgeDetector.clear();`, and sets `doIrq = false; // NMI wins`. With only `doIrq` set, it calls `irqWillTrigger();` and makes an idle fetch.
+- `Peddle.cpp`, `pullDownNmiLine`: "Check for falling edge on physical line", `if (!nmiLine) { edgeDetector.write(1); }`, then `nmiLine |= mask;`. A second source that pulls the line while another holds it makes no edge.
+
+### Constants and P
+
+- ANE: "Operation:   A = X & op & (A | 0xEE) (taken from Frodo)", coded `loadA(reg.x & reg.d & (reg.a | 0xEE));`.
+- LXA: "Operation:   A = X = op & (A | 0xEE) (taken from Frodo)", coded `reg.x = reg.d & (reg.a | 0xEE);` then `loadA(reg.x);`.
+- `Peddle.cpp`: `getP()` starts from `u8 result = 0b00100000;`, so bit 5 is set in every value it returns. `#define PUSH_P_WITH_B_SET writeStack<C>(reg.sp--, getP() | B_FLAG);` adds B.
+
+### JAM and reset
+
+- `case JAM:` is `cpuDidJam();` then `CONTINUE`, and `case JAM_2:` is `POLL_INT` then `DONE`. Neither step reads or writes.
+- `reset<C>()` runs `reg = { };`, then `reg.pc = reg.pc0 = readResetVector();`, `setB(1);` and `setI(1);`. It loads the program counter inside the call, in no cycle of `execute<C>()`, and leaves the stack pointer at 0.
