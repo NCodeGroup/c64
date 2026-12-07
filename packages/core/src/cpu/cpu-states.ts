@@ -1,0 +1,25 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The CPU's state numbers and step tables.
+//
+// Sources: docs/designs/cpu.md sections 3 (the state), 4 (the cycle), 10 (the state numbers) and 11 (the tables). A
+// step that implements opcodes adds their `define` call here, in the same change as their cases in `cpu.ts`, so the
+// tables never name a state the `switch` lacks.
+
+export const FETCH = 0; // cycle 1 of every instruction
+export const OP_RESET = 0x100; // states 0x1001 to 0x1007
+export const OP_IRQ = 0x101; // states 0x1012 to 0x1017
+export const OP_NMI = 0x102; // states 0x1022 to 0x1027
+export const OP_JAM_LOOP = 0x103; // the one state 0x1030
+export const STATE_COUNT = 0x1040; // every state is below this
+export const KIND_READ = 1; // Cpu6510.kind; 0 before the first cycle
+export const KIND_WRITE = 2; // Cpu6510.kind: a write
+export const KIND_FETCH = 3; // Cpu6510.kind: an opcode fetch
+export const KIND_HELD = 4; // Cpu6510.kind: a cycle RDY held
+export const KIND_JAM = 5; // Cpu6510.kind: a cycle of the jam loop
+export const LAST_CYCLE = new Uint8Array(256); // each opcode's last cycle, page crossing and taken branch counted; 0 = not implemented
+export const VALID_STEP = new Uint8Array(STATE_COUNT); // 1 for each state some instruction reaches
+export const WRITE_STEP = new Uint8Array(STATE_COUNT); // 1 for each state that writes
+
+VALID_STEP[FETCH] = 1;
