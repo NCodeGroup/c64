@@ -15,7 +15,7 @@
 
 - libresidfp: GitHub SPDX `GPL-2.0`; README: "GNU General Public License ... either version 2 of the License, or (at your option) any later version" -> GPL-2.0-or-later; `COPYING` is "Version 2, June 1991". Copyright Dag Lem (reSID 0.16), Antti Lankila, Leandro Nini.
 - libsidplayfp: SPDX `GPL-2.0`; README gives the same "version 2 ... or any later version".
-- Consequence: compiling reSIDfp into our WASM makes the combined work GPL (2-or-later). Decide at licensing time: ship it, ship it as a separate optional WASM module, or write an independent SID. Project licence: UNCONFIRMED.
+- Consequence: the project is GPL-3.0-or-later ([ADR-1000](../decisions/1000-the-project-is-licensed-under-gpl-3-0-or-later.md)), and libresidfp's "version 2 ... or any later version" lets the SID module that compiles it in be distributed under version 3 or later (ADR-1000, item 3). libresidfp is compiled as it is ([ADR-1008](../decisions/1008-each-chip-is-ported-from-virtualc64-first.md), item 4), unmodified, under `packages/sid-wasm/vendor/libresidfp/` ([ADR-1009](../decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md)).
 
 ## What the emulator uses it for
 
