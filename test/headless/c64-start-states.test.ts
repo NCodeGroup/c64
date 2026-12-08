@@ -60,4 +60,14 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     const lines = linesOf('c64-vic-compare-312', 78_626);
     expect(lines[78_623]).toBe('78623 b w d012 38 00 v 137 3f 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
   });
+
+  it('c64-cia1-timer-irq reads $DC0D in the handler of CIA 1', () => {
+    const lines = linesOf('c64-cia1-timer-irq', 300);
+    expect(lines[226]).toBe('226 b r dc0d 81 01 v 003 26 71 1 0014 0002 80 01 41 2 ffff ffff 00 00 00 p 2f 35');
+  });
+
+  it('c64-cia2-timer-nmi reads $DD0D in the handler of CIA 2', () => {
+    const lines = linesOf('c64-cia2-timer-nmi', 300);
+    expect(lines[226]).toBe('226 b r dd0d 81 02 v 003 26 71 1 ffff ffff 00 00 00 2 0014 0002 80 01 41 p 2f 35');
+  });
 });
