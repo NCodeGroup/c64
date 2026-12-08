@@ -3,7 +3,18 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -73,6 +84,16 @@ function runIn(cacheDir: string, lock: string, ...extra: string[]) {
   );
 }
 
+// A file's text and its modification time, read through one open file.
+function readWithMtime(path: string): { text: string; mtimeMs: number } {
+  const fd = openSync(path, 'r');
+  try {
+    return { text: readFileSync(fd, 'utf8'), mtimeMs: fstatSync(fd).mtimeMs };
+  } finally {
+    closeSync(fd);
+  }
+}
+
 // A modification time well before any run of the tests.
 const OLD = new Date('2001-01-01T00:00:00Z');
 
@@ -136,8 +157,9 @@ describe('tools/oracle/fetch.mjs', () => {
     utimesSync(patched, OLD, OLD);
     const result = runIn(own, goodLock);
     expect(result.status, result.stderr).toBe(0);
-    expect(statSync(patched).mtimeMs).toBe(OLD.getTime());
-    expect(readFileSync(patched, 'utf8')).toBe('flags -Wall\n');
+    const { text, mtimeMs } = readWithMtime(patched);
+    expect(mtimeMs).toBe(OLD.getTime());
+    expect(text).toBe('flags -Wall\n');
   });
 
   it('resets and applies the patches again after a patch file changes', () => {
@@ -153,8 +175,9 @@ describe('tools/oracle/fetch.mjs', () => {
     );
     const result = runIn(own, lock);
     expect(result.status, result.stderr).toBe(0);
-    expect(statSync(patched).mtimeMs).toBeGreaterThan(OLD.getTime());
-    expect(readFileSync(patched, 'utf8')).toBe('flags -Wall\n');
+    const { text, mtimeMs } = readWithMtime(patched);
+    expect(mtimeMs).toBeGreaterThan(OLD.getTime());
+    expect(text).toBe('flags -Wall\n');
   });
 
   it('resets and applies the patches again with --force', () => {
@@ -164,8 +187,9 @@ describe('tools/oracle/fetch.mjs', () => {
     utimesSync(patched, OLD, OLD);
     const result = runIn(own, goodLock, '--force');
     expect(result.status, result.stderr).toBe(0);
-    expect(statSync(patched).mtimeMs).toBeGreaterThan(OLD.getTime());
-    expect(readFileSync(patched, 'utf8')).toBe('flags -Wall\n');
+    const { text, mtimeMs } = readWithMtime(patched);
+    expect(mtimeMs).toBeGreaterThan(OLD.getTime());
+    expect(text).toBe('flags -Wall\n');
   });
 
   it('exits 1 and names both hashes when the manifest hash differs', () => {
