@@ -27,6 +27,9 @@
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 #ifndef ORACLE_PRODUCER
@@ -105,7 +108,15 @@ int main(int argc, char **argv)
     std::FILE *out = stdout;
     if (!outArg.empty())
     {
+#ifdef _WIN32
         out = std::fopen(outArg.c_str(), "wb");
+#else
+        // Mode 0644: the trace is never world-writable, whatever the umask.
+        const int fd = ::open(outArg.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        out = fd < 0 ? nullptr : ::fdopen(fd, "wb");
+        if (out == nullptr && fd >= 0)
+            ::close(fd);
+#endif
         if (out == nullptr)
             return fail("cannot write " + outArg, 1);
     }
