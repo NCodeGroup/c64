@@ -9,6 +9,7 @@ import { Cia1 } from './cia/cia1.ts';
 import { Cia2 } from './cia/cia2.ts';
 import { Clock } from './clock/clock.ts';
 import type { EventHandler } from './clock/clock.ts';
+import { RESET_CYCLES_BEFORE_VECTOR } from './cpu/cpu-states.ts';
 import { Cpu6510 } from './cpu/cpu.ts';
 import type { C64TraceWriter } from './headless/c64-trace-writer.ts';
 import { Input } from './input/input.ts';
@@ -150,7 +151,7 @@ export class C64Machine implements Machine, EventHandler {
     this.cia2.reset();
     this.cpu.reset();
     this.stop = 0;
-    for (let i = 0; i < 5; i++) this.cpu.cycle();
+    for (let i = 0; i < RESET_CYCLES_BEFORE_VECTOR; i++) this.cpu.cycle();
   }
 
   /**
