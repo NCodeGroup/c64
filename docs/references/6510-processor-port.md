@@ -81,4 +81,4 @@ LORAM/HIRAM/CHAREN: `mem_config = ((~pport.dir | pport.data) & 0x7) | (exrom << 
 ## Open items
 
 - Hardware-measured polarity and exact drift time of floating bits: UNCONFIRMED (only emulator-author calibration found).
-- Value of `$01` immediately after reset: UNCONFIRMED.
+- Value of `$01` immediately after reset on the hardware: UNCONFIRMED. The oracle reads `$17`, with every line an input ([virtualc64-memory.md](virtualc64-memory.md)), and the emulator takes its value ([the CPU's design](../designs/cpu.md), section 8).
