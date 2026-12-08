@@ -31,6 +31,10 @@ function benchResult(pal: number, ntsc: number, worst = 0.5) {
   return { v: 1, workload: 'bench/cpu.start.json', runs: 3, pal: standard(pal, worst), ntsc: standard(ntsc, worst) };
 }
 
+function onMachine(value: object, cpu: string, arch = 'x64') {
+  return { ...value, machine: { platform: 'linux', arch, imageOS: 'ubuntu26', cpu, node: 'v26.13.1' } };
+}
+
 let counter = 0;
 
 function write(value: unknown): string {
@@ -135,5 +139,43 @@ describe('tools/bench-gate.mjs', () => {
     const result = write(benchResult(0.5, 0.5));
 
     expect(run(['--baseline', baseline, '--result', result]).status).toBe(2);
+  });
+
+  it('compares no figures across CPU models and prints the result to record', () => {
+    // CI's figures for unchanged code: the baseline from an Intel Xeon 6975P-C, the result from an AMD EPYC 9V74.
+    const baseline = write(onMachine(benchResult(0.00226572, 0.00197061), 'Intel(R) Xeon(R) 6975P-C'));
+    const value = onMachine(benchResult(0.00251412, 0.00217909), 'AMD EPYC 9V74 80-Core Processor');
+    const result = write(value);
+
+    const run1 = run(['--baseline', baseline, '--result', result]);
+
+    expect(run1.status).toBe(1);
+    expect(run1.stdout).toContain(
+      'was measured on x64 AMD EPYC 9V74 80-Core Processor, and the baseline on x64 Intel(R) Xeon(R) 6975P-C',
+    );
+    expect(run1.stdout).not.toContain('regression above 10%');
+    const between = run1.stdout.split('--- baseline begin ---\n')[1]?.split('\n--- baseline end ---')[0];
+    expect(JSON.parse(between ?? '')).toEqual(value);
+  });
+
+  it('compares no figures across architectures', () => {
+    const baseline = write(onMachine(benchResult(0.5, 0.5), 'unknown', 'x64'));
+    const result = write(onMachine(benchResult(0.5, 0.5), 'unknown', 'arm64'));
+
+    const run1 = run(['--baseline', baseline, '--result', result]);
+
+    expect(run1.status).toBe(1);
+    expect(run1.stdout).toContain('was measured on arm64 unknown, and the baseline on x64 unknown');
+  });
+
+  it('gates a regression measured on the CPU model of the baseline', () => {
+    const baseline = write(onMachine(benchResult(0.5, 0.5), 'Neoverse-N2', 'arm64'));
+    const result = write(onMachine(benchResult(0.56, 0.5), 'Neoverse-N2', 'arm64'));
+
+    const run1 = run(['--baseline', baseline, '--result', result]);
+
+    expect(run1.status).toBe(1);
+    expect(run1.stdout).toContain('pal: regression above 10%');
+    expect(run1.stdout).not.toContain('ntsc: regression');
   });
 });
