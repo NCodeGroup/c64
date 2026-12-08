@@ -1,0 +1,62 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, describe, expect, it } from 'vitest';
+
+const SCRIPT = fileURLToPath(new URL('../../tools/bench.mjs', import.meta.url));
+
+const dir = mkdtempSync(join(tmpdir(), 'c64-bench-'));
+
+afterAll(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function run(args: string[]) {
+  return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+}
+
+describe('tools/bench.mjs', () => {
+  it('measures two frames of each standard, prints the result and writes it to --out', () => {
+    const out = join(dir, 'result.json');
+
+    const result = run(['--frames', '2', '--runs', '1', '--out', out]);
+
+    expect(result.status).toBe(0);
+    const printed = JSON.parse(result.stdout);
+    expect(printed).toEqual(JSON.parse(readFileSync(out, 'utf8')));
+    expect(printed.v).toBe(1);
+    expect(printed.workload).toBe('bench/cpu.start.json');
+    expect(printed.runs).toBe(1);
+    expect(printed.calibrationChecksum).toBe(2071658803);
+    expect(printed.pal.frames).toBe(2);
+    expect(printed.pal.cyclesPerFrame).toBe(19656);
+    expect(printed.ntsc.frames).toBe(2);
+    expect(printed.ntsc.cyclesPerFrame).toBe(17095);
+    for (const standard of [printed.pal, printed.ntsc]) {
+      expect(standard.avgMsPerFrame).toBeGreaterThan(0);
+      expect(standard.worstMsPerFrame).toBeGreaterThan(0);
+      expect(standard.calibrationMs).toBeGreaterThan(0);
+      expect(standard.normalized).toBeGreaterThan(0);
+      expect(standard.worstMsPerFrame).toBeGreaterThanOrEqual(standard.avgMsPerFrame);
+    }
+  });
+
+  it('takes the median of three runs', () => {
+    const result = run(['--frames', '1', '--runs', '3']);
+
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout).runs).toBe(3);
+  });
+
+  it.each([['--runs', '0'], ['--frames', 'x'], ['--bogus']])('exits 2 on a usage error: %s', (...args) => {
+    const result = run(args);
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('bench:');
+  });
+});
