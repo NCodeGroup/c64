@@ -1,0 +1,117 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { describe, expect, it } from 'vitest';
+import { HeadlessC64, traceC64Start } from '../../packages/core/src/headless/c64-headless.ts';
+import { parseC64StartState } from '../../packages/core/src/headless/c64-start-state.ts';
+import type { PreparedC64Start } from '../../packages/core/src/headless/c64-start-state.ts';
+import { C64TraceWriter } from '../../packages/core/src/headless/c64-trace-writer.ts';
+import { STOP_BUDGET, STOP_FRAME, STOP_JAM } from '../../packages/core/src/machine.ts';
+// @ts-expect-error the tools are plain JavaScript modules without type declarations
+import { readOpenRoms } from '../../tools/roms.mjs';
+import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
+import { OPEN_ROMS_FETCHED } from '../roms.ts';
+
+const SKIP = !OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA;
+
+// The minimum that starts a program on the Open ROMs: `CBM80` at $8004 and the program's address at $8000.
+const CARTRIDGE_HEADER = [0x09, 0x80, 0x09, 0x80, 0xc3, 0xc2, 0xcd, 0x38, 0x30];
+const PROGRAM = 0x8009;
+
+interface StateOptions {
+  program?: number[];
+  ram?: Record<string, unknown>;
+  events?: Record<string, unknown>[];
+  cycles?: number;
+}
+
+function prepare(options: StateOptions): PreparedC64Start {
+  const state = {
+    v: 1,
+    scope: 'c64',
+    model: '6569',
+    roms: 'open-roms',
+    columns: ['bus', 'cpu', 'vic', 'cia1', 'cia2', 'port'],
+    ram: options.ram,
+    inject: [{ cycle: 0, address: 0x8000, bytes: [...CARTRIDGE_HEADER, ...(options.program ?? [0x4c, 0x09, 0x80])] }],
+    events: options.events,
+    stop: { cycles: options.cycles ?? 1000 },
+  };
+  return parseC64StartState(JSON.stringify(state), () => {
+    throw new Error('no files');
+  });
+}
+
+function started(options: StateOptions): { machine: HeadlessC64; lines: () => string[] } {
+  const texts: string[] = [];
+  const writer = new C64TraceWriter({ write: (text) => texts.push(text) });
+  const machine = new HeadlessC64(prepare(options), readOpenRoms(), writer);
+  return {
+    machine,
+    lines: () => {
+      writer.end();
+      return texts.join('').trimEnd().split('\n');
+    },
+  };
+}
+
+describe('HeadlessC64', () => {
+  it.skipIf(SKIP)('has an injection of cycle 0 in RAM when cycle 0 is traced', () => {
+    const { machine, lines } = started({});
+    expect(machine.runTo(1)).toBe(STOP_FRAME | STOP_BUDGET);
+    expect(lines()).toHaveLength(1);
+    expect(lines()[0]).toMatch(/^0 b r fffc e2 00 v 138 01 /);
+    expect([...machine.bus.ram.subarray(0x8000, 0x8000 + CARTRIDGE_HEADER.length)]).toEqual(CARTRIDGE_HEADER);
+    expect([...machine.bus.ram.subarray(PROGRAM, PROGRAM + 3)]).toEqual([0x4c, 0x09, 0x80]);
+  });
+
+  it.skipIf(SKIP)('has the ram pattern in RAM at cycle 0, outside the injected bytes', () => {
+    const { machine } = started({ ram: { pattern: 'blocks', period: 2, first: 0xaa, second: 0x55 } });
+    machine.runTo(1);
+    expect([machine.bus.ram[0x2000], machine.bus.ram[0x2001], machine.bus.ram[0x8100]]).toEqual([0xaa, 0x55, 0xaa]);
+    expect([...machine.bus.ram.subarray(0x8000, 0x8000 + CARTRIDGE_HEADER.length)]).toEqual(CARTRIDGE_HEADER);
+  });
+
+  it.skipIf(SKIP)('latches a keys event before any chip steps in its cycle', () => {
+    // SEI; LDA #$FF; STA $DC02; LDA #$FD; STA $DC00; LDA $DC01; STA $0200; JMP *.
+    const program = [
+      0x78, 0xa9, 0xff, 0x8d, 0x02, 0xdc, 0xa9, 0xfd, 0x8d, 0x00, 0xdc, 0xad, 0x01, 0xdc, 0x8d, 0x00, 0x02, 0x4c, 0x1a,
+      0x80,
+    ];
+    const { machine } = started({
+      program,
+      events: [{ cycle: 100, type: 'keys', words: [1 << 10, 0, 0] }],
+    });
+    machine.runTo(500);
+    expect(machine.bus.ram[0x0200]).toBe(0xfb);
+  });
+
+  it.skipIf(SKIP)('writes five x lines, then the vector reads, after a reset event', () => {
+    const { machine, lines } = started({ events: [{ cycle: 50, type: 'reset' }] });
+    machine.runTo(60);
+    const all = lines();
+    expect(all).toHaveLength(60);
+    expect(all[49]).not.toMatch(/^49 b x /);
+    for (let c = 50; c < 55; c++) expect(all[c]).toMatch(new RegExp(`^${c} b x ---- -- `));
+    expect(all[55]).toMatch(/^55 b r fffc e2 /);
+    expect(all[56]).toMatch(/^56 b r fffd fc /);
+  });
+
+  it.skipIf(SKIP)('runs a JAM opcode to the end of the run, with a j line in every cycle from the next one', () => {
+    const texts: string[] = [];
+    const stop = traceC64Start(
+      prepare({ program: [0x02] }),
+      readOpenRoms(),
+      'abc',
+      { write: (t) => texts.push(t) },
+      300,
+    );
+    expect(stop & STOP_JAM).toBe(STOP_JAM);
+    const all = texts.join('').trimEnd().split('\n');
+    expect(all[0]).toMatch(/^#ncode-c64-trace \{.*"start":"abc"\}$/);
+    const lines = all.slice(1);
+    expect(lines).toHaveLength(300);
+    expect(lines[111]).toMatch(/^111 b s 8009 02 /);
+    for (let c = 112; c < 300; c++) expect(lines[c]).toMatch(new RegExp(`^${c} b j ffff -- `));
+  });
+});
