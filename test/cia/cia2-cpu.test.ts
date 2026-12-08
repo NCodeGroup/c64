@@ -4,16 +4,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   BASIC_SIZE,
-  C64Bus,
+  type C64Bus,
   CHARGEN_SIZE,
-  CIA2_FOURCC,
-  CIA_SIZE,
-  CIA_VERSION,
-  CLK_FOURCC,
-  CLK_SIZE,
-  CLK_VERSION,
-  Cia2,
-  Clock,
+  type Cia2,
+  type Clock,
   CPU_FOURCC,
   CPU_SIZE,
   CPU_VERSION,
@@ -21,16 +15,11 @@ import {
   createBlock,
   FETCH,
   KERNAL_SIZE,
-  MEM_FOURCC,
-  MEM_SIZE,
-  MEM_VERSION,
   NMI_CIA2,
   NMI_RESTORE,
-  VIC_FOURCC,
-  VIC_SIZE,
-  VIC_VERSION,
-  Vic,
+  type Vic,
 } from '../../packages/core/src/index.ts';
+import { createBusRig } from '../memory/helpers.ts';
 
 const PROGRAM = [
   0xa9, 0x05, 0x8d, 0x04, 0xdd, 0xa9, 0x00, 0x8d, 0x05, 0xdd, 0xa9, 0x81, 0x8d, 0x0d, 0xdd, 0xa9, 0x01, 0x8d, 0x0e,
@@ -47,16 +36,7 @@ interface Rig {
 }
 
 function createRig(): Rig {
-  const clock = new Clock(createBlock(CLK_FOURCC, CLK_VERSION, CLK_SIZE), {
-    dispatch(): void {
-      throw new Error('no event is due');
-    },
-  });
-  const bus = new C64Bus(createBlock(MEM_FOURCC, MEM_VERSION, MEM_SIZE), clock);
-  const vic = new Vic(createBlock(VIC_FOURCC, VIC_VERSION, VIC_SIZE), clock.lines, bus);
-  bus.attachVic(vic);
-  const cia2 = new Cia2(createBlock(CIA2_FOURCC, CIA_VERSION, CIA_SIZE), clock, bus);
-  bus.attachCia2(cia2);
+  const { bus, clock, vic, cia2 } = createBusRig();
   const kernal = new Uint8Array(KERNAL_SIZE);
   kernal[0x1ffa] = 0x00;
   kernal[0x1ffb] = 0xc0;
@@ -108,7 +88,6 @@ describe('CIA 2 beside Cpu6510, C64Bus and Vic', () => {
     expect(clock.lines.nmiLine).toBe(NMI_RESTORE | NMI_CIA2);
     expect(cpu.nmiSeen).toBe(0);
     expect(bus.ram[0x02]).toBe(0);
-    expect(cpu.pc).toBeGreaterThanOrEqual(0xc114);
-    expect(cpu.pc).toBeLessThanOrEqual(0xc116);
+    expect(cpu.pc).toBe(0xc116);
   });
 });
