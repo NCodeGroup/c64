@@ -34,6 +34,15 @@ Practical consequence, measured in C64 Tank Wars ADR-1008 (VICE 3.10 x64sc, 2026
 
 `testsuite/` has `testdisk.d64`, `testtape-*.tap`, `program_traces/` and `unit/`. Their contents were not read: UNCONFIRMED.
 
+## How the KERNAL starts a cartridge
+
+Read from `packages/web/public/roms/open-roms/kernal_generic.rom` (the KERNAL's 8192 bytes, `$E000` to `$FFFF`; fetched, not committed), and checked against the bytes at `$FCE2`, `$F924`, `$F7B7` and `$FFFA`:
+
+- The vectors at `$FFFA`: `81 f2` (NMI, `$F281`), `e2 fc` (reset, `$FCE2`) and `53 ea` (IRQ, `$EA53`).
+- The reset routine at `$FCE2`: `78 d8 a9 00 8d 19 03 a2 ff 9a 20 24 f9 d0 03 6c 00 80`, that is `SEI`, `CLD`, `LDA #$00`, `STA $0319`, `LDX #$FF`, `TXS`, `JSR $F924`, `BNE $FCF4` and `JMP ($8000)`.
+- The check at `$F924`: `a2 05 bd 03 80 dd b6 f7 d0 03 ca d0 f5 60`, that is `LDX #$05`, `LDA $8003,X`, `CMP $F7B6,X`, `BNE` out of the loop, `DEX`, `BNE` back and `RTS`. It compares `$8004` to `$8008` with the five bytes at `$F7B7`, `c3 c2 cd 38 30` ("CBM80", the first three bytes with bit 7 set), and returns with Z set when they are equal.
+- What follows: with `CBM80` at `$8004` the check returns with Z set, the `BNE` is not taken and the routine jumps through `($8000)`. A start state that injects a cartridge image at `$8000` therefore starts the cartridge's code at the address in its first two bytes, in cycle 111 after the read of `$FFFC` (cycle 0 of the trace, `test/trace/c64-jam.start.json` with the cold-start vector `$8009`).
+
 ## Repo layout
 
 `3rdparty/ assets/ bin/ doc/ src/ strings/ testsuite/ tools/`, `CONFIG.md`, `STATUS.md`, `CREDITS.md`, `CONTRIBUTORS.md`, `Makefile`. The toolchain for building the ROMs was not checked (see `doc/Development.md`): UNCONFIRMED.
