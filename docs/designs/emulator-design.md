@@ -685,16 +685,24 @@ image.
 
 The oracle is VirtualC64's core at v6.2, commit `9ca323a3d51a68aa7a888ad7d948fac8b26ac89a`
 ([virtualc64.md](../references/virtualc64.md)), built natively. Nothing of it is committed:
-`tools/oracle/fetch.mjs` clones that commit into `.cache/oracle/`, applies `tools/oracle/patches/*.patch`, and builds
-`tools/oracle/src/`, the project's own runner, against the `VCCore` library target with CMake. The runner is a program
-of its own beside `VC64Headless`, because that target runs RetroShell scripts on the core's emulator thread and a trace
-needs synchronous stepping; which entry points step the core synchronously is UNCONFIRMED in
-[virtualc64.md](../references/virtualc64.md), and E1's oracle story finds them first.
+`tools/oracle/fetch.mjs` fetches that commit into `.cache/oracle/` with `git fetch --depth 1`, checks the SHA-256 that
+`tools/oracle/oracle.lock.json` holds (the SHA-256 of the text of one line `<SHA-256 of the file's bytes>  <path>` for
+each file `git ls-files` lists under `VCCore`, sorted), applies `tools/oracle/patches/*.patch`, and builds
+`tools/oracle/src/`, the project's own runner, against the `VCCore` library target with CMake. The one patch turns off
+warnings-as-errors ([ADR-1010](../decisions/1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md)).
+The built runner is identified by a fingerprint, the SHA-256 over the lock file, each patch file and each file of
+`tools/oracle/src/`, which `fetch.mjs` writes to `.cache/oracle/stamp.json` after a build. The runner is a program of
+its own beside `VC64Headless`, because that target runs RetroShell scripts on the core's emulator thread and a trace
+needs synchronous stepping: every public way to step VirtualC64 runs on its emulator thread, and Peddle's own
+`reset()` and `execute()` step synchronously with no thread, which is what the runner calls
+([virtualc64.md](../references/virtualc64.md)).
 
 Two scopes, selected by the start state:
 
 - **`cpu`** (E1): Peddle alone over 64 KB of flat RAM, through its `read` and `write` hooks and its per-cycle
-  `execute` ([peddle.md](../references/peddle.md)). No ROMs.
+  `execute` ([peddle.md](../references/peddle.md)). No ROMs. The runner sets Peddle's model to `MOS_6502`, so `$0000`
+  and `$0001` are RAM as in this project's flat bus: `MOS_6510` routes those two addresses to the processor port and
+  never to `read` and `write`, and the port belongs to scope `c64`.
 - **`c64`** (E2): the whole machine. With the Open ROMs profile it needs no Commodore ROM, since VirtualC64's headless
   path installs Open ROMs itself ([open-roms.md](../references/open-roms.md)), so these comparisons run in CI on every
   push; comparisons on Commodore's ROMs run where `C64_ROMS` is set.
@@ -709,9 +717,26 @@ Both emulators have the same command line:
 without storing them, and exits 0 when they are equal to the end. On the first difference it prints the cycle, the
 columns that differ with both values, and the 16 lines before it from each side, and exits 1.
 
-Where VirtualC64 fails a VICE test program, the test program wins: `tools/oracle/skips.json` lists each such behaviour
-as `{ id, tests, columns, from?, to?, reason, evidence }`, where `evidence` names the VICE test program; the comparison
-masks those columns for those tests and prints the note. A skip without evidence is never added.
+The full form is `node tools/trace-compare.mjs <file.start.json> [--skips <file>] [--ours <trace file>]
+[--oracle <trace file>] [--require-oracle]`. It holds only each side's current buffer and its last 2,048 consumed
+bytes, so a trace of any length is never stored; `--ours` and `--oracle` read a stored trace instead of starting that
+runner. The headers' `v`, `scope`, `columns` and `start` must be equal, and `start` must be the SHA-256 of the
+start-state file; `producer` is not compared. Exit codes: 0 equal, or skipped; 1 a difference; 2 a usage error, a wrong
+skips file, headers that do not match, or a runner that failed. A column is named `<group letter>.<field>`: `b.k`,
+`b.addr`, `b.data`, `b.lines`, `c.pc`, `c.a`, `c.x`, `c.y`, `c.s`, `c.p`, and `cycle` for the line's number. The report
+names the first differing cycle, one line for each differing column (`b.k: ours r, oracle n`), the 16 lines before it
+from each side, and the two differing lines, then one line for each skip entry that masked a line. The comparison builds
+the oracle by running `fetch.mjs`; when `git`, `cmake` or the C++ compiler is missing it prints
+`trace-compare: skipped: ...` and exits 0, but with `--require-oracle`, or where `CI` is `true`, it exits 2 instead.
+
+Where VirtualC64 fails a VICE test program, the test program wins: `tools/oracle/skips.json`, `{ "v": 1, "skips": [...] }`,
+lists each such behaviour as `{ id, tests, columns, from?, to?, when?, reason, evidence }`. `tests` holds `"*"` or
+start-state paths, `columns` the column names above, `from` and `to` a range of cycles, inclusive, and `when` an
+`{ "opcode", "cycle" }` pair that selects the one cycle of an instruction with that opcode, as this project's side of
+the trace counts it. In scope `cpu`, `evidence` is a SingleStepTests file this project's CPU passes
+([ADR-1018](../decisions/1018-in-scope-cpu-a-singlesteptests-file-is-evidence-for-a-skip.md)); otherwise it names the
+VICE test program. The comparison masks those columns for those tests and prints the note. A skip without evidence is
+never added.
 
 #### 11.2 The trace format
 
@@ -732,8 +757,8 @@ decimal, then one group per column set, each introduced by its letter:
 
 | Group | Fields | Meaning |
 | --- | --- | --- |
-| `b` (bus), every line | `k` | `r` read, `w` write, `s` opcode fetch, `h` the CPU is held by RDY and made no access, `j` the CPU is jammed |
-| | `addr` (4), `data` (2) | The CPU's address bus, and the byte read or written; `data` is `--` for `h` and `j`, and `addr` follows the two rules below the table |
+| `b` (bus), every line | `k` | `r` read, `w` write, `s` opcode fetch, `h` the CPU is held by RDY and made no access, `j` the CPU is jammed, `n` the oracle's CPU made no access in a cycle that RDY does not hold and no JAM opcode explains |
+| | `addr` (4), `data` (2) | The CPU's address bus, and the byte read or written; `data` is `--` for `h`, `j` and `n`, `n` lines have `----` and `--`, and `addr` follows the two rules below the table |
 | | `lines` (2) | At the cycle's end: bit 0 IRQ asserted, bit 1 NMI asserted, bit 2 BA low, bit 3 the VIC-II holds the bus in phase 2 |
 | `c` (CPU), only on `s` lines | `pc` (4), `a`, `x`, `y`, `s`, `p` (2 each) | The registers as the instruction about to be fetched finds them; `pc` equals `addr`. Bits 4 and 5 of `p` are written as 1. |
 | `v` (VIC-II) | `raster` (3), `linecycle` (2), `irqs` (2) | The raster counter and `$D019` as a read at this cycle's end returns them, and the cycle within the line, from 1 |
@@ -755,6 +780,8 @@ in these cycles, write the same lines ([the CPU design](cpu.md#11-the-trace), se
   makes no access after a JAM opcode's fetch, and this CPU makes the reads SingleStepTests records
   ([the CPU design](cpu.md#95-jam), section 9.5).
 
+Only the oracle's runner writes `n`, because this CPU accesses the bus in every cycle. An `n` line differs from this
+CPU's line and is equal only through a skip entry with evidence (cycle 3 of PLA, [peddle.md](../references/peddle.md)).
 Example, scope `cpu`:
 
 ```
@@ -886,7 +913,7 @@ baseline is always recorded on CI's `ubuntu-latest` runner.
 | A ROM is an unknown dump | Possibly wrong behaviour | SHA-1 not in the table | A warning that never blocks |
 | A fetch of pinned data fails or its hash differs | A build or a test cannot run | The fetch script's exit code | The build fails; a test that needs the data fails, never skips |
 | ROM secrets or `C64_ROMS` are missing | ROM tests cannot run | The variable is empty | Those tests are skipped with a message, never failed |
-| The oracle does not build on a platform | No comparison there | CMake's exit code | The oracle story proves the build on Linux and Windows before any step depends on it |
+| The oracle does not build on a platform | No comparison there | CMake's exit code | CI's `Oracle` job builds it on Linux and on Windows on every push |
 
 ## Decisions
 
@@ -913,7 +940,10 @@ brief have no record of their own, because they follow the template's:
   [palettes.md](../references/palettes.md) finds none stated. Decided:
   [ADR-1020](../decisions/1020-the-palettes-rgb-values-are-copied-as-facts.md) copies the values as facts, with
   credit.
-- **Q4.** Does VirtualC64's core build with MSVC, and how is it stepped synchronously? E1's oracle story answers both.
+- **Q4.** Does VirtualC64's core build with MSVC, and how is it stepped synchronously? Decided:
+  [virtualc64.md](../references/virtualc64.md). Peddle steps synchronously through its public `reset()` and
+  `execute()`, while the whole machine's stepping is private to its emulator thread, which E2's oracle story opens; the
+  core builds with GCC and Clang, and CI's Windows job builds it with MSVC.
 - **Q5.** The 1541's clock and the crystal divisors against a primary source: E6's kickoff.
 
 ## Rollout and Phases
