@@ -59,6 +59,41 @@ const memFields: readonly Field[] = [
   ['MEM_VIC_BANK', L.MEM_VIC_BANK, 66581, 1],
 ];
 
+const ciaFields: readonly Field[] = [
+  ['CIA_DELAY_LO', L.CIA_DELAY_LO, 16, 4],
+  ['CIA_DELAY_HI', L.CIA_DELAY_HI, 20, 4],
+  ['CIA_FEED_LO', L.CIA_FEED_LO, 24, 4],
+  ['CIA_FEED_HI', L.CIA_FEED_HI, 28, 4],
+  ['CIA_COUNTER_A', L.CIA_COUNTER_A, 32, 2],
+  ['CIA_COUNTER_B', L.CIA_COUNTER_B, 34, 2],
+  ['CIA_LATCH_A', L.CIA_LATCH_A, 36, 2],
+  ['CIA_LATCH_B', L.CIA_LATCH_B, 38, 2],
+  ['CIA_TOD', L.CIA_TOD, 40, L.CIA_TOD_SIZE, 1],
+  ['CIA_CRA', L.CIA_CRA, 52, 1],
+  ['CIA_CRB', L.CIA_CRB, 53, 1],
+  ['CIA_ICR', L.CIA_ICR, 54, 1],
+  ['CIA_ICR_ACK', L.CIA_ICR_ACK, 55, 1],
+  ['CIA_IMR', L.CIA_IMR, 56, 1],
+  ['CIA_PB67_MODE', L.CIA_PB67_MODE, 57, 1],
+  ['CIA_PB67_OUT', L.CIA_PB67_OUT, 58, 1],
+  ['CIA_PB67_TOGGLE', L.CIA_PB67_TOGGLE, 59, 1],
+  ['CIA_PRA', L.CIA_PRA, 60, 1],
+  ['CIA_PRB', L.CIA_PRB, 61, 1],
+  ['CIA_DDRA', L.CIA_DDRA, 62, 1],
+  ['CIA_DDRB', L.CIA_DDRB, 63, 1],
+  ['CIA_PA', L.CIA_PA, 64, 1],
+  ['CIA_PB', L.CIA_PB, 65, 1],
+  ['CIA_SDR', L.CIA_SDR, 66, 1],
+  ['CIA_SER_COUNTER', L.CIA_SER_COUNTER, 67, 1],
+  ['CIA_SER_LOADED', L.CIA_SER_LOADED, 68, 1],
+  ['CIA_SER_PENDING', L.CIA_SER_PENDING, 69, 1],
+  ['CIA_CNT', L.CIA_CNT, 70, 1],
+  ['CIA_INT', L.CIA_INT, 71, 1],
+  ['CIA_TOD_FROZEN', L.CIA_TOD_FROZEN, 72, 1],
+  ['CIA_TOD_STOPPED', L.CIA_TOD_STOPPED, 73, 1],
+  ['CIA_TOD_MATCHING', L.CIA_TOD_MATCHING, 74, 1],
+];
+
 const clkFields: readonly Field[] = [
   ['CLK_CYCLE', L.CLK_CYCLE, 16, 8],
   ['CLK_DUE', L.CLK_DUE, 24, 256],
@@ -175,9 +210,17 @@ describe('the state layout', () => {
     checkTable(memFields, L.MEM_SIZE);
   });
 
+  it('lays out the CIA1 and CIA2 blocks as virtualc64-cia.md does', () => {
+    expect(L.CIA_SIZE).toBe(80);
+    expect(L.CIA_SIZE % 8).toBe(0);
+    expect(L.CIA_VERSION).toBe(1);
+    expect(L.CIA_TOD_SIZE).toBe(12);
+    expect(L.CIA_TOD + L.CIA_TOD_SIZE).toBe(L.CIA_CRA);
+    checkTable(ciaFields, L.CIA_SIZE);
+  });
+
   it('sketches the sizes of the other blocks in multiples of 8', () => {
     const sizes: ReadonlyArray<readonly [number, number]> = [
-      [L.CIA_SIZE_SKETCH, 128],
       [L.SID_SIZE_SKETCH, 32928],
       [L.SIDW_SIZE_SKETCH, 1048576],
       [L.INP_SIZE_SKETCH, 80],
