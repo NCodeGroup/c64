@@ -98,3 +98,7 @@ Read on 2026-12-06 for [the CPU design](../designs/cpu.md), and again on 2026-12
 - TAS's `final.s` is `A & X`.
 - That rule gives the written value and address of all 10,000 tests of each of the five files. The tests that cross a page: 4,948 in `93.json`, 4,986 in `9b.json`, 4,989 in `9c.json`, 4,977 in `9e.json` and 4,932 in `9f.json`.
 - The tests have no RDY line, so the case where RDY makes the `& (H + 1)` drop off is not covered.
+
+### PLA
+
+- All 10,000 tests of `68.json` list four cycles, all reads; the third is at `$0100 + s` with `s` from `initial`, the fourth at `$0100 + ((s + 1) & $FF)`. This project's CPU passes all 10,000.

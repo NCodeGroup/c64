@@ -681,14 +681,22 @@ The trace format is in [the whole design](emulator-design.md#112-the-trace-forma
   waiting when the trace ends is written with `----`.
 - **A jammed CPU.** The writer prints `j ffff --` from cycle 2 of a JAM opcode, whatever the bus shows, because
   Peddle makes no access there and this CPU makes those of section 9.5.
+- **A cycle without an access.** Peddle's `PLA_2` makes no access in cycle 3 of PLA, where the chip reads the stack
+  ([6510-cpu.md](../references/6510-cpu.md), 64doc's stack table; SingleStepTests `68.json`). The oracle's runner
+  writes the line `n ---- --`, and `tools/oracle/skips.json` masks `b.k`, `b.addr` and `b.data` there with
+  `6502/v1/68.json` as evidence
+  ([ADR-1018](../decisions/1018-in-scope-cpu-a-singlesteptests-file-is-evidence-for-a-skip.md)).
 
 What the oracle's runner does so that Peddle writes the same lines, for E1's oracle story:
 
-1. After Peddle's `reset()`, which reads the vector itself and leaves the stack pointer at 0, it sets the stack
-   pointer to `$FD` and writes the two lines of cycles 0 and 1, the reads of `$FFFC` and `$FFFD`, from the vector's
-   bytes.
+1. It calls Peddle's `reset()`, which reads the vector itself and leaves the stack pointer at 0, and sets the stack
+   pointer to `$FD`. Then it reads `$FFFC` at cycle 0 and `$FFFD` at cycle 1 from RAM itself, after each cycle's
+   injections, writes their two lines and sets Peddle's program counter, because `reset()` reads the vector inside the
+   call.
 2. It writes `r`, not `s`, for the access made after `irqWillTrigger()` or `nmiWillTrigger()` is called.
 3. It leaves Peddle's `0xEE` as it is, and this CPU's runner sets both magic constants to `$EE`.
+4. It sets Peddle's model to `MOS_6502`, so `$0000` and `$0001` are RAM, and sets `clock` to the cycle plus one before
+   each cycle, since Peddle never advances it and its interrupt detectors read it.
 
 ## Security Analysis
 
@@ -815,7 +823,7 @@ in [vice-testprogs.md](../references/vice-testprogs.md).
 | Q9 | The cycle counts of SAX, LAS, SHX, SHY, TAS, ANC, ALR, ARR, SBX and the NOPs, garbled in the summary's extract | 64doc's tables by mode | Settled: SingleStepTests agrees on every opcode ([the lookups' README](../lookups/README.md)) |
 | Q10 | BRK polls only the IRQ in its last cycle: Peddle alone says so | As Peddle (6.3) | VICE `interrupts/irqnmi`; Lorenz `irq`, `nmi` |
 | Q11 | The bus after a JAM: No More Secrets says address and data are `$FF`; SingleStepTests reads `$FFFF`, `$FFFE`, `$FFFE`, `$FFFF` first | As SingleStepTests (9.5) | Settled for G1; nothing on the C64 observes the difference |
-| Q12 | Does Peddle pass all of SingleStepTests? No summary says | Unknown | E1's CPU stories: each failure is recorded where ADR-1008 item 5 says |
+| Q12 | Does Peddle pass all of SingleStepTests? No summary says | No: PLA's cycle 3 makes no access (section 11); Dormann's image shows no other difference on the documented opcodes | Each failure is an entry of `tools/oracle/skips.json` (ADR-1018) |
 | Q13 | The value of `$01` right after reset | E2's port design | Lorenz `cpuport`; VICE `CPU/cpuport` |
 | Q14 | How many cycles pass between the reset line and the vector fetch: "six clock cycles" in the datasheet, a seven-cycle sequence in the NESdev wiki | Seven, the vector in cycles 6 and 7 (6.5) | Nothing in the suites sees it: the trace starts at the vector fetch. E2's start state sets the other chips' phase |
 

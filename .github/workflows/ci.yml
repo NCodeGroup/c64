@@ -108,6 +108,57 @@ jobs:
       - name: Compare this commit with its base
         run: node tools/bench-compare.mjs
 
+  # Proves that VirtualC64's CPU (Peddle) builds at the pinned commit on Linux and on Windows, and that this project's
+  # 6510 and Peddle write the same trace in scope cpu (docs/designs/emulator-design.md, section 11.1; ADR-1010 item 5;
+  # ADR-1014). Both jobs compare the interrupt start state and the first 100,000 cycles of Dormann's image, which cross
+  # the first PLA at cycle 82441. Only the Linux job compares the whole image, 96 million cycles: the same sources write
+  # the same lines on Windows, and the prefix shows that the Windows build does. The cache holds the built runner,
+  # keyed by the inputs of its fingerprint (tools/oracle/fetch.mjs).
+  oracle:
+    name: Oracle (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      # Installs the pnpm version package.json's packageManager field names (ADR-0202).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Restore the oracle
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/oracle/build/bin
+            .cache/oracle/stamp.json
+          key: oracle-${{ runner.os }}-${{ hashFiles('tools/oracle/oracle.lock.json', 'tools/oracle/fetch.mjs', 'tools/oracle/patches/**', 'tools/oracle/src/**') }}
+      - name: Build the oracle
+        run: node tools/oracle/fetch.mjs
+      - name: Fetch Dormann's image
+        run: node tools/fetch-test-data.mjs dormann
+      - name: Test the runner
+        env:
+          ORACLE_REQUIRED: "1"
+        run: pnpm exec vitest run test/tools/oracle-runner.test.ts
+      - name: Compare the interrupt start state
+        run: node tools/trace-compare.mjs test/trace/irq.start.json --require-oracle
+      - name: Compare the first 100,000 cycles of Dormann's image
+        run: node tools/trace-compare.mjs test/trace/dormann-prefix.start.json --require-oracle
+      - name: Compare Dormann's whole image
+        if: runner.os == 'Linux'
+        run: node tools/trace-compare.mjs test/trace/dormann.start.json --require-oracle
+
   # Checks every Markdown file Git tracks outside a vendor/ folder, whose copies keep their source's links: each
   # relative link and heading anchor points to something that exists. The merge gate requires this job (the template's
   # ADR-0064). It runs on the runner's own Node.js, in any stack, and holds no permission beyond the workflow's
