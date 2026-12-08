@@ -46,3 +46,21 @@ export function todTick(rig: CiaRig): number {
   rig.clock.runDue(due);
   return due;
 }
+
+/** One cycle as the loop runs it: the due events, the CIA's cycle, then `access` in the CPU's place. */
+export function step<T = void>(rig: CiaRig, access?: (cia: Cia) => T): T | undefined {
+  const { cia, clock } = rig;
+  const c = clock.cycle;
+  if (c >= clock.nextDue) clock.runDue(c);
+  cia.cycle();
+  const result = access?.(cia);
+  clock.cycle = c + 1;
+  return result;
+}
+
+/** Runs `n` steps and collects what `access` returns in each. */
+export function record<T>(rig: CiaRig, n: number, access: (cia: Cia) => T): T[] {
+  const results: T[] = [];
+  for (let i = 0; i < n; i++) results.push(step(rig, access) as T);
+  return results;
+}

@@ -310,6 +310,128 @@ export class Cia {
     this.powerOn();
   }
 
+  /**
+   * One cycle of the oracle's `executeOneCycle`: the timers, the pins PB6 and PB7, the interrupt and the shift of the
+   * delay pipeline. Bits 0 to 31 of the oracle's `delay` and `feed` are `lo` and `feedLo`, bits 32 to 42 are `hi` and
+   * `feedHi`. The numbers are the oracle's own.
+   */
+  cycle(): void {
+    let lo = this.delayLo;
+    const hi = this.delayHi;
+    let feedLo = this.feedLo;
+    const feedHi = this.feedHi;
+
+    // (1) Timer A counts down when its pipeline says so.
+    if ((lo & COUNT_A3) !== 0) this.counterA = (this.counterA - 1) & 0xffff;
+
+    // (2) Timer A underflows at zero.
+    const outA = this.counterA === 0 && (lo & COUNT_A2) !== 0;
+    if (outA) {
+      this.icrAck &= ~ICR_TA;
+      // (3) A one-shot timer stops.
+      if (((lo | feedLo) & ONE_SHOT_A0) !== 0) {
+        this.cra &= ~CR_START;
+        lo &= ~(COUNT_A2 | COUNT_A1 | COUNT_A0);
+        feedLo &= ~COUNT_A0;
+      }
+      // (4) Timer B counts timer A's underflows.
+      const source = this.crb & CRB_CASCADE_CNT;
+      if (source === CRB_CASCADE || (source === CRB_CASCADE_CNT && this.cnt !== 0)) lo |= COUNT_B1;
+      // (5) The counter reloads from its latch.
+      lo |= LOAD_A1;
+    }
+    if ((lo & LOAD_A1) !== 0) {
+      this.counterA = this.latchA;
+      lo &= ~COUNT_A2;
+    }
+
+    // (6) Timer B, as timer A without the cascade.
+    if ((lo & COUNT_B3) !== 0) this.counterB = (this.counterB - 1) & 0xffff;
+    const outB = this.counterB === 0 && (lo & COUNT_B2) !== 0;
+    if (outB) {
+      this.icrAck &= ~ICR_TB;
+      if (((lo | feedLo) & ONE_SHOT_B0) !== 0) {
+        this.crb &= ~CR_START;
+        lo &= ~(COUNT_B2 | COUNT_B1 | COUNT_B0);
+        feedLo &= ~COUNT_B0;
+      }
+      lo |= LOAD_B1;
+    }
+    if ((lo & LOAD_B1) !== 0) {
+      this.counterB = this.latchB;
+      lo &= ~COUNT_B2;
+    }
+
+    // (7) Timer A's output on PB6: toggled, or a pulse of one cycle.
+    if (outA) {
+      this.pb67Toggle ^= PB6;
+      if ((this.cra & CR_PBON) !== 0) {
+        if ((this.cra & CR_TOGGLE) === 0) {
+          this.pb67Out |= PB6;
+          lo |= PB6_LOW0;
+          lo &= ~PB6_LOW1;
+        } else {
+          this.pb67Out ^= PB6;
+        }
+      }
+    }
+    // (8) Timer B's output on PB7.
+    if (outB) {
+      this.pb67Toggle ^= PB7;
+      if ((this.crb & CR_PBON) !== 0) {
+        if ((this.crb & CR_TOGGLE) === 0) {
+          this.pb67Out |= PB7;
+          lo |= PB7_LOW0;
+          lo &= ~PB7_LOW1;
+        } else {
+          this.pb67Out ^= PB7;
+        }
+      }
+    }
+    // (9) A pulse ends one cycle after it began.
+    if ((lo & PB6_LOW1) !== 0) this.pb67Out &= ~PB6;
+    if ((lo & PB7_LOW1) !== 0) this.pb67Out &= ~PB7;
+
+    // (10) The timers' interrupt bits; the timer B bug hides timer B's bit while the ICR is read.
+    if (outA) this.icr |= ICR_TA;
+    if (outB && ((lo & READ_ICR0) === 0 || !this.timerBBug)) this.icr |= ICR_TB;
+
+    // (11) An unmasked underflow raises the interrupt: the 8521 one cycle earlier unless the ICR was just read.
+    if ((outA && (this.imr & ICR_TA) !== 0) || (outB && (this.imr & ICR_TB) !== 0)) {
+      if (this.model === '8521') lo |= (lo & READ_ICR0) !== 0 ? SET_INT0 | SET_ICR0 : SET_INT1 | SET_ICR1;
+      else lo |= SET_INT0 | SET_ICR0;
+    }
+
+    // (12) The time of day's alarm and the serial port's interrupt.
+    if ((hi & TOD_INT0) !== 0) {
+      this.icr |= ICR_ALARM;
+      if ((this.imr & ICR_ALARM) !== 0) lo |= SET_INT0 | SET_ICR0;
+    }
+    if ((hi & SER_INT2) !== 0) {
+      this.icr |= ICR_SP;
+      if ((this.imr & ICR_SP) !== 0) lo |= SET_INT0 | SET_ICR0;
+    }
+
+    // (13) The interrupt register's bit 7 and the line follow the pipeline.
+    if ((lo & CLEAR_ICR1) !== 0) this.icr &= ~ICR_IR;
+    if ((lo & ACK_ICR1) !== 0) this.icr &= ~this.icrAck;
+    if ((lo & SET_ICR1) !== 0) this.icr |= ICR_IR;
+    if ((lo & SET_INT1) !== 0) {
+      this.int = 0;
+      this.pullInterrupt();
+    }
+    if ((lo & CLEAR_INT0) !== 0) {
+      this.int = 1;
+      this.releaseInterrupt();
+    }
+
+    // (14) The pipeline shifts and takes in what `feed` holds.
+    this.delayLo = ((lo << 1) & DELAY_MASK_LO) | feedLo;
+    this.delayHi = ((hi << 1) & DELAY_MASK_HI) | feedHi;
+    this.feedLo = feedLo;
+    this.feedHi = feedHi;
+  }
+
   /** A read of one register; the CIA decodes the low four bits. */
   read(register: number): number {
     switch (register & REGISTER_MASK) {
