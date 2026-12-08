@@ -36,6 +36,10 @@ export {
   NMI_EXPANSION,
   NMI_RESTORE,
 } from './clock/lines.ts';
+export * from './lookups/vic-cycles.ts';
+export * from './vic/vic-table.ts';
+export type { VicMemory } from './vic/vic.ts';
+export { Vic } from './vic/vic.ts';
 export type { EventHandler } from './clock/clock.ts';
 export { Clock } from './clock/clock.ts';
 export type { Machine } from './machine.ts';
