@@ -3,13 +3,13 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { KERNAL_ADDITIVE_CHECKSUMS, ROM_DUMPS, ROM_SIZES, type RomKind } from '../../docs/lookups/roms.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
-import { ROM_FILES } from '../../tools/roms.mjs';
+import { identifyRom, ROM_FILES } from '../../tools/roms.mjs';
 import { NEEDS_ROMS, type RomSet, requireRoms } from '../roms.ts';
 
 describe('ROM_DUMPS', () => {
@@ -81,9 +81,15 @@ describe('the repository', () => {
       const full = join(root, path);
       if (names.has(basename(path)) || path.endsWith('.rom')) {
         found.push(path);
-      } else if (existsSync(full) && sizes.has(statSync(full).size)) {
-        const bytes = readFileSync(full);
-        const sha1 = createHash('sha1').update(bytes).digest('hex');
+      } else {
+        let bytes: Uint8Array;
+        try {
+          bytes = readFileSync(full);
+        } catch {
+          continue; // deleted in the working tree, or a directory such as a submodule
+        }
+        if (!sizes.has(bytes.length)) continue;
+        const { sha1 } = identifyRom(bytes) as { sha1: string };
         const sha256 = createHash('sha256').update(bytes).digest('hex');
         if (sha1s.has(sha1) || sha256s.has(sha256)) found.push(path);
       }
