@@ -2,18 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
+import { JAM, LOOP, workload as makeWorkload } from './workload.ts';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const SCRIPT = fileURLToPath(new URL('../../tools/bench-compare.mjs', import.meta.url));
 
 const dir = mkdtempSync(join(tmpdir(), 'c64-bench-compare-'));
-const LOOP = [0x4c, 0x00, 0xe0]; // JMP $E000
-const JAM = [0x02]; // a JAM opcode (docs/lookups/opcodes.ts)
 
 afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
@@ -23,19 +22,7 @@ function run(args: string[]) {
   return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: ROOT, encoding: 'utf8' });
 }
 
-/** A workload folder whose KERNAL starts at $E000 with `code`; BASIC and the character ROM are zeros. */
-function workload(name: string, code: number[]): string {
-  const folder = join(dir, name);
-  mkdirSync(folder);
-  const kernal = new Uint8Array(0x2000);
-  kernal.set(code);
-  kernal[0x1ffc] = 0x00; // the reset vector at $FFFC: $E000
-  kernal[0x1ffd] = 0xe0;
-  writeFileSync(join(folder, 'kernal.bin'), kernal);
-  writeFileSync(join(folder, 'basic.bin'), new Uint8Array(0x2000));
-  writeFileSync(join(folder, 'chargen.bin'), new Uint8Array(0x1000));
-  return folder;
-}
+const workload = (name: string, code: number[]) => makeWorkload(dir, name, code);
 
 describe('tools/bench-compare.mjs', () => {
   it('compares the checkout with a base folder and passes equal code', { timeout: 60000 }, () => {
