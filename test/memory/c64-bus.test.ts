@@ -114,7 +114,7 @@ describe('C64Bus', () => {
   it('reads lastPhi1 and ignores writes where nothing is wired yet', () => {
     const { bus, vic } = createBusRig();
     vic.lastPhi1 = 0xa5;
-    for (const address of [0xd400, 0xd7ff, 0xdd0d, 0xde00, 0xdfff]) {
+    for (const address of [0xd400, 0xd7ff, 0xde00, 0xdfff]) {
       bus.ram[address] = RAM_BYTE;
       bus.write(address, 0x77);
       expect(bus.ram[address]).toBe(RAM_BYTE);
@@ -133,6 +133,38 @@ describe('C64Bus', () => {
     expect(bus.read(0xdcf3)).toBe(0x5a);
     bus.write(0xdcf4, 0x21);
     expect(cia1.latchA).toBe(0xff21);
+  });
+
+  it('maps CIA 2 into $DD00-$DDFF, its registers repeating every 16 bytes', () => {
+    const { bus, cia2 } = createBusRig();
+    bus.ram[0xdd03] = RAM_BYTE;
+    bus.write(0xdd03, 0x5a);
+    expect(cia2.ddrb).toBe(0x5a);
+    expect(bus.ram[0xdd03]).toBe(RAM_BYTE);
+    expect(bus.read(0xdd03)).toBe(0x5a);
+    expect(bus.read(0xdd13)).toBe(0x5a);
+    expect(bus.read(0xddf3)).toBe(0x5a);
+    bus.write(0xddf4, 0x21);
+    expect(cia2.latchA).toBe(0xff21);
+  });
+
+  it("switches the VIC-II's bank from its next first-phase access on a write to $DD00 or $DD02", () => {
+    const { bus, vic, cia2 } = createBusRig();
+    for (let i = 0; i < 0x10000; i++) bus.ram[i] = 0x40 | (i >>> 14);
+    vic.cycle();
+    expect(vic.lastPhi1).toBe(0x40);
+    bus.write(0xdd02, 0x03);
+    expect(bus.vicBank).toBe(0);
+    vic.cycle();
+    expect(vic.lastPhi1).toBe(0x43);
+    bus.write(0xdd00, 0x02);
+    expect(bus.vicBank).toBe(2);
+    vic.cycle();
+    expect(vic.lastPhi1).toBe(0x41);
+    cia2.reset();
+    expect(bus.vicBank).toBe(3);
+    vic.cycle();
+    expect(vic.lastPhi1).toBe(0x40);
   });
 
   it('reads lastPhi1 at the open addresses of Ultimax', () => {
