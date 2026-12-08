@@ -141,6 +141,8 @@ Read on 2026-12-07 from `https://raw.githubusercontent.com/VICE-Team/svn-mirror/
 
 ## Command line used for headless testing (from source)
 
+Read 2026-12-08 at tag `3.10.0`, from `https://raw.githubusercontent.com/VICE-Team/svn-mirror/4d283a2e7dd59b7e378524878e81ecc7826b700c/vice/src/<file>`; each quote below is the file's text there, and line numbers are of the files at that tag. SHA-256: `initcmdline.c` (627 lines) `fd76e145f2c2dc57027816d40be915829529f263c619b9f5090987e124010d2c`, `c64/cart/debugcart.c` (156) `6ab1631d5aaf7087cc864ec91b5ba269580e73e01520866553f3ff31a86830eb`, `machine.c` (579) `a7085b5d7ca432a8b9a40039ede5d64709fa8e86209e25bdcdbe699fde0f85ca`, `main.c` (552) `cfed5b5147971600775ed87891fe527bdef5fc86be080c3267eec4b326c860db`, `vsync.c` (716) `838475b447203960b964a08a14432111d8e5bd00d53a045cf759f3afd6265e01`, `sound.c` (1,937) `cdb42660b9d0c1e4b44e99734fc36628f10a3ddfa2a732618790ac8bc75cf426`. In `initcmdline.c`, the `-limitcycles` entry is at lines 417 to 419 and its handler at 279 to 288; in `c64/cart/debugcart.c`, the options are at lines 141 to 146, the device's range at 53 to 54 and the store handler's two lines at 77 to 78.
+
 `initcmdline.c`:
 
 > `{ "-limitcycles", CALL_FUNCTION, CMDLINE_ATTRIB_NEED_ARGS, cmdline_limitcycles, ... "<value>", "Specify number of cycles to run before quitting with an error." }`
@@ -157,9 +159,15 @@ The device is an I/O source at "`0xd7ff, 0xd7ff`", write-only ("read is never va
 
 So VICE prints `DBGCART: exit(<value>) cycles elapsed: <N>` and exits with the written byte.
 
-`machine.c` keeps a string resource `ExitScreenshotName` and, on exit, calls `screenshot_save("PNG", ExitScreenshotName, canvas)` (a FIXME notes the format is always PNG). The option spelling `-exitscreenshot` is not directly visible in the files read; GitHub code search lists `machine.c`, `main.c`, `initcmdline.c` as containing "exitscreenshot", and the testbench readme TODO mentions "`-exitscreenshot`". Exact option help text: UNCONFIRMED. Comments in `initcmdline.c` and `main.c` say "video_disabled_mode = 1; Breaks exitscreenshot", and the testbench TODO says "crash when using -exitscreenshot with -console".
+`machine.c` keeps a string resource `ExitScreenshotName` and, on exit, calls `screenshot_save("PNG", ExitScreenshotName, canvas)` (line 332; a FIXME on line 331 notes the format is always PNG). Its option, in `cmdline_options[]`, lines 556 to 558:
 
-A plausible headless invocation (assembled from the options above, not run): `x64sc -debugcart -limitcycles <N> -exitscreenshot out.png <test.prg>`, with `-autostart` to run a PRG. `-warp`, sound-off and `-console` use: UNCONFIRMED.
+> `{ "-exitscreenshot", SET_RESOURCE, CMDLINE_ATTRIB_NEED_ARGS, NULL, NULL, "ExitScreenshotName", NULL, "<Name>", "Set name of screenshot to save when emulator exits." }`
+
+x128's table, `cmdline_options_c128[]`, also has `-exitscreenshotvicii`, which sets `ExitScreenshotName1` (lines 545 to 547). Comments in `initcmdline.c` (line 310) and `main.c` (line 270) say "video_disabled_mode = 1; Breaks exitscreenshot", and the testbench TODO says "crash when using -exitscreenshot with -console".
+
+The other options a headless run may use, at the tag: `-autostart <Name>`, `"Attach and autostart tape/disk image <name>"` (`initcmdline.c` lines 441 to 443); `-warp`, `"Initially enable warp mode"` (`vsync.c` lines 238 to 240); `+sound`, which sets the resource `Sound` to 0, `"Disable sound playback"` (`sound.c` lines 774 to 776); `-console`, `"Console mode (for music playback)"` (`initcmdline.c` lines 421 to 423).
+
+A plausible headless invocation (assembled from the options above, not run): `x64sc -debugcart -limitcycles <N> -exitscreenshot out.png <test.prg>`, with `-autostart` to run a PRG. Whether a headless run needs `-warp`, `+sound` or `-console`, and whether `-console` breaks `-exitscreenshot`, was not tried: UNCONFIRMED.
 
 ## `testprogs/` layout and result reporting
 
