@@ -31,6 +31,8 @@ import {
 } from '../state/layout.ts';
 import {
   compileVicTable,
+  VT_BA_BAD_LINE,
+  VT_BA_SPRITES,
   VT_PHI1_G,
   VT_PHI1_POINTER,
   VT_PHI1_REFRESH,
@@ -127,6 +129,8 @@ export class Vic {
       this.raster = 0;
       this.checkRaster(0);
     }
+    const raster = this.raster;
+    this.badLine = raster >= 0x30 && raster <= 0xf7 && (raster & 7) === (regs[0x11]! & 7) && this.denSeen !== 0 ? 1 : 0;
     const e = this.table[k]!;
     let address = 0x3fff; // the idle access, and a sprite's data while its DMA is off
     switch ((e >> VT_PHI1_SHIFT) & 7) {
@@ -145,8 +149,20 @@ export class Vic {
     }
     this.lastPhi1 = this.memory.vicRead(address) & 0xff;
     const lines = this.lines;
+    if ((this.badLine !== 0 && (e & VT_BA_BAD_LINE) !== 0) || (this.spriteDma & e & VT_BA_SPRITES) !== 0) {
+      if (this.baCount < 4) this.baCount++;
+      lines.baLow |= BA_VIC;
+    } else {
+      this.baCount = 0;
+      lines.baLow &= ~BA_VIC;
+    }
     if ((this.irr & this.imr) !== 0) lines.irqLine |= IRQ_VIC;
     else lines.irqLine &= ~IRQ_VIC;
+  }
+
+  /** True when the VIC-II owns the second phase: from the fourth consecutive cycle of BA low. */
+  get holdsBus(): boolean {
+    return this.baCount === 4;
   }
 
   /** Compares the counter with the compare value on an edge (checkForRasterIrq of VICII.cpp). */
