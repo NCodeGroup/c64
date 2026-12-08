@@ -61,6 +61,35 @@ function validate(index, asset, ids, paths) {
   return '';
 }
 
+// Downloads one file, trying up to 3 times with a back-off; returns its bytes, or undefined after printing the error.
+// Only a thrown error (a network error or the timeout), a 429 and a 5xx status are tried again.
+async function download(asset) {
+  for (let attempt = 1; ; attempt++) {
+    let retry;
+    try {
+      const response = await fetch(asset.url, { signal: AbortSignal.timeout(30000) });
+      if (!response.ok) {
+        console.error(`fetch-assets: ${asset.id}: HTTP ${response.status} from ${asset.url}`);
+        if (response.status !== 429 && response.status < 500) return undefined;
+        retry = true;
+      } else {
+        const length = Number(response.headers.get('content-length'));
+        if (Number.isFinite(length) && length > asset.size) {
+          console.error(`fetch-assets: ${asset.id}: ${length} bytes, the lock says ${asset.size}`);
+          await response.body?.cancel();
+          return undefined;
+        }
+        return Buffer.from(await response.arrayBuffer());
+      }
+    } catch (error) {
+      console.error(`fetch-assets: ${asset.id}: ${error instanceof Error ? error.message : String(error)}`);
+      retry = true;
+    }
+    if (!retry || attempt >= 3) return undefined;
+    await new Promise((done) => setTimeout(done, 200 * 2 ** attempt + Math.random() * 100));
+  }
+}
+
 // Makes sure one file is in the folder with the lock's size and hash; returns 'cached', 'downloaded' or 'failed'.
 async function ensure(folder, asset) {
   const target = join(folder, asset.path);
@@ -73,12 +102,8 @@ async function ensure(folder, asset) {
     }
   }
   try {
-    const response = await fetch(asset.url);
-    if (!response.ok) {
-      console.error(`fetch-assets: ${asset.id}: HTTP ${response.status} from ${asset.url}`);
-      return 'failed';
-    }
-    const bytes = Buffer.from(await response.arrayBuffer());
+    const bytes = await download(asset);
+    if (bytes === undefined) return 'failed';
     if (bytes.length !== asset.size) {
       console.error(`fetch-assets: ${asset.id}: ${bytes.length} bytes, the lock says ${asset.size}`);
       return 'failed';

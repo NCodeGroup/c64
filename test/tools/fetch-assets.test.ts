@@ -100,10 +100,18 @@ describe('tools/fetch-assets.mjs downloads and checks files', () => {
   }
 
   let requests = 0;
+  let flakyRequests = 0;
   let baseUrl = '';
   const server = createServer((request, response) => {
     requests++;
-    if (request.url === '/files/good.bin' || request.url === '/files/second.bin') {
+    if (request.url === '/files/flaky.bin' && ++flakyRequests === 1) {
+      response.writeHead(503);
+      response.end();
+    } else if (
+      request.url === '/files/good.bin' ||
+      request.url === '/files/second.bin' ||
+      request.url === '/files/flaky.bin'
+    ) {
       response.writeHead(200);
       response.end(GOOD);
     } else {
@@ -128,6 +136,7 @@ describe('tools/fetch-assets.mjs downloads and checks files', () => {
   beforeEach(() => {
     rmSync(OUT, { recursive: true, force: true });
     requests = 0;
+    flakyRequests = 0;
   });
 
   let lockCount = 0;
@@ -220,6 +229,34 @@ describe('tools/fetch-assets.mjs downloads and checks files', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`good: HTTP 404 from ${baseUrl}/files/gone.bin`);
     expect(existsSync(join(OUT, 'roms', 'good.bin'))).toBe(false);
+    expect(requests).toBe(1);
+  });
+
+  it('fails when the connection is refused', async () => {
+    const closed = createServer();
+    await new Promise<void>((done) => {
+      closed.listen(0, '127.0.0.1', done);
+    });
+    const port = (closed.address() as AddressInfo).port;
+    await new Promise<void>((done) => {
+      closed.close(() => done());
+    });
+
+    const result = await run(['--lock', lockOf(good({ url: `http://127.0.0.1:${port}/files/good.bin` }))]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('good: ');
+    expect(result.stdout).toContain('assets: 0 cached, 0 downloaded, 1 failed');
+    expect(existsSync(join(OUT, 'roms', 'good.bin'))).toBe(false);
+  });
+
+  it('tries again after a 503', async () => {
+    const result = await run(['--lock', lockOf(good({ url: `${baseUrl}/files/flaky.bin` }))]);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('assets: 0 cached, 1 downloaded, 0 failed');
+    expect(requests).toBe(2);
+    expect(readFileSync(join(OUT, 'roms', 'good.bin'))).toEqual(GOOD);
   });
 
   it('fetches only the ids it is given', async () => {
