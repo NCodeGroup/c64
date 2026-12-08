@@ -39,6 +39,14 @@ describe('golden traces', () => {
     expect(lines).toEqual(golden('irq.golden.txt'));
   });
 
+  it.each(['reset-nmi'])('the reset start state %s', (name) => {
+    const { hash, header, lines } = trace(`${name}.start.json`);
+    expect(header).toBe(
+      `#ncode-c64-trace {"v":1,"scope":"cpu","producer":"ncode-c64 ${CORE_VERSION}","columns":["bus","cpu"],"start":"${hash}"}`,
+    );
+    expect(lines).toEqual(golden(`${name}.golden.txt`));
+  });
+
   it.skipIf(!existsSync(IMAGE) && !REQUIRE_TEST_DATA)("the first 40 lines of Dormann's trace", () => {
     expect(existsSync(IMAGE), 'run node tools/fetch-test-data.mjs dormann').toBe(true);
     const { hash, header, lines } = trace('dormann.start.json', 40);
