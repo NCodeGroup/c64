@@ -44,8 +44,8 @@ const CYCLE_RANGE = 'must be a safe integer, 0 or more';
 const BYTE_RANGE = 'must be an integer from 0 to 255';
 const ADDRESS_RANGE = 'must be an integer from 0 to 65535';
 const NON_EMPTY_STRING = 'must be a non-empty string';
-const AN_OBJECT = 'must be an object';
-const AN_ARRAY = 'must be an array';
+export const AN_OBJECT = 'must be an object';
+export const AN_ARRAY = 'must be an array';
 const A_BOOLEAN = 'must be a boolean';
 export function fail(field: string, problem: string): never {
   throw new Error(`start state: ${field}: ${problem}`);

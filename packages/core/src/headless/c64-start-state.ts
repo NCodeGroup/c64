@@ -3,8 +3,20 @@
 
 // The start state of the headless runner in scope `c64`: `docs/designs/emulator-design.md` section 11.3.
 // The parser takes the file's text and a function that loads the files it names, so it needs no Node.js API.
+// Its twin in the oracle's runner is tools/oracle/src/c64-start-state.h, which accepts and rejects the same files with
+// the same messages; both run the refusals of test/headless/c64-start-state-cases.ts.
 
-import { fail, type Injection, isCycle, isIntegerIn, isRecord, parseInjection, parseRam } from './start-state.ts';
+import {
+  AN_ARRAY,
+  AN_OBJECT,
+  fail,
+  type Injection,
+  isCycle,
+  isIntegerIn,
+  isRecord,
+  parseInjection,
+  parseRam,
+} from './start-state.ts';
 
 export type C64Event =
   | {
@@ -23,8 +35,6 @@ export interface PreparedC64Start {
 }
 
 const CYCLE_RANGE = 'must be a safe integer, 0 or more';
-const AN_OBJECT = 'must be an object';
-const AN_ARRAY = 'must be an array';
 const WORD_MAX = 4294967295;
 
 // The root's "scope" when it is a string, else ''; a caller picks the parser from it.
