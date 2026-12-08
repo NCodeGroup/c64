@@ -3,10 +3,12 @@
 
 // Compares a benchmark result of tools/bench.mjs with the recorded baseline and fails when a standard's normalized
 // average frame time is more than 10% above it; the worst frame is reported, never gated (ADR-1015, items 2 to 4,
-// docs/decisions/1015-a-benchmark-gates-the-average-frame-time.md).
+// docs/decisions/1015-a-benchmark-gates-the-average-frame-time.md). It compares figures measured on one CPU model
+// alone, the machine.arch and machine.cpu of both files, because the calibration loop doesn't cancel the difference
+// between CPU models (docs/designs/emulator-design.md, section 12).
 // Usage: node tools/bench-gate.mjs --baseline <file> --result <file>
-// Exit code: 0 when no standard regressed, 1 on a regression above 10% or a missing baseline, 2 on a usage error or a
-// malformed file.
+// Exit code: 0 when no standard regressed, 1 on a regression above 10%, a missing baseline or a baseline from another
+// CPU model, 2 on a usage error or a malformed file.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -39,6 +41,18 @@ function load(path, label) {
   return { value };
 }
 
+/** The hardware a benchmark file was measured on, `<arch> <cpu>` from its `machine`, each `unknown` when missing. */
+function hardware(value) {
+  return `${value.machine?.arch ?? 'unknown'} ${value.machine?.cpu ?? 'unknown'}`;
+}
+
+/** Prints a result between the markers that design section 12 says to commit unchanged as the baseline. */
+function printToRecord(value) {
+  console.log('--- baseline begin ---');
+  console.log(JSON.stringify(value, null, 2));
+  console.log('--- baseline end ---');
+}
+
 function main(args) {
   let baselineArg;
   let resultArg;
@@ -69,14 +83,22 @@ function main(args) {
     console.log(
       `${baselineArg} is missing. Record this run as the baseline: commit the JSON between the markers as ${baselineArg}.`,
     );
-    console.log('--- baseline begin ---');
-    console.log(JSON.stringify(result.value, null, 2));
-    console.log('--- baseline end ---');
+    printToRecord(result.value);
     return 1;
   }
 
   const baseline = load(baselinePath, baselineArg);
   if (baseline.error !== undefined) return baseline.error;
+
+  const measuredOn = hardware(result.value);
+  const recordedOn = hardware(baseline.value);
+  if (measuredOn !== recordedOn) {
+    console.log(
+      `${resultArg} was measured on ${measuredOn}, and the baseline on ${recordedOn}: the calibration loop doesn't cancel the difference between CPU models, so no figures are compared. Once the Benchmark job's runner type has changed its hardware, record this run as the baseline: commit the JSON between the markers as ${baselineArg}.`,
+    );
+    printToRecord(result.value);
+    return 1;
+  }
 
   let regressed = false;
   for (const standard of STANDARDS) {
