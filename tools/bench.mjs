@@ -14,7 +14,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { VIC_GEOMETRY } from '../docs/lookups/vic-cycles.ts';
+import { VIC_GEOMETRY } from '../packages/core/src/lookups/vic-cycles.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const WORKLOAD = 'bench/cpu.start.json';

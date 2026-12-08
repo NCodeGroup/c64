@@ -4,7 +4,8 @@
 // What the VIC-II does on the bus in each cycle of a raster line, for the 6569, the 6567R8 and the 6567R56A.
 //
 // Source: docs/references/vic-ii-models.md, section "VICE per-half-cycle tables", condensed from VICE's
-// vice/src/viciisc/vicii-chip-model.c (GPL-2.0-or-later by its own header). It is an emulator's model built on
+// vice/src/viciisc/vicii-chip-model.c (GPL-2.0-or-later by its own header); all three tables equal that file at
+// VICE's tag 3.10.0, commit 4d283a2e7dd59b7e378524878e81ecc7826b700c, row for row. It is an emulator's model built on
 // hardware tests, not Commodore's documentation. docs/references/vic-ii-bauer.md, section 3.6.3, has Christian
 // Bauer's timing diagrams, which agree on the 6569's accesses.
 //
@@ -16,9 +17,8 @@
 //   and colour access on a bad line, 's<n>.<b>' sprite data while that sprite's DMA is on, '-' none.
 // - `baBadLine`: BA is low in this cycle when the line is a bad line.
 // - `baSprites`: BA is low in this cycle when DMA is on for any of these sprites.
-// - `marks`: VICE's own markers for the cycle's housekeeping, kept as the summary prints them. Which phase each
-//   belongs to, and how each relates to Bauer's rules, is UNCONFIRMED in the summary: the VIC-II's design document
-//   takes the rules from Bauer's text and only the access and BA placement from this table.
+// - `marks`: the housekeeping of the cycle, named as VICE's table names it. A mark has no phase: the VIC-II's step
+//   applies it in its cycle, or a register write that lands in the cycle does (docs/designs/vic-ii.md, section 5).
 // BA goes low three cycles before the first access it is for, so the three-cycle warning is already in the rows.
 
 export type VicPhi1 = 'r' | 'g' | 'i' | `p${number}` | `s${number}.${number}`;

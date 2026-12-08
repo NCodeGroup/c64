@@ -8,8 +8,8 @@ import {
   VIC_CYCLES_6569,
   VIC_GEOMETRY,
   VIC_TABLE_OF_MODEL,
-} from '../../docs/lookups/vic-cycles.ts';
-import type { VicCycle } from '../../docs/lookups/vic-cycles.ts';
+} from '../../packages/core/src/lookups/vic-cycles.ts';
+import type { VicCycle } from '../../packages/core/src/lookups/vic-cycles.ts';
 
 interface TableCase {
   readonly name: string;
