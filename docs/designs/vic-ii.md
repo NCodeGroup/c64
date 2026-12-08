@@ -145,7 +145,7 @@ The behaviour is the oracle's, function by function ([virtualc64-vicii.md](../re
 | This design                      | The oracle's function                                         | What changes                                                                                                 |
 | -------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | The start of a line in `cycle()` | `beginScanline()`, `beginFrame()`                             | `line` and `lineCycle` belong to the VIC-II; the oracle keeps them in its `C64`                              |
-| `checkRaster()`                  | `checkForRasterIrq()`                                         | A write in the last cycle of the frame's last line leaves the test to the next step (Q3)                     |
+| `checkRaster()`                  | `checkForRasterIrq()`                                         | Nothing: the write in the last cycle of the frame's last line compares with 312, as the oracle does (Q3)     |
 | The bad line condition           | `badLineCondition()`                                          | Evaluated in every step instead of cached at the line's start and at each write; the result is the same (D5) |
 | BA and `baCount`                 | `updateBA()`, `baLine`, `BApulledDownForAtLeastThreeCycles()` | A counter instead of a three-cycle delay line (D6)                                                           |
 | The IRQ line at the step's end   | `triggerIrq()`, `processDelayedActions()`, `VICUpdateIrqLine` | Recomputed in every step instead of on a delay bit; the result is the same (D3)                              |
@@ -288,11 +288,11 @@ before the access here and after it in the oracle's `cycle1`; nothing an access 
   cycle 2)" (Bauer 3.12): steps 2 and 3 of section 6.
 - **In a write.** "It is possible to trigger an interrupt immediately by writing to $d011/$d012" (Bauer 3.12). A write
   to either register calls `checkRaster` with the counter the next cycle has: `raster`, or `raster + 1` when the
-  write lands in cycle 63 of a line. The CPU's write lands at the end of its cycle, and the next step increments the
-  counter. So a write in cycle 63 of line `n` that sets the compare to `n` raises nothing, and one that sets it to
-  `n + 1` sets the latch at once. In cycle 63 of line 311 the write tests nothing: the next cycle's counter is still
-  311, and the step of cycle 1 of line 0 makes the test with it, in the cycle the oracle sets the latch. The oracle
-  compares with `yCounter + 1` in the last cycle of every line, the last one included, which is 312 there (Q3).
+  write lands in cycle 63 of a line, the frame's last line included. The CPU's write lands at the end of its cycle,
+  and the next step increments the counter. So a write in cycle 63 of line `n` that sets the compare to `n` raises
+  nothing, and one that sets it to `n + 1` sets the latch at once. In cycle 63 of line 311 the write compares with 312,
+  the oracle's test, which compares with `yCounter + 1` in the last cycle of every line: with the compare value 312
+  (`$D012` `$38` and bit 7 of `$D011`) the latch is set in the write's cycle (Q3; `c64-vic-compare-312`).
 - **The latch and the enable.** `$D019` reads `irr | $70`, with bit 7 set when `irr & imr` is not 0: the unconnected
   bits "yield '1' on reading", and bit 7 "reflects the inverted state of the IRQ output" (Bauer 3.2, 3.12). A write
   clears the latch bits written as 1. `$D01A` reads `imr | $f0` and a write stores its low four bits.
@@ -437,15 +437,20 @@ CPU's access. It does not (D2):
 - The first frame after power-on reads 312 from the counter in its first cycle: `$38` from `$D012` and bit 7 of
   `$D011` set. The second cycle resets the counter to 0, the compare value is 0, and IRST is set, with nothing enabled.
   The chip's own phase at power-on is in no source; the oracle's is taken so that a trace from power-on can equal it.
-- Which cycle of which line the VIC-II is in at the trace's cycle 0, the read of `$FFFC`, is the whole-machine start
-  state's to set ([the CPU's design](cpu.md), D8), in the story of the whole-machine oracle (Q5).
+- The VIC-II's first step is cycle 1 of line 0, in the trace's cycle 0, the read of `$FFFC`: `C64Machine.powerOn()` runs
+  the CPU's first five reset cycles with no other chip stepped and the counter at 0. Cycle 1 of the trace is cycle 2
+  of line 0, and the first opcode fetch, cycle 2, is cycle 3 of the line. No source gives the chip's phase at power-on;
+  the offset is the oracle's ([the CPU's design](cpu.md), D8; Q5).
 - `reset()` changes nothing. The oracle's soft reset leaves every field of its VIC-II as it is
-  (virtualc64-vicii.md). VICE's reset clears `$D01A` and restarts the raster at line 0 (vic-ii-models.md) (Q4).
+  (virtualc64-vicii.md), and the comparison `c64-reset` holds it: the raster counter, the line cycle and `$D019` run
+  on across a reset in both emulators. VICE's reset clears `$D01A` and restarts the raster at line 0
+  (vic-ii-models.md) (Q4).
 
 ### 13. The trace
 
-The `v` group and the `lines` field of [the whole design](emulator-design.md), section 11.2, written by the story of
-the whole-machine oracle:
+The `v` group and the `lines` field of [the whole design](emulator-design.md), section 11.2, as the whole-machine
+oracle's story, [#62](https://github.com/NCodeGroup/c64/issues/62), built them: both runners sample after the whole
+cycle.
 
 | Field         | Value at the cycle's end           |
 | ------------- | ---------------------------------- |
@@ -454,6 +459,10 @@ the whole-machine oracle:
 | `irqs`        | `read($19)`                        |
 | `lines` bit 2 | `baLow` is not 0                   |
 | `lines` bit 3 | `holdsBus`                         |
+
+The oracle's runner takes bit 2 from `vic.baLine.current()`, not from `cpu.getRdyLine()`, which also holds the
+runner's own bit, and bit 3 from `vic.baLine.delayed()`, the body of `BApulledDownForAtLeastThreeCycles()`
+([virtualc64-vicii.md](../references/virtualc64-vicii.md)).
 
 ### 14. Phase 2: the display unit's bus accesses
 
@@ -541,10 +550,10 @@ and third options. Only the line's timing differs from VICE (Q1).
 
 Options: compare in every step, as VICE; compare where the counter or the compare value changes, as the oracle.
 
-Chosen: the oracle's, with the next cycle's counter for a write in the last cycle of a line. Both give Bauer's cycle
-and his once-per-line rule; the oracle's places the latch bit on the trace line of the write. In the last cycle of
-the frame's last line the write leaves the test to the next step, where the oracle tests against 312, a value the
-6569's counter never holds after its first frame (Q3).
+Chosen: the oracle's, with the counter plus 1 for a write in the last cycle of a line, the frame's last line included.
+In line 311 that is 312, a value the 6569's counter holds only in the first frame after power-on, so the latch is set
+where Bauer's counter would not hold the match; the oracle's trace is the evidence (Q3). Both options give Bauer's
+cycle and his once-per-line rule, and the oracle's places the latch bit on the trace line of the write.
 
 ### D5. The bad line condition is evaluated in every step
 
@@ -575,8 +584,9 @@ bus, and it is in the block with the rest of the state.
 Options: VICE's power-up and reset, which restart the raster and clear `$D01A` on every reset; the oracle's, which sets
 a state at a hard reset and leaves the VIC-II alone at a soft one.
 
-Chosen: the oracle's, so the whole-machine trace can equal it from power-on and across a reset (ADR-1014). No source
-states what the chip does (Q4, Q5).
+Chosen: the oracle's, so the whole-machine trace equals it from power-on and across a reset (ADR-1014): `c64-reset`
+holds the reset, and [the CPU's design](cpu.md), D8, the offset. No source states what the chip does, so the oracle's
+trace is the evidence (Q4, Q5).
 
 ### D9. A mark has no phase
 
@@ -600,11 +610,11 @@ test or comparison that confirms or overturns it. VICE's test programs are named
 
 | Q   | Question                                                                                                                                                                                                                                           | Choice                                                                   | Settled by                                                                                                                             |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Q1  | Whether the IRQ line follows a write to `$D019` or `$D01A` in the write's cycle, as in VICE, or one step later, as in the oracle; and the cycle the CPU first sees a raster interrupt. It is the VIC-II's side of Q5 of [the CPU's design](cpu.md) | One step later (section 7)                                               | The story of the whole-machine oracle in [#5]: the oracle's trace in scope `c64`, and VICE's `VICII/rasterirq` and `interrupts/irqdma` |
+| Q1  | Whether the IRQ line follows a write to `$D019` or `$D01A` in the write's cycle, as in VICE, or one step later, as in the oracle; and the cycle the CPU first sees a raster interrupt. It is the VIC-II's side of Q5 of [the CPU's design](cpu.md) | One step later (section 7)                                               | Settled for the oracle: equal to its trace in `c64-vic-raster-irq`, where IRST is latched, enabled by `$D01A` and acknowledged with `INC $D019`. VICE's verdict (`VICII/rasterirq`, `interrupts/irqdma`) needs pixels or sprite DMA ([#6]) |
 | Q2  | DEN written in the last cycle of line `$30`, and DEN cleared again within the line                                                                                                                                                                 | The oracle's latch (section 8); VICE agrees on both                      | VICE's `VICII/dentest`, in [#6]                                                                                                        |
-| Q3  | A write in cycle 63 of line 311 with the compare value 312: the oracle sets the latch                                                                                                                                                              | No match; every other compare value gives the oracle's cycle (section 7) | The oracle's trace; a skip entry if it ever differs, since the 6569's counter ends at 311 (Bauer 3.4)                                  |
-| Q4  | What the reset line does to the VIC-II                                                                                                                                                                                                             | Nothing (section 12)                                                     | The story of the whole-machine oracle: a comparison across a reset                                                                     |
-| Q5  | The line and cycle of the VIC-II at the trace's cycle 0                                                                                                                                                                                            | Cycle 1 of line 0 at power-on (section 12)                               | The story of the whole-machine oracle, which sets the offset and records it ([the CPU's design](cpu.md), D8)                           |
+| Q3  | A write in cycle 63 of line 311 with the compare value 312: the oracle sets the latch                                                                                                                                                              | The oracle's: the latch is set (section 7)                               | Settled for the oracle: `c64-vic-compare-312`. The 6569's counter ends at 311 (Bauer 3.4), and no VICE test program writes in that cycle |
+| Q4  | What the reset line does to the VIC-II                                                                                                                                                                                                             | Nothing (section 12)                                                     | Settled for the oracle: `c64-reset` compares across a reset, and the raster counter, the line cycle and `$D019` run on in both |
+| Q5  | The line and cycle of the VIC-II at the trace's cycle 0                                                                                                                                                                                            | Cycle 1 of line 0 in cycle 0, the read of `$FFFC` (section 12)           | Settled: the oracle's offset, set and recorded in [the CPU's design](cpu.md), D8; every comparison of scope `c64` holds it |
 | Q6  | Whether the `SprExp` test of cycle 56 sees a write to `$D017` of the same cycle: Bauer says "in the second phase of cycle 56"                                                                                                                      | Open; a step mark until then (section 5)                                 | [#6]'s kickoff, from the oracle's `cycle56` and VICE's `VICII/spritedma`                                                               |
 | Q7  | The nibble a c-access reads before the VIC-II holds the bus: Bauer's "the lower 4 bits of the opcode after the access to $d011", which both emulators take from RAM at the program counter                                                         | The oracle's (section 14)                                                | VICE's `VICII/colorfetchbug`, by screenshot, in [#6]: its readme says a real C64 shows colour RAM's colours on lines whose bad line starts after cycle 14 ([vice-testprogs.md](../references/vice-testprogs.md))                                                            |
 | Q8  | The light pen: `$D013`, `$D014`, ILP and the trigger through CIA 1                                                                                                                                                                                 | Reads 0, never triggers                                                  | A story of [#6]; VICE's `VICII/lp-trigger`                                                                                             |
@@ -620,7 +630,7 @@ test or comparison that confirms or overturns it. VICE's test programs are named
 | 2. The display unit's bus accesses, the machine and the oracle | [#5](https://github.com/NCodeGroup/c64/issues/5)              | Section 14; the trace of section 13 | The whole-machine trace against the oracle in scope `c64`; the boot to READY                                                                       |
 | 3. Pixels, sprites and the border                              | [#6](https://github.com/NCodeGroup/c64/issues/6)              | Section 15                          | VICE's VIC-II test programs by screenshot                                                                                                          |
 
-No trace compares the VIC-II until phase 2: the oracle runs in scope `cpu` only, so phase 1 is proved by unit tests
+The whole-machine oracle compares the VIC-II's `v` group in scope `c64`, so phase 1 is proved by it and by unit tests
 whose expected values come from Bauer and the lookup.
 
 ## References

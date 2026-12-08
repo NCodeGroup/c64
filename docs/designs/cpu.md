@@ -31,8 +31,8 @@ The central decisions:
 6. [D6](#d6-the-magic-constants-are-configuration): the magic constants of ANE and LXA are configuration: `$EF` for
    both in the product, `$EE` for both in the test suites and the oracle.
 7. [D7](#d7-a-jam-opcode-keeps-reading-the-bus): a JAM opcode keeps reading the bus as SingleStepTests records it.
-8. [D8](#d8-reset-is-the-seven-cycle-sequence): reset is the seven-cycle sequence, and the trace starts at its sixth
-   cycle.
+8. [D8](#d8-reset-is-the-seven-cycle-sequence): reset is the seven-cycle sequence, power-on runs its first five cycles
+   before the trace, and the trace starts at its sixth cycle.
 
 ## Goals and Non-Goals
 
@@ -210,8 +210,10 @@ before, 110 after, read at the pin), so the Harte harness compares `p` with bits
 carries beside its blocks ([the whole design](emulator-design.md#45-chip-state-and-snapshots)).
 
 Power-on values: `a`, `x`, `y`, `s`, `p` and every latch are 0, and `powerOn()` then starts the reset sequence, which
-leaves `s` at `$FD` and I set. Reset changes no register but the program counter, the stack pointer and I
-([6510-cpu.md](../references/6510-cpu.md), [6510-interrupt-timing.md](../references/6510-interrupt-timing.md)).
+leaves `s` at `$FD` and I set. The whole machine's power-on runs the sequence's first five cycles itself, with no
+other chip stepped ([D8](#d8-reset-is-the-seven-cycle-sequence)). Reset changes no register but the program counter,
+the stack pointer and I ([6510-cpu.md](../references/6510-cpu.md),
+[6510-interrupt-timing.md](../references/6510-interrupt-timing.md)).
 
 A snapshot may be taken in the middle of an instruction, since the machine saves at a cycle boundary, not an
 instruction boundary: `state` and the latches carry the instruction on. `adopt()` refuses a block whose `state` is not
@@ -477,8 +479,11 @@ steps are the states `0x1001` to `0x1007`, cycle 1 included:
 | 6 | R `$FFFC` → low byte of `pc` | Set I |
 | 7 | R `$FFFD` → high byte of `pc` | Done, with no poll |
 
-None of its steps is in `WRITE_STEP`, so RDY can hold any of them. The trace starts at cycle 6
-([the whole design](emulator-design.md#112-the-trace-format)).
+None of its steps is in `WRITE_STEP`, so RDY can hold any of them. Power-on runs cycles 1 to 5 itself, with the master
+counter at 0 and no other chip stepped, so the trace starts at cycle 6: cycle 0 of the counter and of the trace is the
+read of `$FFFC`, and in it the VIC-II takes its first step ([D8](#d8-reset-is-the-seven-cycle-sequence);
+[the whole design](emulator-design.md#112-the-trace-format)). A `reset` event runs all seven cycles with the other chips
+stepping, and the trace writes its first five as `x` lines (section 11).
 
 ### 7. RDY and BA
 
@@ -532,7 +537,9 @@ in `packages/core/src/memory/c64-bus.ts`:
   ([6510-processor-port.md](../references/6510-processor-port.md)).
 - **Power-on and reset.** Power-on sets the direction register to `$00` and the data register to `$FF`, the oracle's
   hard reset; the reset line sets both to `$00`, its soft reset. Both clear the charge and cancel both events, so right
-  after either `$00` reads `$00` and `$01` reads `$17` ([Q13](#open-questions)).
+  after either `$00` reads `$00` and `$01` reads `$17` ([Q13](#open-questions)). The data register is therefore `$FF`
+  after power-on and `$00` after a reset: the machine's power-on does not call the bus's `reset()`
+  ([D8](#d8-reset-is-the-seven-cycle-sequence)).
 - **The Datasette's lines,** the motor on bit 5 and the sense on bit 4, are the Datasette's story's,
   [#10](https://github.com/NCodeGroup/c64/issues/10): until it lands, bit 4 reads as no key down and bit 5 drives
   nothing.
@@ -719,6 +726,11 @@ The trace format is in [the whole design](emulator-design.md#112-the-trace-forma
   waiting when the trace ends is written with `----`.
 - **A jammed CPU.** The writer prints `j ffff --` from cycle 2 of a JAM opcode, whatever the bus shows, because
   Peddle makes no access there and this CPU makes those of section 9.5.
+- **The `x` kind.** After a `reset` event the writer prints `x ---- --` for the first five cycles of the reset
+  sequence, those before the vector read, in both emulators. The oracle's soft reset loads the program counter at once
+  and makes no access there, so its runner holds its CPU for seven cycles and writes the five `x` lines and the two
+  vector reads itself; this CPU makes its dummy reads and the writer replaces their lines. A held line before an `x`
+  line takes `----` as its address.
 - **A cycle without an access.** Peddle's `PLA_2` makes no access in cycle 3 of PLA, where the chip reads the stack
   ([6510-cpu.md](../references/6510-cpu.md), 64doc's stack table; SingleStepTests `68.json`). The oracle's runner
   writes the line `n ---- --`, and `tools/oracle/skips.json` masks `b.k`, `b.addr` and `b.data` there with
@@ -844,8 +856,14 @@ Options: load the program counter at once, as Peddle; the sequence the NESdev wi
 
 Chosen: the sequence. It is what the sources describe, the stack pointer reaches `$FD` by the three suppressed
 pushes instead of by an assignment, and a reset takes seven cycles, five of them before the vector fetch. The trace
-starts at the vector fetch in both emulators, so the oracle is unaffected; the offset between the CPU and the other
-chips at power-on is the whole-machine start state's to set (E2).
+starts at the vector fetch in both emulators, and the offset between the CPU and the other chips is the oracle's.
+`C64Machine.powerOn()` runs the CPU's reset cycles 1 to 5 itself, with no other chip stepped and the master counter at
+0. Cycle 0 of the counter and of the trace is therefore the read of `$FFFC`, and in it the VIC-II takes its first step,
+cycle 1 of line 0 ([the VIC-II's design](vic-ii.md), section 12); cycle 1 is cycle 2 of line 0, and the first opcode
+fetch, cycle 2, is cycle 3 of the line. No source gives the chip's phase at power-on. The oracle's `C64::_didReset`
+loads the program counter from the vector at once, so its runner holds its CPU through RDY for two cycles and writes
+the two vector reads itself, which puts its first fetch in cycle 2 as well. Every comparison of scope `c64` holds the
+offset, `c64-boot` first.
 
 ## Open Questions
 
@@ -858,8 +876,8 @@ in [vice-testprogs.md](../references/vice-testprogs.md).
 | Q1 | Does an NMI set I? 64doc says no; the NESdev table says yes | Yes (6.4) | The oracle's trace: `p` on the handler's first `s` line. VICE `interrupts/irqnmi`, `interrupts/nmitest`; Lorenz `nmi` |
 | Q2 | Where does a page-crossing taken branch poll? | Cycles 2 and 4 (6.3) | VICE `interrupts/branchquirk`; Lorenz `branchwrap` |
 | Q3 | Is an NMI that falls during an IRQ's vector fetch lost? The Visual6502 wiki says it "needs to be studied" | Not lost: it stays in `nmiSeen` (6.4) | VICE `interrupts/irqnmi` |
-| Q4 | Do the interrupt samples and the poll run while RDY holds the CPU? | Yes (7) | VICE `interrupts/irqdma`; the whole-machine oracle trace in E2 |
-| Q5 | The exact cycle a chip's line change reaches the detector | The loop's order, which is VirtualC64's ([virtualc64-c64-loop.md](../references/virtualc64-c64-loop.md), [virtualc64-c64-interrupts.md](../references/virtualc64-c64-interrupts.md)): the CIAs and the VIC-II step before the CPU, the expansion port after it, and the CPU samples at the end of its cycle (6.2) | VICE `CIA/irqdelay`, `VICII/rasterirq` and the oracle's trace in scope `c64`, in E2 |
+| Q4 | Do the interrupt samples and the poll run while RDY holds the CPU? | Yes (7) | Settled for the oracle: `c64-vic-raster-irq`, whose bad lines hold the CPU while the raster interrupt is pending. VICE `interrupts/irqdma` is left for [#6](https://github.com/NCodeGroup/c64/issues/6) |
+| Q5 | The exact cycle a chip's line change reaches the detector | The loop's order, which is VirtualC64's ([virtualc64-c64-loop.md](../references/virtualc64-c64-loop.md), [virtualc64-c64-interrupts.md](../references/virtualc64-c64-interrupts.md)): the CIAs and the VIC-II step before the CPU, the expansion port after it, and the CPU samples at the end of its cycle (6.2) | Settled for the oracle: `c64-vic-raster-irq`, `c64-cia1-timer-irq` and `c64-cia2-timer-nmi` |
 | Q6 | Do bits 0 and 4 of the magic constant drop when RDY falls in ANE's or LXA's second cycle? | Not emulated (9.4) | VICE `CPU/ane`, `CPU/lax`, in E9 |
 | Q7 | Are ANE's N and Z from the result or from A before? | The result (9.4) | Settled: all 10,000 tests of `8b.json` have N and Z of the result. Lorenz `aneb` confirms on the whole machine |
 | Q8 | The summary's table of SHA, SHX, SHY and TAS against the document's page 48 | Section 9.3 | Settled for RDY high by SingleStepTests. The held case: VICE `CPU/sha`, `CPU/shs`, `CPU/shxy` |
@@ -868,7 +886,7 @@ in [vice-testprogs.md](../references/vice-testprogs.md).
 | Q11 | The bus after a JAM: No More Secrets says address and data are `$FF`; SingleStepTests reads `$FFFF`, `$FFFE`, `$FFFE`, `$FFFF` first | As SingleStepTests (9.5) | Settled for G1; nothing on the C64 observes the difference |
 | Q12 | Does Peddle pass all of SingleStepTests? No summary says | No: PLA's cycle 3 makes no access (section 11); Dormann's image shows no other difference on the documented opcodes | Each failure is an entry of `tools/oracle/skips.json` (ADR-1018) |
 | Q13 | The value of `$01` right after reset | `$17`, with every line an input, after power-on and after reset: the oracle's (section 8) | Settled for the oracle by its source ([virtualc64-memory.md](../references/virtualc64-memory.md)); Lorenz `cpuport` and VICE `CPU/cpuport` check it on the whole machine in E2 |
-| Q14 | How many cycles pass between the reset line and the vector fetch: "six clock cycles" in the datasheet, a seven-cycle sequence in the NESdev wiki | Seven, the vector in cycles 6 and 7 (6.5) | Nothing in the suites sees it: the trace starts at the vector fetch. E2's start state sets the other chips' phase |
+| Q14 | How many cycles pass between the reset line and the vector fetch: "six clock cycles" in the datasheet, a seven-cycle sequence in the NESdev wiki | Seven, the vector in cycles 6 and 7 (6.5) | Settled: cycle 0 is the vector's first read, which nothing in the suites sees, and the other chips' phase is [D8](#d8-reset-is-the-seven-cycle-sequence)'s |
 
 ### Requests to other documents
 
