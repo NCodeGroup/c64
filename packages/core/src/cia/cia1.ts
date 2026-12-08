@@ -82,7 +82,10 @@ export class Cia1 extends Cia {
     const outLowA = this.ddra & ~this.pra & LINE_MASK;
     const outLowB = this.ddrb & ~this.prb & LINE_MASK;
     const lockA = shiftLock ? 1 << SHIFT_LOCK_PA : 0;
-    const lows = solvePorts(rows, outLowA | joyA, outLowB | joyB, outLowA, this.ddrb & this.prb, lockA);
+    const lowA = outLowA | joyA;
+    const lowB = outLowB | joyB;
+    const outHighB = this.ddrb & this.prb;
+    const lows = solvePorts(rows, lowA, lowB, outLowA, outHighB, lockA);
     return lows | joyA | (joyB << PORT_B_SHIFT);
   }
 }
