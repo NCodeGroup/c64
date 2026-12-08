@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { checkBlock, createBlock, fourccName } from '../../packages/core/src/state/block.ts';
 import * as L from '../../packages/core/src/state/layout.ts';
 
-type Field = readonly [name: string, constant: number, offset: number, width: number];
+type Field = readonly [name: string, constant: number, offset: number, width: number, element?: number];
 
 const cpuFields: readonly Field[] = [
   ['CPU_PC', L.CPU_PC, 16, 2],
@@ -32,6 +32,22 @@ const cpuFields: readonly Field[] = [
   ['CPU_DATA', L.CPU_DATA, 44, 1],
 ];
 
+const vicFields: readonly Field[] = [
+  ['VIC_RASTER', L.VIC_RASTER, 16, 2],
+  ['VIC_LINE', L.VIC_LINE, 18, 2],
+  ['VIC_REGS', L.VIC_REGS, 20, 64, 1],
+  ['VIC_LINE_CYCLE', L.VIC_LINE_CYCLE, 84, 1],
+  ['VIC_IRR', L.VIC_IRR, 85, 1],
+  ['VIC_IMR', L.VIC_IMR, 86, 1],
+  ['VIC_RASTER_MATCH', L.VIC_RASTER_MATCH, 87, 1],
+  ['VIC_BAD_LINE', L.VIC_BAD_LINE, 88, 1],
+  ['VIC_DEN_SEEN', L.VIC_DEN_SEEN, 89, 1],
+  ['VIC_BA_COUNT', L.VIC_BA_COUNT, 90, 1],
+  ['VIC_LAST_PHI1', L.VIC_LAST_PHI1, 91, 1],
+  ['VIC_REFRESH', L.VIC_REFRESH, 92, 1],
+  ['VIC_SPRITE_DMA', L.VIC_SPRITE_DMA, 93, 1],
+];
+
 const clkFields: readonly Field[] = [
   ['CLK_CYCLE', L.CLK_CYCLE, 16, 8],
   ['CLK_DUE', L.CLK_DUE, 24, 256],
@@ -44,7 +60,7 @@ const clkFields: readonly Field[] = [
 
 /** The alignment of a field: its element width, 8 for the 32 `Float64` entries of `CLK_DUE`. */
 function elementWidth(field: Field): number {
-  return field[3] === 256 ? 8 : field[3];
+  return field[4] ?? (field[3] === 256 ? 8 : field[3]);
 }
 
 function checkTable(fields: readonly Field[], size: number): void {
@@ -129,11 +145,18 @@ describe('the state layout', () => {
     checkTable(clkFields, L.CLK_SIZE);
   });
 
+  it('lays out the VIC block as vic-ii.md section 3 does', () => {
+    expect(L.VIC_SIZE).toBe(96);
+    expect(L.VIC_SIZE % 8).toBe(0);
+    expect(L.VIC_VERSION).toBe(1);
+    expect(L.VIC_REGS + 64).toBe(L.VIC_LINE_CYCLE);
+    checkTable(vicFields, L.VIC_SIZE);
+  });
+
   it('sketches the sizes of the other blocks in multiples of 8', () => {
     const sizes: ReadonlyArray<readonly [number, number]> = [
       [L.MEM_SIZE_SKETCH, 66592],
       [L.CIA_SIZE_SKETCH, 128],
-      [L.VIC_SIZE_SKETCH, 1024],
       [L.SID_SIZE_SKETCH, 32928],
       [L.SIDW_SIZE_SKETCH, 1048576],
       [L.INP_SIZE_SKETCH, 80],
