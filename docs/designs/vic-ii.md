@@ -293,17 +293,17 @@ after it is an instruction's last, the handler's first opcode is fetched nine cy
 - **The condition.** "A Bad Line Condition is given at any arbitrary clock cycle if, at the negative edge of phi0 at
   the beginning of the cycle, RASTER >= $30 and RASTER <= $f7 and the lower three bits of RASTER are equal to YSCROLL,
   and if the DEN bit was set during an arbitrary cycle of raster line $30" (Bauer 3.5). Step 4 of every cycle
-  computes `badLine` from `raster`, `regs[0x11] & 7` and `denSeen`, after the counter's step. A write to `$D011`in
-cycle`c`is seen in`c + 1`, so "you can produce or cancel a Bad Line Condition multiple times within an arbitrary
+  computes `badLine` from `raster`, `regs[0x11] & 7` and `denSeen`, after the counter's step. A write to `$D011` in
+  cycle `c` is seen in `c + 1`, so "you can produce or cancel a Bad Line Condition multiple times within an arbitrary
   raster line" (Bauer 3.5) holds cycle by cycle.
 - **DEN.** `denSeen` becomes the DEN bit at the start of line `$30`, and a write to `$D011` with DEN set while `line`
   is `$30` sets it, in any cycle of the line, the last included. It is never cleared elsewhere: the condition's range
   starts at `$30`, so an older value is never used. This is the oracle's `DENwasSetInLine30`, and VICE's
   `allow_bad_lines` gives the same lines (Q2).
-- **BA.** BA is low in a cycle when `badLine` is 1 and the entry has `VT_BA_BAD_LINE`, or when `spriteDma &
-VT_BA_SPRITES` is not 0. "If there is a Bad Line Condition in cycles 12-54, BA is set low" (Bauer 3.7 rule 3). The
-  table's window is the whole rule: a bad line that a write creates in cycle `c` pulls BA low from `c + 1` to 54, and
-  one that a write cancels releases BA in `c + 1`. Step 7 sets or clears the VIC-II's bit of `baLow`.
+- **BA.** BA is low in a cycle when `badLine` is 1 and the entry has `VT_BA_BAD_LINE`, or when
+  `spriteDma & VT_BA_SPRITES` is not 0. "If there is a Bad Line Condition in cycles 12-54, BA is set low" (Bauer 3.7
+  rule 3). The table's window is the whole rule: a bad line that a write creates in cycle `c` pulls BA low from `c + 1`
+  to 54, and one that a write cancels releases BA in `c + 1`. Step 7 sets or clears the VIC-II's bit of `baLow`.
 - **The three warning cycles.** "BA will then go low 3 cycles before the VIC takes over the bus completely (3 cycles
   is the maximum number of successive write accesses of the 6510). After 3 cycles, AEC stays low during the second
   clock phase" (Bauer 3.6). `baCount` is 0 while BA is high and counts the consecutive cycles of BA low up to 4.
