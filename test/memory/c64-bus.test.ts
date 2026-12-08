@@ -161,6 +161,32 @@ describe('C64Bus', () => {
     expect(bus.vicRead(0x3456)).toBe(0);
   });
 
+  it("gives the VIC-II colour RAM's four bits at a 10-bit address", () => {
+    const { bus } = createBusRig();
+    bus.colorRam[0x123] = 0xa7;
+    bus.colorRam[0x3ff] = 0x3c;
+    expect(bus.vicColor(0x123)).toBe(0x07);
+    expect(bus.vicColor(0x3d23)).toBe(0x07);
+    expect(bus.vicColor(0x3ff)).toBe(0x0c);
+  });
+
+  it("reads the low four bits of RAM at the CPU's program counter, under the KERNAL too", () => {
+    const { bus } = createBusRig();
+    const cpu = { pc: 0x1234 };
+    bus.attachCpu(cpu);
+    bus.ram[0x1234] = 0xb5;
+    expect(bus.opcodeNibble()).toBe(0x05);
+    cpu.pc = 0xe000;
+    bus.ram[0xe000] = 0x3c;
+    expect(bus.read(0xe000)).toBe(KERNAL_BYTE);
+    expect(bus.opcodeNibble()).toBe(0x0c);
+  });
+
+  it('says so when opcodeNibble runs before attachCpu', () => {
+    const { bus } = createBusRig();
+    expect(() => bus.opcodeNibble()).toThrow('attachCpu');
+  });
+
   it('holds the ROM images where the oracle does', () => {
     const { bus } = createBusRig();
     expect(bus.rom[0xa000]).toBe(BASIC_BYTE);

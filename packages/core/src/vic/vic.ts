@@ -1,9 +1,9 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The VIC-II's raster and bus timing core on the 6569, as docs/designs/vic-ii.md describes. Its logic is ported from
-// VCCore/Components/VICII/VICII.cpp, VICIICycles.cpp and VICIIMemory.cpp of VirtualC64 v6.2, commit
-// 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a.
+// The VIC-II's raster and bus timing core and its display unit's bus accesses on the 6569, as docs/designs/vic-ii.md
+// describes. Its logic is ported from VCCore/Components/VICII/VICII.cpp, VICIICycles.cpp and VICIIMemory.cpp of
+// VirtualC64 v6.2, commit 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a.
 //
 // VirtualC64: Copyright (C) Dirk W. Hoffmann. www.dirkwhoffmann.de
 // Those files are dual-licensed, GPL-3.0-or-later OR MPL-2.0, and are used under GPL-3.0-or-later (ADR-1009).
@@ -14,29 +14,41 @@ import { checkBlock } from '../state/block.ts';
 import {
   VIC_BA_COUNT,
   VIC_BAD_LINE,
+  VIC_COLOR_LINE,
   VIC_DEN_SEEN,
+  VIC_DISPLAY_STATE,
   VIC_FOURCC,
   VIC_IMR,
   VIC_IRR,
   VIC_LAST_PHI1,
   VIC_LINE,
   VIC_LINE_CYCLE,
+  VIC_MATRIX,
+  VIC_MATRIX_SIZE,
   VIC_RASTER,
   VIC_RASTER_MATCH,
+  VIC_RC,
   VIC_REFRESH,
   VIC_REGS,
   VIC_SIZE,
   VIC_SPRITE_DMA,
+  VIC_VC,
+  VIC_VC_BASE,
   VIC_VERSION,
+  VIC_VMLI,
 } from '../state/layout.ts';
 import {
   compileVicTable,
   VT_BA_BAD_LINE,
   VT_BA_SPRITES,
+  VT_MARK_RC,
+  VT_MARK_VC,
   VT_PHI1_G,
   VT_PHI1_POINTER,
   VT_PHI1_REFRESH,
   VT_PHI1_SHIFT,
+  VT_PHI2_C,
+  VT_PHI2_SHIFT,
   VT_SPRITE_SHIFT,
 } from './vic-table.ts';
 
@@ -57,9 +69,12 @@ export const REG_UNUSED_FIRST = 0x2f; // $D02F: the first unused register
 // The bits of $D011, $D018, $D019 and $D01A the core reads.
 export const CTRL1_YSCROLL = 0x07;
 export const CTRL1_DEN = 0x10;
+export const CTRL1_BMM = 0x20;
 export const CTRL1_ECM = 0x40;
 export const CTRL1_RST8 = 0x80;
 export const MEMPTR_VM = 0xf0; // the video matrix base, whose sprite pointers the p-access reads
+export const MEMPTR_CB = 0x0e; // the character base CB13 to CB11
+export const MEMPTR_CB13 = 0x08; // the bitmap base CB13
 export const IRQ_SOURCES = 0x0f; // the four interrupt bits of $D019 and $D01A
 export const IRR_RASTER = 0x01; // the raster interrupt's bit
 
@@ -67,9 +82,33 @@ export const IRR_RASTER = 0x01; // the raster interrupt's bit
 export const BAD_LINE_FIRST = 0x30;
 export const BAD_LINE_LAST = 0xf7;
 
+// The display unit's counters (Bauer 3.7): VC and VCBASE are 10 bits, VMLI 6 bits, and RC 3 bits, whose last value 7
+// ends a character row.
+export const VC_MASK = 0x3ff;
+export const VMLI_MASK = 0x3f;
+export const RC_LAST = 7;
+export const DISPLAY_STATE_MASK = 0x01; // the display state is one bit
+
+// The g-access's addresses (Bauer 3.7): the idle address, and ECM's mask, which holds address lines 9 and 10 low.
+export const ADDRESS_IDLE = 0x3fff;
+export const ADDRESS_ECM_MASK = 0x39ff;
+/** What a c-access reads as the character pointer before the VIC-II holds the bus (Q7). */
+export const MATRIX_OPEN_BYTE = 0xff;
+const COLOR_BITS = 0x0f;
+
 export interface VicMemory {
   /** The byte at a 14-bit VIC-II address. The implementer adds the bank and maps the character ROM. */
   vicRead(address: number): number;
+  /**
+   * The colour RAM's four bits at the low 10 bits of a VIC-II address, which a c-access reads (Bauer 2.4, 3.7). The
+   * VIC-II keeps the low four bits, so an implementer may return the whole byte.
+   */
+  vicColor(address: number): number;
+  /**
+   * The low four bits of RAM at the CPU's program counter: a c-access's colour before the VIC-II holds the bus. The
+   * VIC-II keeps the low four bits, so an implementer may return the whole byte.
+   */
+  opcodeNibble(): number;
 }
 
 export class Vic {
@@ -86,6 +125,15 @@ export class Vic {
   lastPhi1 = 0;
   refresh = 0;
   spriteDma = 0;
+  vc = 0; // the video counter VC, 10 bits
+  vcBase = 0; // VCBASE, 10 bits
+  rc = 0; // the row counter RC, 3 bits
+  vmli = 0; // the video matrix line index VMLI, 0 to 40
+  displayState = 0; // 1 in display state, 0 in idle state
+  /** The 40 bytes of the video matrix line the c-accesses read, a view on the block. */
+  readonly videoMatrix: Uint8Array;
+  /** The 40 colour nibbles of the colour line the c-accesses read, a view on the block. */
+  readonly colorLine: Uint8Array;
 
   private readonly lines: LineState;
   private readonly memory: VicMemory;
@@ -107,6 +155,8 @@ export class Vic {
     this.cyclesPerLine = geometry.cyclesPerLine;
     this.linesPerFrame = geometry.lines;
     this.regs = new Uint8Array(block, VIC_REGS, 64);
+    this.videoMatrix = new Uint8Array(block, VIC_MATRIX, VIC_MATRIX_SIZE);
+    this.colorLine = new Uint8Array(block, VIC_COLOR_LINE, VIC_MATRIX_SIZE);
     this.u16 = new Uint16Array(block);
     this.u8 = new Uint8Array(block);
     this.powerOn();
@@ -127,6 +177,13 @@ export class Vic {
     this.lastPhi1 = 0;
     this.refresh = 0xff;
     this.spriteDma = 0;
+    this.vc = 0;
+    this.vcBase = 0;
+    this.rc = 0;
+    this.vmli = 0;
+    this.displayState = 0;
+    this.videoMatrix.fill(0);
+    this.colorLine.fill(0);
     this.lines.irqLine &= ~IRQ_VIC;
     this.lines.baLow &= ~BA_VIC;
     this.flush();
@@ -136,7 +193,7 @@ export class Vic {
     // The reset line changes nothing in the VIC-II (docs/designs/vic-ii.md, section 12).
   }
 
-  /** One cycle of the 6569: the counters, the first-phase access and the IRQ line. */
+  /** One cycle of the 6569: the counters, the accesses of both phases, the display unit and the IRQ line. */
   cycle(): void {
     let k = this.lineCycle + 1;
     if (k > this.cyclesPerLine) {
@@ -147,8 +204,10 @@ export class Vic {
     const regs = this.regs;
     if (k === 1) {
       // The start of a line: Bauer 3.4, and beginScanline() and beginFrame() of VICII.cpp.
-      if (this.line === 0) this.refresh = 0xff;
-      else this.raster = this.raster + 1;
+      if (this.line === 0) {
+        this.refresh = 0xff;
+        this.vcBase = 0; // Bauer 3.7 rule 1, where beginFrame() of VICII.cpp does it
+      } else this.raster = this.raster + 1;
       if (this.line === BAD_LINE_FIRST) this.denSeen = (regs[REG_CTRL1]! & CTRL1_DEN) !== 0 ? 1 : 0;
       this.checkRaster(this.raster);
     } else if (k === 2 && this.line === 0) {
@@ -165,15 +224,26 @@ export class Vic {
         ? 1
         : 0;
     const e = this.table[k]!;
-    let address = 0x3fff; // the idle access, and a sprite's data while its DMA is off
+    let address = ADDRESS_IDLE; // the idle access, and a sprite's data while its DMA is off
     switch ((e >> VT_PHI1_SHIFT) & 7) {
       case VT_PHI1_REFRESH:
         address = 0x3f00 | this.refresh;
         this.refresh = (this.refresh - 1) & 0xff;
         break;
-      case VT_PHI1_G:
-        if ((regs[REG_CTRL1]! & CTRL1_ECM) !== 0) address = 0x39ff; // idle state with ECM
+      case VT_PHI1_G: {
+        // gAccess of VICIICycles.cpp, with the registers as written (docs/designs/vic-ii.md, section 14; Q11).
+        const ctrl1 = regs[REG_CTRL1]!;
+        if (this.displayState !== 0) {
+          address =
+            (ctrl1 & CTRL1_BMM) !== 0
+              ? ((regs[REG_MEMPTR]! & MEMPTR_CB13) << 10) | (this.vc << 3) | this.rc
+              : ((regs[REG_MEMPTR]! & MEMPTR_CB) << 10) | (this.videoMatrix[this.vmli]! << 3) | this.rc;
+          this.vc = (this.vc + 1) & VC_MASK;
+          this.vmli = (this.vmli + 1) & VMLI_MASK;
+        }
+        if ((ctrl1 & CTRL1_ECM) !== 0) address &= ADDRESS_ECM_MASK;
         break;
+      }
       case VT_PHI1_POINTER:
         address = ((regs[REG_MEMPTR]! & MEMPTR_VM) << 6) | 0x3f8 | ((e >> VT_SPRITE_SHIFT) & 7);
         break;
@@ -181,6 +251,20 @@ export class Vic {
         break;
     }
     this.lastPhi1 = this.memory.vicRead(address) & 0xff;
+    if ((e & VT_MARK_VC) !== 0) {
+      // Bauer 3.7 rule 2; cycle14 of VICIICycles.cpp.
+      this.vc = this.vcBase;
+      this.vmli = 0;
+      if (this.badLine !== 0) this.rc = 0;
+    }
+    if ((e & VT_MARK_RC) !== 0) {
+      // Bauer 3.7 rule 5; cycle58 of VICIICycles.cpp.
+      if (this.rc === RC_LAST) {
+        this.displayState = this.badLine;
+        this.vcBase = this.vc;
+      }
+      if (this.displayState !== 0) this.rc = (this.rc + 1) & RC_LAST;
+    }
     const lines = this.lines;
     if ((this.badLine !== 0 && (e & VT_BA_BAD_LINE) !== 0) || (this.spriteDma & e & VT_BA_SPRITES) !== 0) {
       if (this.baCount < 4) this.baCount++;
@@ -189,6 +273,18 @@ export class Vic {
       this.baCount = 0;
       lines.baLow &= ~BA_VIC;
     }
+    if (this.badLine !== 0 && ((e >> VT_PHI2_SHIFT) & 3) === VT_PHI2_C) {
+      // cAccess of VICIICycles.cpp: Bauer 3.7 rule 3, and before the VIC-II holds the bus, Q7.
+      if (this.holdsBus) {
+        this.videoMatrix[this.vmli] = this.memory.vicRead(((regs[REG_MEMPTR]! & MEMPTR_VM) << 6) | this.vc) & 0xff;
+        this.colorLine[this.vmli] = this.memory.vicColor(this.vc) & COLOR_BITS;
+      } else {
+        this.videoMatrix[this.vmli] = MATRIX_OPEN_BYTE;
+        this.colorLine[this.vmli] = this.memory.opcodeNibble() & COLOR_BITS;
+      }
+    }
+    // The display state starts at the end of the step that sees a bad line: VICSetDisplayState of VICII.cpp.
+    if (this.badLine !== 0) this.displayState = 1;
     if ((this.irr & this.imr) !== 0) lines.irqLine |= IRQ_VIC;
     else lines.irqLine &= ~IRQ_VIC;
   }
@@ -284,6 +380,11 @@ export class Vic {
     this.u8[VIC_LAST_PHI1] = this.lastPhi1;
     this.u8[VIC_REFRESH] = this.refresh;
     this.u8[VIC_SPRITE_DMA] = this.spriteDma;
+    this.u16[VIC_VC / 2] = this.vc;
+    this.u16[VIC_VC_BASE / 2] = this.vcBase;
+    this.u8[VIC_RC] = this.rc;
+    this.u8[VIC_VMLI] = this.vmli;
+    this.u8[VIC_DISPLAY_STATE] = this.displayState;
   }
 
   /** Reads the block back, at a cycle boundary; refuses a bad block and then changes no field. */
@@ -293,12 +394,14 @@ export class Vic {
     const line = this.u16[VIC_LINE / 2]!;
     const lineCycle = this.u8[VIC_LINE_CYCLE]!;
     const baCount = this.u8[VIC_BA_COUNT]!;
+    const vmli = this.u8[VIC_VMLI]!;
     if (line > this.linesPerFrame - 1) throw new Error(`'VIC ' block holds line ${line}`);
     if (lineCycle === 0 || lineCycle > this.cyclesPerLine) {
       throw new Error(`'VIC ' block holds line cycle ${lineCycle}`);
     }
     if (raster > this.linesPerFrame) throw new Error(`'VIC ' block holds raster ${raster}`);
     if (baCount > 4) throw new Error(`'VIC ' block holds BA count ${baCount}`);
+    if (vmli > VIC_MATRIX_SIZE) throw new Error(`'VIC ' block holds VMLI ${vmli}`);
     this.raster = raster;
     this.line = line;
     this.lineCycle = lineCycle;
@@ -311,5 +414,10 @@ export class Vic {
     this.lastPhi1 = this.u8[VIC_LAST_PHI1]!;
     this.refresh = this.u8[VIC_REFRESH]!;
     this.spriteDma = this.u8[VIC_SPRITE_DMA]!;
+    this.vc = this.u16[VIC_VC / 2]! & VC_MASK;
+    this.vcBase = this.u16[VIC_VC_BASE / 2]! & VC_MASK;
+    this.rc = this.u8[VIC_RC]! & RC_LAST;
+    this.vmli = vmli;
+    this.displayState = this.u8[VIC_DISPLAY_STATE]! & DISPLAY_STATE_MASK;
   }
 }
