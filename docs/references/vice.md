@@ -122,7 +122,7 @@ Read on 2026-12-07 from `https://raw.githubusercontent.com/VICE-Team/svn-mirror/
 2. Source of the test programs (the testbench) used as the conformance suite.
 3. Cross-check for CPU, VIC-II, CIA, VIA and 1541 timing.
 
-## Source file map (paths under `vice/src/`, confirmed to exist at r46514)
+## Source file map (paths under `vice/src/`, confirmed to exist at tag 3.10.0)
 
 | Area | Files |
 |---|---|
@@ -134,10 +134,10 @@ Read on 2026-12-07 from `https://raw.githubusercontent.com/VICE-Team/svn-mirror/
 | PLA / memory | `c64/c64pla.c`, `c64/c64mem.c`, `c64/c64meminit.c`, `c64/c64memrom.c`, `c64/c64gluelogic.c`, `c64/c64memsc.c` (x64sc) |
 | Drive CPU and mechanics | `drive/drive.c`, `drive/drivecpu.c`, `drive/rotation.c` (GCR bit-stream rotation), `drive/drivemem.c`, `drive/driverom.c`, `drive/iec/iec.c`, `drive/iec/memiec.c` |
 | GCR / disk images | `gcr.c`, `gcr.h`, `diskimage/`, `vdrive/`, `drive/driveimage.c` |
-| SID wrappers | `sid/sid.c`, `sid/resid.cc`, `sid/residfp.cc`, `sid/fastsid.c`, `sid/sid-resources.c`; engines in `resid/` and (DTV) `resid-dtv/` |
+| SID wrappers | `sid/sid.c`, `sid/resid.cc`, `sid/resid-dtv.cc`, `sid/fastsid.c`, `sid/sid-resources.c`; engines in `resid/` and (DTV) `resid-dtv/`. The reSIDfp wrapper `sid/residfp.cc` is not in 3.10.0: SVN r46094 added it on 2026-05-07 |
 | Tape | `tape/` (`tape.c`, `tap.c`, `t64.c`, `tapeimage.c`), `datasette/`, `tapeport/`, `c64/c64datasette.c` |
 | Debug cartridge | `c64/cart/debugcart.c`, `c64/cart/debugcart.h`; VSID variant `c64/vsid-debugcart.c` |
-| Command line | `initcmdline.c`, `machine.c` (exit-screenshot resource), `main.c` |
+| Command line | `initcmdline.c`, `machine.c` (exit-screenshot resource and option), `main.c`, `vsync.c` (warp option), `sound.c` (sound option) |
 
 ## Command line used for headless testing (from source)
 
