@@ -835,7 +835,9 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
   is relative to the start state's folder, and keys the scope does not use are ignored. Injections and line events
   both fire from the `INJECT` slot, in cycle order and, within a cycle, injections first, each in the file's order.
 - **`pcLoop`:** the run stops after the last cycle of an instruction that leaves the program counter at its own
-  opcode's address, such as `JMP *` or a branch to itself, and the trace's last line is that cycle's.
+  opcode's address, such as `JMP *` or a branch to itself, or of an interrupt sequence whose vector is the address of
+  the last opcode fetched, and the trace's last line is that cycle's. Both runners test it from cycle 2, the first
+  opcode fetch, never in cycles 0 and 1, which read the reset vector.
 - **The runner in scope `cpu`:** `node tools/trace.mjs --start <file.start.json> [--out <trace file>]`, the command
   line of section 11.1. Before cycle 0 it runs reset's first five cycles untraced, so that cycle 0 is the read of
   `$FFFC`, and it sets both magic constants to `$EE`

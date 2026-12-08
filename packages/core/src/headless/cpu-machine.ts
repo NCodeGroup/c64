@@ -104,7 +104,8 @@ export class CpuMachine implements EventHandler {
       if (c >= clock.nextDue) clock.runDue(c);
       cpu.cycle();
       clock.cycle = c + 1;
-      if (pcLoop && cpu.state === FETCH && cpu.pc === cpu.pc0) {
+      // Tested from cycle 2, the first opcode fetch: in cycles 0 and 1, reset's vector reads, pc0 is still 0.
+      if (pcLoop && cpu.state === FETCH && cpu.pc === cpu.pc0 && c > 1) {
         stop = STOP_PC_LOOP;
         break;
       }
@@ -127,7 +128,7 @@ export class CpuMachine implements EventHandler {
       cpu.cycle();
       writer.cycle(c, cpu, lines);
       clock.cycle = c + 1;
-      if (pcLoop && cpu.state === FETCH && cpu.pc === cpu.pc0) {
+      if (pcLoop && cpu.state === FETCH && cpu.pc === cpu.pc0 && c > 1) {
         stop = STOP_PC_LOOP;
         break;
       }
