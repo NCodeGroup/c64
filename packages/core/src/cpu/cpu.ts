@@ -2135,7 +2135,8 @@ export class Cpu6510 {
         }
 
         case 0x9b4: {
-          // SH_TAS: R ad (dummy); S = A & X; d = S, & (high byte + 1) unless held; when cross, the high byte becomes that
+          // SH_TAS: R ad (dummy); S = A & X; d = S, & (high byte + 1) unless held; when cross,
+          // the high byte becomes that
           this.read(this.ad);
           const h = this.ad >> 8;
           this.s = this.a & this.x;
@@ -2440,7 +2441,8 @@ export class Cpu6510 {
     this.p = (this.p & 0x3c) | (sum >= 0 ? 0x01 : 0) | o | (r & 0x80) | (r === 0 ? 0x02 : 0);
   }
 
-  // ARR (docs/designs/cpu.md, section 9.2): A = (A & v) ror 1, with its own flags; decimal mode follows 64doc's routine.
+  // ARR (docs/designs/cpu.md, section 9.2): A = (A & v) ror 1, with its own flags; decimal mode follows
+  // 64doc's routine.
   private arr(v: number): void {
     const c = this.p & 0x01;
     const t = this.a & v;
