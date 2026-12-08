@@ -9,10 +9,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { CORE_VERSION } from '../../packages/core/src/index.ts';
+import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
+import { OPEN_ROMS_FETCHED } from '../roms.ts';
 
 const SCRIPT = fileURLToPath(new URL('../../tools/trace.mjs', import.meta.url));
 const START = fileURLToPath(new URL('../trace/irq.start.json', import.meta.url));
 const GOLDEN = fileURLToPath(new URL('../trace/irq.golden.txt', import.meta.url));
+const C64_START = fileURLToPath(new URL('../trace/c64-golden.start.json', import.meta.url));
+const C64_GOLDEN = fileURLToPath(new URL('../trace/c64-golden.golden.txt', import.meta.url));
 
 const dir = mkdtempSync(join(tmpdir(), 'c64-trace-'));
 
@@ -28,6 +32,13 @@ function expected(): string {
   const hash = createHash('sha256').update(readFileSync(START)).digest('hex');
   const header = `#ncode-c64-trace {"v":1,"scope":"cpu","producer":"ncode-c64 ${CORE_VERSION}","columns":["bus","cpu"],"start":"${hash}"}`;
   const lines = readFileSync(GOLDEN, 'utf8').replaceAll('\r\n', '\n').trimEnd();
+  return `${header}\n${lines}\n`;
+}
+
+function expectedC64(): string {
+  const hash = createHash('sha256').update(readFileSync(C64_START)).digest('hex');
+  const header = `#ncode-c64-trace {"v":1,"scope":"c64","producer":"ncode-c64 ${CORE_VERSION}","model":"6569","columns":["bus","cpu","vic","cia1","cia2","port"],"start":"${hash}"}`;
+  const lines = readFileSync(C64_GOLDEN, 'utf8').replaceAll('\r\n', '\n').trimEnd();
   return `${header}\n${lines}\n`;
 }
 
@@ -49,6 +60,42 @@ describe('tools/trace.mjs', () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toBe('');
     expect(readFileSync(out, 'utf8')).toBe(expected());
+  });
+
+  it.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)(
+    'writes the header and the golden lines of the whole-machine start state to standard output',
+    () => {
+      const result = run(['--start', C64_START]);
+
+      expect(result.status).toBe(0);
+      expect(result.stdout.split('\n')[0]).toBe(expectedC64().split('\n')[0]);
+      expect(result.stdout).toBe(expectedC64());
+      expect(result.stderr).toContain('trace: stopped after stop.cycles');
+    },
+  );
+
+  it.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)(
+    'writes the whole-machine trace to the --out file and nothing to standard output',
+    () => {
+      const out = join(dir, 'c64.trace.txt');
+
+      const result = run(['--start', C64_START, '--out', out]);
+
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe('');
+      expect(readFileSync(out, 'utf8')).toBe(expectedC64());
+    },
+  );
+
+  it('exits 1 on a whole-machine start state whose model is not 6569', () => {
+    const file = join(dir, 'c64-6567.start.json');
+    const state = JSON.parse(readFileSync(C64_START, 'utf8')) as Record<string, unknown>;
+    writeFileSync(file, JSON.stringify({ ...state, model: '6567' }));
+
+    const result = run(['--start', file]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('start state: model: must be "6569"');
   });
 
   it('reports a stop by pcLoop', () => {
