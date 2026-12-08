@@ -9,6 +9,7 @@
 5. VIC article section 3.11 (light pen / `$DC01` bit 4), see `vic-ii-bauer.md`.
 6. **VICE** `vice/src/c64/c64cia1.c` at tag `3.10.0`, mirror commit `4d283a2e7dd59b7e378524878e81ecc7826b700c`, 525 lines, SHA-256 `d09183226bb6a63aee01f0847ce81fe3843d043adb33ea4fef651ad5d0e428c0` (read 2026-12-08; GPL-2.0-or-later, see `vice.md`): its matrix solver, lines 185 to 284, `read_ciapa`, lines 286 to 342, `ciapb_forcelow`, lines 344 to 363, and `read_ciapb`, lines 365 to 434. Read for what it does; no code is ported from it.
 7. **VirtualC64** v6.2, commit `9ca323a3d51a68aa7a888ad7d948fac8b26ac89a` (read 2026-12-08; see `virtualc64.md`): `Keyboard::getColumnValues`, `getRowValues` and its form with a threshold, and `press`, at lines 21, 40, 59 and 135 of `VCCore/Peripherals/Keyboard/Keyboard.cpp`; `CIA1::computePA` and `computePB`, at lines 634 and 688 of `VCCore/Components/CIA/CIA.cpp`.
+8. **VICE test program `CIA/ciaports`**: `testprogs/CIA/ciaports/readme.txt`, 136 lines, SHA-256 `37d778137b71e772409075c9a4b98eae4492ef1313115b2467256dcfd5b28b36`, and `ciaports.asm`, 522 lines, SHA-256 `e08ce093aa305f89db9e47b376044aa71ce1ddf4f8fede36242f36cc0a14ea16`, at VICE's Subversion revision r37416 of 2020-01-30, the last to change them, <https://sourceforge.net/p/vice-emu/code/37416/tree/testprogs/CIA/ciaports/>, fetched with `?format=raw` (read 2026-12-08; the files state no licence). The tag-`3.10.0` mirror commit of source 6 holds no `testprogs` folder. Facts only: its setups, its tables of expected values and its readme's conclusions, summarised in "Both ports as outputs" below; nothing is copied.
 
 ## What the emulator uses it for
 
@@ -53,9 +54,26 @@ C64 OS: when a port pin is "connected to nothing, it is internally pulled up" an
 ## The two emulators' ports (read 2026-12-08)
 
 - VICE (source 6) solves the matrix "digitally", as its comment at line 189 says: `matrix_activate_row` and `matrix_activate_column` follow closed switches from a line to every line it reaches, port A line to port B line to port A line, until no new line is reached. `read_ciapb` pulls low every port B line that a low port A line reaches, and every port B line that a low port B line reaches; `read_ciapa` does the same for port A. A line counts as low when its pin reads 0 or its control port's switch is closed: control port 2 on port A, control port 1 on port B. Each port's value is then ANDed with its control port's lines, so a held joystick switch reads 0 whatever the port's direction.
-- VICE's two analog exceptions, both from VICE's test program `CIA/ciaports`: a port B line that is an output at 1 reads 0 only when two or more low port A lines reach it, or SHIFT LOCK joins it to PA1 (`ciapb_forcelow`); and when the port B lines a low port B line reaches include an output at 1, port A takes only that line's own keys, without their ghosts (lines 307 to 317).
+- VICE's two analog exceptions, both from VICE's test program `CIA/ciaports` (source 8; "Both ports as outputs" below): a port B line that is an output at 1 reads 0 only when a port A output at 0 reaches it and that port A line either reaches a second port A output at 0, or is PA1 with SHIFT LOCK held (`ciapb_forcelow`, lines 344 to 363, and lines 390 to 405 of `read_ciapb`); that port A line then pulls low every port B output at 1 it reaches. And when the port B lines a low port B line reaches include an output at 1, port A takes only that line's own keys, without their ghosts (lines 307 to 317 of `read_ciapa`). A held joystick switch on port A is a low line but never an output at 0 there, and a held joystick switch on port B still reads 0, since VICE ANDs port B with control port 1's lines last (line 429).
 - VirtualC64 (source 7) computes no ghosts: `getColumnValues` and `getRowValues` AND the keys of each selected line, one level deep, and `CIA1::computePA` and `computePB` AND that into the port's value, then the control port's lines. A selected line is a port bit that is an output at 0 and whose control port line is open. On port B the timers' PB6 and PB7 replace the keys' bits, before control port 1. SHIFT LOCK clears PB7 when PA1 is selected, LEFT SHIFT's wire. When port B has outputs at 1, `getRowValues` with a threshold needs two keys on such a line, as VICE does.
 - RESTORE: VirtualC64's `Keyboard::press` pulls the CPU's NMI line with a source bit of its own, `INTSRC_KBD`, and `release` lets it go; RESTORE has no position in the matrix.
+
+## Both ports as outputs (read 2026-12-08)
+
+VICE's test program `CIA/ciaports` (source 8) holds one key or two, sets CIA 1's ports seven ways and reads `$DC00`, then `$DC01`, after each: (1) DDRA `$FF`, PRA `$00`, DDRB `$00`; (2) DDRA `$00`, DDRB `$FF`, PRB `$00`; (3) DDRA and DDRB `$00`; (4) DDRA and DDRB `$FF`, PRA and PRB `$00`; (5) DDRA and DDRB `$FF`, PRA `$00`, PRB `$FF`; (6) DDRA and DDRB `$FF`, PRA `$FF`, PRB `$00`; (7) DDRA and DDRB `$FF`, PRA and PRB `$FF`. Its tables of expected values, `resultspc` to `resultshiftrightandlock` in `ciaports.asm`, give port A, then port B, in hex, for each setup:
+
+| Held | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| SPACE | 00 EF | 7F 00 | FF FF | 00 00 | 00 FF | 7F 00 | FF FF |
+| SHIFT LOCK | 00 7F | FD 00 | FF FF | 00 00 | 00 7F | FD 00 | FF FF |
+| LEFT SHIFT | 00 7F | FD 00 | FF FF | 00 00 | 00 FF | FD 00 | FF FF |
+| RIGHT SHIFT | 00 EF | BF 00 | FF FF | 00 00 | 00 FF | BF 00 | FF FF |
+| LEFT SHIFT and RIGHT SHIFT | 00 6F | BD 00 | FF FF | 00 00 | 00 FF | BD 00 | FF FF |
+| SHIFT LOCK and RIGHT SHIFT | 00 6F | BD 00 | FF FF | 00 00 | 00 7F | BD 00 | FF FF |
+
+- Setup 5 is the one where a single key does not pull port B low: port B's outputs at 1 stay high, except through SHIFT LOCK. SHIFT LOCK and LEFT SHIFT share PA1 and PB7 and differ only there.
+- The readme's conclusions, drawn from observations that its part on `ghosting.prg` says were made on one C64: with port A's outputs at 0 and port B's at 1, port A reads 0 and port B is usually not driven low; it is, "depending on the keyboard", when two or more keys join port A lines to one port B line, or when SHIFT LOCK joins it, alone. With port A's outputs at 1 and port B's at 0, port B "always wins". Scanning from port B to port A with the inactive port B lines outputs at 1, a port B line joined to port A through more than one key does not read 0 on port A when it is also joined to a port B output at 1, so some three-key ghosts don't appear; with those lines inputs, the scan reads as usual. The readme also limits how many port B lines one port A line pulls low, "at most two" in one place and "at most three" in another.
+- VICE models these with the two exceptions in "The two emulators' ports" above; it models neither limit. The core follows VICE's model (`solvePorts` in `packages/core/src/input/matrix.ts`) and reads every pair of the table above.
 
 ## Open items
 
