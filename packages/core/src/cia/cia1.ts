@@ -23,7 +23,7 @@ import {
   JOY_LINES,
   SPECIAL_SHIFT_LOCK,
 } from '../input/input.ts';
-import { LINE_MASK, MATRIX_LINES, matrixRows, PORT_B_SHIFT, solveMatrix } from '../input/matrix.ts';
+import { LINE_MASK, MATRIX_LINES, matrixRows, PORT_B_SHIFT, solvePorts } from '../input/matrix.ts';
 import { createBlock } from '../state/block.ts';
 import { CIA1_FOURCC, INP_FOURCC, INP_SIZE, INP_VERSION, SLOT_TOD1 } from '../state/layout.ts';
 import { BYTE_MASK, Cia } from './cia.ts';
@@ -67,14 +67,22 @@ export class Cia1 extends Cia {
     this.pb = this.timerOutputs(value & ~(this.lowLines() >>> PORT_B_SHIFT) & LINE_MASK);
   }
 
-  /** The lines that read low: port A's in bits 0 to 7, port B's in bits 8 to 15. */
+  /**
+   * The lines that read low: port A's in bits 0 to 7, port B's in bits 8 to 15. A held joystick switch reads low on
+   * its line whatever the port drives, as VICE ANDs each port with its control port's lines.
+   */
   private lowLines(): number {
     const words = this.input.words;
     const rows = this.rows;
     matrixRows(words[INPUT_KEYS_LO]!, words[INPUT_KEYS_HI]!, rows);
-    if (words[INPUT_SPECIAL]! & SPECIAL_SHIFT_LOCK) rows[SHIFT_LOCK_PA]! |= SHIFT_LOCK_PB;
-    const lowA = (this.ddra & ~this.pra) | (words[INPUT_JOY2]! & JOY_LINES);
-    const lowB = (this.ddrb & ~this.prb) | (words[INPUT_JOY1]! & JOY_LINES);
-    return solveMatrix(rows, lowA, lowB);
+    const shiftLock = (words[INPUT_SPECIAL]! & SPECIAL_SHIFT_LOCK) !== 0;
+    if (shiftLock) rows[SHIFT_LOCK_PA]! |= SHIFT_LOCK_PB;
+    const joyA = words[INPUT_JOY2]! & JOY_LINES;
+    const joyB = words[INPUT_JOY1]! & JOY_LINES;
+    const outLowA = this.ddra & ~this.pra & LINE_MASK;
+    const outLowB = this.ddrb & ~this.prb & LINE_MASK;
+    const lockA = shiftLock ? 1 << SHIFT_LOCK_PA : 0;
+    const lows = solvePorts(rows, outLowA | joyA, outLowB | joyB, outLowA, this.ddrb & this.prb, lockA);
+    return lows | joyA | (joyB << PORT_B_SHIFT);
   }
 }

@@ -173,3 +173,91 @@ describe('CIA 1 and the keyboard', () => {
     expect(scanB(cia, 0xff)).toBe(0xff);
   });
 });
+
+/** The port setups of VICE's `CIA/ciaports`, each `[DDRA, PRA, DDRB, PRB]` (c64-keyboard-matrix.md, "Both ports"). */
+const CIAPORTS_SETUPS: ReadonlyArray<readonly [number, number, number, number]> = [
+  [0xff, 0x00, 0x00, 0x00],
+  [0x00, 0x00, 0xff, 0x00],
+  [0x00, 0x00, 0x00, 0x00],
+  [0xff, 0x00, 0xff, 0x00],
+  [0xff, 0x00, 0xff, 0xff],
+  [0xff, 0xff, 0xff, 0x00],
+  [0xff, 0xff, 0xff, 0xff],
+];
+
+/** Sets the ports as each setup of `CIA/ciaports` does and reads `$DC00` and `$DC01` after it. */
+function ciaports(cia: Cia1): number[] {
+  const read: number[] = [];
+  for (const [ddra, pra, ddrb, prb] of CIAPORTS_SETUPS) {
+    cia.write(REG_DDRA, ddra);
+    cia.write(REG_DDRB, ddrb);
+    cia.write(REG_PRA, pra);
+    cia.write(REG_PRB, prb);
+    read.push(cia.read(REG_PRA), cia.read(REG_PRB));
+  }
+  return read;
+}
+
+describe('CIA 1 with port B outputs at 1 on the matrix, as VICE models it', () => {
+  it("reads what VICE's CIA/ciaports expects for each key it holds", () => {
+    const lock = new Int32Array(INP_WORD_COUNT);
+    lock[INPUT_SPECIAL] = SPECIAL_SHIFT_LOCK;
+    const rightAndLock = keys('RIGHT_SHIFT');
+    rightAndLock[INPUT_SPECIAL] = SPECIAL_SHIFT_LOCK;
+    const cases: ReadonlyArray<readonly [string, Int32Array, number[]]> = [
+      ['SPACE', keys('SPACE'), [0x00, 0xef, 0x7f, 0x00, 0xff, 0xff, 0x00, 0x00, 0x00, 0xff, 0x7f, 0x00, 0xff, 0xff]],
+      ['SHIFT LOCK', lock, [0x00, 0x7f, 0xfd, 0x00, 0xff, 0xff, 0x00, 0x00, 0x00, 0x7f, 0xfd, 0x00, 0xff, 0xff]],
+      [
+        'LEFT SHIFT',
+        keys('LEFT_SHIFT'),
+        [0x00, 0x7f, 0xfd, 0x00, 0xff, 0xff, 0x00, 0x00, 0x00, 0xff, 0xfd, 0x00, 0xff, 0xff],
+      ],
+      [
+        'RIGHT SHIFT',
+        keys('RIGHT_SHIFT'),
+        [0x00, 0xef, 0xbf, 0x00, 0xff, 0xff, 0x00, 0x00, 0x00, 0xff, 0xbf, 0x00, 0xff, 0xff],
+      ],
+      [
+        'both SHIFTs',
+        keys('LEFT_SHIFT', 'RIGHT_SHIFT'),
+        [0x00, 0x6f, 0xbd, 0x00, 0xff, 0xff, 0x00, 0x00, 0x00, 0xff, 0xbd, 0x00, 0xff, 0xff],
+      ],
+      [
+        'RIGHT SHIFT and SHIFT LOCK',
+        rightAndLock,
+        [0x00, 0x6f, 0xbd, 0x00, 0xff, 0xff, 0x00, 0x00, 0x00, 0x7f, 0xbd, 0x00, 0xff, 0xff],
+      ],
+    ];
+    const { cia, input } = createRig();
+    for (const [name, words, expected] of cases) {
+      hold(input, words);
+      expect(ciaports(cia), name).toEqual(expected);
+    }
+  });
+
+  it('pulls a port B output at 1 low only when its line joins two port A outputs at 0', () => {
+    const { cia, input } = createRig();
+    const [paSpace, pbSpace] = KEY_MATRIX.SPACE;
+    const [paShift, pbShift] = KEY_MATRIX.RIGHT_SHIFT;
+    expect(pbShift).toBe(pbSpace);
+    hold(input, keys('SPACE', 'RIGHT_SHIFT'));
+    cia.write(REG_DDRA, 0xff);
+    cia.write(REG_DDRB, 0xff);
+    cia.write(REG_PRB, 0xff);
+    cia.write(REG_PRA, 0x00);
+    expect(cia.read(REG_PRB)).toBe(~(1 << pbSpace) & 0xff);
+    cia.write(REG_PRA, ~(1 << paSpace) & 0xff);
+    expect(cia.read(REG_PRA)).toBe(~((1 << paSpace) | (1 << paShift)) & 0xff);
+    expect(cia.read(REG_PRB)).toBe(0xff);
+  });
+
+  it('drops the ghosts on port A of a port B line that reaches a port B output at 1', () => {
+    const { cia, input } = createRig();
+    const [paS, pbS] = KEY_MATRIX.S;
+    const [paD] = KEY_MATRIX.D;
+    hold(input, keys('A', 'S', 'D'));
+    expect(scanA(cia, 1 << pbS)).toBe(~(1 << paS) & 0xff);
+    cia.write(REG_DDRB, 1 << pbS);
+    expect(cia.read(REG_PRA)).toBe(~((1 << paS) | (1 << paD)) & 0xff);
+  });
+});
