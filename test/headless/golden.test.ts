@@ -6,10 +6,15 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { traceC64Start } from '../../packages/core/src/headless/c64-headless.ts';
+import { parseC64StartState } from '../../packages/core/src/headless/c64-start-state.ts';
 import { CpuMachine, STOP_PC_LOOP, traceStart } from '../../packages/core/src/headless/cpu-machine.ts';
 import { parseStartState } from '../../packages/core/src/headless/start-state.ts';
 import { CORE_VERSION } from '../../packages/core/src/index.ts';
+// @ts-expect-error the tools are plain JavaScript modules without type declarations
+import { readOpenRoms } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA, TEST_DATA } from '../cpu/harte-runner.ts';
+import { OPEN_ROMS_FETCHED } from '../roms.ts';
 
 const TRACE = fileURLToPath(new URL('../trace/', import.meta.url));
 const IMAGE = join(TEST_DATA, 'dormann', '6502_functional_test.bin');
@@ -63,6 +68,30 @@ describe('golden traces', () => {
     expect(machine.runPlain(start.stopCycles)).toBe(STOP_PC_LOOP);
     expect(machine.clock.cycle).toBe(49);
     expect(machine.cpu.pc).toBe(0x0001);
+  });
+
+  it.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start state c64-golden on the Open ROMs', () => {
+    const bytes = readFileSync(resolve(TRACE, 'c64-golden.start.json'));
+    const hash = createHash('sha256').update(bytes).digest('hex');
+    const start = parseC64StartState(bytes.toString('utf8'), (p) => new Uint8Array(readFileSync(resolve(TRACE, p))));
+    const texts: string[] = [];
+    traceC64Start(start, readOpenRoms(), hash, { write: (text) => texts.push(text) });
+    const pieces = texts.join('').split('\n');
+    pieces.pop();
+    expect(pieces[0]).toBe(
+      `#ncode-c64-trace {"v":1,"scope":"c64","producer":"ncode-c64 ${CORE_VERSION}","model":"6569","columns":["bus","cpu","vic","cia1","cia2","port"],"start":"${hash}"}`,
+    );
+    const lines = pieces.slice(1);
+    expect(lines).toHaveLength(260);
+    expect(lines[111]).toBe(
+      '111 b s 8009 a9 00 c 8009 c3 00 00 ff 37 v 001 31 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17',
+    );
+    expect(lines[138]).toBe('138 b w d01a 01 00 v 002 0d f1 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
+    expect(lines[139]).toBe(
+      '139 b s 8020 58 01 c 8020 01 00 00 ff 35 v 002 0e f1 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35',
+    );
+    expect(lines[158]).toBe('158 b w d019 f1 01 v 002 21 70 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
+    expect(lines[159]).toBe('159 b w d019 f2 00 v 002 22 70 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
   });
 
   it.skipIf(!existsSync(IMAGE) && !REQUIRE_TEST_DATA)("the first 40 lines of Dormann's trace", () => {
