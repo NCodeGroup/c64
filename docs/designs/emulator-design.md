@@ -782,6 +782,7 @@ in these cycles, write the same lines ([the CPU design](cpu.md#11-the-trace), se
 
 Only the oracle's runner writes `n`, because this CPU accesses the bus in every cycle. An `n` line differs from this
 CPU's line and is equal only through a skip entry with evidence (cycle 3 of PLA, [peddle.md](../references/peddle.md)).
+
 Example, scope `cpu`:
 
 ```
