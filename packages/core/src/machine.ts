@@ -175,7 +175,8 @@ export class C64Machine implements Machine, EventHandler {
   /**
    * Runs at most `maxCycles` cycles and stops after the cycle in which a stop condition arose: STOP_FRAME when the
    * VIC-II's step moved to line 0, STOP_JAM while the CPU is jammed, or a bit a handler or the debug cartridge set.
-   * Returns those bits, with STOP_BUDGET when the budget is spent.
+   * Returns those bits, with STOP_BUDGET when the budget is spent. `runTraced` copies this loop on purpose, with the
+   * writer's call added: keep the two in step.
    */
   runPlain(maxCycles: number): number {
     checkBudget(maxCycles, 'runPlain');
