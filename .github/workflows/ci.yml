@@ -142,8 +142,8 @@ jobs:
   # cycles 0 and 1, whose lines the runner writes itself (docs/designs/cpu.md, section 11); and pcloop-irq.start.json,
   # whose run ends with an interrupt sequence under pcLoop. Only the Linux job compares the whole image, 96 million
   # cycles: the same sources write the same lines on Windows, and the prefix shows that the Windows build does. In
-  # scope c64 both jobs compare the ten c64-*.start.json on the Open ROMs, about 4.0 million cycles. The cache holds
-  # the built runner, keyed by the inputs of its fingerprint (tools/oracle/fetch.mjs).
+  # scope c64 both jobs compare the ten c64-*.start.json on the Open ROMs, whose stop.cycles sum to 4,030,260 cycles.
+  # The cache holds the built runner, keyed by the inputs of its fingerprint (tools/oracle/fetch.mjs).
   oracle:
     name: Oracle (${{ matrix.os }})
     strategy:
@@ -211,7 +211,12 @@ jobs:
       # Scope c64 on the Open ROMs: the boot, a reset, the keyboard, and one program per chip (ADR-1014).
       - name: Compare the whole machine's start states
         run: |
-          foreach ($start in Get-ChildItem test/trace/c64-*.start.json | Sort-Object Name) {
+          $starts = @(Get-ChildItem test/trace/c64-*.start.json | Sort-Object Name)
+          if ($starts.Count -eq 0) {
+            Write-Output '::error::no file matches test/trace/c64-*.start.json'
+            exit 1
+          }
+          foreach ($start in $starts) {
             node tools/trace-compare.mjs "test/trace/$($start.Name)" --require-oracle
             if ($LASTEXITCODE) { exit 1 }
           }
