@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { VIC_GEOMETRY } from '../docs/lookups/vic-cycles.ts';
 import { CpuMachine } from '../packages/core/src/headless/cpu-machine.ts';
 import { parseStartState } from '../packages/core/src/headless/start-state.ts';
+import { cpuModel } from './cpu-model.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const WORKLOAD = 'bench/cpu.start.json';
@@ -38,6 +39,14 @@ function calibrate(iterations) {
     sum = (sum + ram[(a + 1) & 0xffff]) | 0;
   }
   return sum;
+}
+
+function readCpuinfo() {
+  try {
+    return readFileSync('/proc/cpuinfo', 'utf8');
+  } catch {
+    return undefined;
+  }
 }
 
 function fail(message) {
@@ -152,7 +161,7 @@ function main(args) {
       platform: process.platform,
       arch: process.arch,
       imageOS: process.env.ImageOS ?? null,
-      cpu: os.cpus()[0]?.model ?? null,
+      cpu: cpuModel(os.cpus()[0]?.model, readCpuinfo()),
       node: process.version,
     },
     pal: report('pal'),
