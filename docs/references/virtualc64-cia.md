@@ -10,12 +10,15 @@
   | File | Lines hold | SHA-256 |
   | --- | --- | --- |
   | `Components/CIA/CIA.h` | the pipeline's flags (51 to 135), the fields (154 to 300), `serialize` (368 to 412) | `7d9e9ca342bdce7ec8a12984e3e24030ddec0358b91697dd49ef0611deeb8f67` |
-  | `Components/CIA/CIA.cpp` | `_didReset` (25 to 43), the interrupt helpers (66 to 122), `executeOneCycle` (167 to 516), `CIA1` (588 to 713) | `45e240606fd623f30ec8269556e0cd03cf496f13f0fcc76471ef151a154904a8` |
+  | `Components/CIA/CIA.cpp` | `_didReset` (25 to 43), the interrupt helpers (66 to 122), `executeOneCycle` (167 to 516), `CIA1` (588 to 713), `CIA2` (711 to 845) | `45e240606fd623f30ec8269556e0cd03cf496f13f0fcc76471ef151a154904a8` |
   | `Components/CIA/CIARegs.cpp` | `peek` (20 to 146), `poke` (213 to 523) | `ef96df35964e13d423f47498fc884d5ef1e77f8d314ac9843beefa946bf9eda3` |
   | `Components/CIA/TOD.h` | the TOD's fields and its getters and setters (163 to 232) | `dadf2b82e40172df3b62cae6b975ff156440723b583198c51d898ced0e73a7d4` |
   | `Components/CIA/TOD.cpp` | `_didReset`, `increment`, `cont`, `checkIrq` (27 to 107) | `4051adfec78ac460b62fdd405a734e7798a82ace3c56db99c6489a3f7d3de29b` |
   | `Components/CIA/TODTypes.h`, `Components/CIA/CIATypes.h` | the time as four bytes, `CIARev` | `9f68a7f23e6cce22464a78efaba4f9cef4798bfec8451b88abe00bb675939570`, `78dae0c1ddf70e114246fb76f4b8b73a83d793fdd04632431bb7da866be43600` |
   | `Ports/PowerPort.cpp` | `todTickDelay` (25 to 60) | `a62f960a8b9bf4a32e2f7bb093237db92cef05ab66a935398f22348dc04fa2aa` |
+  | `Ports/SerialPort.cpp` | `_didReset` (19 to 37), `_updateIecLines` (39 to 84), `update` (120 to 144) | `ae9678c45f04bb035e83ed6659420047579ed31078fdc6ddfd3c4c701fdeb461` |
+  | `Components/VICII/VICIIMemory.cpp` | `switchBank` and `updateBankAddr` (66 to 123) | `0187be68df03c62163c35e8737a4792fd3232a558e529c783ccf6ad08a9a5fcc` |
+  | `Components/C64.cpp` | the scheme `PAL` (556 to 567) | `a7c2853a506410cbce544089d61239f240a80931db650ea5d155d3066bf5bd1d` |
   | `Infrastructure/Constants.h`, `Infrastructure/Defaults.cpp` | `PAL::CLOCK_FREQUENCY` (25), the CIA's and the power grid's defaults (35 to 41) | `45d5d16fcf3f30713b6c4c100e0d9c43e2bb81be2c031dc08879be1583f8f6b7`, `4ff724b4c00beb7e52c913f4df1dd9489f7b4ee0c28eed925c26712c2c58296c` |
 
 ## Licence and headers
@@ -208,6 +211,30 @@ The pulse case of `0xE` tests `CIAPB7Low1`, timer B's pulse, where `0xF` tests t
   the VIC-II's light pen input and strobes a NeosMouse on PB4.
 - The bus reads and writes `$DC00-$DCFF` as `cia1.peek(addr & 0x000F)` and `cia1.poke(addr & 0x000F, value)`
   ([virtualc64-memory.md](virtualc64-memory.md)).
+
+## The C64's wiring of CIA 2
+
+- `CIA2::pullDownInterruptLine` and `releaseInterruptLine` pull and release the CPU's NMI line with source
+  `INTSRC_CIA` (`CIA.cpp`, lines 715 to 725).
+- Port A's pins, as the comment of lines 727 to 736 draws them: PA0 is VA14 and PA1 VA15, both out; PA2 the user
+  port's pin M, both ways; PA3 ATN, PA4 CLK and PA5 DATA, out to the serial bus; PA6 CLK and PA7 DATA, in from it.
+- `portAinternal` is `PRA`. `portAexternal` is `0x3F`, with bit 6 set while the serial port's `clockLine` is 1 and
+  bit 7 while its `dataLine` is. `computePA` is `(portAinternal() & DDRA) | (portAexternal() & ~DDRA)`, and `updatePA`
+  stores it in `PA` and calls `serialPort.setNeedsUpdate()` (lines 738 to 765).
+- Port B is the user port: `portBinternal` puts the timers' outputs on PB6 and PB7 as CIA 1's does, and `computePB`
+  returns `parCable.getValue()` (lines 767 to 810).
+- `pokePRA` calls `CIA::pokePRA`, then `vic.switchBank(0xDD00)`, then gives bit 2 to the user port; `pokeDDRA` calls
+  `CIA::pokeDDRA`, then `vic.switchBank(0xDD02)` (lines 812 to 837).
+- `VICII::switchBank` with `config.glueLogic == GlueLogic::DISCRETE` calls `updateBankAddr()` at once, which sets the
+  bank to `~cia2.getPA() & 0x03`; with the custom IC it takes a bank from a table for one cycle first
+  (`VICIIMemory.cpp`, lines 66 to 123). The scheme `PAL`, the 6569 R3 with the 6526, sets `GlueLogic::DISCRETE`
+  (`C64.cpp`, lines 556 to 567), and so does the fallback of `Defaults.cpp`, line 37.
+- `SerialPort::update` reads `cia2.getPA()`: `ciaAtn` is bit 3, `ciaClock` bit 4 and `ciaData` bit 5
+  (`SerialPort.cpp`, lines 121 to 127). `_updateIecLines` makes `atnLine = !ciaAtn`,
+  `clockLine = !device1Clock && !device2Clock && !ciaClock` and `dataLine` the same with the data bits (lines 47 to
+  49), so a 1 on PA3, PA4 or PA5 pulls its line low. `_didReset` sets `atnLine`, `clockLine` and `dataLine` to 1
+  (lines 20 to 24).
+- The bus reads `$DD00-$DDFF` as `cia2.peek(addr & 0x000F)` ([virtualc64-memory.md](virtualc64-memory.md)).
 
 ## What the port leaves out
 
