@@ -1,0 +1,95 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Reads the ROM images the headless runner and the tests run on: Commodore's from the folder C64_ROMS names, outside
+// every repository, each identified by its SHA-1 in docs/lookups/roms.ts (ADR-1011, decisions 4 and 6), and the Open
+// ROMs from the folder tools/fetch-assets.mjs fills, each checked against the SHA-256 in packages/web/assets.lock.json
+// (ADR-1012, ADR-1013).
+
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ROM_DUMPS, ROM_SIZES } from '../docs/lookups/roms.ts';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+/** The four files of the folder C64_ROMS names, in slot order, with the kind of image each holds. */
+export const ROM_FILES = Object.freeze([
+  Object.freeze({ slot: 'kernal', name: 'kernal.bin', kind: 'kernal' }),
+  Object.freeze({ slot: 'basic', name: 'basic.bin', kind: 'basic' }),
+  Object.freeze({ slot: 'chargen', name: 'chargen.bin', kind: 'chargen' }),
+  Object.freeze({ slot: 'dos1541', name: 'dos1541.bin', kind: 'drive' }),
+]);
+
+/** The note a test prints when it skips because C64_ROMS is unset. */
+export const ROMS_UNSET =
+  'C64_ROMS is unset: set it to the folder that holds kernal.bin, basic.bin, chargen.bin and dos1541.bin';
+
+/** The lock of the assets tools/fetch-assets.mjs fetches. */
+export const ASSETS_LOCK = join(ROOT, 'packages', 'web', 'assets.lock.json');
+
+/** The folder tools/fetch-assets.mjs fetches the assets into. */
+export const ASSETS_FOLDER = join(ROOT, 'packages', 'web', 'public');
+
+/** The lock's ids of the Open ROMs, by slot. */
+export const OPEN_ROMS = Object.freeze({
+  kernal: 'open-roms-kernal',
+  basic: 'open-roms-basic',
+  chargen: 'open-roms-chargen',
+});
+
+/** The folder C64_ROMS names, trimmed, or '' where it is unset. */
+export function romFolder(env = process.env) {
+  return typeof env.C64_ROMS === 'string' ? env.C64_ROMS.trim() : '';
+}
+
+/** The lowercase hexadecimal SHA-1 of an image, and the known dump with that SHA-1, or null. */
+export function identifyRom(bytes) {
+  const sha1 = createHash('sha1').update(bytes).digest('hex');
+  return { sha1, dump: ROM_DUMPS.find((row) => row.sha1 === sha1) ?? null };
+}
+
+/** Reads the four images of a folder, refusing a missing file, a wrong size and a known dump of another kind. */
+export function readRomFolder(folder) {
+  const set = {};
+  for (const { slot, name, kind } of ROM_FILES) {
+    const path = join(folder, name);
+    if (!existsSync(path)) throw new Error(`C64_ROMS: ${folder} has no ${name}`);
+    const bytes = new Uint8Array(readFileSync(path));
+    if (bytes.length !== ROM_SIZES[kind]) {
+      throw new Error(`C64_ROMS: ${name} holds ${bytes.length} bytes; a ${kind} image holds ${ROM_SIZES[kind]}`);
+    }
+    const { sha1, dump } = identifyRom(bytes);
+    if (dump !== null && dump.kind !== kind) {
+      throw new Error(`C64_ROMS: ${name} is ${dump.part}, ${dump.label}, not a ${kind} image`);
+    }
+    set[slot] = { name, bytes, sha1, dump };
+  }
+  return set;
+}
+
+/** Names an image by its dump, or by its SHA-1 where the table of known dumps lacks it. */
+export function describeRom(image) {
+  if (image.dump === null) return `${image.name}: unknown dump, SHA-1 ${image.sha1}`;
+  return `${image.name}: ${image.dump.part}, ${image.dump.label}`;
+}
+
+/** Reads the three Open ROMs the lock lists, each checked against the lock's SHA-256. */
+export function readOpenRoms({ lock = ASSETS_LOCK, folder = ASSETS_FOLDER } = {}) {
+  const { assets } = JSON.parse(readFileSync(lock, 'utf8'));
+  const set = {};
+  for (const [slot, id] of Object.entries(OPEN_ROMS)) {
+    const entry = assets.find((asset) => asset.id === id);
+    if (entry === undefined) throw new Error(`Open ROMs: the lock has no asset ${id}`);
+    const path = join(folder, entry.path);
+    if (!existsSync(path)) throw new Error(`Open ROMs: ${entry.path} is missing; run node tools/fetch-assets.mjs`);
+    const bytes = new Uint8Array(readFileSync(path));
+    const actual = createHash('sha256').update(bytes).digest('hex');
+    if (actual !== entry.sha256) {
+      throw new Error(`Open ROMs: ${entry.path} has SHA-256 ${actual}, the lock says ${entry.sha256}`);
+    }
+    set[slot] = bytes;
+  }
+  return set;
+}
