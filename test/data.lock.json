@@ -602,6 +602,32 @@
         "txsn.prg": "2182ce79ad8e4c701a9c465fe56e274c3941af13a0fbf1f6315849cc3a926215",
         "tyan.prg": "bead0c9fb65143bc117f3f473885f0fe04b2cc4f52350136f644c7fa49b32b54"
       }
+    },
+    "vice-testprogs": {
+      "repository": "libsidplayfp/VICE-testprogs",
+      "commit": "e7aa2aab2e5ac4208fcd53acd4bb237902149e4f",
+      "path": "",
+      "license": "no licence file in the repository; fetched, never committed",
+      "reference": "docs/references/vice-testprogs.md",
+      "files": {
+        "VICII/rasterirq/rasterirq_hold.prg": "2a1d02f6a70b1a8dd17373426493d5dc29378a1442bda6df15308b8ffd5e1a94",
+        "interrupts/irqdma/test1.prg": "590ff4f64fdafa08d1867e6aeabc100c389c47da1207e145bf38a9f81a333827",
+        "interrupts/irqdma/test1b.prg": "80a2dd44e2b46ca9c49e6e5920747cffa6a6b63a8df31e8d2e72f752f97d2ae0",
+        "interrupts/irqdma/test2.prg": "6fd8d367c07df8bce9684bbb2f85edf74ec600b76e3d0e2103712b02ad34d1a6",
+        "interrupts/irqdma/test2b.prg": "66647e55b04794f094c8f8a684ef669971b9448257b278df252ac7976433fbe4",
+        "interrupts/irqdma/test3.prg": "c5763843d86dffb9f7c9224c4cb3a95de67250625ef2bd179b4f365873f6411b",
+        "interrupts/irqdma/test3b.prg": "f03331f6449da79889b5458dc0bc4571f733e80b7100ff84d4d5cec07a466f64",
+        "interrupts/irqdma/test4.prg": "69a8f9059e71e9fb51e8045dbed59e69b543d1f3636dbf0fbacbf1282e108975",
+        "interrupts/irqdma/test4b.prg": "a00f2363f6b17aaedc363dd3c4f536f07f033409cf546f825ac516ad76d44de4",
+        "interrupts/irqdma/test5.prg": "d23133c62e6d428800aa28e480b8c8ea3cddd86230527569c4941b936cc1666f",
+        "interrupts/irqdma/test5b.prg": "7ed888cf43a5fc1ef78ca56bfea4fa898c0f80249dae577e8629f8754bd83cff",
+        "interrupts/irqdma/test6.prg": "5f296bb3feec65eae99b92a30b6c95611f191aa9cf1a9073d9a20ce495396cfd",
+        "interrupts/irqdma/test6b.prg": "dd6402343081f7ed346d7a5a2690983d7f2837b7078f246688439e827535d89f",
+        "interrupts/irqdma/test7.prg": "ce2b967bcb6e03bac38f91c6b13c5d687ece1bba6e19fa424859072dd303fa2b",
+        "interrupts/irqdma/test7b.prg": "11e796bdc4a9db2d83117b82c06eaf66ab9ffcfb6e6d3565dbacfcd0b7b4e326",
+        "interrupts/irqdma/nmitest6.prg": "59ed35d58650c041a03a01050e730fcff46bfecaf699b7d8919f6c0601c452a8",
+        "interrupts/irqdma/nmitest6b.prg": "eb0e09f2ef2775a91a7ebed1ff0d7d25625177c79874d4b22e5a95a068acde6a"
+      }
     }
   }
 }
