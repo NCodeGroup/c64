@@ -872,8 +872,10 @@ the cache, a small sample by default; CI runs all 256.
 
 The core implements the debug cartridge as a machine option: a write to `$D7FF` stops the run with the "debug
 cartridge written" stop reason and the value written ([vice-testprogs.md](../references/vice-testprogs.md)). Lorenz's
-harness injects each test, runs it, and stops at its LOAD of the next test, as the brief describes; the mirror's
-converted sources also write their result to `$D7FF` ([lorenz-suite.md](../references/lorenz-suite.md)).
+harness, `test/lorenz/`, boots Commodore's ROMs to READY, puts each program into RAM, types RUN and stops at the
+program's first write to `$D7FF`, which each of the mirror's converted programs makes before its LOAD of the next
+one ([lorenz-suite.md](../references/lorenz-suite.md)). `nextdisk1` to `nextdisk3`, which wait for a key and load from
+drive 8, are listed as the drive's and not run.
 
 The exact `x64sc` command line is UNCONFIRMED in [vice.md](../references/vice.md); the story that wires the
 differential screenshots runs it first and records the working options.
