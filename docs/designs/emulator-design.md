@@ -817,8 +817,9 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
 - **Power-on:** both runners build the machine from `model`, `cia` and `sid`, install the same ROMs (`"open-roms"`, or
   `"env"` for the folder in `C64_ROMS`), fill RAM with the same pattern, and pull reset. Each runner writes the
   pattern into RAM itself before reset, so neither depends on the other's power-on default. `"blocks"` alternates
-  `period / 2` bytes of `first` with as many of `second`; the product's own power-on pattern is a setting of the
-  machine, chosen with a source by E2's memory story.
+  `period / 2` bytes of `first` with as many of `second`; the product's own power-on pattern is the setting
+  `ramPattern` of `C64Bus`, `'vice'` by default, which is the oracle's default and VICE's pattern
+  ([virtualc64-memory.md](../references/virtualc64-memory.md)).
 - **Alignment:** cycle 0 is the read of `$FFFC`. Every `cycle` in the file counts from there.
 - **Injection:** at the named cycle, before any chip steps (scheduler slot `INJECT` in the core), the bytes are written
   straight into RAM in both emulators. A harness starts a program with injections alone, by writing the program and
