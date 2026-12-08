@@ -1,3 +1,6 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Measures the frame time of the 6510 alone on the committed workload, bench/cpu.start.json, with tracing off: 60
 // seconds of PAL and of NTSC, one `runPlain` call per frame; each standard reports the run whose average is the median.
 // `--core <folder>` measures the core of another checkout of the repository with this file's workload, frame counts and
