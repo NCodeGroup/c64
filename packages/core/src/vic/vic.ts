@@ -99,9 +99,15 @@ const COLOR_BITS = 0x0f;
 export interface VicMemory {
   /** The byte at a 14-bit VIC-II address. The implementer adds the bank and maps the character ROM. */
   vicRead(address: number): number;
-  /** The colour RAM's four bits at the low 10 bits of a VIC-II address, which a c-access reads (Bauer 2.4, 3.7). */
+  /**
+   * The colour RAM's four bits at the low 10 bits of a VIC-II address, which a c-access reads (Bauer 2.4, 3.7). The
+   * VIC-II keeps the low four bits, so an implementer may return the whole byte.
+   */
   vicColor(address: number): number;
-  /** The low four bits of RAM at the CPU's program counter: a c-access's colour before the VIC-II holds the bus. */
+  /**
+   * The low four bits of RAM at the CPU's program counter: a c-access's colour before the VIC-II holds the bus. The
+   * VIC-II keeps the low four bits, so an implementer may return the whole byte.
+   */
   opcodeNibble(): number;
 }
 
