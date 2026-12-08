@@ -46,7 +46,7 @@ describe('tools/bench.mjs', () => {
     }
   });
 
-  it('takes the median of three runs', () => {
+  it('runs three times and reports the run count', () => {
     const result = run(['--frames', '1', '--runs', '3']);
 
     expect(result.status).toBe(0);

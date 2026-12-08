@@ -99,6 +99,16 @@ describe('tools/bench-gate.mjs', () => {
     expect(run1.stderr).toContain('bench-gate:');
   });
 
+  it('exits 2 when an option has no file', () => {
+    const run1 = run(['--baseline']);
+    const run2 = run(['--baseline', 'x', '--result']);
+
+    expect(run1.status).toBe(2);
+    expect(run1.stderr).toContain('--baseline needs a file');
+    expect(run2.status).toBe(2);
+    expect(run2.stderr).toContain('--result needs a file');
+  });
+
   it('exits 2 when a figure is not a positive number', () => {
     const baseline = write(benchResult(0.5, 0.5));
     const value = benchResult(0.5, 0.5);
