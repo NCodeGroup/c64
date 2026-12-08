@@ -14,7 +14,9 @@ Retrieved 2026-12-06 with read-only `gh api`.
 
 - libsidplayfp/VICE-testprogs, branch `master`, commit `e7aa2aab2e5ac4208fcd53acd4bb237902149e4f` (2026-10-27; commit message carries `git-svn-id: .../testprogs@46309`, i.e. SVN revision 46309).
 - Directory `general/Lorenz-2.15/` holds `Disk1.d64`, `Disk2.d64`, `Disk3.d64`, `Disk4.d64`, `Disk3new.d64`, variants for DTV/plus4/c128, `Lorenz.d81`, `Lorenznew.d81`, `readme.txt`, `Makefile`, `refactoring-wip.txt`, `testsuite-stub.txt`, and `src/` (ASCII sources convertible with 64tass, plus `src/org/`).
-- Content hashes of the disk images: UNCONFIRMED (not computed). Record them in the project when the fixtures are first fetched.
+- The project fetches the programs in `src/`, not the disk images: the set `lorenz` of `test/data.lock.json` holds the
+  SHA-256 of each of the 300 programs its harness runs, computed at their first fetch on 2026-12-08. The disk images'
+  hashes are not computed.
 
 ## Licence
 
@@ -43,5 +45,34 @@ Each test is a PRG whose name is the next test's file name; on success it loads 
 ### Result convention
 
 - Original: the suite "stops only if it has detected an error": a failing test prints its "before/after/right" register display and waits for a key (readme: "Either press STOP or any other key to continue"). Progress is judged on screen; the last test is the "finish"/"nextdisk" programs.
-- VICE-modified sources add a machine-readable result: `#SET_EXIT_CODE_FAILURE` on failure and, on success, `lda #0 / sta $d7ff` ("success"), as shown in `refactoring-wip.txt`. Exit codes follow the testbench convention: `$00` success, `$ff` failure, written to the debug register (see `vice-testprogs.md`). The VICE test list lists the suite as `../general/Lorenz-2.15/src/,start.prg,exitcode,30000000` followed by `ldab.prg`, `ldaz.prg`, ... (type `exitcode`, timeout 30,000,000 cycles per test).
+- VICE-modified sources add a machine-readable result: `#SET_EXIT_CODE_FAILURE` on failure and, on success, `lda #0 / sta $d7ff` ("success"), as shown in `refactoring-wip.txt`. Exit codes follow the testbench convention: `$00` success, `$ff` failure, written to the debug register (see `vice-testprogs.md`). The VICE test list lists the suite as `../general/Lorenz-2.15/src/,start.prg,exitcode,30000000` followed by `ldab.prg`, `ldaz.prg`, ... (type `exitcode`, with a timeout of 20,000,000 to 190,000,000 cycles per program; see "The programs in `src/`" below).
 - For a standalone emulator harness (Palm's environment), initial state: `$0002=$00`, `$A002=$00`, `$A003=$80`, `$FFFE=$48`, `$FFFF=$FF`, `$01FE=$FF`, `$01FF=$7F`; KERNAL IRQ stub at `$FF48` (PHA/TXA/PHA/TYA/PHA/TSX/LDA $0104,X/AND #$10/BEQ/JMP ($0316)/JMP ($0314)); S=$FD, P=$04, PC=$0801; the first test is loaded as `" start"` (leading space; renamed to `start` in the VICE conversion) and trap17 is where the non-6510 part begins in his bench.
+
+## The programs in `src/`
+
+Read on 2026-12-08 at the pinned commit: `general/Lorenz-2.15/src/` (`common/startup.asm`, `common/target.inc`,
+`common/waitkey.asm`, `start.s`, `ldab.s`, `nextdisk.s`, `finish.s` and `Makefile`) and `testbench/c64-testlist.in`.
+
+- Every C64 program `<name>.prg` loads at `$0801` and holds one BASIC line, `2016 SYS02062`: after its load
+  address come the bytes `0B 08 E0 07 9E 30 32 30 36 32 00 00 00` (`startup.asm`: the next line's address, the line
+  number 2016, the token `$9E` for SYS, and `START`'s address in five decimal digits). `START`, the code, is at
+  `$080E`.
+- `START` prints the program's name and calls `main`. When `main` returns, it writes `$00` to `$D7FF`
+  (`SET_EXIT_CODE_SUCCESS` in `target.inc`) and then runs `loadnext`, which loads the program `nextname` names with
+  the KERNAL's LOAD from device 8 (`cbmk_load = $ffd5`) and runs it; a `nextname` of `-` jumps to `$A474` instead.
+- A failed check prints what failed, writes `$FF` to `$D7FF` (`SET_EXIT_CODE_FAILURE`, in the program, as in
+  `ldab.s`, or in `waitkey.asm`) and waits for a key with GETIN (`$FFE4`); in `waitkey.asm` STOP goes on to
+  `loadnext`. `start.s` writes `$FF` and returns from `main`, so `START` writes `$00` after it. Every program
+  writes `$D7FF` before its LOAD, and its first write is its result.
+- The Makefile's disks for the old CIA, in order: `DISK1PROGS`, 143 programs from `start` to `jmpi`;
+  `DISK2PROGS`, 99 from `beqr` to `cputiming`; `DISK3PROGSOLD`, 20 from `irq` to `cia2tb`; and `DISK4PROGS`, 38:
+  `aneb`, `lxab`, `trap1ane` to `trap17ane`, `trap1lxa` to `trap17lxa`, `finish` and `template`.
+  `DISK3PROGSNEW` holds the new CIA's variants instead: `irqnew`, `nminew`, `cia1tabnew`, `icr01new`, `imrnew`,
+  `cia1tanew`, `cia1tbnew`, `cia2tanew` and `cia2tbnew`.
+- Disks 1 to 3 end with `nextdisk1` to `nextdisk3` (`nextdisk.s`), each saved on its disk under the name of the
+  next disk's first program. It prints "please insert disk" and the next disk's number, waits for a key with GETIN,
+  and then loads that name from device 8. `finish` prints "test suite 2.15+ completed"; its `nextname` is `-`.
+- VICE's `testbench/c64-testlist.in` runs each program alone, of type `exitcode`, with a timeout of 20,000,000 to
+  190,000,000 cycles (`cia1ta`'s), the Disk3 programs with the option `cia-old` and their new variants with
+  `cia-new`. It lists no `nextdisk`, `finish` or `template` program, and not `trap16ane`, `trap17ane`,
+  `trap16lxa` or `trap17lxa`.
