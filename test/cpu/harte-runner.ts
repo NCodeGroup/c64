@@ -10,6 +10,9 @@ import { createCpu, RecordingBus } from './helpers.ts';
 
 export const TEST_DATA = fileURLToPath(new URL('../../.cache/test-data/', import.meta.url));
 
+/** True where the run must have every set CI fetches, so a missing file fails a test instead of skipping it. */
+export const REQUIRE_TEST_DATA = process.env.CI === 'true';
+
 /** The cached file for an opcode: the full set's when it holds it, else the sample's, else `undefined`. */
 export function harteFile(opcode: number): string | undefined {
   const name = `${opcode.toString(16).padStart(2, '0')}.json`;

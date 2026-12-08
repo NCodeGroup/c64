@@ -6,16 +6,17 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FlatBus } from '../../packages/core/src/cpu/bus.ts';
 import { FETCH } from '../../packages/core/src/cpu/cpu-states.ts';
-import { TEST_DATA } from './harte-runner.ts';
+import { REQUIRE_TEST_DATA, TEST_DATA } from './harte-runner.ts';
 import { createCpu } from './helpers.ts';
 
 const IMAGE = join(TEST_DATA, 'dormann', '6502_functional_test.bin');
 const MAX_CYCLES = 200_000_000;
 
 describe("Klaus Dormann's 6502 functional test", () => {
-  it.skipIf(!existsSync(IMAGE))(
+  it.skipIf(!existsSync(IMAGE) && !REQUIRE_TEST_DATA)(
     'runs to its success trap at $3469',
     () => {
+      expect(existsSync(IMAGE), 'run node tools/fetch-test-data.mjs dormann').toBe(true);
       const bus = new FlatBus();
       bus.ram.set(readFileSync(IMAGE));
       const cpu = createCpu(bus);

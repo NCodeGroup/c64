@@ -4,7 +4,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { MAGIC, OPCODES } from '../../docs/lookups/opcodes.ts';
 import { LAST_CYCLE } from '../../packages/core/src/cpu/cpu-states.ts';
-import { harteFile, runHarteFile } from './harte-runner.ts';
+import { harteFile, REQUIRE_TEST_DATA, runHarteFile } from './harte-runner.ts';
 
 const requested = process.env.HARTE_OPCODES;
 
@@ -40,7 +40,7 @@ describe('SingleStepTests 6502/v1', () => {
   });
 
   for (const op of chosen) {
-    if (!explicit && harteFile(op) === undefined) {
+    if (!explicit && !REQUIRE_TEST_DATA && harteFile(op) === undefined) {
       continue;
     }
     const hh = op.toString(16).padStart(2, '0');

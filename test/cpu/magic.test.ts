@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAGIC } from '../../docs/lookups/opcodes.ts';
 import { FlatBus } from '../../packages/core/src/cpu/bus.ts';
-import { harteFile, runHarteFile } from './harte-runner.ts';
+import { harteFile, REQUIRE_TEST_DATA, runHarteFile } from './harte-runner.ts';
 import { createCpu } from './helpers.ts';
 
 describe('the magic constants of ANE and LXA', () => {
@@ -25,9 +25,10 @@ describe('the magic constants of ANE and LXA', () => {
     const hh = op.toString(16).padStart(2, '0');
     const file = harteFile(op);
 
-    it.skipIf(file === undefined)(
+    it.skipIf(file === undefined && !REQUIRE_TEST_DATA)(
       `passes every test of ${hh}.json at MAGIC.harte`,
       () => {
+        expect(file, `${hh}.json is not in .cache/test-data/harte or harte-sample`).toBeDefined();
         const result = runHarteFile(file!, op, MAGIC.harte);
         expect(result.failures).toEqual([]);
         expect(result.tests).toBe(10_000);
@@ -35,9 +36,10 @@ describe('the magic constants of ANE and LXA', () => {
       120_000,
     );
 
-    it.skipIf(file === undefined)(
+    it.skipIf(file === undefined && !REQUIRE_TEST_DATA)(
       `fails ${hh}.json at the product's default`,
       () => {
+        expect(file, `${hh}.json is not in .cache/test-data/harte or harte-sample`).toBeDefined();
         const result = runHarteFile(file!, op, 0xef);
         expect(result.failures.length).toBeGreaterThan(0);
       },
