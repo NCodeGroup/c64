@@ -40,6 +40,33 @@ import {
   VT_SPRITE_SHIFT,
 } from './vic-table.ts';
 
+// The registers the core reads or writes by number, as offsets from $D000 (Bauer 3.2).
+export const REG_CTRL1 = 0x11; // $D011: RST8, ECM, BMM, DEN, RSEL, YSCROLL
+export const REG_RASTER = 0x12; // $D012
+export const REG_LPX = 0x13; // $D013: the light pen's X
+export const REG_LPY = 0x14; // $D014: the light pen's Y
+export const REG_CTRL2 = 0x16; // $D016
+export const REG_MEMPTR = 0x18; // $D018
+export const REG_IRR = 0x19; // $D019
+export const REG_IMR = 0x1a; // $D01A
+export const REG_SPRITE_COLLISION = 0x1e; // $D01E: sprite-sprite collisions
+export const REG_DATA_COLLISION = 0x1f; // $D01F: sprite-data collisions
+export const REG_COLOR_FIRST = 0x20; // $D020: the first colour register
+export const REG_UNUSED_FIRST = 0x2f; // $D02F: the first unused register
+
+// The bits of $D011, $D018, $D019 and $D01A the core reads.
+export const CTRL1_YSCROLL = 0x07;
+export const CTRL1_DEN = 0x10;
+export const CTRL1_ECM = 0x40;
+export const CTRL1_RST8 = 0x80;
+export const MEMPTR_VM = 0xf0; // the video matrix base, whose sprite pointers the p-access reads
+export const IRQ_SOURCES = 0x0f; // the four interrupt bits of $D019 and $D01A
+export const IRR_RASTER = 0x01; // the raster interrupt's bit
+
+// The bad line condition's range of raster lines; DEN is sampled in its first line (Bauer 3.5).
+export const BAD_LINE_FIRST = 0x30;
+export const BAD_LINE_LAST = 0xf7;
+
 export interface VicMemory {
   /** The byte at a 14-bit VIC-II address. The implementer adds the bank and maps the character ROM. */
   vicRead(address: number): number;
@@ -122,7 +149,7 @@ export class Vic {
       // The start of a line: Bauer 3.4, and beginScanline() and beginFrame() of VICII.cpp.
       if (this.line === 0) this.refresh = 0xff;
       else this.raster = this.raster + 1;
-      if (this.line === 0x30) this.denSeen = (regs[0x11]! >> 4) & 1;
+      if (this.line === BAD_LINE_FIRST) this.denSeen = (regs[REG_CTRL1]! & CTRL1_DEN) !== 0 ? 1 : 0;
       this.checkRaster(this.raster);
     } else if (k === 2 && this.line === 0) {
       // Line 0 resets the counter one cycle late: Bauer 3.4, and cycle2 of VICIICycles.cpp.
@@ -130,7 +157,13 @@ export class Vic {
       this.checkRaster(0);
     }
     const raster = this.raster;
-    this.badLine = raster >= 0x30 && raster <= 0xf7 && (raster & 7) === (regs[0x11]! & 7) && this.denSeen !== 0 ? 1 : 0;
+    this.badLine =
+      raster >= BAD_LINE_FIRST &&
+      raster <= BAD_LINE_LAST &&
+      (raster & CTRL1_YSCROLL) === (regs[REG_CTRL1]! & CTRL1_YSCROLL) &&
+      this.denSeen !== 0
+        ? 1
+        : 0;
     const e = this.table[k]!;
     let address = 0x3fff; // the idle access, and a sprite's data while its DMA is off
     switch ((e >> VT_PHI1_SHIFT) & 7) {
@@ -139,10 +172,10 @@ export class Vic {
         this.refresh = (this.refresh - 1) & 0xff;
         break;
       case VT_PHI1_G:
-        if ((regs[0x11]! & 0x40) !== 0) address = 0x39ff; // idle state with ECM
+        if ((regs[REG_CTRL1]! & CTRL1_ECM) !== 0) address = 0x39ff; // idle state with ECM
         break;
       case VT_PHI1_POINTER:
-        address = ((regs[0x18]! & 0xf0) << 6) | 0x3f8 | ((e >> VT_SPRITE_SHIFT) & 7);
+        address = ((regs[REG_MEMPTR]! & MEMPTR_VM) << 6) | 0x3f8 | ((e >> VT_SPRITE_SHIFT) & 7);
         break;
       default:
         break;
@@ -168,8 +201,8 @@ export class Vic {
   /** Compares the counter with the compare value on an edge (checkForRasterIrq of VICII.cpp). */
   private checkRaster(counter: number): void {
     const regs = this.regs;
-    const match = counter === (regs[0x12]! | ((regs[0x11]! & 0x80) << 1)) ? 1 : 0;
-    if (match !== 0 && this.rasterMatch === 0) this.irr |= 1;
+    const match = counter === (regs[REG_RASTER]! | ((regs[REG_CTRL1]! & CTRL1_RST8) << 1)) ? 1 : 0;
+    if (match !== 0 && this.rasterMatch === 0) this.irr |= IRR_RASTER;
     this.rasterMatch = match;
   }
 
@@ -183,26 +216,26 @@ export class Vic {
     const r = register & 0x3f;
     const regs = this.regs;
     switch (r) {
-      case 0x11:
-        return (regs[0x11]! & 0x7f) | ((this.raster & 0x100) >> 1);
-      case 0x12:
+      case REG_CTRL1:
+        return (regs[REG_CTRL1]! & ~CTRL1_RST8) | ((this.raster & 0x100) >> 1);
+      case REG_RASTER:
         return this.raster & 0xff;
-      case 0x13:
-      case 0x14:
-      case 0x1e:
-      case 0x1f:
+      case REG_LPX:
+      case REG_LPY:
+      case REG_SPRITE_COLLISION:
+      case REG_DATA_COLLISION:
         return 0;
-      case 0x16:
-        return regs[0x16]! | 0xc0;
-      case 0x18:
-        return regs[0x18]! | 0x01;
-      case 0x19:
+      case REG_CTRL2:
+        return regs[REG_CTRL2]! | 0xc0;
+      case REG_MEMPTR:
+        return regs[REG_MEMPTR]! | 0x01;
+      case REG_IRR:
         return this.irr | ((this.irr & this.imr) !== 0 ? 0xf0 : 0x70);
-      case 0x1a:
+      case REG_IMR:
         return this.imr | 0xf0;
       default:
-        if (r >= 0x2f) return 0xff;
-        if (r >= 0x20) return regs[r]! | 0xf0;
+        if (r >= REG_UNUSED_FIRST) return 0xff;
+        if (r >= REG_COLOR_FIRST) return regs[r]! | 0xf0;
         return regs[r]!;
     }
   }
@@ -211,28 +244,28 @@ export class Vic {
     const r = register & 0x3f;
     const v = value & 0xff;
     switch (r) {
-      case 0x11:
-        this.regs[0x11] = v;
-        if (this.line === 0x30 && (v & 0x10) !== 0) this.denSeen = 1;
+      case REG_CTRL1:
+        this.regs[REG_CTRL1] = v;
+        if (this.line === BAD_LINE_FIRST && (v & CTRL1_DEN) !== 0) this.denSeen = 1;
         this.checkRasterOnWrite();
         break;
-      case 0x12:
-        this.regs[0x12] = v;
+      case REG_RASTER:
+        this.regs[REG_RASTER] = v;
         this.checkRasterOnWrite();
         break;
-      case 0x19:
-        this.irr &= ~v & 0x0f;
+      case REG_IRR:
+        this.irr &= ~v & IRQ_SOURCES;
         break;
-      case 0x1a:
-        this.imr = v & 0x0f;
+      case REG_IMR:
+        this.imr = v & IRQ_SOURCES;
         break;
-      case 0x13:
-      case 0x14:
-      case 0x1e:
-      case 0x1f:
+      case REG_LPX:
+      case REG_LPY:
+      case REG_SPRITE_COLLISION:
+      case REG_DATA_COLLISION:
         break;
       default:
-        if (r < 0x2f) this.regs[r] = v;
+        if (r < REG_UNUSED_FIRST) this.regs[r] = v;
         break;
     }
   }
@@ -269,8 +302,8 @@ export class Vic {
     this.raster = raster;
     this.line = line;
     this.lineCycle = lineCycle;
-    this.irr = this.u8[VIC_IRR]! & 0x0f;
-    this.imr = this.u8[VIC_IMR]! & 0x0f;
+    this.irr = this.u8[VIC_IRR]! & IRQ_SOURCES;
+    this.imr = this.u8[VIC_IMR]! & IRQ_SOURCES;
     this.rasterMatch = this.u8[VIC_RASTER_MATCH]! & 1;
     this.badLine = this.u8[VIC_BAD_LINE]! & 1;
     this.denSeen = this.u8[VIC_DEN_SEEN]! & 1;
