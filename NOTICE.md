@@ -50,7 +50,7 @@ entry here, in the same pull request. The site's build writes `licenses.txt` fro
   [docs/references/vice.md](docs/references/vice.md) also quotes it.
 - **Use:** the second source for a chip's behaviour; its `x64sc` as a second opinion by screenshot; the debug
   cartridge's contract; the tables its files and manual publish, re-expressed in `docs/lookups/`.
-- **Files from it:** none ported. `docs/lookups/vic-cycles.ts`, `docs/lookups/roms.ts`,
+- **Files from it:** none ported. `packages/core/src/lookups/vic-cycles.ts`, `docs/lookups/roms.ts`,
   `docs/lookups/cartridge-types.ts` and `docs/lookups/file-formats.ts` hold facts read from its sources and manual.
 
 The copyright notice in `vice/README` at that tag, in full:
