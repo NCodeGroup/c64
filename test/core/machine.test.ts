@@ -35,8 +35,8 @@ import {
   STOP_FRAME,
   STOP_JAM,
 } from '../../packages/core/src/index.ts';
+import { CYCLES_PER_FRAME } from '../machine-helpers.ts';
 
-const CYCLES_PER_FRAME = 312 * 63; // the 6569's lines times its cycles per line (docs/lookups/vic-cycles.ts)
 const JAM = 0x02; // a JAM opcode (docs/lookups/opcodes.ts)
 const PROGRAM = 0x1000;
 // LDA #$2A; STA $D7FF; JMP $1005: writes $2A to the debug cartridge, then loops on its own JMP.

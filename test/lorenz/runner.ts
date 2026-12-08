@@ -7,7 +7,7 @@
 // when a check failed (docs/references/lorenz-suite.md, "The programs in src/").
 
 import { NO_DEBUG_EXIT, type RomSet, STOP_DEBUG_CART, STOP_JAM } from '../../packages/core/src/index.ts';
-import { bootToReady, machineOn, press, screen } from '../machine-helpers.ts';
+import { bootToReady, EARLY_STOPS, machineOn, press, screen } from '../machine-helpers.ts';
 
 /** The address every program of the suite loads at (docs/references/lorenz-suite.md). */
 export const LORENZ_LOAD_ADDRESS = 0x0801;
@@ -37,7 +37,10 @@ export interface LorenzRun {
 export function runLorenz(roms: RomSet, prg: Uint8Array, limit: number = LORENZ_CYCLE_LIMIT): LorenzRun {
   if (prg.length < 3) throw new RangeError(`a PRG of ${prg.length} bytes holds no program`);
   const load = (prg[0] ?? 0) | ((prg[1] ?? 0) << 8);
-  if (load !== LORENZ_LOAD_ADDRESS) throw new RangeError(`the PRG loads at $${load.toString(16)}, not at $0801`);
+  if (load !== LORENZ_LOAD_ADDRESS)
+    throw new RangeError(
+      `the PRG loads at $${load.toString(16)}, not at $${LORENZ_LOAD_ADDRESS.toString(16).padStart(4, '0')}`,
+    );
   const m = machineOn(roms);
   bootToReady(m);
   m.poke(load, prg.subarray(2));
@@ -47,7 +50,7 @@ export function runLorenz(roms: RomSet, prg: Uint8Array, limit: number = LORENZ_
   press(m, 'N');
   const start = m.cycle;
   let stop = press(m, 'RETURN');
-  while (stop === 0 && m.cycle - start < limit) stop = m.run(limit - (m.cycle - start)) & (STOP_DEBUG_CART | STOP_JAM);
+  while (stop === 0 && m.cycle - start < limit) stop = m.run(limit - (m.cycle - start)) & EARLY_STOPS;
   const ended: LorenzEnd = (stop & STOP_DEBUG_CART) !== 0 ? 'exit' : (stop & STOP_JAM) !== 0 ? 'jam' : 'limit';
   return { exit: ended === 'exit' ? m.debugExit : NO_DEBUG_EXIT, ended, cycles: m.cycle - start, screen: screen(m) };
 }
