@@ -1,0 +1,68 @@
+name: ROM tests
+
+# The tests that need Commodore's ROMs, in a workflow of the project's own so the template's ci.yml stays as the
+# template merges it (ADR-1011, decisions 4 to 6). The job decodes the four C64_ROM_* secrets, each one image as base64,
+# into a folder under the runner's temporary folder with tools/decode-roms.mjs, points C64_ROMS at it, and runs every
+# test whose name holds "(needs C64_ROMS)". Where a secret is missing, as in a fork's or Dependabot's pull request, it
+# skips the tests with a notice and passes. No ROM image is committed or cached.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request or a topic branch cancels the run it supersedes; a run for a default-branch commit is
+# never cancelled.
+concurrency:
+  group: roms-${{ github.ref }}-${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.sha || 'latest' }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+jobs:
+  roms:
+    name: ROM tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Decode the ROM secrets
+        id: roms
+        env:
+          C64_ROM_KERNAL: ${{ secrets.C64_ROM_KERNAL }}
+          C64_ROM_BASIC: ${{ secrets.C64_ROM_BASIC }}
+          C64_ROM_CHARGEN: ${{ secrets.C64_ROM_CHARGEN }}
+          C64_ROM_1541: ${{ secrets.C64_ROM_1541 }}
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP 'c64-roms'
+          node tools/decode-roms.mjs --out $folder
+          if ($LASTEXITCODE -eq 3) {
+            "::notice title=ROM tests skipped::A C64_ROM_* secret is missing, so the tests that need Commodore's ROMs are skipped (ADR-1011)."
+            exit 0
+          }
+          if ($LASTEXITCODE) { exit 1 }
+          "C64_ROMS=$folder" >> $env:GITHUB_ENV
+          'present=true' >> $env:GITHUB_OUTPUT
+      # Installs the pnpm version package.json's packageManager field names (ADR-0202).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.roms.outputs.present == 'true'
+      - name: Install dependencies
+        if: steps.roms.outputs.present == 'true'
+        run: pnpm install --frozen-lockfile
+      # ROMS_REQUIRED fails a ROM test that finds C64_ROMS unset instead of skipping it. The verbose reporter, with
+      # console output on, prints each image's part number, or its SHA-1 when the table of known dumps lacks it.
+      - name: Test on Commodore's ROMs
+        if: steps.roms.outputs.present == 'true'
+        env:
+          ROMS_REQUIRED: "1"
+        run: pnpm exec vitest run -t "needs C64_ROMS" --reporter=verbose --silent=false
