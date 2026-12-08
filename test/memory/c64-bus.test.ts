@@ -114,12 +114,25 @@ describe('C64Bus', () => {
   it('reads lastPhi1 and ignores writes where nothing is wired yet', () => {
     const { bus, vic } = createBusRig();
     vic.lastPhi1 = 0xa5;
-    for (const address of [0xd400, 0xd7ff, 0xdc00, 0xdd0d, 0xde00, 0xdfff]) {
+    for (const address of [0xd400, 0xd7ff, 0xdd0d, 0xde00, 0xdfff]) {
       bus.ram[address] = RAM_BYTE;
       bus.write(address, 0x77);
       expect(bus.ram[address]).toBe(RAM_BYTE);
       expect(bus.read(address)).toBe(0xa5);
     }
+  });
+
+  it('maps CIA 1 into $DC00-$DCFF, its registers repeating every 16 bytes', () => {
+    const { bus, cia1 } = createBusRig();
+    bus.ram[0xdc03] = RAM_BYTE;
+    bus.write(0xdc03, 0x5a);
+    expect(cia1.ddrb).toBe(0x5a);
+    expect(bus.ram[0xdc03]).toBe(RAM_BYTE);
+    expect(bus.read(0xdc03)).toBe(0x5a);
+    expect(bus.read(0xdc13)).toBe(0x5a);
+    expect(bus.read(0xdcf3)).toBe(0x5a);
+    bus.write(0xdcf4, 0x21);
+    expect(cia1.latchA).toBe(0xff21);
   });
 
   it('reads lastPhi1 at the open addresses of Ultimax', () => {

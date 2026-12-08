@@ -10,6 +10,7 @@
 // VirtualC64: Copyright (C) Dirk W. Hoffmann. www.dirkwhoffmann.de
 // Those files are dual-licensed, GPL-3.0-or-later OR MPL-2.0, and are used under GPL-3.0-or-later (ADR-1009).
 
+import { type Cia, REGISTER_MASK } from '../cia/cia.ts';
 import type { Clock } from '../clock/clock.ts';
 import type { Bus } from '../cpu/bus.ts';
 import { checkBlock } from '../state/block.ts';
@@ -72,6 +73,7 @@ const NO_CARTRIDGE = 0;
 const VIC_REGISTERS = 0x3f; // "the registers repeat every 64 bytes" (docs/designs/vic-ii.md section 1)
 const COLOR_RAM_ADDRESS = 0x3ff;
 const COLOR_BITS = 0x0f;
+const CIA1_PAGE = 0xc; // $DC00-$DCFF: CIA 1, its registers repeating every 16 bytes (virtualc64-memory.md)
 const VIC_ADDRESS = 0x3fff; // the VIC-II's 14-bit address
 // C64::random of the oracle, which fills colour RAM at power-on.
 const LCG_A = 1664525;
@@ -97,6 +99,7 @@ export class C64Bus implements Bus, VicMemory {
   private readonly clock: Clock;
   private readonly u8: Uint8Array;
   private vic!: Vic;
+  private cia1!: Cia;
   private mapBase = 0; // the configuration's number times 16: its row of BANK_MAP
   private ultimax = 0; // 1 when EXROM is high and GAME low
   private vicBase = 0; // the VIC-II's bank times 16 KB
@@ -115,6 +118,11 @@ export class C64Bus implements Bus, VicMemory {
   /** Gives the bus the VIC-II whose registers fill `$D000-$D3FF` and whose `lastPhi1` is the open bus. */
   attachVic(vic: Vic): void {
     this.vic = vic;
+  }
+
+  /** Gives the bus CIA 1, whose registers fill `$DC00-$DCFF`. */
+  attachCia1(cia: Cia): void {
+    this.cia1 = cia;
   }
 
   /** Copies the three images into `rom`; throws a `RangeError` naming an image of the wrong size. */
@@ -305,14 +313,16 @@ export class C64Bus implements Bus, VicMemory {
     if (chip >= 8 && chip < 12) {
       return (this.colorRam[a & COLOR_RAM_ADDRESS]! & COLOR_BITS) | (this.vic.lastPhi1 & ~COLOR_BITS & 0xff);
     }
-    return this.vic.lastPhi1; // the SID, CIA 1, CIA 2, I/O 1 and I/O 2 until their stories wire them
+    if (chip === CIA1_PAGE) return this.cia1.read(a & REGISTER_MASK);
+    return this.vic.lastPhi1; // the SID, CIA 2, I/O 1 and I/O 2 until their stories wire them
   }
 
   private writeIo(a: number, v: number): void {
     const chip = (a >>> 8) & 0xf;
     if (chip < 4) this.vic.write(a & VIC_REGISTERS, v);
     else if (chip >= 8 && chip < 12) this.colorRam[a & COLOR_RAM_ADDRESS] = v & COLOR_BITS;
-    // The SID, CIA 1, CIA 2, I/O 1 and I/O 2 take no write until their stories wire them.
+    else if (chip === CIA1_PAGE) this.cia1.write(a & REGISTER_MASK, v);
+    // The SID, CIA 2, I/O 1 and I/O 2 take no write until their stories wire them.
   }
 
   private updateBanking(): void {
