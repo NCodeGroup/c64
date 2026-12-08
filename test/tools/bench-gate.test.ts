@@ -28,7 +28,14 @@ function standard(normalized: number, worst = 0.5) {
 }
 
 function benchResult(pal: number, ntsc: number, worst = 0.5) {
-  return { v: 1, workload: 'bench/cpu.start.json', runs: 3, pal: standard(pal, worst), ntsc: standard(ntsc, worst) };
+  return {
+    v: 1,
+    workload: 'bench/cpu.start.json',
+    runs: 3,
+    machine: { platform: 'linux', arch: 'arm64', imageOS: 'ubuntu26', cpu: 'Neoverse-N2', node: 'v26.13.1' },
+    pal: standard(pal, worst),
+    ntsc: standard(ntsc, worst),
+  };
 }
 
 function onMachine(value: object, cpu: string, arch = 'x64') {
@@ -159,13 +166,37 @@ describe('tools/bench-gate.mjs', () => {
   });
 
   it('compares no figures across architectures', () => {
-    const baseline = write(onMachine(benchResult(0.5, 0.5), 'unknown', 'x64'));
+    const baseline = write(onMachine(benchResult(0.5, 0.5), 'Neoverse-N2', 'x64'));
+    const result = write(onMachine(benchResult(0.5, 0.5), 'Neoverse-N2', 'arm64'));
+
+    const run1 = run(['--baseline', baseline, '--result', result]);
+
+    expect(run1.status).toBe(1);
+    expect(run1.stdout).toContain('was measured on arm64 Neoverse-N2, and the baseline on x64 Neoverse-N2');
+  });
+
+  it("refuses a result that doesn't name its CPU model", () => {
+    const baseline = write(benchResult(0.5, 0.5));
     const result = write(onMachine(benchResult(0.5, 0.5), 'unknown', 'arm64'));
 
     const run1 = run(['--baseline', baseline, '--result', result]);
 
     expect(run1.status).toBe(1);
-    expect(run1.stdout).toContain('was measured on arm64 unknown, and the baseline on x64 unknown');
+    expect(run1.stdout).toContain("doesn't name its CPU model");
+    expect(run1.stdout).not.toContain('--- baseline begin ---');
+  });
+
+  it("prints the result to record when the baseline doesn't name its CPU model", () => {
+    const baseline = write(onMachine(benchResult(0.5, 0.5), 'unknown', 'arm64'));
+    const value = benchResult(0.5, 0.5);
+    const result = write(value);
+
+    const run1 = run(['--baseline', baseline, '--result', result]);
+
+    expect(run1.status).toBe(1);
+    expect(run1.stdout).toContain("doesn't name its CPU model");
+    const between = run1.stdout.split('--- baseline begin ---\n')[1]?.split('\n--- baseline end ---')[0];
+    expect(JSON.parse(between ?? '')).toEqual(value);
   });
 
   it('gates a regression measured on the CPU model of the baseline', () => {

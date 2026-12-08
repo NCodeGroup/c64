@@ -7,8 +7,8 @@
 // alone, the machine.arch and machine.cpu of both files, because the calibration loop doesn't cancel the difference
 // between CPU models (docs/designs/emulator-design.md, section 12).
 // Usage: node tools/bench-gate.mjs --baseline <file> --result <file>
-// Exit code: 0 when no standard regressed, 1 on a regression above 10%, a missing baseline or a baseline from another
-// CPU model, 2 on a usage error or a malformed file.
+// Exit code: 0 when no standard regressed, 1 on a regression above 10%, a missing baseline, a baseline from another
+// CPU model or a file that doesn't name its CPU model, 2 on a usage error or a malformed file.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -44,6 +44,12 @@ function load(path, label) {
 /** The hardware a benchmark file was measured on, `<arch> <cpu>` from its `machine`, each `unknown` when missing. */
 function hardware(value) {
   return `${value.machine?.arch ?? 'unknown'} ${value.machine?.cpu ?? 'unknown'}`;
+}
+
+/** Whether a benchmark file names its CPU model: a `machine.cpu` that is a non-empty string other than `unknown`. */
+function knownModel(value) {
+  const cpu = value.machine?.cpu;
+  return typeof cpu === 'string' && cpu !== '' && cpu !== 'unknown';
 }
 
 /** Prints a result between the markers that design section 12 says to commit unchanged as the baseline. */
@@ -89,6 +95,18 @@ function main(args) {
 
   const baseline = load(baselinePath, baselineArg);
   if (baseline.error !== undefined) return baseline.error;
+
+  if (!knownModel(result.value)) {
+    console.log(`${resultArg} doesn't name its CPU model, so no figures are compared.`);
+    return 1;
+  }
+  if (!knownModel(baseline.value)) {
+    console.log(
+      `${baselineArg} doesn't name its CPU model, so no figures are compared. Record this run as the baseline: commit the JSON between the markers as ${baselineArg}.`,
+    );
+    printToRecord(result.value);
+    return 1;
+  }
 
   const measuredOn = hardware(result.value);
   const recordedOn = hardware(baseline.value);
