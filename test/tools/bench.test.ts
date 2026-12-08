@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,10 +53,34 @@ describe('tools/bench.mjs', () => {
     expect(JSON.parse(result.stdout).runs).toBe(3);
   });
 
-  it.each([['--runs', '0'], ['--frames', 'x'], ['--bogus']])('exits 2 on a usage error: %s', (...args) => {
-    const result = run(args);
+  it('exits 1 when the workload jams', () => {
+    const workload = join(dir, 'jam.start.json');
+    writeFileSync(
+      workload,
+      JSON.stringify({
+        v: 1,
+        scope: 'cpu',
+        columns: ['bus', 'cpu'],
+        ram: { pattern: 'blocks', period: 2, first: 0, second: 0 },
+        vector: 512,
+        inject: [{ cycle: 0, address: 512, bytes: [2] }],
+        stop: { cycles: 100 },
+      }),
+    );
 
-    expect(result.status).toBe(2);
-    expect(result.stderr).toContain('bench:');
+    const result = run(['--workload', workload, '--frames', '1', '--runs', '1']);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('the workload jammed');
   });
+
+  it.each([['--runs', '0'], ['--frames', 'x'], ['--workload'], ['--bogus']])(
+    'exits 2 on a usage error: %s',
+    (...args) => {
+      const result = run(args);
+
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain('bench:');
+    },
+  );
 });

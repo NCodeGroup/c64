@@ -5,12 +5,12 @@
 // seconds of PAL and of NTSC, one `runPlain` call per frame. Each run also times a fixed calibration loop, so the
 // result can be normalized by the machine's speed (ADR-1015, docs/decisions/1015-a-benchmark-gates-the-average-frame-
 // time.md; docs/designs/emulator-design.md, section 12). Each standard reports its median run by avg / calibrationMs.
-// Usage: node tools/bench.mjs [--out <file>] [--frames <n>] [--runs <n>]
+// Usage: node tools/bench.mjs [--out <file>] [--frames <n>] [--runs <n>] [--workload <file>]
 // Exit code: 0 after the measurement, 1 when the workload jams, 2 on a usage error.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { VIC_GEOMETRY } from '../docs/lookups/vic-cycles.ts';
 import { CpuMachine } from '../packages/core/src/headless/cpu-machine.ts';
@@ -73,6 +73,7 @@ function measure(start, cyclesPerFrame, frames) {
 
 function main(args) {
   let outArg = '';
+  let workloadArg;
   let framesArg;
   let runs = DEFAULT_RUNS;
   for (let i = 0; i < args.length; i++) {
@@ -81,6 +82,10 @@ function main(args) {
       const value = args[++i];
       if (value === undefined) return fail('--out needs a file');
       outArg = value;
+    } else if (arg === '--workload') {
+      const value = args[++i];
+      if (value === undefined) return fail('--workload needs a file');
+      workloadArg = value;
     } else if (arg === '--frames') {
       const value = args[++i];
       if (value === undefined) return fail('--frames needs a number');
@@ -99,9 +104,10 @@ function main(args) {
     }
   }
 
+  const workloadPath = workloadArg === undefined ? join(ROOT, WORKLOAD) : resolve(process.cwd(), workloadArg);
   const start = parseStartState(
-    readFileSync(join(ROOT, WORKLOAD), 'utf8'),
-    (p) => new Uint8Array(readFileSync(resolve(ROOT, 'bench', p))),
+    readFileSync(workloadPath, 'utf8'),
+    (p) => new Uint8Array(readFileSync(resolve(dirname(workloadPath), p))),
   );
 
   let calibrationChecksum = 0;
@@ -139,7 +145,7 @@ function main(args) {
   };
   const result = {
     v: 1,
-    workload: WORKLOAD,
+    workload: workloadArg ?? WORKLOAD,
     runs,
     calibrationChecksum,
     machine: {
