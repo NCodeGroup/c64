@@ -103,6 +103,11 @@ describe('parseStartState', () => {
     ]);
   });
 
+  it('rejects an injection whose file is empty', () => {
+    const text = state({ inject: [{ cycle: 0, address: 0, file: 'empty.bin' }] });
+    expect(() => parseStartState(text, load)).toThrow(/inject\[0\]\.file: must hold at least 1 byte/);
+  });
+
   const bad: readonly [field: string, text: string][] = [
     ['JSON', '{'],
     ['\\(root\\)', '[]'],

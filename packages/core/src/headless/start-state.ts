@@ -79,6 +79,7 @@ function parseInjection(raw: unknown, index: number, load: (path: string) => Uin
   if (hasFile) {
     if (typeof raw.file !== 'string' || raw.file === '') return fail(`${name}.file`, 'must be a non-empty string');
     const image = load(raw.file);
+    if (image.length === 0) return fail(`${name}.file`, 'must hold at least 1 byte');
     let skip = 0;
     if (raw.skip !== undefined) {
       if (!isIntegerIn(raw.skip, 0, image.length - 1)) {
