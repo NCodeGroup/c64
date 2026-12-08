@@ -20,6 +20,9 @@ import type { TraceSink } from './trace-writer.ts';
 /** The program counter stayed on one address (`"pcLoop": true`); `STOP_BUDGET` is 1 and the other `STOP_*` bits are 2 to 32. */
 export const STOP_PC_LOOP = 64;
 
+// The cycle of the first opcode fetch: in cycles 0 and 1, reset's vector reads, pc0 is still 0.
+const FIRST_FETCH_CYCLE = 2;
+
 function checkBudget(maxCycles: number, name: string): void {
   if (!Number.isSafeInteger(maxCycles) || maxCycles < 0)
     throw new RangeError(`${name}(${maxCycles}): not a cycle count`);
@@ -104,8 +107,7 @@ export class CpuMachine implements EventHandler {
       if (c >= clock.nextDue) clock.runDue(c);
       cpu.cycle();
       clock.cycle = c + 1;
-      // Tested from cycle 2, the first opcode fetch: in cycles 0 and 1, reset's vector reads, pc0 is still 0.
-      if (pcLoop && cpu.state === FETCH && cpu.pc === cpu.pc0 && c > 1) {
+      if (pcLoop && cpu.state === FETCH && cpu.pc === cpu.pc0 && c >= FIRST_FETCH_CYCLE) {
         stop = STOP_PC_LOOP;
         break;
       }
@@ -128,7 +130,7 @@ export class CpuMachine implements EventHandler {
       cpu.cycle();
       writer.cycle(c, cpu, lines);
       clock.cycle = c + 1;
-      if (pcLoop && cpu.state === FETCH && cpu.pc === cpu.pc0 && c > 1) {
+      if (pcLoop && cpu.state === FETCH && cpu.pc === cpu.pc0 && c >= FIRST_FETCH_CYCLE) {
         stop = STOP_PC_LOOP;
         break;
       }
