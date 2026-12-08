@@ -115,7 +115,7 @@ describe('compileVicTable', () => {
     const bad = (patch: Record<string, unknown>): VicCycle[] => [{ ...good, ...patch } as VicCycle];
 
     it('a wrong cycle number', () => {
-      expect(() => T.compileVicTable(bad({ cycle: 2 }))).toThrow(/cycle/);
+      expect(() => T.compileVicTable(bad({ cycle: 2 }))).toThrow(/the cycle number is not 1/);
     });
     it('an unknown first phase', () => {
       expect(() => T.compileVicTable(bad({ phi1: 'x' }))).toThrow(/phi1/);
@@ -131,6 +131,12 @@ describe('compileVicTable', () => {
     });
     it('a pointer without its pair', () => {
       expect(() => T.compileVicTable(bad({ phi1: 'p3', phi2: '-' }))).toThrow(/paired/);
+    });
+    it('an unknown second phase', () => {
+      expect(() => T.compileVicTable(bad({ phi2: 'x' }))).toThrow(/phi2 'x' is not one the table encodes/);
+    });
+    it('a sprite data access without its pair', () => {
+      expect(() => T.compileVicTable(bad({ phi1: 's3.1', phi2: '-' }))).toThrow(/paired/);
     });
     it('a sprite 8 in baSprites', () => {
       expect(() => T.compileVicTable(bad({ baSprites: [8] }))).toThrow(/baSprites/);
