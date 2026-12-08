@@ -81,4 +81,4 @@ LORAM/HIRAM/CHAREN: `mem_config = ((~pport.dir | pport.data) & 0x7) | (exrom << 
 ## Open items
 
 - Hardware-measured polarity and exact drift time of floating bits: UNCONFIRMED (only emulator-author calibration found).
-- Value of `$01` immediately after reset on the hardware: UNCONFIRMED. The oracle reads `$17`, with every line an input ([virtualc64-memory.md](virtualc64-memory.md)), and the emulator takes its value ([the CPU's design](../designs/cpu.md), section 8).
+- Value of `$01` immediately after reset on the hardware: UNCONFIRMED. The oracle reads `$17`, with every line an input ([virtualc64-memory.md](virtualc64-memory.md)), and the emulator takes its value ([the CPU's design](../designs/cpu.md), section 8). VirtualC64's soft reset zeroes the data register, while its power-on sets it to `$FF` ([virtualc64-memory.md](virtualc64-memory.md)), and `C64Bus.reset()` and `C64Bus.powerOn()` in `packages/core/src/memory/c64-bus.ts` do the same.
