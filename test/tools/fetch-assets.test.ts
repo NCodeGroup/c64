@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { ROM_SIZES } from '../../docs/lookups/roms.ts';
 
 const SCRIPT = fileURLToPath(new URL('../../tools/fetch-assets.mjs', import.meta.url));
 
@@ -230,5 +231,49 @@ describe('tools/fetch-assets.mjs downloads and checks files', () => {
     expect(result.stdout).toContain('assets: 0 cached, 1 downloaded, 0 failed');
     expect(existsSync(join(OUT, 'roms', 'second.bin'))).toBe(true);
     expect(existsSync(join(OUT, 'roms', 'good.bin'))).toBe(false);
+  });
+});
+
+describe('packages/web/assets.lock.json', () => {
+  const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+  const LOCK = join(ROOT, 'packages', 'web', 'assets.lock.json');
+  const lock = JSON.parse(readFileSync(LOCK, 'utf8')) as { assets: Record<string, unknown>[] };
+  const OPEN_ROMS = 'https://raw.githubusercontent.com/MEGA65/open-roms/ad178dbe4d48cd6a317737a8e0e7e662f7e33d32/';
+  const LGPL = 'LGPL-3.0-or-later';
+
+  it("pins the Open ROMs' generic set and their licence files at ADR-1012's commit", () => {
+    expect(lock.assets.map((asset) => [asset.id, asset.url, asset.size, asset.license, asset.path])).toEqual([
+      [
+        'open-roms-kernal',
+        `${OPEN_ROMS}bin/kernal_generic.rom`,
+        ROM_SIZES.kernal,
+        LGPL,
+        'roms/open-roms/kernal_generic.rom',
+      ],
+      [
+        'open-roms-basic',
+        `${OPEN_ROMS}bin/basic_generic.rom`,
+        ROM_SIZES.basic,
+        LGPL,
+        'roms/open-roms/basic_generic.rom',
+      ],
+      [
+        'open-roms-chargen',
+        `${OPEN_ROMS}bin/chargen_openroms.rom`,
+        ROM_SIZES.chargen,
+        LGPL,
+        'roms/open-roms/chargen_openroms.rom',
+      ],
+      ['open-roms-license', `${OPEN_ROMS}LICENSE`, 2162, LGPL, 'roms/open-roms/LICENSE'],
+      ['open-roms-copying', `${OPEN_ROMS}COPYING`, 35150, LGPL, 'roms/open-roms/COPYING'],
+      ['open-roms-copying-lesser', `${OPEN_ROMS}COPYING.LESSER`, 7653, LGPL, 'roms/open-roms/COPYING.LESSER'],
+    ]);
+  });
+
+  it('lists only paths that Git ignores', () => {
+    for (const asset of lock.assets) {
+      const result = spawnSync('git', ['check-ignore', '-q', `packages/web/public/${asset.path}`], { cwd: ROOT });
+      expect(result.status, String(asset.path)).toBe(0);
+    }
   });
 });
