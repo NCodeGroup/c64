@@ -77,7 +77,6 @@ two alone. The points where the sources differ in wording, or where a summary ma
 | `vic-cycles.ts` | **The 6567R8's sprite accesses.** The table follows VICE: sprite 0's pointer in cycle 59 and sprite 3's in cycle 65, with an idle access in cycle 10. Bauer's shortened 6567R8 diagram, as [vic-ii-bauer.md](../references/vic-ii-bauer.md) prints it, puts sprite 0's pointer in cycle 60 and sprite 3's in cycle 1, one cycle later. The 6569 and 6567R56A rows agree with Bauer's diagrams | E5's 6567R8 story: VICE's `VICII/spritedma` and its neighbours on that model, and the oracle |
 | `vic-cycles.ts` | That the 8565 uses the 6569's table | E5, VICE's VIC-II test programs on the 8565 |
 | `vic-cycles.ts` | The 6567R8's `x` is `$184` in both cycle 62 and cycle 63, as the summary's table has it | E5's 6567R8 story |
-| `keyboard.ts` | The order of the PB columns has one source, C64-Wiki | E2's keyboard story: on the user's KERNAL, each matrix position pressed in turn puts the expected character on the screen |
 | `keyboard.ts` | The characters the C64 types with SHIFT, which `SYMBOLIC_KEY_MAP` uses, are in no summary | E4's input story: the same test through the symbolic map |
 | `palettes.ts` | The terms under which the values may be shipped are stated by none of Colodore, Pepto and VICE | A licence question, in [the index of sources](../references.md); `NOTICE.md` credits all three |
 | `palettes.ts` | `pepto-ntsc.vpl` prints some values unpadded; the summary read `42 38 0` as `42`, `38`, `00` | E3's presenter story compares the file at VICE's tag |

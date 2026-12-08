@@ -5,8 +5,8 @@
 //
 // Sources, each summarized in docs/references/:
 // - c64-keyboard-matrix.md: the matrix table from C64-Wiki "Keyboard", https://www.c64-wiki.com/wiki/Keyboard. The
-//   summary marks the order of the PB columns UNCONFIRMED against a second source; docs/lookups/README.md says which
-//   test settles it. RESTORE is on the NMI line and SHIFT LOCK on LEFT SHIFT's wire, so neither has a position.
+//   order of the PB columns is confirmed by test/core/boot.test.ts, which types each key that prints a character through
+//   it on Commodore's KERNAL. RESTORE is on the NMI line and SHIFT LOCK on LEFT SHIFT's wire, so neither has a position.
 // - The positional and symbolic maps are this project's own choice, not a fact about the hardware. The keys the
 //   C64 prints with SHIFT, which the symbolic map relies on, are in no summary: UNCONFIRMED until the input story
 //   types each one through the KERNAL.
