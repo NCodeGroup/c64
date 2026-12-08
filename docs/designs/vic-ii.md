@@ -1,6 +1,6 @@
 # Design: the VIC-II
 
-- **Status:** In progress (phase 1 of 3)
+- **Status:** In progress (phase 2 of 3)
 - **Date:** 2026-12-08
 - **Issue:** [#45](https://github.com/NCodeGroup/c64/issues/45), the kickoff of the epic E2,
   [#5](https://github.com/NCodeGroup/c64/issues/5), in [ROADMAP.md](../../ROADMAP.md)
@@ -41,7 +41,7 @@ The central decisions:
    changes nothing in the VIC-II.
 9. [D9](#d9-a-mark-has-no-phase): a mark of the lookup has no phase: it is applied in the step of its cycle, or in
    the write that lands in its cycle.
-10. [D10](#d10-the-vic-block-is-96-bytes-at-layout-version-1): the `VIC ` block is 96 bytes at layout version 1.
+10. [D10](#d10-the-vic-block-lays-out-only-what-is-built): the `VIC ` block lays out only what is built.
 
 ## Goals and Non-Goals
 
@@ -585,7 +585,7 @@ Options: keep VICE's half-cycle for each mark; give each mark Bauer's phase; app
 Chosen: the one step, with write marks tested in `write()`. Section 5 has the reasons. This settles the row of
 [the lookups' README](../lookups/README.md) that left the marks' phase open.
 
-### D10. The VIC block is 96 bytes at layout version 1
+### D10. The VIC block lays out only what is built
 
 Options: keep the sketch of 1,024 bytes and fill it as phases land; lay out only what is built.
 
@@ -606,10 +606,11 @@ test or comparison that confirms or overturns it. VICE's test programs are named
 | Q4  | What the reset line does to the VIC-II                                                                                                                                                                                                             | Nothing (section 12)                                                     | The story of the whole-machine oracle: a comparison across a reset                                                                     |
 | Q5  | The line and cycle of the VIC-II at the trace's cycle 0                                                                                                                                                                                            | Cycle 1 of line 0 at power-on (section 12)                               | The story of the whole-machine oracle, which sets the offset and records it ([the CPU's design](cpu.md), D8)                           |
 | Q6  | Whether the `SprExp` test of cycle 56 sees a write to `$D017` of the same cycle: Bauer says "in the second phase of cycle 56"                                                                                                                      | Open; a step mark until then (section 5)                                 | [#6]'s kickoff, from the oracle's `cycle56` and VICE's `VICII/spritedma`                                                               |
-| Q7  | The nibble a c-access reads before the VIC-II holds the bus: Bauer's "the lower 4 bits of the opcode after the access to $d011", which both emulators take from RAM at the program counter                                                         | The oracle's (section 14)                                                | The display unit's story; VICE's `VICII/dentest` and its neighbours in [#6]                                                            |
+| Q7  | The nibble a c-access reads before the VIC-II holds the bus: Bauer's "the lower 4 bits of the opcode after the access to $d011", which both emulators take from RAM at the program counter                                                         | The oracle's (section 14)                                                | VICE's `VICII/colorfetchbug`, by screenshot, in [#6]: its readme says a real C64 shows colour RAM's colours on lines whose bad line starts after cycle 14 ([vice-testprogs.md](../references/vice-testprogs.md))                                                            |
 | Q8  | The light pen: `$D013`, `$D014`, ILP and the trigger through CIA 1                                                                                                                                                                                 | Reads 0, never triggers                                                  | A story of [#6]; VICE's `VICII/lp-trigger`                                                                                             |
 | Q9  | Whether an open-bus read in the oracle returns its `dataBusPhi1`                                                                                                                                                                                   | `lastPhi1` (section 9)                                                   | Settled: the oracle's `Memory.cpp` reads it ([virtualc64-memory.md](../references/virtualc64-memory.md))                               |
 | Q10 | The 8565's and the NTSC chips' differences: the counter's reset line, the tables' sprite cycles                                                                                                                                                    | The 6569 only                                                            | E5 ([the lookups' README](../lookups/README.md))                                                                                       |
+| Q11 | Whether the g-access in the cycle after a write that changes BMM reads the written BMM: the oracle's `gAccessAddr65x` reads the written and the delayed BMM together there, and mixes the two addresses when the new one is in the character ROM | The written value, by D3 (section 14) | [#6]'s kickoff, which builds the register pipeline of section 11; VICE's `VICII/split-tests/modesplit`, which the oracle names ([virtualc64-vicii.md](../references/virtualc64-vicii.md)) |
 
 ## Rollout and Phases
 
