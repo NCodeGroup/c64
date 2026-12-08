@@ -1,6 +1,6 @@
 # 1015. A benchmark gates the average frame time
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1023)
 - **Date:** 2026-12-06
 - **Deciders:** Marcin Polewski
 

@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const SCRIPT = fileURLToPath(new URL('../../tools/bench.mjs', import.meta.url));
 
 const dir = mkdtempSync(join(tmpdir(), 'c64-bench-'));
@@ -32,7 +33,7 @@ describe('tools/bench.mjs', () => {
     expect(printed.v).toBe(1);
     expect(printed.workload).toBe('bench/cpu.start.json');
     expect(printed.runs).toBe(1);
-    expect(printed.calibrationChecksum).toBe(2071658803);
+    expect(Object.keys(printed)).toEqual(['v', 'workload', 'runs', 'machine', 'pal', 'ntsc']);
     expect(printed.pal.frames).toBe(2);
     expect(printed.pal.cyclesPerFrame).toBe(19656);
     expect(printed.ntsc.frames).toBe(2);
@@ -40,8 +41,7 @@ describe('tools/bench.mjs', () => {
     for (const standard of [printed.pal, printed.ntsc]) {
       expect(standard.avgMsPerFrame).toBeGreaterThan(0);
       expect(standard.worstMsPerFrame).toBeGreaterThan(0);
-      expect(standard.calibrationMs).toBeGreaterThan(0);
-      expect(standard.normalized).toBeGreaterThan(0);
+      expect(Object.keys(standard)).toEqual(['frames', 'cyclesPerFrame', 'avgMsPerFrame', 'worstMsPerFrame']);
       expect(standard.worstMsPerFrame).toBeGreaterThanOrEqual(standard.avgMsPerFrame);
     }
   });
@@ -74,7 +74,23 @@ describe('tools/bench.mjs', () => {
     expect(result.stderr).toContain('the workload jammed');
   });
 
-  it.each([['--runs', '0'], ['--frames', 'x'], ['--workload'], ['--bogus']])(
+  it('measures the core of the checkout --core names', () => {
+    const result = run(['--core', ROOT, '--frames', '2', '--runs', '1']);
+
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout).pal.avgMsPerFrame).toBeGreaterThan(0);
+  });
+
+  it('exits 3 when the folder --core names holds no core', () => {
+    mkdirSync(join(dir, 'empty'));
+
+    const result = run(['--core', join(dir, 'empty'), '--frames', '1', '--runs', '1']);
+
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain('cannot load the core at');
+  });
+
+  it.each([['--runs', '0'], ['--frames', 'x'], ['--workload'], ['--core'], ['--bogus']])(
     'exits 2 on a usage error: %s',
     (...args) => {
       const result = run(args);
