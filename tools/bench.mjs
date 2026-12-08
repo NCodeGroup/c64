@@ -1,23 +1,26 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Measures the frame time of the 6510 alone on the committed workload, bench/cpu.start.json, with tracing off: 60
-// seconds of PAL and of NTSC, one `runPlain` call per frame; each standard reports the run whose average is the median.
-// `--core <folder>` measures the core of another checkout of the repository with this file's workload, frame counts and
-// timing loop, which is how tools/bench-compare.mjs measures a commit's base (ADR-1015, docs/decisions/1015-a-benchmark-
-// gates-the-average-frame-time.md, item 1, and ADR-1023; docs/designs/emulator-design.md, section 12).
-// Usage: node tools/bench.mjs [--out <file>] [--frames <n>] [--runs <n>] [--workload <file>] [--core <folder>]
-// Exit code: 0 after the measurement, 1 when the workload jams, 2 on a usage error, 3 when the core at --core can't be
-// loaded.
+// Measures the frame time of the whole machine, with tracing off, on its workload: the Open ROMs from power-on, which
+// boot to their start screen and blink its cursor, with the VIC-II's bad lines and CIA 1's interrupts. 60 seconds of
+// PAL and of NTSC, each frame that standard's cycles; each standard reports the run whose average is the median.
+// `--workload <folder>` runs the images kernal.bin, basic.bin and chargen.bin of a folder instead. `--core <folder>`
+// measures the core of another checkout of the repository with this file's workload, frame counts and timing loop,
+// which is how tools/bench-compare.mjs measures a commit's base (ADR-1015, docs/decisions/1015-a-benchmark-gates-the-
+// average-frame-time.md, item 1, and ADR-1023; docs/designs/emulator-design.md, section 12).
+// Usage: node tools/bench.mjs [--out <file>] [--frames <n>] [--runs <n>] [--workload <folder>] [--core <folder>]
+// Exit code: 0 after the measurement, 1 when the workload jams or its images can't be read, 2 on a usage error, 3 when
+// the core at --core can't be loaded.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { VIC_GEOMETRY } from '../packages/core/src/lookups/vic-cycles.ts';
+import { readOpenRoms } from './roms.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const WORKLOAD = 'bench/cpu.start.json';
+const WORKLOAD = 'open-roms';
 const DEFAULT_RUNS = 3;
 const STANDARDS = [
   { name: 'pal', model: '6569', frames: 3008 },
@@ -25,13 +28,22 @@ const STANDARDS = [
 ];
 
 async function loadCore(root) {
-  const at = (file) => pathToFileURL(join(root, 'packages/core/src/headless', file)).href;
-  const { CpuMachine } = await import(at('cpu-machine.ts'));
-  const { parseStartState } = await import(at('start-state.ts'));
-  if (typeof CpuMachine !== 'function' || typeof parseStartState !== 'function') {
-    throw new Error('it exports no CpuMachine or no parseStartState');
+  const { C64Machine, STOP_JAM } = await import(pathToFileURL(join(root, 'packages/core/src/machine.ts')).href);
+  if (
+    typeof C64Machine !== 'function' ||
+    typeof C64Machine.prototype.setRoms !== 'function' ||
+    typeof C64Machine.prototype.runPlain !== 'function' ||
+    typeof STOP_JAM !== 'number'
+  ) {
+    throw new Error('it exports no C64Machine with setRoms and runPlain, or no STOP_JAM');
   }
-  return { CpuMachine, parseStartState };
+  return { C64Machine, STOP_JAM };
+}
+
+/** The three images of a folder, kernal.bin, basic.bin and chargen.bin. */
+function readWorkload(folder) {
+  const image = (name) => new Uint8Array(readFileSync(join(folder, name)));
+  return { kernal: image('kernal.bin'), basic: image('basic.bin'), chargen: image('chargen.bin') };
 }
 
 function fail(message) {
@@ -48,20 +60,30 @@ function positiveInteger(text) {
   return text !== '' && Number.isSafeInteger(n) && n > 0 ? n : undefined;
 }
 
-/** Runs one standard's frames on a fresh machine; returns undefined when the workload jammed. */
-function measure(CpuMachine, start, cyclesPerFrame, frames) {
-  const machine = new CpuMachine(start);
+/** Runs `cycles` cycles through the frame stops; returns false once the CPU jams. */
+function runCycles(machine, STOP_JAM, cycles) {
+  const end = machine.cycle + cycles;
+  while (machine.cycle < end) {
+    if ((machine.runPlain(end - machine.cycle) & STOP_JAM) !== 0) return false;
+  }
+  return true;
+}
+
+/** Runs one standard's frames on a machine powered on with `roms`; returns undefined when the workload jammed. */
+function measure(core, roms, cyclesPerFrame, frames) {
+  const machine = new core.C64Machine();
+  machine.setRoms(roms);
   machine.powerOn();
   let total = 0;
   let worst = 0;
   for (let i = 0; i < frames; i++) {
     const t0 = performance.now();
-    machine.runPlain(cyclesPerFrame);
+    const ran = runCycles(machine, core.STOP_JAM, cyclesPerFrame);
     const elapsed = performance.now() - t0;
+    if (!ran) return undefined;
     total += elapsed;
     if (elapsed > worst) worst = elapsed;
   }
-  if (machine.cpu.jammed !== 0) return undefined;
   return { avg: total / frames, worst };
 }
 
@@ -79,7 +101,7 @@ async function main(args) {
       outArg = value;
     } else if (arg === '--workload') {
       const value = args[++i];
-      if (value === undefined) return fail('--workload needs a file');
+      if (value === undefined) return fail('--workload needs a folder');
       workloadArg = value;
     } else if (arg === '--core') {
       const value = args[++i];
@@ -113,13 +135,13 @@ async function main(args) {
     );
     return 3;
   }
-  const { CpuMachine, parseStartState } = core;
-
-  const workloadPath = workloadArg === undefined ? join(ROOT, WORKLOAD) : resolve(process.cwd(), workloadArg);
-  const start = parseStartState(
-    readFileSync(workloadPath, 'utf8'),
-    (p) => new Uint8Array(readFileSync(resolve(dirname(workloadPath), p))),
-  );
+  let roms;
+  try {
+    roms = workloadArg === undefined ? readOpenRoms() : readWorkload(resolve(process.cwd(), workloadArg));
+  } catch (error) {
+    console.error(`bench: cannot read the workload: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
 
   const samples = { pal: [], ntsc: [] };
   const geometry = {};
@@ -129,7 +151,7 @@ async function main(args) {
       const cyclesPerFrame = lines * cyclesPerLine;
       const framesToRun = framesArg ?? frames;
       geometry[name] = { frames: framesToRun, cyclesPerFrame };
-      const measured = measure(CpuMachine, start, cyclesPerFrame, framesToRun);
+      const measured = measure(core, roms, cyclesPerFrame, framesToRun);
       if (measured === undefined) {
         console.error('bench: the workload jammed');
         return 1;
