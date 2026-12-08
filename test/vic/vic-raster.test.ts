@@ -183,8 +183,9 @@ describe('Vic raster counter, compare and interrupt', () => {
     runTo(c, 311, 63);
     c.write(0x19, 1);
     c.write(0x11, 0x80);
-    c.write(0x12, 0x37);
     expect(c.irr).toBe(0);
+    c.write(0x12, 0x38);
+    expect(c.irr).toBe(1);
     c.cycle();
     expect(c.line).toBe(0);
     expect(c.lineCycle).toBe(1);

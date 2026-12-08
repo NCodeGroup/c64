@@ -302,10 +302,14 @@ export class Vic {
     this.rasterMatch = match;
   }
 
-  /** The compare a write to `$D011` or `$D012` triggers (docs/designs/vic-ii.md, section 7, "In a write"). */
+  /**
+   * The compare a write to `$D011` or `$D012` triggers (docs/designs/vic-ii.md, section 7, "In a write"). In the last
+   * cycle of every line the oracle compares with the counter plus 1, the frame's last line included, where it is 312
+   * (docs/references/virtualc64-vicii.md).
+   */
   private checkRasterOnWrite(): void {
     if (this.lineCycle !== this.cyclesPerLine) this.checkRaster(this.raster);
-    else if (this.line !== this.linesPerFrame - 1) this.checkRaster(this.raster + 1);
+    else this.checkRaster(this.raster + 1);
   }
 
   read(register: number): number {
