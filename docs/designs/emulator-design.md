@@ -193,9 +193,10 @@ The loop keeps four forms of its own:
 - (d) the time-of-day ticks are the events `TOD1` and `TOD2`, where the oracle increments both at the end of each
   raster line.
 
-The order is read from the oracle's source, and the ten scope `c64` comparisons of section 11.4 hold it, with these four
-forms, over every chip's columns; scope `cpu` runs no chip but the CPU. A VICE test program the order fails overrules
-the oracle, as ADR-1014 says.
+The order is read from the oracle's source, and the ten scope `c64` comparisons of section 11.4 hold it and forms (a)
+and (b) over every chip's columns; forms (c) and (d) are confirmed against the oracle's trace by
+[#29](https://github.com/NCodeGroup/c64/issues/29). Scope `cpu` runs no chip but the CPU. A VICE test program the
+order fails overrules the oracle, as ADR-1014 says.
 
 The VIC-II is called once per cycle and has no hook after the CPU's access. A register write reaches it through
 `write()`, inside the CPU's step, which changes the register state at once; the VIC-II's next step acts on it
@@ -752,11 +753,11 @@ start-state file; `model` is compared when either header has it, and `producer` 
 skipped; 1 a difference; 2 a usage error, a wrong skips file, headers that do not match, or a runner that failed. A
 column is named `<group letter>.<field>`: `b.k`, `b.addr`, `b.data`, `b.lines`, `c.pc`, `c.a`, `c.x`, `c.y`, `c.s`,
 `c.p`, `v.raster`, `v.linecycle`, `v.irqs`, `1.ta`, `1.tb`, `1.icr`, `1.cra`, `1.crb`, the same five for `2`, `p.dir`,
-`p.data`, and `cycle` for the line's number. The report
-names the first differing cycle, one line for each differing column (`b.k: ours r, oracle n`), the 16 lines before it
-from each side, and the two differing lines, then one line for each skip entry that masked a line. The comparison builds
-the oracle by running `fetch.mjs`; when `git`, `cmake` or the C++ compiler is missing it prints
-`trace-compare: skipped: ...` and exits 0, but with `--require-oracle`, or where `CI` is `true`, it exits 2 instead.
+`p.data`, and `cycle` for the line's number. The report names the first differing cycle, one line for each differing
+column (`b.k: ours r, oracle n`), the 16 lines before it from each side, and the two differing lines, then one line
+for each skip entry that masked a line. The comparison builds the oracle by running `fetch.mjs`; when `git`, `cmake`
+or the C++ compiler is missing it prints `trace-compare: skipped: ...` and exits 0, but with `--require-oracle`, or
+where `CI` is `true`, it exits 2 instead.
 
 Where VirtualC64 fails a VICE test program, the test program wins: `tools/oracle/skips.json`, `{ "v": 1, "skips": [...] }`,
 lists each such behaviour as `{ id, tests, columns, from?, to?, when?, reason, evidence }`. `tests` holds `"*"` or
@@ -869,8 +870,8 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
   changes.
 - **Scope `cpu`:** `ram` may instead name an image file loaded at `$0000`, and `"vector": 1024` writes the reset
   vector, so Dormann's image starts at `$0400` ([dormann-functional-test.md](../references/dormann-functional-test.md)).
-- **Stop:** after `cycles`, at a debug cartridge write, or, in scope `cpu`, when the program counter stays on one
-  address (`"pcLoop": true`).
+- **Stop:** after `cycles`; at a debug cartridge write, outside scope `c64`, whose `stop.debugCart` must be absent or
+  false; or, in scope `cpu`, when the program counter stays on one address (`"pcLoop": true`).
 - **Scope `cpu` in full:** `columns` is `["bus", "cpu"]`. `ram` is `{ "pattern": "blocks", "period", "first",
   "second" }` or `{ "file": "<path>" }`, an image of 1 to 65,536 bytes loaded at `$0000` over zeroed RAM. An `inject`
   entry holds either `"file"`, with an optional `"skip"` of leading bytes, or `"bytes"`, an array of byte values. An
@@ -920,7 +921,8 @@ them on every push, on Linux and on Windows, on the Open ROMs; each is equal to 
 `peddle-pla-stack-read`, which the boot meets in cycle 3 of `PLA`:
 
 - `c64-boot`: the boot to the start screen, 1,000,000 cycles, with the KERNAL's idle loop and its CIA 1 interrupts.
-- `c64-keys`: a key pressed and released through `keys` events, read by the KERNAL's keyboard scan.
+- `c64-keys`: two keys pressed and released through `keys` events, one in each word of the matrix (`lo`: PA1, PB2;
+  `hi`: PA4, PB0), read by the KERNAL's keyboard scan.
 - `c64-reset`: a `reset` event in the lower border, the five `x` lines and the second boot.
 - `c64-golden`: a short program with a raster interrupt, whose trace is also kept as a golden file.
 - `c64-vic-raster-irq`: a raster interrupt every three lines, bad lines and the held CPU included.
