@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -69,5 +69,42 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
   it('c64-cia2-timer-nmi reads $DD0D in the handler of CIA 2', () => {
     const lines = linesOf('c64-cia2-timer-nmi', 300);
     expect(lines[226]).toBe('226 b r dd0d 81 02 v 003 26 71 1 ffff ffff 00 00 00 2 0014 0002 80 01 41 p 2f 35');
+  });
+
+  it('c64-keys reads the keyboard matrix through $DC01', { timeout: 60_000 }, () => {
+    const lines = linesOf('c64-keys', 511_234);
+    expect(lines[511_233]!.startsWith('511233 b r dc01 fb ')).toBe(true);
+  });
+
+  it('c64-port-fade lets bit 5 of the port fade and then drives it again', { timeout: 60_000 }, () => {
+    const lines = linesOf('c64-port-fade', 350_127);
+    expect(lines[350_124]!.endsWith(' p 2f f5')).toBe(true);
+    expect(lines[350_125]!.endsWith(' p 2f 35')).toBe(true);
+  });
+
+  it('c64-jam stops the CPU on a JAM opcode', () => {
+    const lines = linesOf('c64-jam', 114);
+    expect(lines[111]!.startsWith('111 b s 8009 02 00 c 8009 c3 ')).toBe(true);
+    expect(lines[112]!.startsWith('112 b j ffff -- 00 ')).toBe(true);
+  });
+
+  it('the folder holds exactly the ten start states of scope c64', () => {
+    const names = readdirSync(TRACE)
+      .filter((name) => /^c64-.*\.start\.json$/.test(name))
+      .sort();
+    expect(names).toEqual(
+      [
+        'c64-boot',
+        'c64-cia1-timer-irq',
+        'c64-cia2-timer-nmi',
+        'c64-golden',
+        'c64-jam',
+        'c64-keys',
+        'c64-port-fade',
+        'c64-reset',
+        'c64-vic-compare-312',
+        'c64-vic-raster-irq',
+      ].map((name) => `${name}.start.json`),
+    );
   });
 });

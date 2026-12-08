@@ -135,13 +135,15 @@ jobs:
         run: node tools/bench-compare.mjs
 
   # Proves that VirtualC64's CPU (Peddle) builds at the pinned commit on Linux and on Windows, and that this project's
-  # 6510 and Peddle write the same trace in scope cpu (docs/designs/emulator-design.md, section 11.1; ADR-1010 item 5;
-  # ADR-1014). Both jobs compare the first 100,000 cycles of Dormann's image, which cross the first PLA at cycle 82441,
-  # and the interrupt start states: irq.start.json; the three reset-*.start.json, which move the IRQ and NMI lines in
+  # 6510 and Peddle write the same trace in scope cpu, and that its whole machine and VirtualC64's write the same
+  # trace in scope c64 (docs/designs/emulator-design.md, sections 11.1 and 11.2; ADR-1010 item 5; ADR-1014). In scope
+  # cpu both jobs compare the first 100,000 cycles of Dormann's image, which cross the first PLA at cycle 82441, and
+  # the interrupt start states: irq.start.json; the three reset-*.start.json, which move the IRQ and NMI lines in
   # cycles 0 and 1, whose lines the runner writes itself (docs/designs/cpu.md, section 11); and pcloop-irq.start.json,
   # whose run ends with an interrupt sequence under pcLoop. Only the Linux job compares the whole image, 96 million
-  # cycles: the same sources write the same lines on Windows, and the prefix shows that the Windows build does. The
-  # cache holds the built runner, keyed by the inputs of its fingerprint (tools/oracle/fetch.mjs).
+  # cycles: the same sources write the same lines on Windows, and the prefix shows that the Windows build does. In
+  # scope c64 both jobs compare the ten c64-*.start.json on the Open ROMs, about 4.2 million cycles. The cache holds
+  # the built runner, keyed by the inputs of its fingerprint (tools/oracle/fetch.mjs).
   oracle:
     name: Oracle (${{ matrix.os }})
     strategy:
@@ -164,6 +166,18 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      # The Open ROMs scope c64 runs on: the files packages/web/assets.lock.json pins, cached by the lock's hash,
+      # checked against its sizes and SHA-256 hashes and never committed (ADR-1012, ADR-1013).
+      - name: Restore the assets
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/web/public/roms
+          key: assets-${{ hashFiles('packages/web/assets.lock.json') }}
+          restore-keys: assets-
+      - name: Fetch the assets
+        run: |
+          node tools/fetch-assets.mjs
+          if ($LASTEXITCODE) { exit 1 }
       - name: Restore the oracle
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -194,6 +208,13 @@ jobs:
       - name: Compare Dormann's whole image
         if: runner.os == 'Linux'
         run: node tools/trace-compare.mjs test/trace/dormann.start.json --require-oracle
+      # Scope c64 on the Open ROMs: the boot, a reset, the keyboard, and one program per chip (ADR-1014).
+      - name: Compare the whole machine's start states
+        run: |
+          foreach ($start in Get-ChildItem test/trace/c64-*.start.json | Sort-Object Name) {
+            node tools/trace-compare.mjs "test/trace/$($start.Name)" --require-oracle
+            if ($LASTEXITCODE) { exit 1 }
+          }
 
   # Checks every Markdown file Git tracks outside a vendor/ folder, whose copies keep their source's links: each
   # relative link and heading anchor points to something that exists. The merge gate requires this job (the template's
