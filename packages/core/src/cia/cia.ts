@@ -94,7 +94,7 @@ export const ICR_TA = 0x01; // timer A
 export const ICR_TB = 0x02; // timer B
 export const ICR_ALARM = 0x04; // the time of day's alarm
 export const ICR_SP = 0x08; // the serial port
-export const ICR_FLAG = 0x10; // the FLAG pin
+export const ICR_FLAG = 0x10; // the FLAG pin's bit; the core wires no FLAG pin
 export const ICR_SOURCES = 0x1f; // the five sources
 export const ICR_IR = 0x80; // an interrupt is pending
 
@@ -681,6 +681,8 @@ export class Cia {
     this.latchB = this.u16[CIA_LATCH_B / 2]!;
     this.cra = this.u8[CIA_CRA]!;
     this.crb = this.u8[CIA_CRB]!;
+    // A field narrower than its byte keeps only its own bits, as flush() wrote them; the serial counter, a count, is
+    // refused instead.
     this.icr = this.u8[CIA_ICR]! & (ICR_IR | ICR_SOURCES);
     this.icrAck = this.u8[CIA_ICR_ACK]! & (ICR_IR | ICR_SOURCES);
     this.imr = this.u8[CIA_IMR]! & ICR_SOURCES;
