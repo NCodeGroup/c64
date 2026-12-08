@@ -15,7 +15,7 @@
     | `VICIIMemory.cpp`                | register reads, register writes, `memAccess`                                                              | `0187be68df03c62163c35e8737a4792fd3232a558e529c783ccf6ad08a9a5fcc`                                                                     |
     | `VICIITable.cpp`                 | the table of cycle functions per revision                                                                 | `c089bcdabca82b2727070af71bc199ee4b7d81337b7c674a66701b34374c26a4`                                                                     |
     | `VICIITypes.h`                   | the `delay` bits                                                                                          | `21e360829caba86ee59277e7068d79bcc8c93f06e4442402dae4f7ae3e79ef29`                                                                     |
-    | `VICIISprites.cpp`, `BusTypes.h` | fetched, not summarised: sprites are #6's                                                                 | `9fa25fd4aa17d13bfc2c9bbb9026134fe0ab03b01d9df6f8f160753369e60092`, `fa8675be311e4ecb4e3119ebe47f1d7078c5972842616416af67c0039ee61728` |
+    | `VICIISprites.cpp`, `BusTypes.h` | fetched, not summarised: sprites are [#6]'s                                                               | `9fa25fd4aa17d13bfc2c9bbb9026134fe0ab03b01d9df6f8f160753369e60092`, `fa8675be311e4ecb4e3119ebe47f1d7078c5972842616416af67c0039ee61728` |
 
 - The loop that calls these functions, and how the CPU reads the lines they drive, are in
   [virtualc64-c64-loop.md](virtualc64-c64-loop.md) and [virtualc64-c64-interrupts.md](virtualc64-c64-interrupts.md); this
@@ -145,3 +145,5 @@ checkForRasterIrq();` all immediately, in the CPU's cycle.
   the loop of [virtualc64-c64-loop.md](virtualc64-c64-loop.md): `endScanline()` sets `rasterCycle = 1`, and `cycle1` is the
   function at index 1.
 - The drawing functions: whether the pixels a cycle function draws ("Phi1.2 Draw") are that cycle's or the cycle before's.
+
+[#6]: https://github.com/NCodeGroup/c64/issues/6
