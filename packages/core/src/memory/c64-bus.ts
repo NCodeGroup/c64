@@ -60,6 +60,10 @@ export const PORT_FLOATING = 0xc8;
 export const PORT_PULLED_UP = 0x17;
 /** The port's data register after a power-on: Peddle's reset (virtualc64-memory.md). */
 export const PORT_DATA_POWER_ON = 0xff;
+/** Cycles until a charged bit 6 or 7 of the port reads 0: the oracle's `dischargeCyclesVICE` (virtualc64-memory.md). */
+export const PORT_FADE_CYCLES = 350000;
+const PORT_BIT6 = 0x40;
+const PORT_BIT7 = 0x80;
 
 // The byte a cartridge's ROML or ROMH gives with no cartridge: the oracle's ExpansionPort::peek.
 const NO_CARTRIDGE = 0;
@@ -225,6 +229,11 @@ export class C64Bus implements Bus, VicMemory {
     return ((this.data & this.direction) | ((this.charge | PORT_PULLED_UP) & ~this.direction)) & 0xff;
   }
 
+  /** The event of scheduler slot `PORT_FADE6` or `PORT_FADE7`: that bit's charge is gone. The machine dispatches it. */
+  portFade(slot: number): void {
+    this.charge &= slot === SLOT_PORT_FADE6 ? ~PORT_BIT6 : ~PORT_BIT7;
+  }
+
   /** The byte at a 14-bit VIC-II address, in the bank `setVicBank` chose (VICII::memAccess). */
   vicRead(address: number): number {
     const a = this.vicBase | (address & VIC_ADDRESS);
@@ -267,8 +276,19 @@ export class C64Bus implements Bus, VicMemory {
 
   /** A write to `$00` or `$01`: CPU::writePortDir and CPU::writePort of the oracle. */
   private writePort(a: number, v: number): void {
-    if (a === 0) this.direction = v;
-    else this.data = v;
+    if (a === 0) {
+      const clock = this.clock;
+      const cleared = this.charge & v; // charged bits that become outputs
+      const charged = this.direction & ~v & this.data & PORT_FLOATING; // outputs at 1 that become inputs
+      this.charge = (this.charge & ~v) | charged;
+      if ((charged & PORT_BIT6) !== 0) clock.schedule(SLOT_PORT_FADE6, clock.cycle + PORT_FADE_CYCLES);
+      else if ((cleared & PORT_BIT6) !== 0) clock.cancel(SLOT_PORT_FADE6);
+      if ((charged & PORT_BIT7) !== 0) clock.schedule(SLOT_PORT_FADE7, clock.cycle + PORT_FADE_CYCLES);
+      else if ((cleared & PORT_BIT7) !== 0) clock.cancel(SLOT_PORT_FADE7);
+      this.direction = v;
+    } else {
+      this.data = v;
+    }
     this.ram[a] = this.vic.lastPhi1; // "the byte read by the VIC in the first clock phase" (cpu.md section 8)
     this.updateBanking();
   }

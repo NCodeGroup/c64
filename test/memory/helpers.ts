@@ -25,7 +25,7 @@ export class BusEvents implements EventHandler {
   bus: C64Bus | null = null;
 
   dispatch(slot: number): void {
-    throw new Error(`scheduler slot ${slot} has no handler`);
+    this.bus!.portFade(slot);
   }
 }
 
