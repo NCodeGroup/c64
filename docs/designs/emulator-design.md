@@ -841,9 +841,11 @@ differential screenshots runs it first and records the working options.
 ### 12. The benchmark
 
 `pnpm bench` runs the headless runner for 60 seconds of machine time on PAL and on NTSC, 3,008 and 3,590 frames, with
-the tracing off, and writes `{ avgMsPerFrame, worstMsPerFrame, calibrationMs }` per standard. `calibrationMs` is the
-time of a fixed pure-JavaScript loop on the same machine; the gate compares `avgMsPerFrame / calibrationMs` with
-`bench/baseline.json`, to take the runner's own speed out of the comparison
+the tracing off, and writes one JSON object: `v`, `workload`, `runs`, `calibrationChecksum` and `machine` (the
+platform, architecture, runner image, CPU model and Node.js version), and a `pal` and an `ntsc` object, each with
+`frames`, `cyclesPerFrame`, `avgMsPerFrame`, `worstMsPerFrame`, `calibrationMs` and `normalized`, the gated figure.
+`calibrationMs` is the time of a fixed pure-JavaScript loop on the same machine; the gate compares
+`avgMsPerFrame / calibrationMs` with `bench/baseline.json`, to take the runner's own speed out of the comparison
 ([ADR-1015](../decisions/1015-a-benchmark-gates-the-average-frame-time.md)). The page has a `/bench` route that runs
 the same workload in the Worker, for the device measurements.
 
