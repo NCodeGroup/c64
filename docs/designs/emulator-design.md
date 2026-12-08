@@ -853,10 +853,16 @@ The workload is `bench/cpu.start.json`, a start state in scope `cpu` whose progr
 read-modify-write, stack and decimal-mode instructions; the story that adds a chip adds that chip's load. Each of the
 three runs times the calibration loop, then the PAL and the NTSC workloads, and each standard reports the run whose
 `avgMsPerFrame / calibrationMs` is the median. `tools/bench-gate.mjs` fails when either standard's figure is more
-than 10% above the baseline's and prints the worst frame without gating it. To record or re-record the baseline,
+than 10% above the baseline's and prints the worst frame without gating it. It compares only figures measured on one
+CPU model, the same `machine.arch` and `machine.cpu` in both files: the calibration loop and the core keep their
+ratio on one model, not across models. On `ubuntu-latest`, which assigns Intel Xeon and AMD EPYC models, unchanged
+code measured 11% to 23% above an Intel baseline on two AMD models, while two runs on one model whose speeds differed
+by a third agreed within 2% ([#37](https://github.com/NCodeGroup/c64/issues/37)). So CI's Benchmark job runs on
+`ubuntu-26.04-arm`, whose runners are all one model, Azure's Cobalt 100. To record or re-record the baseline,
 delete `bench/baseline.json`: CI's Benchmark job then fails and prints its run's result between
 `--- baseline begin ---` and `--- baseline end ---`, which is committed unchanged as `bench/baseline.json`, so the
-baseline is always recorded on CI's `ubuntu-latest` runner.
+baseline is always recorded on that runner. A run on another CPU model than the baseline's fails the same way and
+prints its result, to record only once the runner type's hardware has changed.
 
 ## Security Analysis
 
