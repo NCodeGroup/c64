@@ -86,10 +86,12 @@ jobs:
   # The benchmark of ADR-1015 (docs/designs/emulator-design.md, section 12): pnpm bench emulates 60 seconds of machine
   # time on PAL and on NTSC, three times, and the gate fails when a standard's average frame time divided by its
   # calibration time is more than 10% above bench/baseline.json, recorded on this runner type. The worst frame is
-  # printed, not gated. Without the baseline the gate fails and prints this run's result to commit as the baseline.
+  # printed, not gated. Without the baseline, or with one from another CPU model, the gate fails and prints this run's
+  # result to commit as the baseline. It runs on ubuntu-26.04-arm, whose runners are all one CPU model: ubuntu-latest
+  # assigns Intel and AMD models, and unchanged code measured up to 23% above a baseline from another model (#37).
   bench:
     name: Benchmark
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 15
     defaults:
       run:
