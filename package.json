@@ -12,6 +12,7 @@
   "scripts": {
     "build": "pnpm --recursive --if-present run build && tsc --project test/tsconfig.json",
     "test": "vitest run --coverage",
+    "bench": "node tools/bench.mjs",
     "lint": "biome ci --error-on-warnings .",
     "format": "biome check --write ."
   },

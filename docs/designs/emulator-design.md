@@ -799,6 +799,19 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
   vector, so Dormann's image starts at `$0400` ([dormann-functional-test.md](../references/dormann-functional-test.md)).
 - **Stop:** after `cycles`, at a debug cartridge write, or, in scope `cpu`, when the program counter stays on one
   address (`"pcLoop": true`).
+- **Scope `cpu` in full:** `columns` is `["bus", "cpu"]`. `ram` is `{ "pattern": "blocks", "period", "first",
+  "second" }` or `{ "file": "<path>" }`, an image of 1 to 65,536 bytes loaded at `$0000` over zeroed RAM. An `inject`
+  entry holds either `"file"`, with an optional `"skip"` of leading bytes, or `"bytes"`, an array of byte values. An
+  `events` entry is `{ "cycle", "type": "irq" or "nmi", "asserted": true or false }`: at that cycle, before the CPU
+  steps, it pulls the line low or releases it. `stop.cycles` is required, so a JAM opcode never runs forever. A path
+  is relative to the start state's folder, and keys the scope does not use are ignored. Injections and line events
+  both fire from the `INJECT` slot, in cycle order and, within a cycle, injections first, each in the file's order.
+- **`pcLoop`:** the run stops after the last cycle of an instruction that leaves the program counter at its own
+  opcode's address, such as `JMP *` or a branch to itself, and the trace's last line is that cycle's.
+- **The runner in scope `cpu`:** `node tools/trace.mjs --start <file.start.json> [--out <trace file>]`, the command
+  line of section 11.1. Before cycle 0 it runs reset's first five cycles untraced, so that cycle 0 is the read of
+  `$FFFC`, and it sets both magic constants to `$EE`
+  ([ADR-1021](../decisions/1021-the-ane-and-lxa-magic-constants-are-ef-in-the-product-and-ee-under-test.md)).
 
 #### 11.4 The test suites
 
@@ -828,11 +841,22 @@ differential screenshots runs it first and records the working options.
 ### 12. The benchmark
 
 `pnpm bench` runs the headless runner for 60 seconds of machine time on PAL and on NTSC, 3,008 and 3,590 frames, with
-the tracing off, and writes `{ avgMsPerFrame, worstMsPerFrame, calibrationMs }` per standard. `calibrationMs` is the
-time of a fixed pure-JavaScript loop on the same machine; the gate compares `avgMsPerFrame / calibrationMs` with
-`bench/baseline.json`, to take the runner's own speed out of the comparison
+the tracing off, and writes one JSON object: `v`, `workload`, `runs`, `calibrationChecksum` and `machine` (the
+platform, architecture, runner image, CPU model and Node.js version), and a `pal` and an `ntsc` object, each with
+`frames`, `cyclesPerFrame`, `avgMsPerFrame`, `worstMsPerFrame`, `calibrationMs` and `normalized`, the gated figure.
+`calibrationMs` is the time of a fixed pure-JavaScript loop on the same machine; the gate compares
+`avgMsPerFrame / calibrationMs` with `bench/baseline.json`, to take the runner's own speed out of the comparison
 ([ADR-1015](../decisions/1015-a-benchmark-gates-the-average-frame-time.md)). The page has a `/bench` route that runs
 the same workload in the Worker, for the device measurements.
+
+The workload is `bench/cpu.start.json`, a start state in scope `cpu` whose program loops over indexed, indirect,
+read-modify-write, stack and decimal-mode instructions; the story that adds a chip adds that chip's load. Each of the
+three runs times the calibration loop, then the PAL and the NTSC workloads, and each standard reports the run whose
+`avgMsPerFrame / calibrationMs` is the median. `tools/bench-gate.mjs` fails when either standard's figure is more
+than 10% above the baseline's and prints the worst frame without gating it. To record or re-record the baseline,
+delete `bench/baseline.json`: CI's Benchmark job then fails and prints its run's result between
+`--- baseline begin ---` and `--- baseline end ---`, which is committed unchanged as `bench/baseline.json`, so the
+baseline is always recorded on CI's `ubuntu-latest` runner.
 
 ## Security Analysis
 
