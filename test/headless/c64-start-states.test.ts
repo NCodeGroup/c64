@@ -47,4 +47,17 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
       '606464 b s fce2 78 00 c fce2 00 00 08 f6 36 v 10a 1b 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17',
     );
   });
+
+  it('c64-vic-raster-irq raises and acknowledges the raster interrupt, with the VIC-II holding the bus', () => {
+    const lines = linesOf('c64-vic-raster-irq', 4_000);
+    expect(lines[138]).toBe('138 b w d01a 01 00 v 002 0d f1 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
+    expect(lines[158]).toBe('158 b w d019 f1 01 v 002 21 70 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
+    expect(lines[159]).toBe('159 b w d019 f2 00 v 002 22 70 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
+    expect(lines.some((line) => /^\d+ b h [0-9a-f]{4} -- 0[cd] /.test(line))).toBe(true);
+  });
+
+  it('c64-vic-compare-312 writes $D012 in cycle 63 of line 311', () => {
+    const lines = linesOf('c64-vic-compare-312', 78_626);
+    expect(lines[78_623]).toBe('78623 b w d012 38 00 v 137 3f 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
+  });
 });
