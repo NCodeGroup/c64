@@ -146,11 +146,7 @@ export class C64Machine implements Machine, EventHandler {
     this.cia2.powerOn();
     this.cpu.powerOn();
     this.debugExit = NO_DEBUG_EXIT;
-    this.vic.reset();
-    this.cia1.reset();
-    this.cia2.reset();
-    this.cpu.reset();
-    this.stop = 0;
+    this.resetChips();
     for (let i = 0; i < RESET_CYCLES_BEFORE_VECTOR; i++) this.cpu.cycle();
   }
 
@@ -159,7 +155,17 @@ export class C64Machine implements Machine, EventHandler {
    * (docs/designs/vic-ii.md section 12), and the counter and the scheduled events run through it.
    */
   reset(): void {
+    // The reset line zeroes the processor port's data register; powerOn() skips this call and keeps the $FF of the
+    // port's power-on, as the oracle does (docs/references/virtualc64-memory.md).
     this.bus.reset();
+    this.resetChips();
+  }
+
+  /**
+   * The chips' part of the reset line, shared by powerOn() and reset(): the VIC-II's, both CIAs' and the CPU's
+   * reset, and no stop condition.
+   */
+  private resetChips(): void {
     this.vic.reset();
     this.cia1.reset();
     this.cia2.reset();
