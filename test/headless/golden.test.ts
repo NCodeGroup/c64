@@ -58,7 +58,7 @@ describe('golden traces', () => {
       machine.powerOn();
       expect(machine.runPlain(start.stopCycles)).toBe(STOP_PC_LOOP);
       expect(machine.cpu.pc).toBe(0x3469);
-      expect(machine.cycle).toBe(96241369);
+      expect(machine.clock.cycle).toBe(96241369);
     },
     120_000,
   );

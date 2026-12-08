@@ -56,7 +56,7 @@ describe('CpuMachine', () => {
     const machine = started({});
     expect(machine.cpu.aneMagic).toBe(MAGIC.oracle);
     expect(machine.cpu.lxaMagic).toBe(MAGIC.oracle);
-    expect(machine.cycle).toBe(0);
+    expect(machine.clock.cycle).toBe(0);
   });
 
   it('lets an injection at cycle 0 override the vector', () => {
@@ -97,13 +97,13 @@ describe('CpuMachine', () => {
     const inject = [{ cycle: 0, address: 512, bytes: [76, 0, 2] }];
     const plain = started({ vector: 512, inject, pcLoop: true });
     expect(plain.runPlain(1000)).toBe(STOP_PC_LOOP);
-    expect(plain.cycle).toBe(5);
+    expect(plain.clock.cycle).toBe(5);
     expect(plain.cpu.pc).toBe(0x0200);
 
     const traced = started({ vector: 512, inject, pcLoop: true });
     const texts: string[] = [];
     expect(traced.runTraced(1000, new TraceWriter({ write: (text) => texts.push(text) }))).toBe(STOP_PC_LOOP);
-    expect(traced.cycle).toBe(5);
+    expect(traced.clock.cycle).toBe(5);
     expect(traced.cpu.pc).toBe(0x0200);
 
     expect(started({ vector: 512, inject, pcLoop: true }).runPlain(5)).toBe(STOP_PC_LOOP | STOP_BUDGET);

@@ -41,10 +41,6 @@ export class CpuMachine implements EventHandler {
     this.cpu = new Cpu6510(this.bus, this.clock.lines, createBlock(CPU_FOURCC, CPU_VERSION, CPU_SIZE));
   }
 
-  get cycle(): number {
-    return this.clock.cycle;
-  }
-
   /**
    * Loads the RAM and runs reset's cycles 1 to 5, untraced and uncounted, so that cycle 0 is the read of `$FFFC`
    * (`docs/designs/emulator-design.md` section 11.2; `docs/designs/cpu.md` section 6.5).
