@@ -83,15 +83,15 @@ jobs:
         if: hashFiles('package.json') != ''
         run: ./.template/Test-Coverage.ps1
 
-  # The benchmark of ADR-1015 (docs/designs/emulator-design.md, section 12): pnpm bench emulates 60 seconds of machine
-  # time on PAL and on NTSC, three times, and the gate fails when a standard's average frame time divided by its
-  # calibration time is more than 10% above bench/baseline.json, recorded on this runner type. The worst frame is
-  # printed, not gated. Without the baseline, or with one from another CPU model, the gate fails and prints this run's
-  # result to commit as the baseline. It runs on ubuntu-26.04-arm, whose runners are all one CPU model, because
-  # ubuntu-latest assigns several and the calibration loop doesn't cancel the difference between them (section 12).
+  # The benchmark of ADR-1015 and ADR-1023 (docs/designs/emulator-design.md, section 12): tools/bench-compare.mjs
+  # measures this commit and its first parent on this runner, in pairs whose order alternates, each run 60 seconds of
+  # machine time on PAL and on NTSC, and fails when the median ratio of a standard's average frame times, this
+  # commit's over its parent's, is above 1.10. The worst frame is printed, not gated. For a pull request the commit is
+  # GitHub's merge commit, whose first parent is the target branch's tip. The benchmark imports the core's TypeScript
+  # sources alone, so the job installs no packages.
   bench:
     name: Benchmark
-    runs-on: ubuntu-26.04-arm
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
       run:
@@ -99,18 +99,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The commit and its parents: the first parent is the base the benchmark compares with.
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      # Installs the pnpm version package.json's packageManager field names (ADR-0202).
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Run the benchmark
-        run: pnpm bench --out bench-result.json
-      - name: Compare with the baseline
-        run: node tools/bench-gate.mjs --baseline bench/baseline.json --result bench-result.json
+      - name: Compare this commit with its base
+        run: node tools/bench-compare.mjs
 
   # Checks every Markdown file Git tracks outside a vendor/ folder, whose copies keep their source's links: each
   # relative link and heading anchor points to something that exists. The merge gate requires this job (the template's
