@@ -346,7 +346,7 @@ first-phase access, and its byte is stored in `lastPhi1`:
 | --------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `r`       | `$3f00 \| refresh`, then `refresh` is decremented modulo 256                                          | Bauer 3.13: "five read accesses in every raster line", REF "reset to $ff in raster line 0 and decremented by 1 after each refresh access" |
 | `i`       | `$3fff`                                                                                               | Bauer 3.6: the idle access                                                                                                                |
-| `g`       | In idle state `$3fff`, or `$39ff` with ECM set. In display state the address of Bauer 3.7, in phase 2 | Bauer 3.7                                                                                                                                 |
+| `g`       | In idle state `$3fff`, in display state the graphics mode's address (section 14); ANDed with `$39ff` with ECM set | Bauer 3.7                                                                                                                                 |
 | `p<n>`    | `((regs[0x18] & $f0) << 6) \| $3f8 \| n`                                                              | Bauer 3.8: "the p-accesses are always done, even if the sprite is turned off"                                                             |
 | `s<n>.1`  | `$3fff` while the sprite's DMA is off; the sprite's data in [#6]                                      | The oracle's `sAccess2`, and VICE's `vicii_fetch_sprite_dma_1`                                                                            |
 
@@ -362,8 +362,8 @@ first-phase access, and its byte is stored in `lastPhi1`:
 - **Memory.** `VicMemory.vicRead` takes the 14-bit address. The bank comes from "the inverted bits 0 and 1 of port A
   of CIA 2", and "the Char ROM is mapped in at the VIC addresses $1000-$1fff in banks 0 and 2" (Bauer 2.4): both are
   the implementer's, the memory story's.
-- **The second phase.** The c-access is phase 2's and the s-accesses are [#6]'s. Each is made inside `cycle()`, at step
-  8, when `holdsBus` is true.
+- **The second phase.** The c-access is made inside `cycle()`, at step 8 (section 14). The s-accesses are [#6]'s, made
+  at the same step when `holdsBus` is true.
 
 ### 10. Registers, and when a write takes effect
 
@@ -416,8 +416,8 @@ CPU's access. It does not (D2):
   too: it draws in the first-phase part of each cycle function ("Phi1.2 Draw"), from a pair of register sets, where a
   write goes to `reg.current` and reaches `reg.delayed` at the end of the next function (virtualc64-vicii.md). A step
   that draws the pixels the cycle before left knows both values and needs no second call. [#6]'s kickoff takes that
-  shape from the oracle's drawing functions, which no summary has read yet, or records here why it cannot; phases 1
-  and 2 do not depend on it.
+  shape from the oracle's drawing functions, which no summary has read yet, or records here why it cannot. Phase 1
+  does not depend on it; phase 2's g-access does in one cycle, after a write that changes BMM (Q11).
 
 ### 12. Power-on and reset
 
@@ -429,6 +429,8 @@ CPU's access. It does not (D2):
 | `raster`                                                                | 312     | The oracle's hard reset sets its counter to the lines of the frame                      |
 | `line`, `lineCycle`                                                     | 311, 63 | The first step is cycle 1 of line 0                                                     |
 | `rasterMatch`, `badLine`, `denSeen`, `baCount`, `lastPhi1`, `spriteDma` | 0       | The oracle's hard reset                                                                 |
+| `vc`, `vcBase`, `rc`, `vmli`, `displayState`                            | 0       | The oracle's hard reset                                                                 |
+| `videoMatrix`, `colorLine`                                              | 0       | The oracle's hard reset clears the video matrix and the colour line                     |
 | `refresh`                                                               | `$ff`   | Bauer 3.13                                                                              |
 | The VIC-II's bits of `irqLine` and `baLow`                              | 0       |                                                                                         |
 
@@ -455,19 +457,29 @@ the whole-machine oracle:
 
 ### 14. Phase 2: the display unit's bus accesses
 
-A story of [#5], built on this section. Until it lands, a g-access reads the idle address in every line, so `lastPhi1`
-is not the chip's in the lines of the display.
+Built by [#60](https://github.com/NCodeGroup/c64/issues/60), a story of [#5], from the oracle's `cycle14`, `cycle58`,
+`cAccess` and `gAccess` ([virtualc64-vicii.md](../references/virtualc64-vicii.md)).
 
-- **State added:** VC and VCBASE (10 bits), RC (3 bits), VMLI (6 bits), the display state, and the 40 bytes and 40
-  nibbles of the video matrix and colour line (Bauer 3.7). The layout version rises.
+- **State:** VC and VCBASE (10 bits), RC (3 bits), VMLI (6 bits), the display state, and the 40 bytes and 40
+  nibbles of the video matrix line and the colour line (Bauer 3.7), in the block's layout version 2 (section 3).
 - **Rules:** Bauer 3.7, rules 1 to 5. VCBASE is cleared at the start of line 0, where the oracle does it. The step
   mark `VC` in cycle 14 loads VC and clears VMLI, and clears RC on a bad line. The step mark `RC` in cycle 58 does
-  rule 5. "The transition from idle to display state occurs as soon as there is a Bad Line Condition."
-- **Accesses:** the c-access at step 8 of cycles 15 to 54 of a bad line, at `VM13..VM10 VC9..VC0`, with the colour
-  nibble from a second method of `VicMemory`; the g-access in display state at the address of the graphics mode, and
-  "VC and VMLI are incremented after each g-access in display state" (Bauer 3.7).
-- **Before the VIC-II holds the bus,** a c-access of a bad line made mid-line reads `$ff` and a nibble from the CPU's
-  side of the bus, as the oracle's `cAccess` and VICE's `vicii_fetch_matrix` do (Q7).
+  rule 5.
+- **The display state.** "The transition from idle to display state occurs as soon as there is a Bad Line
+  Condition" (Bauer 3.7): it starts at the end of the step that finds the condition, after that step's g-access, as
+  the oracle's `VICSetDisplayState` does. A bad line that a write in cycle `c` makes therefore puts the g-access of
+  `c + 2` in display state, the cycle VICE's `VICII/colorfetchbug` describes
+  ([vice-testprogs.md](../references/vice-testprogs.md)).
+- **Accesses:** the c-access at step 8 of cycles 15 to 54 of a bad line reads `VM13..VM10 VC9..VC0` into the video
+  matrix line at VMLI, and `VicMemory.vicColor` at VC into the colour line. The g-access in display state reads
+  `CB13 VC9..VC0 RC2..RC0` with BMM set and `CB13 CB12 CB11 D7..D0 RC2..RC0` without, where D is the video matrix
+  line's byte at VMLI, with address lines 9 and 10 held low when ECM is set; "VC and VMLI are incremented after
+  each g-access in display state" (Bauer 3.7). The byte of every g-access is `lastPhi1`.
+- **The registers.** The g-access reads `$D011` and `$D018` as written (D3). The oracle's 6569 reads BMM from both
+  the written and the delayed register in the cycle after a write that changes it (Q11).
+- **Before the VIC-II holds the bus,** a c-access of a bad line made mid-line stores `$ff` in the video matrix line
+  and the low four bits of RAM at the CPU's program counter, from `VicMemory.opcodeNibble`, in the colour line, as
+  the oracle's `cAccess` and VICE's `vicii_fetch_matrix` do (Q7).
 
 ### 15. Phase 3: what [#6] builds on this
 
