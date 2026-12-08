@@ -5,25 +5,25 @@
   "calibrationChecksum": 2071658803,
   "machine": {
     "platform": "linux",
-    "arch": "x64",
-    "imageOS": "ubuntu26",
-    "cpu": "Intel(R) Xeon(R) 6975P-C",
+    "arch": "arm64",
+    "imageOS": "ubuntu26-arm64",
+    "cpu": "arm implementer 0x41 part 0xd49",
     "node": "v26.13.1"
   },
   "pal": {
     "frames": 3008,
     "cyclesPerFrame": 19656,
-    "avgMsPerFrame": 0.2138,
-    "worstMsPerFrame": 0.249,
-    "calibrationMs": 94.3772,
-    "normalized": 0.00226572
+    "avgMsPerFrame": 0.3263,
+    "worstMsPerFrame": 0.3866,
+    "calibrationMs": 73.7336,
+    "normalized": 0.00442493
   },
   "ntsc": {
     "frames": 3590,
     "cyclesPerFrame": 17095,
-    "avgMsPerFrame": 0.1862,
-    "worstMsPerFrame": 0.2927,
-    "calibrationMs": 94.4958,
-    "normalized": 0.00197061
+    "avgMsPerFrame": 0.283,
+    "worstMsPerFrame": 0.3486,
+    "calibrationMs": 73.7177,
+    "normalized": 0.00383926
   }
 }
