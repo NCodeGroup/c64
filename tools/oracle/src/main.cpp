@@ -13,8 +13,11 @@
 #include "Peddle.h"
 
 #include "sha256.h"
+#include "start-state.h"
 
 #include <cstdint>
+#include <exception>
+#include <filesystem>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -86,6 +89,17 @@ int main(int argc, char **argv)
     if (!readFile(startArg, startBytes))
         return fail("cannot read " + startArg, 1);
     const std::string startHash = sha256Hex(startBytes);
+
+    StartState state;
+    try
+    {
+        const std::filesystem::path startPath = std::filesystem::u8path(startArg);
+        state = parseStartState(std::string(startBytes.begin(), startBytes.end()), startPath.parent_path());
+    }
+    catch (const std::exception &error)
+    {
+        return fail(error.what(), 1);
+    }
 
     std::FILE *out = stdout;
     if (!outArg.empty())
