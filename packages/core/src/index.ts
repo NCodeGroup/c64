@@ -45,6 +45,8 @@ export * from './memory/c64-bus.ts';
 export type { CiaModel } from './cia/cia.ts';
 export { Cia } from './cia/cia.ts';
 export { Cia1 } from './cia/cia1.ts';
+export type { VicBankSelect } from './cia/cia2.ts';
+export { Cia2, PA_SERIAL_OUT, PA_VIC_BANK } from './cia/cia2.ts';
 export type { EventHandler } from './clock/clock.ts';
 export { Clock } from './clock/clock.ts';
 export type { Machine } from './machine.ts';
