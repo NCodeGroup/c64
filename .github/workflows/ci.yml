@@ -83,6 +83,33 @@ jobs:
         if: hashFiles('package.json') != ''
         run: ./.template/Test-Coverage.ps1
 
+  # The benchmark of ADR-1015 (docs/designs/emulator-design.md, section 12): pnpm bench emulates 60 seconds of machine
+  # time on PAL and on NTSC, three times, and the gate fails when a standard's average frame time divided by its
+  # calibration time is more than 10% above bench/baseline.json, recorded on this runner type. The worst frame is
+  # printed, not gated. Without the baseline the gate fails and prints this run's result to commit as the baseline.
+  bench:
+    name: Benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      # Installs the pnpm version package.json's packageManager field names (ADR-0202).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run the benchmark
+        run: pnpm bench --out bench-result.json
+      - name: Compare with the baseline
+        run: node tools/bench-gate.mjs --baseline bench/baseline.json --result bench-result.json
+
   # Checks every Markdown file Git tracks outside a vendor/ folder, whose copies keep their source's links: each
   # relative link and heading anchor points to something that exists. The merge gate requires this job (the template's
   # ADR-0064). It runs on the runner's own Node.js, in any stack, and holds no permission beyond the workflow's
