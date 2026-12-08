@@ -3,9 +3,11 @@
 
 // Fetches one set of the test data that test/data.lock.json pins into .cache/test-data/<set>/, each file at its pinned
 // commit and checked against the lock's SHA-256 hash, and never committed (docs/designs/emulator-design.md, section
-// 11.4; ADR-1014, item 9, with ADR-1013's locked manifest). A cached file whose hash matches is kept; any other is
-// downloaded, hashed in memory and written only when the hash matches, so a failed or mismatching download leaves the
-// cache as it was. It runs on Node.js with built-ins only.
+// 11.4; ADR-1014, item 9, with ADR-1013's locked manifest). A set's path is a relative folder of the repository or ""
+// for its root, and a file key is one or more segments joined by "/", so files in subfolders keep their folders under
+// .cache/test-data/<set>/. A cached file whose hash matches is kept; any other is downloaded, hashed in memory and
+// written only when the hash matches, so a failed or mismatching download leaves the cache as it was. It runs on
+// Node.js with built-ins only.
 // Usage: node tools/fetch-test-data.mjs <set> [--lock <file>] [--base-url <url>]
 // --base-url takes only https://raw.githubusercontent.com, the default, or a loopback server,
 // http://127.0.0.1:<port>, for its tests.
@@ -13,7 +15,7 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -22,7 +24,6 @@ const SET_NAME = /^[a-z0-9-]+$/;
 const REPOSITORY = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 const PATH = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
-const FILE_NAME = /^[A-Za-z0-9._-]+$/;
 const HASH = /^[0-9a-f]{64}$/;
 const DEFAULT_BASE_URL = 'https://raw.githubusercontent.com';
 const BASE_URL = /^(https:\/\/raw\.githubusercontent\.com|http:\/\/127\.0\.0\.1:[0-9]{1,5})$/;
@@ -47,10 +48,10 @@ function validate(name, set) {
   if (typeof set.commit !== 'string' || !COMMIT.test(set.commit)) return `${name}: commit is not 40 hexadecimal digits`;
   if (
     typeof set.path !== 'string' ||
-    !PATH.test(set.path) ||
+    (set.path !== '' && !PATH.test(set.path)) ||
     set.path.split('/').some((s) => s === '.' || s === '..')
   ) {
-    return `${name}: path is not a relative folder without . or .. segments`;
+    return `${name}: path is not "" or a relative folder without . or .. segments`;
   }
   if (typeof set.files !== 'object' || set.files === null || Array.isArray(set.files)) {
     return `${name}: files is not an object`;
@@ -58,7 +59,9 @@ function validate(name, set) {
   const entries = Object.entries(set.files);
   if (entries.length === 0) return `${name}: files is empty`;
   for (const [file, hash] of entries) {
-    if (!FILE_NAME.test(file) || file === '.' || file === '..') return `${name}: file name "${file}" is not safe`;
+    if (!PATH.test(file) || file.split('/').some((s) => s === '.' || s === '..')) {
+      return `${name}: file name "${file}" is not safe`;
+    }
     if (typeof hash !== 'string' || !HASH.test(hash))
       return `${name}/${file}: hash is not 64 lowercase hexadecimal digits`;
   }
@@ -75,7 +78,7 @@ async function ensure(base, name, set, folder, file, expected) {
       // unreadable: download it again
     }
   }
-  const url = `${base}/${set.repository}/${set.commit}/${set.path}/${file}`;
+  const url = `${base}/${set.repository}/${set.commit}/${set.path === '' ? '' : `${set.path}/`}${file}`;
   try {
     const response = await fetch(url);
     if (!response.ok) {
@@ -88,6 +91,7 @@ async function ensure(base, name, set, folder, file, expected) {
       console.error(`fetch-test-data: ${name}/${file}: SHA-256 ${actual}, the lock says ${expected}`);
       return 'failed';
     }
+    mkdirSync(dirname(target), { recursive: true });
     writeFileSync(`${target}.part`, bytes);
     renameSync(`${target}.part`, target);
     return 'downloaded';

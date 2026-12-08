@@ -65,10 +65,31 @@ describe('tools/fetch-test-data.mjs refuses a malformed lock', () => {
       'is not safe',
     ],
     [
-      'file name with a slash',
+      'file name with an empty segment',
       9,
       'refusal-check',
-      { ...base(), files: { 'a/00.json': '0'.repeat(64) } },
+      { ...base(), files: { 'a//b': '0'.repeat(64) } },
+      'is not safe',
+    ],
+    [
+      'file name that starts with a slash',
+      20,
+      'refusal-check',
+      { ...base(), files: { '/a': '0'.repeat(64) } },
+      'is not safe',
+    ],
+    [
+      'file name that ends with a slash',
+      21,
+      'refusal-check',
+      { ...base(), files: { 'a/': '0'.repeat(64) } },
+      'is not safe',
+    ],
+    [
+      'file name with a climbing folder',
+      22,
+      'refusal-check',
+      { ...base(), files: { '../x': '0'.repeat(64) } },
       'is not safe',
     ],
     ['hash too short', 10, 'refusal-check', { ...base(), files: { '00.json': '0'.repeat(63) } }, 'hash is not'],
@@ -99,6 +120,7 @@ describe('tools/fetch-test-data.mjs downloads and checks files', () => {
   const COMMIT = 'a'.repeat(40);
   const GOOD = Buffer.from('the good file\n');
   const OTHER = Buffer.from('another file\n');
+  const NESTED = Buffer.from('a file in a subfolder\n');
 
   function sha(bytes: Buffer): string {
     return createHash('sha256').update(bytes).digest('hex');
@@ -111,6 +133,9 @@ describe('tools/fetch-test-data.mjs downloads and checks files', () => {
     if (request.url === `/example/fixtures/${COMMIT}/data/good.bin`) {
       response.writeHead(200);
       response.end(GOOD);
+    } else if (request.url === `/example/fixtures/${COMMIT}/a/b/c.prg`) {
+      response.writeHead(200);
+      response.end(NESTED);
     } else {
       response.writeHead(404);
       response.end();
@@ -137,12 +162,12 @@ describe('tools/fetch-test-data.mjs downloads and checks files', () => {
   });
 
   let lockCount = 0;
-  function lockOf(files: Record<string, string>): string {
+  function lockOf(files: Record<string, string>, path = 'data'): string {
     const lockFile = join(dir, `download-${++lockCount}.json`);
     writeFileSync(
       lockFile,
       JSON.stringify({
-        sets: { [SET]: { repository: 'example/fixtures', commit: COMMIT, path: 'data', license: 'MIT', files } },
+        sets: { [SET]: { repository: 'example/fixtures', commit: COMMIT, path, license: 'MIT', files } },
       }),
     );
     return lockFile;
@@ -178,6 +203,15 @@ describe('tools/fetch-test-data.mjs downloads and checks files', () => {
     expect(result.stdout).toContain('fetch-check: 0 cached, 1 downloaded, 0 failed');
     expect(readFileSync(join(FOLDER, 'good.bin'))).toEqual(GOOD);
     expect(existsSync(join(FOLDER, 'good.bin.part'))).toBe(false);
+  });
+
+  it('downloads a file in a subfolder of the repository root into the same folders', async () => {
+    const result = await run([SET, '--lock', lockOf({ 'a/b/c.prg': sha(NESTED) }, ''), '--base-url', baseUrl]);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('0 cached, 1 downloaded, 0 failed');
+    expect(readFileSync(join(FOLDER, 'a', 'b', 'c.prg'))).toEqual(NESTED);
+    expect(existsSync(join(FOLDER, 'a', 'b', 'c.prg.part'))).toBe(false);
   });
 
   it('keeps a cached file whose hash matches without a request', async () => {
