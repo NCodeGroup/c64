@@ -74,6 +74,18 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           node tools/fetch-test-data.mjs dormann
           if ($LASTEXITCODE) { exit 1 }
+      # The files packages/web/assets.lock.json pins, the Open ROMs and their licence files, cached by the lock's hash,
+      # checked against its sizes and SHA-256 hashes and never committed (ADR-1012, ADR-1013).
+      - name: Restore the assets
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/web/public/roms
+          key: assets-${{ hashFiles('packages/web/assets.lock.json') }}
+          restore-keys: assets-
+      - name: Fetch the assets
+        run: |
+          node tools/fetch-assets.mjs
+          if ($LASTEXITCODE) { exit 1 }
       - name: Test
         if: hashFiles('package.json') != ''
         run: |

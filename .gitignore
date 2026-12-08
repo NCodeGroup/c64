@@ -39,3 +39,6 @@ lcov.info
 
 # Test data that tools/fetch-test-data.mjs downloads; never committed (docs/designs/emulator-design.md, section 11.4)
 .cache/
+
+# Files that tools/fetch-assets.mjs downloads from packages/web/assets.lock.json; never committed (ADR-1013)
+packages/web/public/roms/
