@@ -40,6 +40,8 @@ export * from './lookups/vic-cycles.ts';
 export * from './vic/vic-table.ts';
 export type { VicMemory } from './vic/vic.ts';
 export { Vic } from './vic/vic.ts';
+export * from './memory/bank-map.ts';
+export * from './memory/c64-bus.ts';
 export type { EventHandler } from './clock/clock.ts';
 export { Clock } from './clock/clock.ts';
 export type { Machine } from './machine.ts';

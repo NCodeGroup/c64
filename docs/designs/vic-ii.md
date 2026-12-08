@@ -334,7 +334,9 @@ first-phase access, and its byte is stored in `lastPhi1`:
 - **The interface.** `lastPhi1` is a public numeric field (D7). The bus reads it for an open address, "reading from
   open addresses fetches the last byte read by the VIC on many C64s" (Bauer 2.4, c64-memory-map.md), and for a write
   to `$00` or `$01`, where "the byte read by the VIC in the first clock phase will be written to RAM"
-  (6510-processor-port.md; [the CPU's design](cpu.md), section 8).
+  (6510-processor-port.md; [the CPU's design](cpu.md), section 8). The oracle's `Memory.cpp` returns it for an open
+  page, for I/O 1 and I/O 2 with no cartridge, and as the upper four bits of a colour RAM read, and the bus does the
+  same ([virtualc64-memory.md](../references/virtualc64-memory.md); Q9).
 - **Which cycle's byte.** The VIC-II steps before the CPU, so the CPU's access of cycle `c` finds the byte of the
   first phase of `c`, the phase just before it on the chip. VICE and the oracle store the byte at the same point of
   their cycle.
@@ -575,7 +577,7 @@ test or comparison that confirms or overturns it. VICE's test programs are named
 | Q6  | Whether the `SprExp` test of cycle 56 sees a write to `$D017` of the same cycle: Bauer says "in the second phase of cycle 56"                                                                                                                      | Open; a step mark until then (section 5)                                 | [#6]'s kickoff, from the oracle's `cycle56` and VICE's `VICII/spritedma`                                                               |
 | Q7  | The nibble a c-access reads before the VIC-II holds the bus: Bauer's "the lower 4 bits of the opcode after the access to $d011", which both emulators take from RAM at the program counter                                                         | The oracle's (section 14)                                                | The display unit's story; VICE's `VICII/dentest` and its neighbours in [#6]                                                            |
 | Q8  | The light pen: `$D013`, `$D014`, ILP and the trigger through CIA 1                                                                                                                                                                                 | Reads 0, never triggers                                                  | A story of [#6]; VICE's `VICII/lp-trigger`                                                                                             |
-| Q9  | Whether an open-bus read in the oracle returns its `dataBusPhi1`                                                                                                                                                                                   | `lastPhi1` (section 9)                                                   | The memory story of [#5] reads the oracle's `Memory.cpp`, which virtualc64-vicii.md did not                                            |
+| Q9  | Whether an open-bus read in the oracle returns its `dataBusPhi1`                                                                                                                                                                                   | `lastPhi1` (section 9)                                                   | Settled: the oracle's `Memory.cpp` reads it ([virtualc64-memory.md](../references/virtualc64-memory.md))                               |
 | Q10 | The 8565's and the NTSC chips' differences: the counter's reset line, the tables' sprite cycles                                                                                                                                                    | The 6569 only                                                            | E5 ([the lookups' README](../lookups/README.md))                                                                                       |
 
 ## Rollout and Phases

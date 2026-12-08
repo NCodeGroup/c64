@@ -516,8 +516,46 @@ part of the C64's bus, built in E2, not of `Cpu6510`:
      the VIC in the first clock phase will be written to RAM" ([6510-processor-port.md](../references/6510-processor-port.md)).
 - The port's state is in the `MEM ` block, and the trace's `p` group comes from the bus.
 
-A write to `$01` therefore changes banking for the access of the next cycle, never for the write itself. The port's
-own design, with the fade times and the value of `$01` after reset, which the summary marks UNCONFIRMED, is E2's.
+A write to `$01` therefore changes banking for the access of the next cycle, never for the write itself.
+
+The port's own design is ported from the oracle ([virtualc64-memory.md](../references/virtualc64-memory.md)) and built
+in `packages/core/src/memory/c64-bus.ts`:
+
+- **Read.** `$00` returns the direction register. `$01` returns `(data & direction) | ((charge | $17) & ~direction)`:
+  an output reads its data bit; an input reads 1 on bits 0 to 2, through their pull-ups, and on bit 4, the Datasette's
+  sense line with no PLAY key down, 0 on bit 5, and its charge on bits 3, 6 and 7.
+- **The charge.** A write to `$00` that turns bit 3, 6 or 7 from an output to an input while its data bit is 1 charges
+  it, and one that turns it to an output clears its charge; a write to `$01` never changes a charge. Bits 6 and 7 lose
+  their charge 350,000 cycles after it starts, the oracle's `dischargeCyclesVICE`, through the events of scheduler
+  slots `PORT_FADE6` and `PORT_FADE7`, which the write to `$00` schedules or cancels; bit 3 keeps its charge, as in the
+  oracle. The oracle adds no random jitter to the time, as VICE does
+  ([6510-processor-port.md](../references/6510-processor-port.md)).
+- **Power-on and reset.** Power-on sets the direction register to `$00` and the data register to `$FF`, the oracle's
+  hard reset; the reset line sets both to `$00`, its soft reset. Both clear the charge and cancel both events, so right
+  after either `$00` reads `$00` and `$01` reads `$17` ([Q13](#open-questions)).
+- **The Datasette's lines,** the motor on bit 5 and the sense on bit 4, are the Datasette's story's,
+  [#10](https://github.com/NCodeGroup/c64/issues/10): until it lands, bit 4 reads as no key down and bit 5 drives
+  nothing.
+
+The `MEM ` block holds the bus's state, layout version 1, 66,584 bytes. The offsets are constants of
+`packages/core/src/state/layout.ts`.
+
+| Offset | Constant | Type | Holds |
+| --- | --- | --- | --- |
+| 0 | header | 16 bytes | FourCC `MEM `, version 1, length 66,584 |
+| 16 | `MEM_RAM` | `Uint8` x 65,536 | RAM |
+| 65552 | `MEM_COLOR_RAM` | `Uint8` x 1,024 | Colour RAM; the low four bits of each byte are its colour |
+| 66576 | `MEM_PORT_DIRECTION` | `Uint8` | `$00`, the direction register |
+| 66577 | `MEM_PORT_DATA` | `Uint8` | The data register as written |
+| 66578 | `MEM_PORT_CHARGE` | `Uint8` | The charge of bits 3, 6 and 7 |
+| 66579 | `MEM_GAME` | `Uint8` | The cartridge port's GAME line, 1 when high |
+| 66580 | `MEM_EXROM` | `Uint8` | The cartridge port's EXROM line, 1 when high |
+| 66581 | `MEM_VIC_BANK` | `Uint8` | Bits 0 and 1 of CIA 2's port A, as given; the VIC-II's bank is their inverse |
+| 66582 | — | 2 bytes | Padding to a multiple of 8 |
+
+The banking configuration is not stored: `adopt()` computes it from the port and the two lines. The fade events' due
+cycles are in the `CLK ` block. The ROM images are not state: a snapshot names them by their SHA-1
+([the whole design](emulator-design.md#45-chip-state-and-snapshots)).
 
 ### 9. Operations
 
@@ -829,7 +867,7 @@ in [vice-testprogs.md](../references/vice-testprogs.md).
 | Q10 | BRK polls only the IRQ in its last cycle: Peddle alone says so | As Peddle (6.3) | VICE `interrupts/irqnmi`; Lorenz `irq`, `nmi` |
 | Q11 | The bus after a JAM: No More Secrets says address and data are `$FF`; SingleStepTests reads `$FFFF`, `$FFFE`, `$FFFE`, `$FFFF` first | As SingleStepTests (9.5) | Settled for G1; nothing on the C64 observes the difference |
 | Q12 | Does Peddle pass all of SingleStepTests? No summary says | No: PLA's cycle 3 makes no access (section 11); Dormann's image shows no other difference on the documented opcodes | Each failure is an entry of `tools/oracle/skips.json` (ADR-1018) |
-| Q13 | The value of `$01` right after reset | E2's port design | Lorenz `cpuport`; VICE `CPU/cpuport` |
+| Q13 | The value of `$01` right after reset | `$17`, with every line an input, after power-on and after reset: the oracle's (section 8) | Settled for the oracle by its source ([virtualc64-memory.md](../references/virtualc64-memory.md)); Lorenz `cpuport` and VICE `CPU/cpuport` check it on the whole machine in E2 |
 | Q14 | How many cycles pass between the reset line and the vector fetch: "six clock cycles" in the datasheet, a seven-cycle sequence in the NESdev wiki | Seven, the vector in cycles 6 and 7 (6.5) | Nothing in the suites sees it: the trace starts at the vector fetch. E2's start state sets the other chips' phase |
 
 ### Requests to other documents

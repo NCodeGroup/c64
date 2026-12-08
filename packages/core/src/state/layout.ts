@@ -1,14 +1,14 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The state layout: the block header, the scheduler's slots, the offsets of the `CLK `, `CPU ` and `VIC ` blocks and a
-// sketched size for every other block.
+// The state layout: the block header, the scheduler's slots, the offsets of the `CLK `, `CPU `, `VIC ` and `MEM `
+// blocks and a sketched size for every other block.
 //
 // Sources: docs/designs/emulator-design.md section 4.5 (the block header, the FourCCs, the order of the blocks),
-// section 3 (the slots), docs/designs/cpu.md section 3 (the `CPU ` block), docs/designs/vic-ii.md section 3 (the
-// `VIC ` block) and ADR-1007 (each chip keeps its state in one block at offsets from this file). A FourCC constant is
-// its four ASCII characters with the first in the most significant byte. A layout change raises the block's version in
-// the same change.
+// section 3 (the slots), docs/designs/cpu.md section 3 (the `CPU ` block) and section 8 (the `MEM ` block),
+// docs/designs/vic-ii.md section 3 (the `VIC ` block) and ADR-1007 (each chip keeps its state in one block at offsets
+// from this file). A FourCC constant is its four ASCII characters with the first in the most significant byte. A
+// layout change raises the block's version in the same change.
 
 // The block header, 16 bytes at the start of every block.
 export const BLOCK_FOURCC = 0; // Uint32
@@ -89,11 +89,23 @@ export const VIC_LAST_PHI1 = 91;
 export const VIC_REFRESH = 92;
 export const VIC_SPRITE_DMA = 93;
 
-// Sketched blocks: each size is an estimate that its chip's design document replaces (ADR-1007, consequences).
-
-// `MEM ` sketch: 16 header + 65,536 RAM + 1,024 colour RAM + 16 (design section 4.5).
+// The `MEM ` block, layout version 1 (docs/designs/cpu.md section 8): RAM, colour RAM, the processor port, the
+// cartridge port's GAME and EXROM lines and the VIC-II's bank bits.
 export const MEM_FOURCC = 0x4d454d20;
-export const MEM_SIZE_SKETCH = 66592;
+export const MEM_VERSION = 1;
+export const MEM_SIZE = 66584;
+export const MEM_RAM = 16; // Uint8 x 65,536
+export const MEM_RAM_SIZE = 65536;
+export const MEM_COLOR_RAM = 65552; // Uint8 x 1,024
+export const MEM_COLOR_RAM_SIZE = 1024;
+export const MEM_PORT_DIRECTION = 66576; // Uint8
+export const MEM_PORT_DATA = 66577;
+export const MEM_PORT_CHARGE = 66578;
+export const MEM_GAME = 66579;
+export const MEM_EXROM = 66580;
+export const MEM_VIC_BANK = 66581;
+
+// Sketched blocks: each size is an estimate that its chip's design document replaces (ADR-1007, consequences).
 
 // `CIA1`, `CIA2` sketch: 128 bytes each, an estimate.
 export const CIA1_FOURCC = 0x43494131;

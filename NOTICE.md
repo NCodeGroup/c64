@@ -34,9 +34,11 @@ entry here, in the same pull request. The site's build writes `licenses.txt` fro
 - **Use:** the first source each chip is ported from, and the reference oracle the emulator's traces are compared
   with. The oracle is fetched and built by `tools/oracle/`; nothing of it is committed.
 - **Files from it:** `packages/core/src/vic/vic.ts`, whose logic is ported from `VICII.cpp`, `VICIICycles.cpp` and
-  `VICIIMemory.cpp` of `VCCore/Components/VICII/`, used under GPL-3.0-or-later; `tools/oracle/patches/` holds the
-  lines its one patch changes in two of the core's CMake files, used under GPL-3.0-or-later
-  ([ADR-1009](docs/decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md), item 2).
+  `VICIIMemory.cpp` of `VCCore/Components/VICII/`, used under GPL-3.0-or-later; `packages/core/src/memory/bank-map.ts`
+  and `packages/core/src/memory/c64-bus.ts`, whose logic is ported from `Components/Memory/Memory.cpp`,
+  `Components/CPU/CPU.cpp` and `Components/VICII/VICIIMemory.cpp` of `VCCore/`, used under GPL-3.0-or-later;
+  `tools/oracle/patches/` holds the lines its one patch changes in two of the core's CMake files, used under
+  GPL-3.0-or-later ([ADR-1009](docs/decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md), item 2).
 
 ### VICE
 
