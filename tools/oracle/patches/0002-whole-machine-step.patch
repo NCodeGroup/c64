@@ -1,0 +1,107 @@
+diff --git a/VCCore/Components/C64.cpp b/VCCore/Components/C64.cpp
+index db7181b..1d184cd 100644
+--- a/VCCore/Components/C64.cpp
++++ b/VCCore/Components/C64.cpp
+@@ -1046,0 +1047,7 @@ alwaysinline void C64::executeCycle()
++void
++C64::oracleCycle()
++{
++    executeCycle<false, false, false>();
++    if (++rasterCycle > vic.getCyclesPerLine()) endScanline();
++}
++
+diff --git a/VCCore/Components/C64.h b/VCCore/Components/C64.h
+index 7e1974f..e75a86d 100644
+--- a/VCCore/Components/C64.h
++++ b/VCCore/Components/C64.h
+@@ -303,0 +304,3 @@ public:
++
++    // The oracle runner's step (tools/oracle/patches/0002): one cycle of the whole machine on the caller's thread
++    void oracleCycle();
+diff --git a/VCCore/Components/CPU/CPU.cpp b/VCCore/Components/CPU/CPU.cpp
+index d99323e..32a9326 100755
+--- a/VCCore/Components/CPU/CPU.cpp
++++ b/VCCore/Components/CPU/CPU.cpp
+@@ -32,0 +33 @@ CPU::writePort(u8 val)
++    if (id == 0 && oracle.armed) { oracleRecord('w', 1, val); oracle.armed = false; }
+@@ -49,0 +51 @@ CPU::writePortDir(u8 val)
++    if (id == 0 && oracle.armed) { oracleRecord('w', 0, val); oracle.armed = false; }
+@@ -75,0 +78,31 @@ CPU::writePortDir(u8 val)
++void
++CPU::oracleRecord(char kind, u16 addr, u8 data) const
++{
++    oracle.kind = kind;
++    oracle.addr = addr;
++    oracle.data = data;
++    oracle.access = true;
++}
++
++char
++CPU::oracleReadKind() const
++{
++    return (inFetchPhase() && !oracle.willTrigger) ? 's' : 'r';
++}
++
++u8
++CPU::readPort() const
++{
++    u8 value = Peddle::readPort();
++    if (id == 0 && oracle.armed) oracleRecord(oracleReadKind(), 1, value);
++    return value;
++}
++
++u8
++CPU::readPortDir() const
++{
++    u8 value = Peddle::readPortDir();
++    if (id == 0 && oracle.armed) oracleRecord(oracleReadKind(), 0, value);
++    return value;
++}
++
+@@ -102,0 +136 @@ CPU::cpuDidJam()
++    if (id == 0) oracle.jammed = true;
+@@ -105,0 +140,6 @@ CPU::cpuDidJam()
++void
++CPU::irqWillTrigger()
++{
++    if (id == 0) oracle.willTrigger = true;
++}
++
+@@ -108,0 +149 @@ CPU::nmiWillTrigger()
++    if (id == 0) oracle.willTrigger = true;
+@@ -377 +418,5 @@ CPU::read(u16 addr)
+-        case 0: return mem.peek(addr);
++        case 0: {
++            u8 value = mem.peek(addr);
++            if (oracle.armed) { oracleRecord(oracleReadKind(), addr, value); oracle.armed = false; }
++            return value;
++        }
+@@ -391 +436,4 @@ CPU::write(u16 addr, u8 val)
+-        case 0: mem.poke(addr, val); break;
++        case 0:
++            mem.poke(addr, val);
++            if (oracle.armed) { oracleRecord('w', addr, val); oracle.armed = false; }
++            break;
+diff --git a/VCCore/Components/CPU/CPU.h b/VCCore/Components/CPU/CPU.h
+index 7d5c6ab..e492992 100755
+--- a/VCCore/Components/CPU/CPU.h
++++ b/VCCore/Components/CPU/CPU.h
+@@ -228,0 +229 @@ public:
++    virtual void irqWillTrigger() override;
+@@ -235,0 +237,16 @@ public:
++    // The oracle runner's tap (tools/oracle/patches/0002): the bus access of the C64's CPU in a cycle the runner armed
++    virtual u8 readPort() const override;
++    virtual u8 readPortDir() const override;
++    struct OracleTap {
++        bool armed = false;       // the runner sets it before a cycle; a recorded access other than a port read clears it
++        bool access = false;      // an access was recorded
++        bool willTrigger = false; // irqWillTrigger() or nmiWillTrigger() ran
++        bool jammed = false;      // cpuDidJam() ran
++        char kind = 'r';          // 's' opcode fetch, 'r' read, 'w' write
++        u16 addr = 0;
++        u8 data = 0;
++    };
++    mutable OracleTap oracle;
++    void oracleRecord(char kind, u16 addr, u8 data) const;
++    char oracleReadKind() const;
++

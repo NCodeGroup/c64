@@ -1,12 +1,14 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Runs this project's 6510 and VirtualC64's Peddle from one start state in scope `cpu`, reads both traces line by line
-// in step and reports the first cycle that differs (docs/designs/emulator-design.md, sections 11.1 to 11.3; ADR-1010,
-// ADR-1014, ADR-1018). Only the current buffer and the last 2,048 consumed bytes of each side are held, so a trace of
-// any length is compared in constant memory. The entries of the skips file (tools/oracle/skips.json) mask the columns
-// they list on the lines they select; an entry has evidence or the file is refused. The oracle is built by
-// tools/oracle/fetch.mjs, which this tool starts.
+// Runs this project's 6510 and VirtualC64's Peddle from one start state in scope `cpu`, or this project's machine and
+// VirtualC64's from one start state in scope `c64`, reads both traces line by line in step and reports the first cycle
+// that differs (docs/designs/emulator-design.md, sections 11.1 to 11.3; ADR-1010, ADR-1014, ADR-1018, ADR-1024). The
+// columns are the fields of the groups `b`, `c`, `v`, `1`, `2` and `p`, named `b.data`, `v.raster`, `1.ta`, `p.data`
+// and so on. Only the current buffer and the last 2,048 consumed bytes of each side are held, so a trace of any length
+// is compared in constant memory. The entries of the skips file (tools/oracle/skips.json) mask the columns they list on
+// the lines they select; an entry has evidence or the file is refused. The oracle is built by tools/oracle/fetch.mjs,
+// which this tool starts.
 // Usage: node tools/trace-compare.mjs <file.start.json> [--skips <file>] [--ours <trace file>] [--oracle <trace file>]
 // [--require-oracle]
 // --ours and --oracle read a stored trace instead of starting that runner.
@@ -36,11 +38,17 @@ const KIND_OFFSET = 3;
 const OPCODE_OFFSET = 10;
 const KIND_FETCH = 0x73; // `s`, an opcode fetch, whose data is the opcode
 const KIND_HELD = 0x68; // `h`, held by RDY, which is no cycle of the instruction
+const KIND_RESET = 0x78; // `x`, a cycle of the reset sequence before the vector read, which has no current opcode
 const GROUPS = {
   b: ['k', 'addr', 'data', 'lines'],
   c: ['pc', 'a', 'x', 'y', 's', 'p'],
+  v: ['raster', 'linecycle', 'irqs'],
+  1: ['ta', 'tb', 'icr', 'cra', 'crb'],
+  2: ['ta', 'tb', 'icr', 'cra', 'crb'],
+  p: ['dir', 'data'],
 };
-const COLUMNS = ['cycle', ...Object.entries(GROUPS).flatMap(([letter, fields]) => fields.map((f) => `${letter}.${f}`))];
+const GROUP_ORDER = ['b', 'c', 'v', '1', '2', 'p'];
+const COLUMNS = ['cycle', ...GROUP_ORDER.flatMap((letter) => GROUPS[letter].map((f) => `${letter}.${f}`))];
 const ID = /^[a-z0-9-]+$/;
 const OPCODE = /^[0-9a-f]{2}$/;
 const VICE_PATH = /^[A-Za-z0-9._/-]+$/;
@@ -234,7 +242,9 @@ function parseHeader(reader, side) {
 }
 
 function checkHeaders(ours, oracle, startHash) {
-  for (const key of ['v', 'scope', 'columns', 'start']) {
+  const keys = ['v', 'scope', 'columns', 'start'];
+  if (ours.model !== undefined || oracle.model !== undefined) keys.push('model');
+  for (const key of keys) {
     if (JSON.stringify(ours[key]) !== JSON.stringify(oracle[key])) {
       throw new UsageError(
         `the headers differ in ${key}: ours ${JSON.stringify(ours[key])}, oracle ${JSON.stringify(oracle[key])}`,
@@ -308,6 +318,9 @@ async function compare(ours, oracle, startHash, entries) {
       if (kind === KIND_FETCH) {
         opcode = a.text(i + OPCODE_OFFSET, i + OPCODE_OFFSET + 2);
         cycleInInstruction = 1;
+      } else if (kind === KIND_RESET) {
+        opcode = '';
+        cycleInInstruction = 0;
       } else if (kind !== KIND_HELD) {
         cycleInInstruction += 1;
       }
@@ -412,7 +425,7 @@ async function main(args) {
     } catch (error) {
       throw new UsageError(`${options.start}: ${describe(error)}`);
     }
-    if (scope !== 'cpu') throw new UsageError(`scope ${JSON.stringify(scope)} is not compared`);
+    if (scope !== 'cpu' && scope !== 'c64') throw new UsageError(`scope ${JSON.stringify(scope)} is not compared`);
     const startHash = createHash('sha256').update(bytes).digest('hex');
     const startPath = slashes(relative(ROOT, options.start));
     const entries = loadSkips(options.skips).filter((e) => e.tests.includes('*') || e.tests.includes(startPath));

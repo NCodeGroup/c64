@@ -3,7 +3,18 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,14 +71,31 @@ function writeLock(folder: string, fields: Record<string, unknown>, patch = PATC
 }
 
 function run(lock: string, ...extra: string[]) {
+  return runIn(cache, lock, ...extra);
+}
+
+function runIn(cacheDir: string, lock: string, ...extra: string[]) {
   return spawnSync(
     process.execPath,
-    [SCRIPT, '--lock', lock, '--cache', cache, '--remote', upstream, '--no-build', ...extra],
+    [SCRIPT, '--lock', lock, '--cache', cacheDir, '--remote', upstream, '--no-build', ...extra],
     {
       encoding: 'utf8',
     },
   );
 }
+
+// A file's text and its modification time, read through one open file.
+function readWithMtime(path: string): { text: string; mtimeMs: number } {
+  const fd = openSync(path, 'r');
+  try {
+    return { text: readFileSync(fd, 'utf8'), mtimeMs: fstatSync(fd).mtimeMs };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// A modification time well before any run of the tests.
+const OLD = new Date('2001-01-01T00:00:00Z');
 
 // The environment with an empty PATH, so that git and cmake can't be started.
 function noPath(): NodeJS.ProcessEnv {
@@ -119,6 +147,49 @@ describe('tools/oracle/fetch.mjs', () => {
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toBe('');
     expect(readFileSync(join(cache, 'vc64', 'VCCore', 'CMakeLists.txt'), 'utf8')).toBe('flags -Wall\n');
+  });
+
+  it('leaves a patched checkout alone while the lock and the patches are unchanged', () => {
+    const own = join(dir, 'kept-cache');
+    const patched = join(own, 'vc64', 'VCCore', 'CMakeLists.txt');
+    expect(runIn(own, goodLock).status).toBe(0);
+    expect(existsSync(join(own, 'patched.json'))).toBe(true);
+    utimesSync(patched, OLD, OLD);
+    const result = runIn(own, goodLock);
+    expect(result.status, result.stderr).toBe(0);
+    const { text, mtimeMs } = readWithMtime(patched);
+    expect(mtimeMs).toBe(OLD.getTime());
+    expect(text).toBe('flags -Wall\n');
+  });
+
+  it('resets and applies the patches again after a patch file changes', () => {
+    const own = join(dir, 'changed-cache');
+    const patched = join(own, 'vc64', 'VCCore', 'CMakeLists.txt');
+    expect(runIn(own, goodLock).status).toBe(0);
+    utimesSync(patched, OLD, OLD);
+    // The same change with another index line: other bytes, the same result.
+    const lock = writeLock(
+      join(dir, 'changed-lock'),
+      JSON.parse(readFileSync(goodLock, 'utf8')),
+      PATCH.replace('0000000..1111111', '0000000..2222222'),
+    );
+    const result = runIn(own, lock);
+    expect(result.status, result.stderr).toBe(0);
+    const { text, mtimeMs } = readWithMtime(patched);
+    expect(mtimeMs).toBeGreaterThan(OLD.getTime());
+    expect(text).toBe('flags -Wall\n');
+  });
+
+  it('resets and applies the patches again with --force', () => {
+    const own = join(dir, 'forced-cache');
+    const patched = join(own, 'vc64', 'VCCore', 'CMakeLists.txt');
+    expect(runIn(own, goodLock).status).toBe(0);
+    utimesSync(patched, OLD, OLD);
+    const result = runIn(own, goodLock, '--force');
+    expect(result.status, result.stderr).toBe(0);
+    const { text, mtimeMs } = readWithMtime(patched);
+    expect(mtimeMs).toBeGreaterThan(OLD.getTime());
+    expect(text).toBe('flags -Wall\n');
   });
 
   it('exits 1 and names both hashes when the manifest hash differs', () => {

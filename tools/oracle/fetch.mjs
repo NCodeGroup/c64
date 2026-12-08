@@ -5,9 +5,12 @@
 // of its core against the lock's manifest hash, applies the patches of tools/oracle/patches/ and builds the project's
 // runner, tools/oracle/src/, with CMake (docs/designs/emulator-design.md, section 11.3; ADR-1010). The built runner is
 // identified by a fingerprint of the lock, the patches and the runner's sources, which is written to
-// .cache/oracle/stamp.json; a runner that is current is not built again. It runs on Node.js with built-ins only and
-// starts git and cmake with argument arrays, never through a shell. git never asks for credentials, and a fetch that
-// stalls or takes longer than 15 minutes fails. Every message goes to standard error.
+// .cache/oracle/stamp.json; a runner that is current is not built again. A checkout at the lock's commit whose patches
+// are applied is recorded in .cache/oracle/patched.json by a fingerprint of the lock and the patches; while that
+// fingerprint holds, the checkout is left alone (no reset, no manifest check, no patching), so that CMake recompiles
+// only what changed. --force deletes the record. It runs on Node.js with built-ins only and starts git and cmake with
+// argument arrays, never through a shell. git never asks for credentials, and a fetch that stalls or takes longer than
+// 15 minutes fails. Every message goes to standard error.
 // Usage: node tools/oracle/fetch.mjs [--lock <file>] [--cache <dir>] [--remote <dir>] [--no-build] [--force]
 // --remote takes only an existing absolute local directory that is a git repository, for tests.
 // Exit code: 0 when the runner is built and current (with --no-build: the checkout is checked and patched), 1 when a
@@ -76,14 +79,26 @@ function listFiles(folder) {
     .sort();
 }
 
-// The SHA-256 over the lock, each patch and each file directly in the runner's sources, each with its name.
-function fingerprint(lockPath, patchesDir, srcDir) {
-  const hash = createHash('sha256');
+// Feeds the lock's bytes, then each patch's name and bytes in name order, into the hash.
+function hashPatches(hash, lockPath, patchesDir) {
   hash.update(readFileSync(lockPath));
   for (const name of listFiles(patchesDir).filter((n) => n.endsWith('.patch'))) {
     hash.update(`${name}\0`);
     hash.update(readFileSync(join(patchesDir, name)));
   }
+}
+
+// The SHA-256 over the lock and each patch: what the patched checkout depends on.
+function patchedFingerprint(lockPath, patchesDir) {
+  const hash = createHash('sha256');
+  hashPatches(hash, lockPath, patchesDir);
+  return hash.digest('hex');
+}
+
+// The SHA-256 over the lock, each patch and each file directly in the runner's sources, each with its name.
+function fingerprint(lockPath, patchesDir, srcDir) {
+  const hash = createHash('sha256');
+  hashPatches(hash, lockPath, patchesDir);
   for (const name of listFiles(srcDir)) {
     hash.update(`${name}\0`);
     hash.update(readFileSync(join(srcDir, name)));
@@ -192,8 +207,21 @@ function main(args) {
   let result = git([...repo, 'config', 'core.autocrlf', 'false']);
   if (result.status !== 0) return gitFailure('git config', result);
 
+  const patchedPath = join(cache, 'patched.json');
+  const patchedCurrent = patchedFingerprint(lockPath, patchesDir);
+  let patchedHolds = false;
+  if (!force) {
+    try {
+      patchedHolds = JSON.parse(readFileSync(patchedPath, 'utf8')).fingerprint === patchedCurrent;
+    } catch {
+      // no marker, or an unreadable one: the checkout is patched again
+    }
+  }
+
   result = git([...repo, 'rev-parse', '--verify', '--quiet', 'HEAD']);
   if (result.stdout.trim() !== lock.commit) {
+    patchedHolds = false;
+    rmSync(patchedPath, { force: true });
     say(`fetching ${lock.repository} at ${lock.commit}`);
     result = git(fetchArgs(checkout, lock.commit), FETCH_TIMEOUT_MS);
     if (result.error?.code === 'ETIMEDOUT') {
@@ -209,31 +237,37 @@ function main(args) {
       return 1;
     }
   }
-  result = git([...repo, 'reset', '--hard', lock.commit]);
-  if (result.status !== 0) return gitFailure('git reset', result);
-
   rmSync(stampPath, { force: true });
-  result = git([...repo, 'ls-files', '-z', '--', lock.path]);
-  if (result.status !== 0) return gitFailure('git ls-files', result);
-  const files = result.stdout
-    .split('\0')
-    .filter((name) => name !== '')
-    .sort();
-  const total = createHash('sha256');
-  for (const file of files) {
-    total.update(`${sha256(readFileSync(join(checkout, file)))}  ${file}\n`);
-  }
-  const digest = total.digest('hex');
-  if (files.length !== lock.files || digest !== lock.sha256) {
-    say(
-      `the checkout has ${files.length} files with SHA-256 ${digest}; the lock says ${lock.files} and ${lock.sha256}`,
-    );
-    return 1;
-  }
+  if (patchedHolds) {
+    say('the checkout is patched and unchanged');
+  } else {
+    rmSync(patchedPath, { force: true });
+    result = git([...repo, 'reset', '--hard', lock.commit]);
+    if (result.status !== 0) return gitFailure('git reset', result);
 
-  for (const name of patches) {
-    result = git([...repo, 'apply', '--unidiff-zero', '--whitespace=nowarn', join(patchesDir, name)]);
-    if (result.status !== 0) return gitFailure(`applying ${name}`, result);
+    result = git([...repo, 'ls-files', '-z', '--', lock.path]);
+    if (result.status !== 0) return gitFailure('git ls-files', result);
+    const files = result.stdout
+      .split('\0')
+      .filter((name) => name !== '')
+      .sort();
+    const total = createHash('sha256');
+    for (const file of files) {
+      total.update(`${sha256(readFileSync(join(checkout, file)))}  ${file}\n`);
+    }
+    const digest = total.digest('hex');
+    if (files.length !== lock.files || digest !== lock.sha256) {
+      say(
+        `the checkout has ${files.length} files with SHA-256 ${digest}; the lock says ${lock.files} and ${lock.sha256}`,
+      );
+      return 1;
+    }
+
+    for (const name of patches) {
+      result = git([...repo, 'apply', '--unidiff-zero', '--whitespace=nowarn', join(patchesDir, name)]);
+      if (result.status !== 0) return gitFailure(`applying ${name}`, result);
+    }
+    writeFileSync(patchedPath, `${JSON.stringify({ fingerprint: patchedCurrent }, null, 2)}\n`);
   }
   if (!build) return 0;
 

@@ -14,6 +14,10 @@ const SCRIPT = fileURLToPath(new URL('../../tools/trace-compare.mjs', import.met
 const START = fileURLToPath(new URL('../trace/irq.start.json', import.meta.url));
 const HASH = createHash('sha256').update(readFileSync(START)).digest('hex');
 
+const START64 = fileURLToPath(new URL('../trace/c64-golden.start.json', import.meta.url));
+const HASH64 = createHash('sha256').update(readFileSync(START64)).digest('hex');
+const COLUMNS64 = ['bus', 'cpu', 'vic', 'cia1', 'cia2', 'port'];
+
 const dir = mkdtempSync(join(tmpdir(), 'c64-trace-compare-'));
 let counter = 0;
 
@@ -38,6 +42,17 @@ function write(name: string, text: string): string {
 
 function trace(lines: string[], head: Header = {}): string {
   return write('trace.txt', `${header(head)}\n${lines.map((l) => `${l}\n`).join('')}`);
+}
+
+// A trace in scope `c64`, whose header carries the model.
+function trace64(lines: string[], model = '6569'): string {
+  const head = { v: 1, scope: 'c64', producer: 'ncode-c64 test', model, columns: COLUMNS64, start: HASH64 };
+  return write('trace64.txt', `#ncode-c64-trace ${JSON.stringify(head)}\n${lines.map((l) => `${l}\n`).join('')}`);
+}
+
+// The `v`, `1`, `2` and `p` groups of a `c64` line, `irqs` and `ta` of the first CIA replaceable.
+function tail(irqs = '70', ta = 'ffff'): string {
+  return `v 138 01 ${irqs} 1 ${ta} ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17`;
 }
 
 function plain(count: number): string[] {
@@ -330,14 +345,76 @@ describe('tools/trace-compare.mjs', () => {
     expect(result.stderr).toContain('duplicate id');
   });
 
-  it('exits 2 on a start state of another scope', () => {
-    const file = write('c64.start.json', JSON.stringify({ v: 1, scope: 'c64' }));
+  it('exits 2 on a start state of a scope that is not compared', () => {
+    const file = write('sid.start.json', JSON.stringify({ v: 1, scope: 'sid' }));
     const lines = plain(2);
 
     const result = compare(trace(lines), trace(lines), { start: file });
 
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('is not compared');
+  });
+
+  it('exits 0 for two equal traces in scope c64', () => {
+    const lines = [`0 b r fffc e2 00 ${tail()}`, `1 b r fffd fc 00 ${tail()}`];
+
+    const result = compare(trace64(lines), trace64(lines), { start: START64 });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('equal, 2 cycles');
+  });
+
+  it('reports a difference in v.irqs by that name with both values', () => {
+    const ours = [`0 b r fffc e2 00 ${tail('70')}`];
+    const oracle = [`0 b r fffc e2 00 ${tail('71')}`];
+
+    const result = compare(trace64(ours), trace64(oracle), { start: START64 });
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('trace-compare:   v.irqs: ours 70, oracle 71');
+    expect(result.stdout).not.toContain('1.ta');
+  });
+
+  it('masks 1.ta with a skip that names it', () => {
+    const ours = [`0 b r fffc e2 00 ${tail('70', 'ffff')}`];
+    const oracle = [`0 b r fffc e2 00 ${tail('70', 'fffe')}`];
+    const unmasked = compare(trace64(ours), trace64(oracle), { start: START64 });
+    const masked = compare(trace64(ours), trace64(oracle), {
+      start: START64,
+      skips: skips([entry({ id: 'cia1-ta', columns: ['1.ta'], when: undefined })]),
+    });
+
+    expect(unmasked.status).toBe(1);
+    expect(unmasked.stdout).toContain('trace-compare:   1.ta: ours ffff, oracle fffe');
+    expect(masked.status).toBe(0);
+    expect(masked.stdout).toContain('skip cia1-ta masked 1 lines');
+  });
+
+  it('exits 2 when the models of the two headers differ', () => {
+    const lines = [`0 b r fffc e2 00 ${tail()}`];
+
+    const result = compare(trace64(lines, '6569'), trace64(lines, '6567'), { start: START64 });
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('the headers differ in model');
+  });
+
+  it('starts the count of an instruction at the s line that follows an x line', () => {
+    const lines = (cycle3: string) => [
+      `0 b x ---- -- 00 ${tail()}`,
+      `1 b s 0800 68 00 c 0800 00 00 00 fd 34 ${tail()}`,
+      `2 b r 0801 ea 00 ${tail()}`,
+      `${cycle3} ${tail()}`,
+    ];
+    const pla = skips([entry()]);
+
+    const result = compare(trace64(lines('3 b r 01fd ff 00')), trace64(lines('3 b n ---- -- 00')), {
+      start: START64,
+      skips: pla,
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('skip pla masked 1 lines');
   });
 
   it('exits 2 without an argument', () => {

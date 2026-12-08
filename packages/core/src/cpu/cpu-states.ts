@@ -12,6 +12,9 @@ export const OP_RESET = 0x100; // states 0x1001 to 0x1007
 export const OP_IRQ = 0x101; // states 0x1012 to 0x1017
 export const OP_NMI = 0x102; // states 0x1022 to 0x1027
 export const OP_JAM_LOOP = 0x103; // the one state 0x1030
+// The cycles of the reset sequence before the read of $FFFC (docs/designs/cpu.md, section 6.5); its twin in the
+// oracle's runner is RESET_CYCLES_BEFORE_VECTOR in tools/oracle/src/c64-scope.h.
+export const RESET_CYCLES_BEFORE_VECTOR = 5;
 export const STATE_COUNT = 0x1040; // every state is below this
 export const KIND_READ = 1; // Cpu6510.kind; 0 before the first cycle
 export const KIND_WRITE = 2; // Cpu6510.kind: a write

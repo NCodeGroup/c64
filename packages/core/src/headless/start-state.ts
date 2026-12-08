@@ -26,15 +26,15 @@ export interface PreparedStart {
 
 const RAM_SIZE = 65536;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isIntegerIn(value: unknown, min: number, max: number): value is number {
+export function isIntegerIn(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
 }
 
-function isCycle(value: unknown): value is number {
+export function isCycle(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
@@ -44,14 +44,14 @@ const CYCLE_RANGE = 'must be a safe integer, 0 or more';
 const BYTE_RANGE = 'must be an integer from 0 to 255';
 const ADDRESS_RANGE = 'must be an integer from 0 to 65535';
 const NON_EMPTY_STRING = 'must be a non-empty string';
-const AN_OBJECT = 'must be an object';
-const AN_ARRAY = 'must be an array';
+export const AN_OBJECT = 'must be an object';
+export const AN_ARRAY = 'must be an array';
 const A_BOOLEAN = 'must be a boolean';
-function fail(field: string, problem: string): never {
+export function fail(field: string, problem: string): never {
   throw new Error(`start state: ${field}: ${problem}`);
 }
 
-function parseRam(raw: unknown, load: (path: string) => Uint8Array): Uint8Array {
+export function parseRam(raw: unknown, load: (path: string) => Uint8Array): Uint8Array {
   if (!isRecord(raw)) return fail('ram', RAM_SHAPE);
   const hasPattern = 'pattern' in raw;
   const hasFile = 'file' in raw;
@@ -75,7 +75,7 @@ function parseRam(raw: unknown, load: (path: string) => Uint8Array): Uint8Array 
   return ram;
 }
 
-function parseInjection(raw: unknown, index: number, load: (path: string) => Uint8Array): Injection {
+export function parseInjection(raw: unknown, index: number, load: (path: string) => Uint8Array): Injection {
   const name = `inject[${index}]`;
   if (!isRecord(raw)) return fail(name, INJECT_SHAPE);
   const hasFile = 'file' in raw;

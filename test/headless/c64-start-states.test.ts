@@ -1,0 +1,120 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { traceC64Start } from '../../packages/core/src/headless/c64-headless.ts';
+import { parseC64StartState } from '../../packages/core/src/headless/c64-start-state.ts';
+// @ts-expect-error the tools are plain JavaScript modules without type declarations
+import { readOpenRoms } from '../../tools/roms.mjs';
+import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
+import { OPEN_ROMS_FETCHED } from '../roms.ts';
+
+const TRACE = fileURLToPath(new URL('../trace/', import.meta.url));
+
+/** The lines after the header of `test/trace/<name>.start.json`, run for `cycles` cycles on the Open ROMs. */
+function linesOf(name: string, cycles: number): string[] {
+  const bytes = readFileSync(resolve(TRACE, `${name}.start.json`));
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  const start = parseC64StartState(bytes.toString('utf8'), (p) => new Uint8Array(readFileSync(resolve(TRACE, p))));
+  const texts: string[] = [];
+  traceC64Start(start, readOpenRoms(), hash, { write: (text) => texts.push(text) }, cycles);
+  const pieces = texts.join('').split('\n');
+  pieces.pop();
+  return pieces.slice(1);
+}
+
+// Each expected line is the oracle's: the line VirtualC64's runner writes at that index for
+// test/trace/<name>.start.json (.cache/oracle/build/bin/oracle --start test/trace/<name>.start.json), and
+// node tools/trace-compare.mjs test/trace/<name>.start.json --require-oracle, which CI's job Oracle runs, holds the
+// core's whole trace equal to it.
+describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on the Open ROMs', () => {
+  it('c64-boot starts at the reset vector in cycle 0', () => {
+    expect(linesOf('c64-boot', 3)).toEqual([
+      '0 b r fffc e2 00 v 138 01 70 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17',
+      '1 b r fffd fc 00 v 000 02 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17',
+      '2 b s fce2 78 00 c fce2 00 00 00 fd 34 v 000 03 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17',
+    ]);
+  });
+
+  it('c64-reset runs the five reset cycles and both vector reads over the VIC-II', { timeout: 60_000 }, () => {
+    const lines = linesOf('c64-reset', 606_466);
+    for (let i = 0; i < 5; i++) {
+      const cycle = 606_457 + i;
+      expect(lines[cycle]!.startsWith(`${cycle} b x ---- -- 00 v 10a ${14 + i} `)).toBe(true);
+    }
+    expect(lines[606_462]).toBe('606462 b r fffc e2 00 v 10a 19 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17');
+    expect(lines[606_464]).toBe(
+      '606464 b s fce2 78 00 c fce2 00 00 08 f6 36 v 10a 1b 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17',
+    );
+  });
+
+  it('c64-vic-raster-irq raises and acknowledges the raster interrupt, with the VIC-II holding the bus', () => {
+    const lines = linesOf('c64-vic-raster-irq', 4_000);
+    expect(lines[138]).toBe('138 b w d01a 01 00 v 002 0d f1 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
+    expect(lines[158]).toBe('158 b w d019 f1 01 v 002 21 70 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
+    expect(lines[159]).toBe('159 b w d019 f2 00 v 002 22 70 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
+    expect(lines.some((line) => /^\d+ b h [0-9a-f]{4} -- 0[cd] /.test(line))).toBe(true);
+  });
+
+  it('c64-vic-compare-312 writes $D012 in cycle 63 of line 311', () => {
+    const lines = linesOf('c64-vic-compare-312', 78_626);
+    expect(lines[78_623]).toBe('78623 b w d012 38 00 v 137 3f 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
+  });
+
+  it('c64-cia1-timer-irq reads $DC0D in the handler of CIA 1', () => {
+    const lines = linesOf('c64-cia1-timer-irq', 300);
+    expect(lines[226]).toBe('226 b r dc0d 81 01 v 003 26 71 1 0014 0002 80 01 41 2 ffff ffff 00 00 00 p 2f 35');
+  });
+
+  it('c64-cia2-timer-nmi reads $DD0D in the handler of CIA 2', () => {
+    const lines = linesOf('c64-cia2-timer-nmi', 300);
+    expect(lines[226]).toBe('226 b r dd0d 81 02 v 003 26 71 1 ffff ffff 00 00 00 2 0014 0002 80 01 41 p 2f 35');
+  });
+
+  it('c64-keys reads a key of each word of the matrix through $DC01', { timeout: 60_000 }, () => {
+    const lines = linesOf('c64-keys', 610_211);
+    // lo: PA1, PB2
+    expect(lines[511_233]!.startsWith('511233 b r dc01 fb ')).toBe(true);
+    // hi: PA4, PB0, read when the scan drives PA4 alone low
+    expect(lines[610_068]!.startsWith('610068 b w dc00 ef ')).toBe(true);
+    expect(lines[610_076]!.startsWith('610076 b r dc01 fe ')).toBe(true);
+    expect(lines[610_050]!.startsWith('610050 b r dc01 ff ')).toBe(true);
+    expect(lines[610_210]!.startsWith('610210 b r dc01 ff ')).toBe(true);
+  });
+
+  it('c64-port-fade lets bit 5 of the port fade and then drives it again', { timeout: 60_000 }, () => {
+    const lines = linesOf('c64-port-fade', 350_127);
+    expect(lines[350_124]!.endsWith(' p 2f f5')).toBe(true);
+    expect(lines[350_125]!.endsWith(' p 2f 35')).toBe(true);
+  });
+
+  it('c64-jam stops the CPU on a JAM opcode', () => {
+    const lines = linesOf('c64-jam', 114);
+    expect(lines[111]!.startsWith('111 b s 8009 02 00 c 8009 c3 ')).toBe(true);
+    expect(lines[112]!.startsWith('112 b j ffff -- 00 ')).toBe(true);
+  });
+
+  it('the folder holds exactly the ten start states of scope c64', () => {
+    const names = readdirSync(TRACE)
+      .filter((name) => /^c64-.*\.start\.json$/.test(name))
+      .sort();
+    expect(names).toEqual(
+      [
+        'c64-boot',
+        'c64-cia1-timer-irq',
+        'c64-cia2-timer-nmi',
+        'c64-golden',
+        'c64-jam',
+        'c64-keys',
+        'c64-port-fade',
+        'c64-reset',
+        'c64-vic-compare-312',
+        'c64-vic-raster-irq',
+      ].map((name) => `${name}.start.json`),
+    );
+  });
+});

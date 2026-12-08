@@ -1,9 +1,10 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Runs the 6510 alone over 64 KB of RAM from a start-state file and writes the trace of scope `cpu` to standard output
-// or a file (docs/designs/emulator-design.md, sections 11.1 to 11.3). The trace's first line is its header, which holds
-// the SHA-256 of the start-state file; the machine, the start-state parser and the trace writer are in
+// Runs the machine a start-state file names and writes its trace to standard output or a file
+// (docs/designs/emulator-design.md, sections 11.1 to 11.3): scope `cpu` runs the 6510 alone over 64 KB of RAM, scope
+// `c64` runs the whole machine on the Open ROMs. The trace's first line is its header, which holds the SHA-256 of the
+// start-state file; the machines, the start-state parsers and the trace writers are in
 // packages/core/src/headless/. It runs on Node.js, which strips the types of the core's .ts files.
 // Usage: node tools/trace.mjs --start <file.start.json> [--out <trace file>]
 // Exit code: 0 when the run reaches its stop, 1 when the start state is wrong or a file can't be read or written, 2 on
@@ -12,8 +13,11 @@
 import { createHash } from 'node:crypto';
 import { closeSync, openSync, readFileSync, writeSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { traceC64Start } from '../packages/core/src/headless/c64-headless.ts';
+import { parseC64StartState, startScope } from '../packages/core/src/headless/c64-start-state.ts';
 import { STOP_PC_LOOP, traceStart } from '../packages/core/src/headless/cpu-machine.ts';
 import { parseStartState } from '../packages/core/src/headless/start-state.ts';
+import { readOpenRoms } from './roms.mjs';
 
 function fail(message) {
   console.error(`trace: ${message}`);
@@ -48,13 +52,18 @@ function main(args) {
   const startPath = resolve(process.cwd(), startArg);
   let hash;
   let start;
+  let roms = null;
   try {
     const bytes = readFileSync(startPath);
     hash = createHash('sha256').update(bytes).digest('hex');
-    start = parseStartState(
-      bytes.toString('utf8'),
-      (p) => new Uint8Array(readFileSync(resolve(dirname(startPath), p))),
-    );
+    const text = bytes.toString('utf8');
+    const load = (p) => new Uint8Array(readFileSync(resolve(dirname(startPath), p)));
+    if (startScope(text) === 'c64') {
+      start = parseC64StartState(text, load);
+      roms = readOpenRoms();
+    } else {
+      start = parseStartState(text, load);
+    }
   } catch (error) {
     console.error(`trace: ${describe(error)}`);
     return 1;
@@ -73,7 +82,7 @@ function main(args) {
         writeSync(fd, text);
       },
     };
-    stop = traceStart(start, hash, sink);
+    stop = roms === null ? traceStart(start, hash, sink) : traceC64Start(start, roms, hash, sink);
   } catch (error) {
     console.error(`trace: ${describe(error)}`);
     return 1;

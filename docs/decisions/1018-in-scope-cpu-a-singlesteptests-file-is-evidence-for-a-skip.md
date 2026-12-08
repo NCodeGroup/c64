@@ -1,6 +1,6 @@
 # 1018. In scope `cpu`, a SingleStepTests file is evidence for a skip
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1024)
 - **Date:** 2026-12-06
 - **Deciders:** Marcin Polewski
 - **Amends:** 1014

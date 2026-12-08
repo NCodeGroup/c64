@@ -9,8 +9,9 @@ import { Cia1 } from './cia/cia1.ts';
 import { Cia2 } from './cia/cia2.ts';
 import { Clock } from './clock/clock.ts';
 import type { EventHandler } from './clock/clock.ts';
+import { RESET_CYCLES_BEFORE_VECTOR } from './cpu/cpu-states.ts';
 import { Cpu6510 } from './cpu/cpu.ts';
-import type { TraceWriter } from './headless/trace-writer.ts';
+import type { C64TraceWriter } from './headless/c64-trace-writer.ts';
 import { Input } from './input/input.ts';
 import { C64Bus } from './memory/c64-bus.ts';
 import { createBlock } from './state/block.ts';
@@ -132,7 +133,9 @@ export class C64Machine implements Machine, EventHandler {
 
   /**
    * The counter at 0, nothing scheduled, nothing held, RAM's pattern, every chip's power-on state, the VIC-II's of
-   * docs/designs/vic-ii.md section 12, then the reset line.
+   * docs/designs/vic-ii.md section 12, then the reset line and the CPU's first five reset cycles, with no other chip
+   * stepped: cycle 0 is the read of `$FFFC`, and the VIC-II's first step is in it (docs/designs/cpu.md, D8). The
+   * processor port keeps the data register `$FF` that its power-on set; only `reset()` zeroes it.
    */
   powerOn(): void {
     this.clock.powerOn();
@@ -143,7 +146,8 @@ export class C64Machine implements Machine, EventHandler {
     this.cia2.powerOn();
     this.cpu.powerOn();
     this.debugExit = NO_DEBUG_EXIT;
-    this.reset();
+    this.resetChips();
+    for (let i = 0; i < RESET_CYCLES_BEFORE_VECTOR; i++) this.cpu.cycle();
   }
 
   /**
@@ -151,7 +155,17 @@ export class C64Machine implements Machine, EventHandler {
    * (docs/designs/vic-ii.md section 12), and the counter and the scheduled events run through it.
    */
   reset(): void {
+    // The reset line zeroes the processor port's data register; powerOn() skips this call and keeps the $FF of the
+    // port's power-on, as the oracle does (docs/references/virtualc64-memory.md).
     this.bus.reset();
+    this.resetChips();
+  }
+
+  /**
+   * The chips' part of the reset line, shared by powerOn() and reset(): the VIC-II's, both CIAs' and the CPU's
+   * reset, and no stop condition.
+   */
+  private resetChips(): void {
     this.vic.reset();
     this.cia1.reset();
     this.cia2.reset();
@@ -202,11 +216,10 @@ export class C64Machine implements Machine, EventHandler {
     return clock.cycle >= end ? this.stop | STOP_BUDGET : this.stop;
   }
 
-  /** The loop of `runPlain`, writing each cycle's bus and CPU columns to `writer` after the CPU's step. */
-  runTraced(maxCycles: number, writer: TraceWriter): number {
+  /** The loop of `runPlain`, writing each cycle's line of scope `c64` to `writer` after the CPU's step. */
+  runTraced(maxCycles: number, writer: C64TraceWriter): number {
     checkBudget(maxCycles, 'runTraced');
     const clock = this.clock;
-    const lines = clock.lines;
     const cia1 = this.cia1;
     const cia2 = this.cia2;
     const vic = this.vic;
@@ -221,7 +234,7 @@ export class C64Machine implements Machine, EventHandler {
       vic.cycle();
       if (vic.lineCycle === 1 && vic.line === 0) this.stop |= STOP_FRAME;
       cpu.cycle();
-      writer.cycle(c, cpu, lines);
+      writer.cycle(c, this);
       if (cpu.jammed !== 0) this.stop |= STOP_JAM;
       clock.cycle = c + 1;
       if (this.stop !== 0) break;
