@@ -123,6 +123,19 @@ describe('CpuMachine', () => {
     expect(started({ vector: 512, inject }).runPlain(1000)).toBe(STOP_BUDGET);
   });
 
+  it('does not stop on a pcLoop before the first opcode fetch', () => {
+    // The RAM is zero, so the reset vector is $0000, the pc0 that power-on leaves.
+    const inject = [{ cycle: 0, address: 0, bytes: [234, 76, 1, 0] }];
+    const plain = started({ inject, pcLoop: true });
+    expect(plain.runPlain(1000)).toBe(STOP_PC_LOOP);
+    expect(plain.clock.cycle).toBe(7);
+    expect(plain.cpu.pc).toBe(0x0001);
+    const traced = started({ inject, pcLoop: true });
+    expect(traced.runTraced(1000, new TraceWriter({ write: () => {} }))).toBe(STOP_PC_LOOP);
+    expect(traced.clock.cycle).toBe(7);
+    expect(traced.cpu.pc).toBe(0x0001);
+  });
+
   it('runs the same with runPlain and runTraced', () => {
     const options: StateOptions = {
       vector: 512,
