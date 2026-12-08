@@ -14,6 +14,7 @@ import {
   VIC_LINE_CYCLE,
   VIC_RASTER,
   VIC_RASTER_MATCH,
+  VIC_VERSION,
 } from '../../packages/core/src/state/layout.ts';
 import type { Vic } from '../../packages/core/src/vic/vic.ts';
 import { counter, createVic, runTo } from './helpers.ts';
@@ -260,7 +261,7 @@ describe('Vic raster counter, compare and interrupt', () => {
       ['line 312', (v) => v.setUint16(VIC_LINE, 312, true)],
       ['raster 313', (v) => v.setUint16(VIC_RASTER, 313, true)],
       ['BA count 5', (v) => v.setUint8(VIC_BA_COUNT, 5)],
-      ['version 2', (v) => v.setUint16(BLOCK_VERSION, 2, true)],
+      [`version ${VIC_VERSION + 1}`, (v) => v.setUint16(BLOCK_VERSION, VIC_VERSION + 1, true)],
     ];
     for (const [name, mutate] of cases) {
       const { vic } = createVic();
