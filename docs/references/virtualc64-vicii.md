@@ -1,0 +1,147 @@
+# VirtualC64's VIC-II (the port source of the 6569's timing core)
+
+## Sources
+
+- `VCCore/Components/VICII/` of https://github.com/dirkwhoffmann/VirtualC64 at the pinned commit
+  `9ca323a3d51a68aa7a888ad7d948fac8b26ac89a` (`v6.2`, [virtualc64.md](virtualc64.md)), read 2026-12-08. Fetched as
+  `https://raw.githubusercontent.com/dirkwhoffmann/VirtualC64/9ca323a3d51a68aa7a888ad7d948fac8b26ac89a/VCCore/Components/VICII/<file>`.
+  Line numbers below are of those files at that commit. The files read and the SHA-256 of each:
+
+    | File                             | Lines hold                                                                                                | SHA-256                                                                                                                                |
+    | -------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+    | `VICII.cpp`                      | revisions, raster IRQ compare, bad line condition, BA, IRQ trigger, frame and line start, delayed actions | `1da1303ef287685a9ea75dd35a3759fce9a1a7e822b53a75a67f981dc23c8db7`                                                                     |
+    | `VICII.h`                        | the state, the `delay` pipeline, `baLine`, the cycle macros                                               | `cb6ee663c03bf4f16a387bbe205d401975ac6f8caf260186d364cf7a6b187995`                                                                     |
+    | `VICIICycles.cpp`                | one function per raster cycle, the access functions                                                       | `4ad1bc4648492eb7777e8b3da43763bc199c8d77d65ad70c19f8147294a34a13`                                                                     |
+    | `VICIIMemory.cpp`                | register reads, register writes, `memAccess`                                                              | `0187be68df03c62163c35e8737a4792fd3232a558e529c783ccf6ad08a9a5fcc`                                                                     |
+    | `VICIITable.cpp`                 | the table of cycle functions per revision                                                                 | `c089bcdabca82b2727070af71bc199ee4b7d81337b7c674a66701b34374c26a4`                                                                     |
+    | `VICIITypes.h`                   | the `delay` bits                                                                                          | `21e360829caba86ee59277e7068d79bcc8c93f06e4442402dae4f7ae3e79ef29`                                                                     |
+    | `VICIISprites.cpp`, `BusTypes.h` | fetched, not summarised: sprites are #6's                                                                 | `9fa25fd4aa17d13bfc2c9bbb9026134fe0ab03b01d9df6f8f160753369e60092`, `fa8675be311e4ecb4e3119ebe47f1d7078c5972842616416af67c0039ee61728` |
+
+- The loop that calls these functions, and how the CPU reads the lines they drive, are in
+  [virtualc64-c64-loop.md](virtualc64-c64-loop.md) and [virtualc64-c64-interrupts.md](virtualc64-c64-interrupts.md); this
+  summary reads the same files at the same pin and adds the cycle functions those two did not read.
+
+## Licence and headers
+
+Every file above opens with the same ten lines (lines 1 to 10):
+
+> This file is part of VirtualC64
+> Copyright (C) Dirk W. Hoffmann. www.dirkwhoffmann.de
+> This FILE is dual-licensed. You are free to choose between: - The GNU General Public License v3 (or any later version) - The Mozilla Public License v2
+> SPDX-License-Identifier: GPL-3.0-or-later OR MPL-2.0
+
+`BusTypes.h`, `VICII.cpp`, `VICII.h`, `VICIICycles.cpp`, `VICIIMemory.cpp`, `VICIISprites.cpp`, `VICIITable.cpp` and
+`VICIITypes.h` were each read: the clause is on line 5 and the SPDX line on line 10 of every one.
+
+Which is GPL-compatible: the GPL-3.0-or-later option is the project's own licence, so a port is taken under it and
+lives outside `vendor/` with the project's two header lines, then the upstream file, the commit and the copyright line,
+and "used under GPL-3.0-or-later" ([ADR-1009](../decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md),
+first row of its table). No file here is MPL-2.0 only, so none goes under `packages/core/src/vendor/virtualc64/`. The
+MPL-2.0 option is not used. VICE's `viciisc` files are the second source only by [ADR-1008](../decisions/1008-each-chip-is-ported-from-virtualc64-first.md)
+decision 2; their headers say "either version 2 of the License, or (at your option) any later version"
+([vice.md](vice.md), the audit at tag `3.10.0`: 30 `viciisc` files, all `OR_LATER`).
+
+## The cycle functions, `VICIICycles.cpp`
+
+- The order inside every cycle function is the comment of lines 22 to 31: "Previous cycle | Phi2.5 Fetch (previous
+  cycle)"; "Current cycle Phi 1 phase | Phi1.1 Frame logic, Phi1.2 Draw, Phi1.3 Fetch"; "Current cycle Phi 2 phase |
+  Phi2.1 Scanline interrupt, Phi2.2 Sprite logic, Phi2.3 VC/RC logic, Phi2.4 BA logic". The second-phase fetch of cycle
+  `n` (a c-access or an s-access) is made in `n`'s own function for the c-access (`if (badLine) cAccess` at lines 424,
+  450, 473, 497, 519) and at the start of the next function for a sprite (`sAccess3` at line 42 and `sAccess1` at line 80,
+  "Phi2.5 Fetch (previous cycle)").
+- One function per cycle: `cycle1` (line 37) to `cycle65` (line 800), the middle `cycle19to54` (line 503). PAL runs
+  `cycle1` to `cycle63`; `VICIITable.cpp` lines 20 to 75 fills the table of cycle functions: 6569 and 8565 use 1 to 63
+  with `PAL_CYCLE`; the 6567R56A uses the PAL versions for cycles 1 to 11 and the NTSC ones for 12 to 64; the 6567R8 and
+  8562 use 1 to 65. Inside a function, `PAL { }` and `NTSC { }` choose the revision's statements (`if constexpr`,
+  lines 33 and 34).
+- BA is set last in each function by `BA_LINE(x)` (`VICII.h` line 1542, `updateBA`): `BA_LINE(spriteDmaOnOff & (SPR3 |
+SPR4))` in cycle 1 (line 63) and so on for the sprite cycles, `BA_LINE(badLine)` in cycles 12 to 54 (lines 352, 370, 401,
+  421, 447, 470, 494, 516), `BA_LINE(false)` in cycle 11 (line 325), `BA_LINE(spriteDmaOnOff & SPR0)` in cycles 55 and 56
+  on PAL (lines 541, 566) and `(SPR0 | SPR1)` in cycles 57 and 58 (lines 588, 631). The cycle-to-sprite sets agree with
+  [vic-ii-models.md](vic-ii-models.md)'s `BA=` column for the 6569.
+- `cycle14` (line 376), Phi2.3: `vc = vcBase; vmli = 0; if (badLine) rc = 0;` (lines 395 to 398), quoting Bauer rule 2 as
+  "In der ersten Phase von Zyklus 14".
+- `cycle16` (line 431), Phi2.2: `turnSpriteDmaOff()` (line 444; MCBASE <- MC, lookup mark `MCBASE<-MC`). `cycle55` (line 525) and
+  `cycle56` (line 548): `turnSpriteDmaOn()` (lines 538 and 562); `cycle56` also `toggleExpansionFlipflop()` (line 563). `cycle58` (line 595):
+  `turnSpritesOnOrOff()`, then `if (rc == 7) { displayState = badLine; vcBase = vc; }` and `if (displayState) rc = (rc + 1)
+& 7;` (lines 618 to 628).
+- Accesses (lines 826 to 1100): `rAccess` (line 896) reads `0x3F00 | refreshCounter--`; `iAccess` (line 906) reads `0x3FFF`;
+  `cAccess` (line 916) reads `VM13VM12VM11VM10() << 6 | vc` when `BApulledDownForAtLeastThreeCycles()` (line 919), else
+  `dataBusPhi2 = 0xFF` and `colorLine[vmli] = mem.ram[cpu.reg.pc] & 0x0F` (lines 952 to 954, quoting Bauer: "In the first
+  three cycles after BA went low, the VIC reads $ff as character pointers and as color information the lower 4 bits of
+  the opcode after the access to $d011"); `gAccess` (line 959) reads in display state the address of
+  `gAccessAddr65x`/`gAccessAddr85x` (lines 1015 to 1051) and increments `vc` and `vmli` (`vc = (vc + 1) & 0x3FF`, `vmli =
+(vmli + 1) & 0x3F`, lines 989 and 990), in idle state `0x3FFF` (`0x39FF` with ECM, lines 997 to 999); `pAccess` (line 1076, address `VM13VM12VM11VM10() << 6 | 0x03F8 | sprite`, line 1081); `sAccess1`, `sAccess2` and
+  `sAccess3` (lines 826, 850, 877) read `spritePtr[sprite] | mc[sprite]` only while the sprite's DMA is on, else
+  `0x3FFF` in the middle one.
+- `END_CYCLE` (`VICII.h` line 1533): `dataBusPhi2 = 0xFF; xCounter += 8; bufferoffset += 8; if (delay)
+processDelayedActions();`. The byte of each first-phase access is stored in `dataBusPhi1` (`VICII.h` line 684) by
+  `rAccess`, `iAccess`, `gAccess`, `pAccess` and the middle sprite access; `dataBusPhi2` (line 690) holds the second-phase byte
+  and is `0xFF` between cycles. How the CPU's open-bus read reaches `dataBusPhi1` is in `Memory.cpp`, not read.
+
+## Raster counter, compare and IRQ, `VICII.cpp`
+
+- `yCounter` is a `u32` (`VICII.h` line 398). `beginScanline()` (line 786), called from `cycle1` (line 39): `if
+(!yCounterOverflow()) yCounter++;` (line 808), `if (line == 0x30) DENwasSetInLine30 = DENbit();` (line 811) and
+  `badLine = badLineCondition()`, setting `VICSetDisplayState` in `delay` when true (line 814). `yCounterOverflow()`
+  (`VICII.h` line 1255) is `scanline() == (isPAL ? 0 : 238)`: PAL resets `yCounter` in cycle 2 of line 0 (`cycle2`,
+  lines 84 to 87: `yCounter = 0; checkForRasterIrq();`), NTSC in cycle 2 of line 238.
+- `checkForRasterIrq()` (line 326): `counter = isLastCycleInLine(c64.rasterCycle) ? yCounter + 1 : yCounter`;
+  `match = rasterIrqLine == counter`; a positive edge (`match && !lineMatchesIrqLine`) calls `triggerIrq(1)`;
+  `lineMatchesIrqLine = match` (lines 329 to 343). `isLastCycleInLine(cycle)` is `cycle >= getCyclesPerLine()`
+  (line 253). It is called in `cycle1` Phi2.1 (line 60), in `cycle2` on the first line (line 86) and from the `$D011` and
+  `$D012` writes.
+- `triggerIrq(source)` (line 449): `irr |= source; delay |= VICUpdateIrqLine;`. `processDelayedActions()` (line 745) at the
+  end of the cycle: `if (delay & VICUpdateIrqLine) { if (irr & imr) cpu.pullDownIrqLine(INTSRC_VIC); else
+cpu.releaseIrqLine(INTSRC_VIC); }`, then `delay = (delay << 1) & VICClearanceMask` (line 782). The bits are in
+  `VICIITypes.h` lines 63 to 80: `VICUpdateIrqLine` bit 0, `VICLpTransition` 1, `VICUpdateRegisters` 3, `VICSetDisplayState` 5.
+  So an event raised in a cycle's function pulls the line at that same cycle's end (`END_CYCLE`), and the CPU's step of the
+  same cycle follows ([virtualc64-c64-interrupts.md](virtualc64-c64-interrupts.md)).
+- `badLineCondition()` (line 415) is `yCounter >= 0x30 && yCounter <= 0xf7 && (yCounter & 7) == (ctrl1 & 7) &&
+DENwasSetInLine30`. It is evaluated at the start of the line (`beginScanline`) and again at each `$D011` write.
+- BA: `baLine` is `TimeDelayed<u16,3>` (`VICII.h` line 664). `updateBA(value)` (line 431) acts only when `value` differs from
+  `baLine.current()`: nonzero writes `baLine` and `cpu.pullDownRdyLine(INTSRC_VIC)`, zero clears and
+  `cpu.releaseRdyLine(INTSRC_VIC)`. `BApulledDownForAtLeastThreeCycles()` (`VICII.h` line 1360) is `baLine.delayed()`, the
+  3-cycle delay that gates a c-access or an s-access (lines 919, 834, 859, 883).
+- `beginFrame()` (line 677): `refreshCounter = 0xFF;` (line 687) and `vcBase = 0;` (line 694), quoting Bauer. `DENwasSetInLine30` is not cleared there.
+
+## Register reads and writes, `VICIIMemory.cpp`
+
+- Reads (`peek` line 126): `$D011` is `(ctrl1 & 0x7f) | (yCounter > 0xFF ? 0x80 : 0)` (line 172); `$D012` is `yCounter &
+0xff` (line 177); `$D019` is `(irr & imr) ? (irr | 0xF0) : (irr | 0x70)` (line 213); `$D01A` is `imr | 0xF0` (line 218). The
+  same in `spypeek` (line 308) at lines 349 to 386.
+- Writes (`poke` line 455; its first statement `dataBusPhi2 = value;`, line 460):
+    - `$D011` (line 496): `ctrl1 = value`; display mode recomputed; `if (c64.scanline == 0x30 && (value & 0x10))
+DENwasSetInLine30 = true;`; `if (badLine = badLineCondition(); badLine) delay |= VICSetDisplayState;` (`badLine` is recomputed at the write; no
+      other place in the file read clears it before the next line's `beginScanline`); the comparison values are recomputed; `rasterIrqLine = (rasterIrqLine & 0x00FF) | ((value & 0x80) << 1);
+checkForRasterIrq();` all immediately, in the CPU's cycle.
+    - `$D012` (line 516): `rasterIrqLine = (rasterIrqLine & 0xFF00) | value; checkForRasterIrq();` immediately.
+    - `$D019` (line 557): `irr &= (~value) & 0x0F; delay |= VICUpdateIrqLine;` the line is updated at the end of the next
+      cycle function, which is the VIC-II's step of the cycle after the write.
+    - `$D01A` (line 564): `imr = value & 0x0F; delay |= VICUpdateIrqLine;` likewise.
+    - Registers that feed the pixel pipeline set `delay |= VICUpdateRegisters` (line 615) and are copied to `reg.delayed` at
+      the end of the next cycle.
+
+## Reset, `VICII.h` and `VICII.cpp`
+
+- `serialize` (`VICII.h` lines 904 to 976) lists the fields a reset writes. Its first statement is
+  `if (isSoftResetter(worker)) return;` (line 906), so a soft reset, the machine's reset line, leaves every field of
+  the VIC-II as it is. A hard reset, power-on, runs the worker over the registers (`reg.current`, `reg.delayed`),
+  `rasterIrqLine`, `irr`, `imr`, `refreshCounter`, `xCounter`, `yCounter`, `vc`, `vcBase`, `rc`, the video matrix and
+  colour line, `lineMatchesIrqLine`, `badLine`, `DENwasSetInLine30`, `displayState`, the sprite state,
+  `dataBusPhi1`, `dataBusPhi2`, `baLine` and `delay`, up to `if (isResetter(worker)) return;` (line 976). The
+  worker's class was not read; by its use here it clears a field.
+- `_didReset(bool hard)` (`VICII.cpp` lines 51 to 79) then sets, for a hard reset only: `mcbase[i] = is656x ? 0x3F :
+0x00`, `yCounter = (u32)getLinesPerFrame();` (line 61), `expansionFF = 0xFF` and the four comparison values of the
+  frame. So after power-on the counter holds 312 on the 6569, until `cycle2` of the first line sets it to 0.
+- Where `c64.rasterCycle` and `c64.scanline` start is the `C64` class's, not read here.
+
+## What this summary did not read
+
+- The cycle functions' bodies for the sprite cycles 59 to 65 and `VICIISprites.cpp`'s bodies (E3's), the drawing functions,
+  `Memory.cpp`'s use of `dataBusPhi1` for an open-bus read, and `TimeDelayed.h`'s `delayed()` for a depth of 3 (the depth-1
+  case is in [virtualc64-c64-interrupts.md](virtualc64-c64-interrupts.md)).
+- Whether `VICII::cycle1` runs at the first or the last cycle of a line relative to the C64's `rasterCycle` counter beyond
+  the loop of [virtualc64-c64-loop.md](virtualc64-c64-loop.md): `endScanline()` sets `rasterCycle = 1`, and `cycle1` is the
+  function at index 1.
+- The drawing functions: whether the pixels a cycle function draws ("Phi1.2 Draw") are that cycle's or the cycle before's.
