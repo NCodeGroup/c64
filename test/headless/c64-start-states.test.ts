@@ -1,0 +1,50 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { traceC64Start } from '../../packages/core/src/headless/c64-headless.ts';
+import { parseC64StartState } from '../../packages/core/src/headless/c64-start-state.ts';
+// @ts-expect-error the tools are plain JavaScript modules without type declarations
+import { readOpenRoms } from '../../tools/roms.mjs';
+import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
+import { OPEN_ROMS_FETCHED } from '../roms.ts';
+
+const TRACE = fileURLToPath(new URL('../trace/', import.meta.url));
+
+/** The lines after the header of `test/trace/<name>.start.json`, run for `cycles` cycles on the Open ROMs. */
+function linesOf(name: string, cycles: number): string[] {
+  const bytes = readFileSync(resolve(TRACE, `${name}.start.json`));
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  const start = parseC64StartState(bytes.toString('utf8'), (p) => new Uint8Array(readFileSync(resolve(TRACE, p))));
+  const texts: string[] = [];
+  traceC64Start(start, readOpenRoms(), hash, { write: (text) => texts.push(text) }, cycles);
+  const pieces = texts.join('').split('\n');
+  pieces.pop();
+  return pieces.slice(1);
+}
+
+describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on the Open ROMs', () => {
+  it('c64-boot starts at the reset vector in cycle 0', () => {
+    expect(linesOf('c64-boot', 3)).toEqual([
+      '0 b r fffc e2 00 v 138 01 70 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17',
+      '1 b r fffd fc 00 v 000 02 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17',
+      '2 b s fce2 78 00 c fce2 00 00 00 fd 34 v 000 03 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17',
+    ]);
+  });
+
+  it('c64-reset runs the five reset cycles and both vector reads over the VIC-II', { timeout: 60_000 }, () => {
+    const lines = linesOf('c64-reset', 606_466);
+    for (let i = 0; i < 5; i++) {
+      const cycle = 606_457 + i;
+      expect(lines[cycle]!.startsWith(`${cycle} b x ---- -- 00 v 10a ${14 + i} `)).toBe(true);
+    }
+    expect(lines[606_462]).toBe('606462 b r fffc e2 00 v 10a 19 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17');
+    expect(lines[606_464]).toBe(
+      '606464 b s fce2 78 00 c fce2 00 00 08 f6 36 v 10a 1b 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17',
+    );
+  });
+});
