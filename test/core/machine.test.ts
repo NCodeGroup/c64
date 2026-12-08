@@ -2,22 +2,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import type { Bus, EventHandler, Machine } from '../../packages/core/src/index.ts';
+import { TraceWriter } from '../../packages/core/src/headless/trace-writer.ts';
+import type { Bus, EventHandler, Machine, RomSet } from '../../packages/core/src/index.ts';
 import {
+  BASIC_SIZE,
   C64Machine,
+  CHARGEN_SIZE,
   CLK_FOURCC,
   CLK_SIZE,
   CLK_VERSION,
   Clock,
   CPU_SIZE,
   createBlock,
+  DEBUG_CART_ADDRESS,
   FlatBus,
   INP_WORD_COUNT,
   INPUT_KEYS_LO,
   INPUT_SPECIAL,
   Input,
+  KERNAL_SIZE,
   LineState,
   NMI_RESTORE,
+  NO_DEBUG_EXIT,
   SLOT_COUNT,
   SLOT_INJECT,
   SLOT_INPUT_LATCH,
@@ -30,6 +36,12 @@ import {
   STOP_JAM,
 } from '../../packages/core/src/index.ts';
 
+const CYCLES_PER_FRAME = 312 * 63; // the 6569's lines times its cycles per line (docs/lookups/vic-cycles.ts)
+const JAM = 0x02; // a JAM opcode (docs/lookups/opcodes.ts)
+const PROGRAM = 0x1000;
+// LDA #$2A; STA $D7FF; JMP $1005: writes $2A to the debug cartridge, then loops on its own JMP.
+const DEBUG_PROGRAM = Uint8Array.of(0xa9, 0x2a, 0x8d, 0xff, 0xd7, 0x4c, 0x05, 0x10);
+
 class Probe extends C64Machine {
   readonly fired: number[][] = [];
   stopOn = -1;
@@ -37,6 +49,21 @@ class Probe extends C64Machine {
     this.fired.push([slot, cycle, this.clock.cycle]);
     if (slot === this.stopOn) this.stop |= STOP_AUDIO;
   }
+}
+
+/** ROM images of zeros, with the KERNAL's reset vector at `$FFFC` pointing to `vector` and its first byte `first`. */
+function roms(vector: number, first = 0): RomSet {
+  const kernal = new Uint8Array(KERNAL_SIZE);
+  kernal[0] = first;
+  kernal[KERNAL_SIZE - 4] = vector & 0xff;
+  kernal[KERNAL_SIZE - 3] = vector >> 8;
+  return { basic: new Uint8Array(BASIC_SIZE), kernal, chargen: new Uint8Array(CHARGEN_SIZE) };
+}
+
+/** A machine past its first cycle, which moves the VIC-II from the end of the power-on frame to line 0. */
+function started<T extends C64Machine>(machine: T): T {
+  expect(machine.run(1)).toBe(STOP_FRAME | STOP_BUDGET);
+  return machine;
 }
 
 describe('C64Machine', () => {
@@ -47,24 +74,39 @@ describe('C64Machine', () => {
     expect(m.cycle).toBe(0);
   });
 
-  it('runs the budget and continues from where it stopped', () => {
+  it('powers the VIC-II on at the end of a frame, so the first cycle completes it', () => {
     const m = new C64Machine();
+    expect([m.vic.raster, m.vic.line, m.vic.lineCycle]).toEqual([312, 311, 63]);
+    expect(m.run(1000)).toBe(STOP_FRAME);
+    expect(m.cycle).toBe(1);
+    expect([m.vic.line, m.vic.lineCycle]).toEqual([0, 1]);
+  });
+
+  it('stops with the frame-complete bit when the VIC-II moves to line 0', () => {
+    const m = started(new C64Machine());
+    expect(m.run(100_000)).toBe(STOP_FRAME);
+    expect(m.cycle).toBe(1 + CYCLES_PER_FRAME);
+    expect([m.vic.line, m.vic.lineCycle]).toEqual([0, 1]);
+  });
+
+  it('runs the budget and continues from where it stopped', () => {
+    const m = started(new C64Machine());
     expect(m.run(1000)).toBe(STOP_BUDGET);
-    expect(m.cycle).toBe(1000);
+    expect(m.cycle).toBe(1001);
     m.run(5);
-    expect(m.cycle).toBe(1005);
+    expect(m.cycle).toBe(1006);
   });
 
   it('fires an event in its cycle, before the increment', () => {
-    const m = new Probe();
+    const m = started(new Probe());
     m.clock.schedule(SLOT_INJECT, 10);
     m.run(20);
     expect(m.fired).toEqual([[7, 10, 10]]);
-    expect(m.cycle).toBe(20);
+    expect(m.cycle).toBe(21);
   });
 
   it('fires slots in ascending order through the loop', () => {
-    const m = new Probe();
+    const m = started(new Probe());
     m.clock.schedule(11, 3);
     m.clock.schedule(2, 3);
     m.clock.schedule(6, 3);
@@ -74,15 +116,15 @@ describe('C64Machine', () => {
   });
 
   it('fires an event scheduled at a completed cycle in the next cycle run', () => {
-    const m = new Probe();
+    const m = started(new Probe());
     m.run(10);
     m.clock.schedule(1, 4);
     m.run(1);
-    expect(m.fired).toEqual([[1, 10, 10]]);
+    expect(m.fired).toEqual([[1, 11, 11]]);
   });
 
   it('stops after the cycle in which a handler asks', () => {
-    const m = new Probe();
+    const m = started(new Probe());
     m.stopOn = 0;
     m.clock.schedule(0, 4);
     m.clock.schedule(1, 50);
@@ -94,10 +136,10 @@ describe('C64Machine', () => {
   });
 
   it('returns both bits for a stop on the budget\u2019s last cycle', () => {
-    const m = new Probe();
+    const m = started(new Probe());
     m.stopOn = 0;
     m.clock.schedule(0, 4);
-    expect(m.run(5)).toBe(STOP_AUDIO | STOP_BUDGET);
+    expect(m.run(4)).toBe(STOP_AUDIO | STOP_BUDGET);
   });
 
   it('throws for a scheduled slot nobody handles', () => {
@@ -111,10 +153,11 @@ describe('C64Machine', () => {
     expect(() => m.run(-1)).toThrow(RangeError);
     expect(() => m.run(1.5)).toThrow(RangeError);
     expect(() => m.run(Number.NaN)).toThrow(RangeError);
+    expect(() => m.runTraced(-1, new TraceWriter({ write: () => {} }))).toThrow(RangeError);
   });
 
   it('powers on to cycle 0 with nothing scheduled', () => {
-    const m = new C64Machine();
+    const m = started(new C64Machine());
     m.run(7);
     m.clock.schedule(2, 50);
     m.powerOn();
@@ -122,18 +165,21 @@ describe('C64Machine', () => {
     expect(m.clock.nextDue).toBe(Number.POSITIVE_INFINITY);
   });
 
-  it('keeps the counter and the scheduled events through a reset', () => {
-    const m = new C64Machine();
+  it('keeps the counter, the scheduled events and the VIC-II through a reset, and restarts the CPU', () => {
+    const m = started(new C64Machine());
     m.run(7);
-    m.clock.schedule(2, 50);
+    m.clock.schedule(SLOT_INJECT, 50);
+    const vic = [m.vic.raster, m.vic.line, m.vic.lineCycle];
     m.reset();
-    expect(m.cycle).toBe(7);
-    expect(m.clock.due[2]).toBe(50);
+    expect(m.cycle).toBe(8);
+    expect(m.clock.due[SLOT_INJECT]).toBe(50);
+    expect([m.vic.raster, m.vic.line, m.vic.lineCycle]).toEqual(vic);
+    expect(m.cpu.ad).toBe(0xfffc);
   });
 
   it('latches the input block at the next cycle and holds RESTORE on bit 1 of the NMI line', () => {
-    const m = new C64Machine();
-    m.run(3);
+    const m = started(new C64Machine());
+    m.run(2);
     const words = new Int32Array(INP_WORD_COUNT);
     words[INPUT_KEYS_LO] = 0x20;
     words[INPUT_SPECIAL] = SPECIAL_RESTORE;
@@ -160,6 +206,78 @@ describe('C64Machine', () => {
     expect([...m.input.words]).toEqual(new Array(INP_WORD_COUNT).fill(0));
     expect(m.clock.lines.nmiLine).toBe(0);
     expect(m.input).toBeInstanceOf(Input);
+    expect(m.cia1.input).toBe(m.input);
+  });
+
+  it('maps the ROM images it is given', () => {
+    const m = new C64Machine();
+    m.setRoms(roms(0xe000, 0x5a));
+    expect(m.bus.read(0xe000)).toBe(0x5a);
+    expect(m.bus.read(0xfffd)).toBe(0xe0);
+  });
+
+  it('stops with the jam bit once the CPU jams, in every run after', () => {
+    const m = new C64Machine();
+    m.setRoms(roms(0xe000, JAM));
+    m.powerOn();
+    started(m);
+    expect(m.run(100)).toBe(STOP_JAM);
+    expect(m.cycle).toBe(9);
+    expect(m.cpu.jammed).toBe(1);
+    expect(m.run(100)).toBe(STOP_JAM);
+    expect(m.cycle).toBe(10);
+  });
+
+  it('writes RAM with poke and refuses bytes outside it', () => {
+    const m = new C64Machine();
+    m.poke(0xfffe, Uint8Array.of(0x12, 0x34));
+    expect([m.bus.ram[0xfffe], m.bus.ram[0xffff]]).toEqual([0x12, 0x34]);
+    expect(() => m.poke(0xffff, Uint8Array.of(1, 2))).toThrow(RangeError);
+    expect(() => m.poke(-1, Uint8Array.of(1))).toThrow(RangeError);
+    expect(() => m.poke(1.5, Uint8Array.of(1))).toThrow(RangeError);
+  });
+
+  it('stops with the debug cartridge bit and keeps the value written to $D7FF', () => {
+    const m = new C64Machine();
+    m.setRoms(roms(PROGRAM));
+    m.setDebugCartridge(true);
+    m.powerOn();
+    m.poke(PROGRAM, DEBUG_PROGRAM);
+    expect(m.debugExit).toBe(NO_DEBUG_EXIT);
+    started(m);
+    expect(m.run(1000)).toBe(STOP_DEBUG_CART);
+    expect(m.cycle).toBe(13);
+    expect(m.debugExit).toBe(0x2a);
+    expect(DEBUG_CART_ADDRESS).toBe(0xd7ff);
+  });
+
+  it('runs on past a write to $D7FF without the debug cartridge', () => {
+    const m = new C64Machine();
+    m.setRoms(roms(PROGRAM));
+    m.setDebugCartridge(true);
+    m.setDebugCartridge(false);
+    m.powerOn();
+    m.poke(PROGRAM, DEBUG_PROGRAM);
+    started(m);
+    expect(m.run(1000)).toBe(STOP_BUDGET);
+    expect(m.debugExit).toBe(NO_DEBUG_EXIT);
+  });
+
+  it('traces one line per cycle and runs as runPlain does', () => {
+    const traced = new C64Machine();
+    const plain = new C64Machine();
+    const texts: string[] = [];
+    const writer = new TraceWriter({ write: (text) => texts.push(text) });
+    expect(traced.runTraced(1, writer)).toBe(STOP_FRAME | STOP_BUDGET);
+    expect(traced.runTraced(49, writer)).toBe(STOP_BUDGET);
+    writer.end();
+    expect(plain.runPlain(1)).toBe(STOP_FRAME | STOP_BUDGET);
+    expect(plain.runPlain(49)).toBe(STOP_BUDGET);
+    const lines = texts.join('').trimEnd().split('\n');
+    expect(lines.length).toBe(50);
+    expect(lines[5]).toBe('5 b r fffc 00 00');
+    expect(lines[49]!.startsWith('49 b ')).toBe(true);
+    expect([traced.cycle, traced.cpu.pc, traced.cpu.s]).toEqual([plain.cycle, plain.cpu.pc, plain.cpu.s]);
   });
 
   it('has the six stop bits', () => {
