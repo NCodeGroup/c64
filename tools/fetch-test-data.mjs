@@ -6,7 +6,9 @@
 // 11.4; ADR-1013). A cached file whose hash matches is kept; any other is downloaded, hashed in memory and written only
 // when the hash matches, so a failed or mismatching download leaves the cache as it was. It runs on Node.js with
 // built-ins only.
-// Usage: node tools/fetch-test-data.mjs <set> [--lock <file>]
+// Usage: node tools/fetch-test-data.mjs <set> [--lock <file>] [--base-url <url>]
+// --base-url takes only https://raw.githubusercontent.com, the default, or a loopback server,
+// http://127.0.0.1:<port>, for its tests.
 // Exit code: 0 when every file matches, 1 when a download fails or a hash differs, 2 on a usage or lock error.
 
 import { createHash } from 'node:crypto';
@@ -22,6 +24,8 @@ const COMMIT = /^[0-9a-f]{40}$/;
 const PATH = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
 const FILE_NAME = /^[A-Za-z0-9._-]+$/;
 const HASH = /^[0-9a-f]{64}$/;
+const DEFAULT_BASE_URL = 'https://raw.githubusercontent.com';
+const BASE_URL = /^(https:\/\/raw\.githubusercontent\.com|http:\/\/127\.0\.0\.1:[0-9]{1,5})$/;
 
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
@@ -62,7 +66,7 @@ function validate(name, set) {
 }
 
 // Makes sure one file is in the folder with the lock's hash; returns 'cached', 'downloaded' or 'failed'.
-async function ensure(name, set, folder, file, expected) {
+async function ensure(base, name, set, folder, file, expected) {
   const target = join(folder, file);
   if (existsSync(target)) {
     try {
@@ -71,7 +75,7 @@ async function ensure(name, set, folder, file, expected) {
       // unreadable: download it again
     }
   }
-  const url = `https://raw.githubusercontent.com/${set.repository}/${set.commit}/${set.path}/${file}`;
+  const url = `${base}/${set.repository}/${set.commit}/${set.path}/${file}`;
   try {
     const response = await fetch(url);
     if (!response.ok) {
@@ -96,12 +100,18 @@ async function ensure(name, set, folder, file, expected) {
 async function main(args) {
   let name = '';
   let lockPath = join(ROOT, 'test', 'data.lock.json');
+  let baseUrl = DEFAULT_BASE_URL;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--lock') {
       const value = args[++i];
       if (value === undefined) return fail('--lock needs a file');
       lockPath = resolve(process.cwd(), value);
+    } else if (arg === '--base-url') {
+      const value = args[++i];
+      if (value === undefined) return fail('--base-url needs a URL');
+      if (!BASE_URL.test(value)) return fail(`--base-url must be ${DEFAULT_BASE_URL} or http://127.0.0.1:<port>`);
+      baseUrl = value;
     } else if (arg.startsWith('-')) {
       return fail(`unknown option ${arg}`);
     } else if (name === '') {
@@ -137,7 +147,7 @@ async function main(args) {
   async function worker() {
     while (next < entries.length) {
       const [file, expected] = entries[next++];
-      counts[await ensure(name, set, folder, file, expected)]++;
+      counts[await ensure(baseUrl, name, set, folder, file, expected)]++;
     }
   }
   await Promise.all(Array.from({ length: Math.min(WORKERS, entries.length) }, worker));

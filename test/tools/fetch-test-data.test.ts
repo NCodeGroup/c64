@@ -1,12 +1,15 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const SCRIPT = fileURLToPath(new URL('../../tools/fetch-test-data.mjs', import.meta.url));
 const CACHE = fileURLToPath(new URL('../../.cache/test-data/', import.meta.url));
@@ -82,4 +85,168 @@ describe('tools/fetch-test-data.mjs refuses a malformed lock', () => {
       expect(existsSync(join(CACHE, name))).toBe(false);
     },
   );
+});
+
+describe('tools/fetch-test-data.mjs downloads and checks files', () => {
+  const SET = 'fetch-check';
+  const FOLDER = join(CACHE, SET);
+  const COMMIT = 'a'.repeat(40);
+  const GOOD = Buffer.from('the good file\n');
+  const OTHER = Buffer.from('another file\n');
+
+  function sha(bytes: Buffer): string {
+    return createHash('sha256').update(bytes).digest('hex');
+  }
+
+  let requests = 0;
+  let baseUrl = '';
+  const server = createServer((request, response) => {
+    requests++;
+    if (request.url === `/example/fixtures/${COMMIT}/data/good.bin`) {
+      response.writeHead(200);
+      response.end(GOOD);
+    } else {
+      response.writeHead(404);
+      response.end();
+    }
+  });
+
+  beforeAll(async () => {
+    await new Promise<void>((done) => {
+      server.listen(0, '127.0.0.1', done);
+    });
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((done) => {
+      server.close(() => done());
+    });
+    rmSync(FOLDER, { recursive: true, force: true });
+  });
+
+  beforeEach(() => {
+    rmSync(FOLDER, { recursive: true, force: true });
+    requests = 0;
+  });
+
+  let lockCount = 0;
+  function lockOf(files: Record<string, string>): string {
+    const lockFile = join(dir, `download-${++lockCount}.json`);
+    writeFileSync(
+      lockFile,
+      JSON.stringify({
+        sets: { [SET]: { repository: 'example/fixtures', commit: COMMIT, path: 'data', license: 'MIT', files } },
+      }),
+    );
+    return lockFile;
+  }
+
+  // Asynchronous: spawnSync would block the event loop, so the server in this process could never answer.
+  function run(args: string[]): Promise<{ status: number | null; stdout: string; stderr: string }> {
+    return new Promise((done) => {
+      const child = spawn(process.execPath, [SCRIPT, ...args]);
+      let stdout = '';
+      let stderr = '';
+      child.stdout.setEncoding('utf8');
+      child.stderr.setEncoding('utf8');
+      child.stdout.on('data', (chunk: string) => {
+        stdout += chunk;
+      });
+      child.stderr.on('data', (chunk: string) => {
+        stderr += chunk;
+      });
+      child.on('close', (status) => done({ status, stdout, stderr }));
+    });
+  }
+
+  function stale(): void {
+    mkdirSync(FOLDER, { recursive: true });
+    writeFileSync(join(FOLDER, 'good.bin'), 'stale');
+  }
+
+  it('downloads a file whose hash matches', async () => {
+    const result = await run([SET, '--lock', lockOf({ 'good.bin': sha(GOOD) }), '--base-url', baseUrl]);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('fetch-check: 0 cached, 1 downloaded, 0 failed');
+    expect(readFileSync(join(FOLDER, 'good.bin'))).toEqual(GOOD);
+    expect(existsSync(join(FOLDER, 'good.bin.part'))).toBe(false);
+  });
+
+  it('keeps a cached file whose hash matches without a request', async () => {
+    mkdirSync(FOLDER, { recursive: true });
+    writeFileSync(join(FOLDER, 'good.bin'), GOOD);
+
+    const result = await run([SET, '--lock', lockOf({ 'good.bin': sha(GOOD) }), '--base-url', baseUrl]);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('1 cached, 0 downloaded, 0 failed');
+    expect(requests).toBe(0);
+  });
+
+  it('refuses a download whose hash differs', async () => {
+    const result = await run([SET, '--lock', lockOf({ 'good.bin': sha(OTHER) }), '--base-url', baseUrl]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(sha(GOOD));
+    expect(result.stderr).toContain(sha(OTHER));
+    expect(existsSync(join(FOLDER, 'good.bin'))).toBe(false);
+    expect(existsSync(join(FOLDER, 'good.bin.part'))).toBe(false);
+  });
+
+  it('replaces a stale cached file with a matching download', async () => {
+    stale();
+
+    const result = await run([SET, '--lock', lockOf({ 'good.bin': sha(GOOD) }), '--base-url', baseUrl]);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('0 cached, 1 downloaded, 0 failed');
+    expect(readFileSync(join(FOLDER, 'good.bin'))).toEqual(GOOD);
+  });
+
+  it("keeps a stale cached file when the download's hash differs", async () => {
+    stale();
+
+    const result = await run([SET, '--lock', lockOf({ 'good.bin': sha(OTHER) }), '--base-url', baseUrl]);
+
+    expect(result.status).toBe(1);
+    expect(readFileSync(join(FOLDER, 'good.bin'), 'utf8')).toBe('stale');
+    expect(existsSync(join(FOLDER, 'good.bin.part'))).toBe(false);
+  });
+
+  it('fails on an HTTP error and names its status', async () => {
+    const result = await run([SET, '--lock', lockOf({ 'missing.bin': sha(GOOD) }), '--base-url', baseUrl]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('HTTP 404');
+  });
+
+  it('fails when the request itself fails', async () => {
+    const result = await run([SET, '--lock', lockOf({ 'good.bin': sha(GOOD) }), '--base-url', 'http://127.0.0.1:1']);
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('0 cached, 0 downloaded, 1 failed');
+  });
+
+  const valid = lockOf({ 'good.bin': sha(GOOD) });
+
+  it.each([
+    ['an unknown option', [SET, '--nope'], 'unknown option'],
+    ['--lock without a file', [SET, '--lock'], '--lock needs a file'],
+    ['two set names', [SET, 'other', '--lock', valid], 'only one set'],
+    ['a set the lock lacks', ['no-such-set', '--lock', valid], 'has no set'],
+    ['an unreadable lock', [SET, '--lock', join(dir, 'absent.json')], 'cannot read the lock'],
+    [
+      "a base URL that isn't allowed",
+      [SET, '--lock', valid, '--base-url', 'https://example.com'],
+      '--base-url must be',
+    ],
+    ['--base-url without a URL', [SET, '--lock', valid, '--base-url'], '--base-url needs a URL'],
+  ] as [string, string[], string][])('exits 2 on a usage error: %s', async (_label, args, text) => {
+    const result = await run(args);
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(text);
+  });
 });
