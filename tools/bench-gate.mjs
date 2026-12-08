@@ -1,20 +1,20 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Compares a benchmark result of tools/bench.mjs with the recorded baseline and fails when a standard's normalized
-// average frame time is more than 10% above it; the worst frame is reported, never gated (ADR-1015, items 2 to 4,
-// docs/decisions/1015-a-benchmark-gates-the-average-frame-time.md). It compares figures measured on one CPU model
-// alone, the machine.arch and machine.cpu of both files, because the calibration loop doesn't cancel the difference
-// between CPU models (docs/designs/emulator-design.md, section 12).
-// Usage: node tools/bench-gate.mjs --baseline <file> --result <file>
-// Exit code: 0 when no standard regressed, 1 on a regression above 10%, a missing baseline, a baseline from another
-// CPU model or a file that doesn't name its CPU model, 2 on a usage error or a malformed file.
+// Reads pairs of results of tools/bench.mjs, each a run of the base and a run of the head on one machine, and fails
+// when a standard's median ratio of the head's average frame time to the base's is more than 10% above 1; the worst
+// frame is reported, never gated (ADR-1015, item 3, and ADR-1023,
+// docs/decisions/1023-the-benchmark-gate-compares-a-commit-with-its-base-on-one-machine.md;
+// docs/designs/emulator-design.md, section 12).
+// Usage: node tools/bench-gate.mjs --pair <base file> <head file> [--pair <base file> <head file>]...
+// Exit code: 0 when no standard regressed, 1 on a regression above 10%, 2 on a usage error, an unreadable or malformed
+// file, or a pair whose files measured different frames.
 
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const STANDARDS = ['pal', 'ntsc'];
-const FIELDS = ['normalized', 'avgMsPerFrame', 'worstMsPerFrame', 'calibrationMs'];
+const FIELDS = ['frames', 'cyclesPerFrame', 'avgMsPerFrame', 'worstMsPerFrame'];
 const LIMIT = 1.1;
 
 function fail(message) {
@@ -41,93 +41,63 @@ function load(path, label) {
   return { value };
 }
 
-/** The hardware a benchmark file was measured on, `<arch> <cpu>` from its `machine`, each `unknown` when missing. */
-function hardware(value) {
-  return `${value.machine?.arch ?? 'unknown'} ${value.machine?.cpu ?? 'unknown'}`;
+/** The median of a list of numbers: the middle one, or the mean of the middle two for an even count. */
+function median(values) {
+  const sorted = values.toSorted((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-/** Whether a benchmark file names its CPU model: a `machine.cpu` that is a non-empty string other than `unknown`. */
-function knownModel(value) {
-  const cpu = value.machine?.cpu;
-  return typeof cpu === 'string' && cpu !== '' && cpu !== 'unknown';
-}
-
-/** Prints a result between the markers that design section 12 says to commit unchanged as the baseline. */
-function printToRecord(value) {
-  console.log('--- baseline begin ---');
-  console.log(JSON.stringify(value, null, 2));
-  console.log('--- baseline end ---');
+/** A ratio as a signed percentage above or below 1, such as `+5.0%`. */
+function signed(ratio) {
+  const percent = (ratio - 1) * 100;
+  return `${percent >= 0 ? '+' : ''}${percent.toFixed(1)}%`;
 }
 
 function main(args) {
-  let baselineArg;
-  let resultArg;
+  const files = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--baseline') {
-      baselineArg = args[++i];
-      if (baselineArg === undefined) return fail('--baseline needs a file');
-    } else if (arg === '--result') {
-      resultArg = args[++i];
-      if (resultArg === undefined) return fail('--result needs a file');
+    if (arg === '--pair') {
+      const baseArg = args[++i];
+      const headArg = args[++i];
+      if (baseArg === undefined || headArg === undefined) return fail('--pair needs two files');
+      files.push([baseArg, headArg]);
     } else if (arg.startsWith('-')) {
       return fail(`unknown option ${arg}`);
     } else {
       return fail(`unexpected argument ${arg}`);
     }
   }
-  if (baselineArg === undefined) return fail('--baseline is required');
-  if (resultArg === undefined) return fail('--result is required');
+  if (files.length === 0) return fail('at least one --pair is required');
 
-  const baselinePath = resolve(process.cwd(), baselineArg);
-  const resultPath = resolve(process.cwd(), resultArg);
-
-  const result = load(resultPath, resultArg);
-  if (result.error !== undefined) return result.error;
-
-  if (!existsSync(baselinePath)) {
-    console.log(
-      `${baselineArg} is missing. Record this run as the baseline: commit the JSON between the markers as ${baselineArg}.`,
-    );
-    printToRecord(result.value);
-    return 1;
-  }
-
-  const baseline = load(baselinePath, baselineArg);
-  if (baseline.error !== undefined) return baseline.error;
-
-  if (!knownModel(result.value)) {
-    console.log(`${resultArg} doesn't name its CPU model, so no figures are compared.`);
-    return 1;
-  }
-  if (!knownModel(baseline.value)) {
-    console.log(
-      `${baselineArg} doesn't name its CPU model, so no figures are compared. Record this run as the baseline: commit the JSON between the markers as ${baselineArg}.`,
-    );
-    printToRecord(result.value);
-    return 1;
-  }
-
-  const measuredOn = hardware(result.value);
-  const recordedOn = hardware(baseline.value);
-  if (measuredOn !== recordedOn) {
-    console.log(
-      `${resultArg} was measured on ${measuredOn}, and the baseline on ${recordedOn}: the calibration loop doesn't cancel the difference between CPU models, so no figures are compared. Once the Benchmark job's runner type has changed its hardware, record this run as the baseline: commit the JSON between the markers as ${baselineArg}.`,
-    );
-    printToRecord(result.value);
-    return 1;
+  const pairs = [];
+  for (const [baseArg, headArg] of files) {
+    const base = load(resolve(process.cwd(), baseArg), baseArg);
+    if (base.error !== undefined) return base.error;
+    const head = load(resolve(process.cwd(), headArg), headArg);
+    if (head.error !== undefined) return head.error;
+    for (const standard of STANDARDS) {
+      const b = base.value[standard];
+      const h = head.value[standard];
+      if (b.frames !== h.frames || b.cyclesPerFrame !== h.cyclesPerFrame) {
+        return fail(`${baseArg} and ${headArg} measured different frames of ${standard}`);
+      }
+    }
+    pairs.push({ base: base.value, head: head.value });
   }
 
   let regressed = false;
   for (const standard of STANDARDS) {
-    const r = result.value[standard];
-    const b = baseline.value[standard];
-    const percent = (r.normalized / b.normalized - 1) * 100;
-    const signed = `${percent >= 0 ? '+' : ''}${percent.toFixed(1)}`;
+    const ratios = pairs.map((p) => p.head[standard].avgMsPerFrame / p.base[standard].avgMsPerFrame);
+    const m = median(ratios);
+    const n = ratios.length;
+    const avg = Math.round(median(pairs.map((p) => p.head[standard].avgMsPerFrame)) * 10000) / 10000;
+    const worst = Math.max(...pairs.map((p) => p.head[standard].worstMsPerFrame));
     console.log(
-      `${standard}: normalized ${r.normalized} against the baseline's ${b.normalized} (${signed}%); average ${r.avgMsPerFrame} ms per frame, worst ${r.worstMsPerFrame} ms (reported, not gated)`,
+      `${standard}: ${signed(m)} against the base, the median of ${n} pair${n === 1 ? '' : 's'} (${ratios.map(signed).join(', ')}); the head's average ${avg} ms per frame, worst ${worst} ms (reported, not gated)`,
     );
-    if (r.normalized / b.normalized > LIMIT) {
+    if (m > LIMIT) {
       console.log(`${standard}: regression above 10%`);
       regressed = true;
     }
