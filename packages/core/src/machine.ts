@@ -132,7 +132,9 @@ export class C64Machine implements Machine, EventHandler {
 
   /**
    * The counter at 0, nothing scheduled, nothing held, RAM's pattern, every chip's power-on state, the VIC-II's of
-   * docs/designs/vic-ii.md section 12, then the reset line.
+   * docs/designs/vic-ii.md section 12, then the reset line and the CPU's first five reset cycles, with no other chip
+   * stepped: cycle 0 is the read of `$FFFC`, and the VIC-II's first step is in it (docs/designs/cpu.md, D8). The
+   * processor port keeps the data register `$FF` that its power-on set; only `reset()` zeroes it.
    */
   powerOn(): void {
     this.clock.powerOn();
@@ -143,7 +145,12 @@ export class C64Machine implements Machine, EventHandler {
     this.cia2.powerOn();
     this.cpu.powerOn();
     this.debugExit = NO_DEBUG_EXIT;
-    this.reset();
+    this.vic.reset();
+    this.cia1.reset();
+    this.cia2.reset();
+    this.cpu.reset();
+    this.stop = 0;
+    for (let i = 0; i < 5; i++) this.cpu.cycle();
   }
 
   /**

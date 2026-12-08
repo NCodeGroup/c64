@@ -177,6 +177,23 @@ describe('C64Machine', () => {
     expect(m.cpu.ad).toBe(0xfffc);
   });
 
+  it('powers on with the reset read of $FFFC in cycle 0, where the VIC-II takes its first step', () => {
+    const m = new C64Machine();
+    expect(m.cycle).toBe(0);
+    m.runPlain(1);
+    expect(m.cpu.addr).toBe(0xfffc);
+    expect(m.vic.lineCycle).toBe(1);
+    expect(m.vic.raster).toBe(312);
+  });
+
+  it('powers on with the processor port\u2019s data register at $FF and zeroes it in a reset', () => {
+    const m = new C64Machine();
+    expect(m.bus.data).toBe(0xff);
+    expect(m.bus.read(0x0001)).toBe(0x17);
+    m.reset();
+    expect(m.bus.data).toBe(0);
+  });
+
   it('latches the input block at the next cycle and holds RESTORE on bit 1 of the NMI line', () => {
     const m = started(new C64Machine());
     m.run(2);
@@ -222,10 +239,10 @@ describe('C64Machine', () => {
     m.powerOn();
     started(m);
     expect(m.run(100)).toBe(STOP_JAM);
-    expect(m.cycle).toBe(9);
+    expect(m.cycle).toBe(4);
     expect(m.cpu.jammed).toBe(1);
     expect(m.run(100)).toBe(STOP_JAM);
-    expect(m.cycle).toBe(10);
+    expect(m.cycle).toBe(5);
   });
 
   it('writes RAM with poke and refuses bytes outside it', () => {
@@ -246,7 +263,7 @@ describe('C64Machine', () => {
     expect(m.debugExit).toBe(NO_DEBUG_EXIT);
     started(m);
     expect(m.run(1000)).toBe(STOP_DEBUG_CART);
-    expect(m.cycle).toBe(13);
+    expect(m.cycle).toBe(8);
     expect(m.debugExit).toBe(0x2a);
     expect(DEBUG_CART_ADDRESS).toBe(0xd7ff);
   });
@@ -275,7 +292,7 @@ describe('C64Machine', () => {
     expect(plain.runPlain(49)).toBe(STOP_BUDGET);
     const lines = texts.join('').trimEnd().split('\n');
     expect(lines.length).toBe(50);
-    expect(lines[5]).toBe('5 b r fffc 00 00');
+    expect(lines[0]).toBe('0 b r fffc 00 00');
     expect(lines[49]!.startsWith('49 b ')).toBe(true);
     expect([traced.cycle, traced.cpu.pc, traced.cpu.s]).toEqual([plain.cycle, plain.cpu.pc, plain.cpu.s]);
   });
