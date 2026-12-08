@@ -174,8 +174,9 @@ Every story carries one of three labels, set when its epic's stories are written
   `/plan-issue`, following the example, which keeps the session short.
 
 When a planner plans the first story of a family, it also writes the finished plan as that family's example,
-`docs/plans/<family>-<name>.md`, with a short note on what changes from one member to the next; the plan's
-first step commits it. A tier is never lowered. It is raised instead of improvising: when a `plan:pattern`
+`docs/plans/<family>-<name>.md`, with a short note on what changes from one member to the next; the first
+step of that story's steps commits it, which is the plan's first step unless the plan covers several stories.
+A tier is never lowered. It is raised instead of improvising: when a `plan:pattern`
 story doesn't fit its example, the session relabels it `plan:opus` and plans it fully; when a `plan:opus`
 story needs a timing-critical design or a change to a decision record, the session relabels it `plan:fable`
 and stops, and Marcin runs the Fable runbook on it. A week's spare Fable runs may plan a `plan:opus` story
