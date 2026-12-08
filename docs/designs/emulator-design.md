@@ -908,6 +908,13 @@ job runs `node tools/bench-compare.mjs`, which:
 A base fails this way when a story changes the workload or the interface the harness drives; its pull request is not
 gated, and the commit after it is.
 
+A GitHub-hosted runner label can assign more than one CPU model: in December 2026, `ubuntu-latest` assigned an
+Intel Xeon 6975P-C, an AMD EPYC 9V74 and an AMD EPYC 7763, and `ubuntu-26.04-arm` assigned Arm parts `0xd49` and
+`0xd84` ([ADR-1023](../decisions/1023-the-benchmark-gate-compares-a-commit-with-its-base-on-one-machine.md)). So a
+claim that a label is one model rests on several CI runs that report their `machine.cpu` from `pnpm bench`, never
+on a runner's documentation alone, and a plan that picks a runner for a job whose figures depend on the CPU model
+checks those runs first.
+
 ## Security Analysis
 
 | Threat | Mitigation | What remains |
