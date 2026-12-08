@@ -14,11 +14,12 @@
 // missing, 1 when they differ, 2 on a usage error, a wrong skips file, headers that do not match or a runner that
 // failed. With --require-oracle, or where CI is `true`, missing tools are exit 2.
 
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startRunner } from './trace-runner.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DEFAULT_SKIPS = join(ROOT, 'tools', 'oracle', 'skips.json');
@@ -29,7 +30,6 @@ const TRACE = join(ROOT, 'tools', 'trace.mjs');
 const HEADER_PREFIX = '#ncode-c64-trace ';
 const KEEP_BYTES = 2048;
 const LINES_BEFORE = 16;
-const TAIL_CHARS = 2000;
 // A line starts `<cycle> b <k> <addr> <data>`: the offsets of `k` and `data` from the space after the cycle, and the
 // two kinds the count of an instruction's cycles reads (docs/designs/emulator-design.md, section 11.2).
 const KIND_OFFSET = 3;
@@ -215,32 +215,6 @@ class LineReader {
     }
     return lines.reverse();
   }
-}
-
-// A runner started as a child process: its standard output as a stream, the tail of its standard error and its exit code.
-function startRunner(command, args) {
-  const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-  let tail = '';
-  child.stderr.on('data', (chunk) => {
-    tail = (tail + chunk.toString('utf8')).slice(-TAIL_CHARS);
-  });
-  const exit = new Promise((resolveExit) => {
-    child.on('error', (error) => {
-      tail += `${describe(error)}\n`;
-      resolveExit(-1);
-    });
-    child.on('close', (code) => resolveExit(code ?? -1));
-  });
-  return {
-    name: command,
-    stream: child.stdout,
-    exit,
-    tail: () => tail,
-    stop() {
-      child.kill();
-      child.stdout.destroy();
-    },
-  };
 }
 
 function fileSource(path) {
