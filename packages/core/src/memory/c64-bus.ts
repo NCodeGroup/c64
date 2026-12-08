@@ -163,6 +163,10 @@ export class C64Bus implements Bus, VicMemory {
       case 'ones':
         ram.fill(0xff);
         break;
+      default:
+        throw new RangeError(
+          `Unknown RAM pattern ${String(this.ramPattern)}; expected 'vice', 'ccs', 'zeroes' or 'ones'`,
+        );
     }
     let seed = 0;
     for (let i = 0; i < this.colorRam.length; i++) {

@@ -203,6 +203,8 @@ describe('C64Bus', () => {
     bus.ramPattern = 'ones';
     bus.powerOn();
     expect(bus.ram.every((b) => b === 0xff)).toBe(true);
+    bus.ramPattern = 'bogus' as never;
+    expect(() => bus.powerOn()).toThrow(RangeError);
   });
 
   it('fills colour RAM with the oracle generator', () => {
