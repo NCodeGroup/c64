@@ -402,7 +402,7 @@ follow in descending alignment: `Float64`, then `Int32` and `Uint32`, then `Uint
 | `CIA1`, `CIA2` | Timers, latches, pipelines, time of day, serial register, ports | E2 |
 | `VIC ` | Registers, raster and sprite state, pipelines; fields in `docs/designs/vic-ii.md`; the frame buffers are not state | E2, E3 |
 | `SID ` | Shadow registers for each SID, the write log, the engine's configuration; `SIDW` is the engine's memory | E4 |
-| `INP ` | The latched input block | E4 |
+| `INP ` | The latched input block: layout version 1, its sixteen `Int32` words of section 4.3 from offset 16 | E2 |
 | `DRV8`, `DRV9` | The drive's 6502, 2 KB RAM, both VIAs, head and motor | E6 |
 | `DSK8`, `DSK9` | The mounted disk's GCR data and its dirty tracks | E6 |
 | `TAPE`, `CART`, `REU ` | The Datasette, the cartridge with its RAM or flash, the REU or GeoRAM | E7 |

@@ -1,8 +1,8 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The state layout: the block header, the scheduler's slots, the offsets of the `CLK `, `CPU `, `VIC `, `MEM `, `CIA1`
-// and `CIA2` blocks and a sketched size for every other block.
+// The state layout: the block header, the scheduler's slots, the offsets of the `CLK `, `CPU `, `VIC `, `MEM `, `CIA1`,
+// `CIA2` and `INP ` blocks and a sketched size for every other block.
 //
 // Sources: docs/designs/emulator-design.md section 4.5 (the block header, the FourCCs, the order of the blocks),
 // section 3 (the slots), docs/designs/cpu.md section 3 (the `CPU ` block) and section 8 (the `MEM ` block),
@@ -154,6 +154,14 @@ export const CIA_TOD_FROZEN = 72;
 export const CIA_TOD_STOPPED = 73;
 export const CIA_TOD_MATCHING = 74;
 
+// The `INP ` block, layout version 1 (design section 4.3): the latched input block, its sixteen Int32 words in the
+// order of `ctl` words 16 to 31.
+export const INP_FOURCC = 0x494e5020;
+export const INP_VERSION = 1;
+export const INP_SIZE = 80;
+export const INP_WORDS = 16; // Int32 x INP_WORD_COUNT
+export const INP_WORD_COUNT = 16;
+
 // Sketched blocks: each size is an estimate that its chip's design document replaces (ADR-1007, consequences).
 
 // `SID ` sketch: 16 header + 3 SIDs x 32 + a write log of 4,096 entries x 8 bytes + 48 (design section 6).
@@ -163,10 +171,6 @@ export const SID_SIZE_SKETCH = 32928;
 // `SIDW` sketch: 1,048,576 bytes, an estimate of 16 WebAssembly pages; E4's build fixes it.
 export const SIDW_FOURCC = 0x53494457;
 export const SIDW_SIZE_SKETCH = 1048576;
-
-// `INP ` sketch: 16 header + sixteen Int32 words (design section 4.3).
-export const INP_FOURCC = 0x494e5020;
-export const INP_SIZE_SKETCH = 80;
 
 // `DRV8`, `DRV9` sketch: 16 header + 48 for the 6502 + 2,048 RAM + 2 x 64 for the VIAs + 64 (design section 4.5).
 export const DRV8_FOURCC = 0x44525638;
