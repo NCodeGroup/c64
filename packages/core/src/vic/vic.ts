@@ -14,20 +14,28 @@ import { checkBlock } from '../state/block.ts';
 import {
   VIC_BA_COUNT,
   VIC_BAD_LINE,
+  VIC_COLOR_LINE,
   VIC_DEN_SEEN,
+  VIC_DISPLAY_STATE,
   VIC_FOURCC,
   VIC_IMR,
   VIC_IRR,
   VIC_LAST_PHI1,
   VIC_LINE,
   VIC_LINE_CYCLE,
+  VIC_MATRIX,
+  VIC_MATRIX_SIZE,
   VIC_RASTER,
   VIC_RASTER_MATCH,
+  VIC_RC,
   VIC_REFRESH,
   VIC_REGS,
   VIC_SIZE,
   VIC_SPRITE_DMA,
+  VIC_VC,
+  VIC_VC_BASE,
   VIC_VERSION,
+  VIC_VMLI,
 } from '../state/layout.ts';
 import {
   compileVicTable,
@@ -67,9 +75,19 @@ export const IRR_RASTER = 0x01; // the raster interrupt's bit
 export const BAD_LINE_FIRST = 0x30;
 export const BAD_LINE_LAST = 0xf7;
 
+// The display unit's counters (Bauer 3.7): VC and VCBASE are 10 bits, VMLI 6 bits, and RC 3 bits, whose last value 7
+// ends a character row.
+export const VC_MASK = 0x3ff;
+export const VMLI_MASK = 0x3f;
+export const RC_LAST = 7;
+
 export interface VicMemory {
   /** The byte at a 14-bit VIC-II address. The implementer adds the bank and maps the character ROM. */
   vicRead(address: number): number;
+  /** The colour RAM's four bits at the low 10 bits of a VIC-II address, which a c-access reads (Bauer 2.4, 3.7). */
+  vicColor(address: number): number;
+  /** The low four bits of RAM at the CPU's program counter: a c-access's colour before the VIC-II holds the bus. */
+  opcodeNibble(): number;
 }
 
 export class Vic {
@@ -86,6 +104,15 @@ export class Vic {
   lastPhi1 = 0;
   refresh = 0;
   spriteDma = 0;
+  vc = 0; // the video counter VC, 10 bits
+  vcBase = 0; // VCBASE, 10 bits
+  rc = 0; // the row counter RC, 3 bits
+  vmli = 0; // the video matrix line index VMLI, 0 to 40
+  displayState = 0; // 1 in display state, 0 in idle state
+  /** The 40 bytes of the video matrix line the c-accesses read, a view on the block. */
+  readonly videoMatrix: Uint8Array;
+  /** The 40 colour nibbles of the colour line the c-accesses read, a view on the block. */
+  readonly colorLine: Uint8Array;
 
   private readonly lines: LineState;
   private readonly memory: VicMemory;
@@ -107,6 +134,8 @@ export class Vic {
     this.cyclesPerLine = geometry.cyclesPerLine;
     this.linesPerFrame = geometry.lines;
     this.regs = new Uint8Array(block, VIC_REGS, 64);
+    this.videoMatrix = new Uint8Array(block, VIC_MATRIX, VIC_MATRIX_SIZE);
+    this.colorLine = new Uint8Array(block, VIC_COLOR_LINE, VIC_MATRIX_SIZE);
     this.u16 = new Uint16Array(block);
     this.u8 = new Uint8Array(block);
     this.powerOn();
@@ -127,6 +156,13 @@ export class Vic {
     this.lastPhi1 = 0;
     this.refresh = 0xff;
     this.spriteDma = 0;
+    this.vc = 0;
+    this.vcBase = 0;
+    this.rc = 0;
+    this.vmli = 0;
+    this.displayState = 0;
+    this.videoMatrix.fill(0);
+    this.colorLine.fill(0);
     this.lines.irqLine &= ~IRQ_VIC;
     this.lines.baLow &= ~BA_VIC;
     this.flush();
@@ -284,6 +320,11 @@ export class Vic {
     this.u8[VIC_LAST_PHI1] = this.lastPhi1;
     this.u8[VIC_REFRESH] = this.refresh;
     this.u8[VIC_SPRITE_DMA] = this.spriteDma;
+    this.u16[VIC_VC / 2] = this.vc;
+    this.u16[VIC_VC_BASE / 2] = this.vcBase;
+    this.u8[VIC_RC] = this.rc;
+    this.u8[VIC_VMLI] = this.vmli;
+    this.u8[VIC_DISPLAY_STATE] = this.displayState;
   }
 
   /** Reads the block back, at a cycle boundary; refuses a bad block and then changes no field. */
@@ -293,12 +334,14 @@ export class Vic {
     const line = this.u16[VIC_LINE / 2]!;
     const lineCycle = this.u8[VIC_LINE_CYCLE]!;
     const baCount = this.u8[VIC_BA_COUNT]!;
+    const vmli = this.u8[VIC_VMLI]!;
     if (line > this.linesPerFrame - 1) throw new Error(`'VIC ' block holds line ${line}`);
     if (lineCycle === 0 || lineCycle > this.cyclesPerLine) {
       throw new Error(`'VIC ' block holds line cycle ${lineCycle}`);
     }
     if (raster > this.linesPerFrame) throw new Error(`'VIC ' block holds raster ${raster}`);
     if (baCount > 4) throw new Error(`'VIC ' block holds BA count ${baCount}`);
+    if (vmli > VIC_MATRIX_SIZE) throw new Error(`'VIC ' block holds VMLI ${vmli}`);
     this.raster = raster;
     this.line = line;
     this.lineCycle = lineCycle;
@@ -311,5 +354,10 @@ export class Vic {
     this.lastPhi1 = this.u8[VIC_LAST_PHI1]!;
     this.refresh = this.u8[VIC_REFRESH]!;
     this.spriteDma = this.u8[VIC_SPRITE_DMA]!;
+    this.vc = this.u16[VIC_VC / 2]! & VC_MASK;
+    this.vcBase = this.u16[VIC_VC_BASE / 2]! & VC_MASK;
+    this.rc = this.u8[VIC_RC]! & RC_LAST;
+    this.vmli = vmli;
+    this.displayState = this.u8[VIC_DISPLAY_STATE]! & 1;
   }
 }

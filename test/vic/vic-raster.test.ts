@@ -8,13 +8,18 @@ import {
   VIC_BA_COUNT,
   VIC_BAD_LINE,
   VIC_DEN_SEEN,
+  VIC_DISPLAY_STATE,
   VIC_IMR,
   VIC_IRR,
   VIC_LINE,
   VIC_LINE_CYCLE,
   VIC_RASTER,
   VIC_RASTER_MATCH,
+  VIC_RC,
+  VIC_VC,
+  VIC_VC_BASE,
   VIC_VERSION,
+  VIC_VMLI,
 } from '../../packages/core/src/state/layout.ts';
 import type { Vic } from '../../packages/core/src/vic/vic.ts';
 import { counter, createVic, runTo } from './helpers.ts';
@@ -33,6 +38,11 @@ function fields(vic: Vic): number[] {
     vic.lastPhi1,
     vic.refresh,
     vic.spriteDma,
+    vic.vc,
+    vic.vcBase,
+    vic.rc,
+    vic.vmli,
+    vic.displayState,
   ];
 }
 
@@ -246,6 +256,19 @@ describe('Vic raster counter, compare and interrupt', () => {
     expect(vic.read(0x1a)).toBe(0xf0);
   });
 
+  it("masks the display unit's counters it adopts", () => {
+    const { vic } = createVic();
+    vic.flush();
+    const view = new DataView(vic.block);
+    view.setUint16(VIC_VC, 0xffff, true);
+    view.setUint16(VIC_VC_BASE, 0xfc01, true);
+    view.setUint8(VIC_RC, 0xfe);
+    view.setUint8(VIC_DISPLAY_STATE, 0xfe);
+    view.setUint8(VIC_VMLI, 40);
+    vic.adopt();
+    expect([vic.vc, vic.vcBase, vic.rc, vic.displayState, vic.vmli]).toEqual([0x3ff, 0x001, 6, 0, 40]);
+  });
+
   it('adopts a block at the edge values of the counter, the line, the line cycle and the BA count', () => {
     const { vic } = createVic();
     vic.flush();
@@ -261,6 +284,7 @@ describe('Vic raster counter, compare and interrupt', () => {
       ['line 312', (v) => v.setUint16(VIC_LINE, 312, true)],
       ['raster 313', (v) => v.setUint16(VIC_RASTER, 313, true)],
       ['BA count 5', (v) => v.setUint8(VIC_BA_COUNT, 5)],
+      ['VMLI 41', (v) => v.setUint8(VIC_VMLI, 41)],
       [`version ${VIC_VERSION + 1}`, (v) => v.setUint16(BLOCK_VERSION, VIC_VERSION + 1, true)],
     ];
     for (const [name, mutate] of cases) {
