@@ -15,6 +15,7 @@ import type { Bus } from '../cpu/bus.ts';
 import { checkBlock } from '../state/block.ts';
 import {
   MEM_COLOR_RAM,
+  MEM_COLOR_RAM_SIZE,
   MEM_EXROM,
   MEM_FOURCC,
   MEM_GAME,
@@ -22,6 +23,7 @@ import {
   MEM_PORT_DATA,
   MEM_PORT_DIRECTION,
   MEM_RAM,
+  MEM_RAM_SIZE,
   MEM_SIZE,
   MEM_VERSION,
   MEM_VIC_BANK,
@@ -103,8 +105,8 @@ export class C64Bus implements Bus, VicMemory {
     checkBlock(block, MEM_FOURCC, MEM_VERSION, MEM_SIZE);
     this.block = block;
     this.clock = clock;
-    this.ram = new Uint8Array(block, MEM_RAM, 0x10000);
-    this.colorRam = new Uint8Array(block, MEM_COLOR_RAM, 0x400);
+    this.ram = new Uint8Array(block, MEM_RAM, MEM_RAM_SIZE);
+    this.colorRam = new Uint8Array(block, MEM_COLOR_RAM, MEM_COLOR_RAM_SIZE);
     this.u8 = new Uint8Array(block);
     this.setVicBank(this.vicBank);
     this.powerOn();

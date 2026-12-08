@@ -49,8 +49,8 @@ const vicFields: readonly Field[] = [
 ];
 
 const memFields: readonly Field[] = [
-  ['MEM_RAM', L.MEM_RAM, 16, 65536, 1],
-  ['MEM_COLOR_RAM', L.MEM_COLOR_RAM, 65552, 1024, 1],
+  ['MEM_RAM', L.MEM_RAM, 16, L.MEM_RAM_SIZE, 1],
+  ['MEM_COLOR_RAM', L.MEM_COLOR_RAM, 65552, L.MEM_COLOR_RAM_SIZE, 1],
   ['MEM_PORT_DIRECTION', L.MEM_PORT_DIRECTION, 66576, 1],
   ['MEM_PORT_DATA', L.MEM_PORT_DATA, 66577, 1],
   ['MEM_PORT_CHARGE', L.MEM_PORT_CHARGE, 66578, 1],
@@ -168,8 +168,10 @@ describe('the state layout', () => {
     expect(L.MEM_SIZE).toBe(66584);
     expect(L.MEM_SIZE % 8).toBe(0);
     expect(L.MEM_VERSION).toBe(1);
-    expect(L.MEM_RAM + 65536).toBe(L.MEM_COLOR_RAM);
-    expect(L.MEM_COLOR_RAM + 1024).toBe(L.MEM_PORT_DIRECTION);
+    expect(L.MEM_RAM_SIZE).toBe(65536);
+    expect(L.MEM_COLOR_RAM_SIZE).toBe(1024);
+    expect(L.MEM_RAM + L.MEM_RAM_SIZE).toBe(L.MEM_COLOR_RAM);
+    expect(L.MEM_COLOR_RAM + L.MEM_COLOR_RAM_SIZE).toBe(L.MEM_PORT_DIRECTION);
     checkTable(memFields, L.MEM_SIZE);
   });
 
