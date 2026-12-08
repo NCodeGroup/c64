@@ -1,0 +1,48 @@
+0 b r fffc e0 02
+1 b r fffd ff 03
+2 b s ffe0 58 03 c ffe0 00 00 00 fd 34
+3 b r ffe1 ea 03
+4 b r ffe1 ea 03
+5 b r ffe1 ea 03
+6 b w 01fd ff 03
+7 b w 01fc e1 03
+8 b w 01fb 20 03
+9 b r fffa e8 03
+10 b r fffb ff 03
+11 b s ffe8 c8 03 c ffe8 00 00 00 fa 34
+12 b r ffe9 40 03
+13 b s ffe9 40 03 c ffe9 00 00 01 fa 34
+14 b r ffea ea 03
+15 b r 01fa ff 03
+16 b r 01fb 20 03
+17 b r 01fc e1 03
+18 b r 01fd ff 03
+19 b r ffe1 ea 03
+20 b r ffe1 ea 03
+21 b w 01fd ff 03
+22 b w 01fc e1 03
+23 b w 01fb 20 03
+24 b r fffe e6 03
+25 b r ffff ff 03
+26 b s ffe6 e8 03 c ffe6 00 00 01 fa 34
+27 b r ffe7 40 03
+28 b s ffe7 40 03 c ffe7 00 01 01 fa 34
+29 b r ffe8 c8 03
+30 b r 01fa ff 03
+31 b r 01fb 20 03
+32 b r 01fc e1 03
+33 b r 01fd ff 03
+34 b r ffe1 ea 03
+35 b r ffe1 ea 03
+36 b w 01fd ff 03
+37 b w 01fc e1 03
+38 b w 01fb 20 03
+39 b r fffe e6 03
+40 b r ffff ff 03
+41 b s ffe6 e8 03 c ffe6 00 01 01 fa 34
+42 b r ffe7 40 03
+43 b s ffe7 40 03 c ffe7 00 02 01 fa 34
+44 b r ffe8 c8 03
+45 b r 01fa ff 03
+46 b r 01fb 20 03
+47 b r 01fc e1 03

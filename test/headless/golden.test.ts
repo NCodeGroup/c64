@@ -39,6 +39,32 @@ describe('golden traces', () => {
     expect(lines).toEqual(golden('irq.golden.txt'));
   });
 
+  it.each(['reset-nmi', 'reset-irq-pulse', 'reset-nmi-pulse'])('the reset start state %s', (name) => {
+    const { hash, header, lines } = trace(`${name}.start.json`);
+    expect(header).toBe(
+      `#ncode-c64-trace {"v":1,"scope":"cpu","producer":"ncode-c64 ${CORE_VERSION}","columns":["bus","cpu"],"start":"${hash}"}`,
+    );
+    expect(lines).toEqual(golden(`${name}.golden.txt`));
+  });
+
+  it('the start state pcloop-irq, whose run ends with an interrupt sequence under pcLoop', () => {
+    const { hash, header, lines } = trace('pcloop-irq.start.json');
+    expect(header).toBe(
+      `#ncode-c64-trace {"v":1,"scope":"cpu","producer":"ncode-c64 ${CORE_VERSION}","columns":["bus","cpu"],"start":"${hash}"}`,
+    );
+    expect(lines).toEqual(golden('pcloop-irq.golden.txt'));
+  });
+
+  it('stops the start state pcloop-irq by pcLoop at cycle 49', () => {
+    const load = (p: string): Uint8Array => new Uint8Array(readFileSync(resolve(TRACE, p)));
+    const start = parseStartState(readFileSync(resolve(TRACE, 'pcloop-irq.start.json'), 'utf8'), load);
+    const machine = new CpuMachine(start);
+    machine.powerOn();
+    expect(machine.runPlain(start.stopCycles)).toBe(STOP_PC_LOOP);
+    expect(machine.clock.cycle).toBe(49);
+    expect(machine.cpu.pc).toBe(0x0001);
+  });
+
   it.skipIf(!existsSync(IMAGE) && !REQUIRE_TEST_DATA)("the first 40 lines of Dormann's trace", () => {
     expect(existsSync(IMAGE), 'run node tools/fetch-test-data.mjs dormann').toBe(true);
     const { hash, header, lines } = trace('dormann.start.json', 40);

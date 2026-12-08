@@ -110,10 +110,12 @@ jobs:
 
   # Proves that VirtualC64's CPU (Peddle) builds at the pinned commit on Linux and on Windows, and that this project's
   # 6510 and Peddle write the same trace in scope cpu (docs/designs/emulator-design.md, section 11.1; ADR-1010 item 5;
-  # ADR-1014). Both jobs compare the interrupt start state and the first 100,000 cycles of Dormann's image, which cross
-  # the first PLA at cycle 82441. Only the Linux job compares the whole image, 96 million cycles: the same sources write
-  # the same lines on Windows, and the prefix shows that the Windows build does. The cache holds the built runner,
-  # keyed by the inputs of its fingerprint (tools/oracle/fetch.mjs).
+  # ADR-1014). Both jobs compare the first 100,000 cycles of Dormann's image, which cross the first PLA at cycle 82441,
+  # and the interrupt start states: irq.start.json; the three reset-*.start.json, which move the IRQ and NMI lines in
+  # cycles 0 and 1, whose lines the runner writes itself (docs/designs/cpu.md, section 11); and pcloop-irq.start.json,
+  # whose run ends with an interrupt sequence under pcLoop. Only the Linux job compares the whole image, 96 million
+  # cycles: the same sources write the same lines on Windows, and the prefix shows that the Windows build does. The
+  # cache holds the built runner, keyed by the inputs of its fingerprint (tools/oracle/fetch.mjs).
   oracle:
     name: Oracle (${{ matrix.os }})
     strategy:
@@ -153,6 +155,14 @@ jobs:
         run: pnpm exec vitest run test/tools/oracle-runner.test.ts
       - name: Compare the interrupt start state
         run: node tools/trace-compare.mjs test/trace/irq.start.json --require-oracle
+      - name: Compare the start state that pulls NMI at cycle 0 and IRQ at cycle 1
+        run: node tools/trace-compare.mjs test/trace/reset-nmi.start.json --require-oracle
+      - name: Compare the start state with an IRQ pulse at reset and NMI at cycle 1
+        run: node tools/trace-compare.mjs test/trace/reset-irq-pulse.start.json --require-oracle
+      - name: Compare the start state with an NMI pulse at reset
+        run: node tools/trace-compare.mjs test/trace/reset-nmi-pulse.start.json --require-oracle
+      - name: Compare the start state whose run ends with an interrupt sequence under pcLoop
+        run: node tools/trace-compare.mjs test/trace/pcloop-irq.start.json --require-oracle
       - name: Compare the first 100,000 cycles of Dormann's image
         run: node tools/trace-compare.mjs test/trace/dormann-prefix.start.json --require-oracle
       - name: Compare Dormann's whole image
