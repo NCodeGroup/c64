@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildJobs } from './commands.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const DEFAULT_LOCK = join(ROOT, 'tools', 'oracle', 'oracle.lock.json');
@@ -261,7 +262,16 @@ function main(args) {
   }
   const built = spawnSync(
     'cmake',
-    ['--build', slashes(join(cache, 'build')), '--config', 'Release', '--target', 'oracle', '--parallel'],
+    [
+      '--build',
+      slashes(join(cache, 'build')),
+      '--config',
+      'Release',
+      '--target',
+      'oracle',
+      '--parallel',
+      String(buildJobs()),
+    ],
     { stdio: ['ignore', 2, 2] },
   );
   if (built.status !== 0) {
