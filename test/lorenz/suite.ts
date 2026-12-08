@@ -62,7 +62,9 @@ export function describeLorenz(disks: readonly number[]): void {
         } else {
           it(`${program.name} fails as #${status.bug} records ${NEEDS_ROMS}`, { timeout: TIMEOUT }, (context) => {
             const result = run(context, program);
-            expect(result.exit, `${report(program, result)}\npasses now: drop it from LORENZ_BUGS`).not.toBe(0x00);
+            expect(result.exit, `${report(program, result)}\nthe program passes: drop it from LORENZ_BUGS`).not.toBe(
+              0x00,
+            );
           });
         }
       }
