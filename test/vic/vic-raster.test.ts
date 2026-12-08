@@ -6,9 +6,14 @@ import { IRQ_VIC } from '../../packages/core/src/clock/lines.ts';
 import {
   BLOCK_VERSION,
   VIC_BA_COUNT,
+  VIC_BAD_LINE,
+  VIC_DEN_SEEN,
+  VIC_IMR,
+  VIC_IRR,
   VIC_LINE,
   VIC_LINE_CYCLE,
   VIC_RASTER,
+  VIC_RASTER_MATCH,
 } from '../../packages/core/src/state/layout.ts';
 import type { Vic } from '../../packages/core/src/vic/vic.ts';
 import { counter, createVic, runTo } from './helpers.ts';
@@ -225,6 +230,29 @@ describe('Vic raster counter, compare and interrupt', () => {
     }
   });
 
+  it('masks the interrupt registers and the one-bit fields it adopts', () => {
+    const { vic } = createVic();
+    vic.flush();
+    const bytes = new Uint8Array(vic.block);
+    bytes[VIC_IRR] = 0xf5;
+    bytes[VIC_IMR] = 0xf0;
+    bytes[VIC_RASTER_MATCH] = 0xfe;
+    bytes[VIC_BAD_LINE] = 0xff;
+    bytes[VIC_DEN_SEEN] = 0xfe;
+    vic.adopt();
+    expect([vic.irr, vic.imr, vic.rasterMatch, vic.badLine, vic.denSeen]).toEqual([0x05, 0, 0, 1, 0]);
+    expect(vic.read(0x19)).toBe(0x75);
+    expect(vic.read(0x1a)).toBe(0xf0);
+  });
+
+  it('adopts a block at the edge values of the counter, the line, the line cycle and the BA count', () => {
+    const { vic } = createVic();
+    vic.flush();
+    new DataView(vic.block).setUint8(VIC_BA_COUNT, 4);
+    vic.adopt();
+    expect([vic.raster, vic.line, vic.lineCycle, vic.baCount]).toEqual([312, 311, 63, 4]);
+  });
+
   it('refuses a bad block and changes no field', () => {
     const cases: Array<[string, (view: DataView) => void]> = [
       ['line cycle 0', (v) => v.setUint8(VIC_LINE_CYCLE, 0)],
@@ -240,7 +268,7 @@ describe('Vic raster counter, compare and interrupt', () => {
       vic.flush();
       const before = fields(vic);
       mutate(new DataView(vic.block));
-      expect(() => vic.adopt(), name).toThrow();
+      expect(() => vic.adopt(), name).toThrow(name);
       expect(fields(vic), name).toEqual(before);
     }
   });
