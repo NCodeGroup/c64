@@ -27,6 +27,10 @@ function linesOf(name: string, cycles: number): string[] {
   return pieces.slice(1);
 }
 
+// Each expected line is the oracle's: the line VirtualC64's runner writes at that index for
+// test/trace/<name>.start.json (.cache/oracle/build/bin/oracle --start test/trace/<name>.start.json), and
+// node tools/trace-compare.mjs test/trace/<name>.start.json --require-oracle, which CI's job Oracle runs, holds the
+// core's whole trace equal to it.
 describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on the Open ROMs', () => {
   it('c64-boot starts at the reset vector in cycle 0', () => {
     expect(linesOf('c64-boot', 3)).toEqual([
@@ -71,9 +75,15 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[226]).toBe('226 b r dd0d 81 02 v 003 26 71 1 ffff ffff 00 00 00 2 0014 0002 80 01 41 p 2f 35');
   });
 
-  it('c64-keys reads the keyboard matrix through $DC01', { timeout: 60_000 }, () => {
-    const lines = linesOf('c64-keys', 511_234);
+  it('c64-keys reads a key of each word of the matrix through $DC01', { timeout: 60_000 }, () => {
+    const lines = linesOf('c64-keys', 610_211);
+    // lo: PA1, PB2
     expect(lines[511_233]!.startsWith('511233 b r dc01 fb ')).toBe(true);
+    // hi: PA4, PB0, read when the scan drives PA4 alone low
+    expect(lines[610_068]!.startsWith('610068 b w dc00 ef ')).toBe(true);
+    expect(lines[610_076]!.startsWith('610076 b r dc01 fe ')).toBe(true);
+    expect(lines[610_050]!.startsWith('610050 b r dc01 ff ')).toBe(true);
+    expect(lines[610_210]!.startsWith('610210 b r dc01 ff ')).toBe(true);
   });
 
   it('c64-port-fade lets bit 5 of the port fade and then drives it again', { timeout: 60_000 }, () => {

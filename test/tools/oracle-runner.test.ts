@@ -18,6 +18,10 @@ const START = fileURLToPath(new URL('../trace/irq.start.json', import.meta.url))
 const GOLDEN = fileURLToPath(new URL('../trace/irq.golden.txt', import.meta.url));
 const DORMANN_START = fileURLToPath(new URL('../trace/dormann.start.json', import.meta.url));
 const DORMANN_GOLDEN = fileURLToPath(new URL('../trace/dormann.golden.txt', import.meta.url));
+// c64-golden.golden.txt is the oracle's trace of c64-golden.start.json without its header line, as
+// .cache/oracle/build/bin/oracle --start test/trace/c64-golden.start.json writes it (the test "writes the golden
+// lines of the whole-machine start state"); the core's node tools/trace.mjs writes the same bytes
+// (test/tools/trace.test.ts).
 const C64_START = fileURLToPath(new URL('../trace/c64-golden.start.json', import.meta.url));
 const C64_GOLDEN = fileURLToPath(new URL('../trace/c64-golden.golden.txt', import.meta.url));
 const IMAGE = join(TEST_DATA, 'dormann', '6502_functional_test.bin');
