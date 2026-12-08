@@ -3,13 +3,13 @@
 ## Sources
 
 - Official git mirror of the SVN trunk: https://github.com/VICE-Team/svn-mirror ("The official git mirror of the official VICE subversion trunk."). Sources are under `vice/`.
-- Upstream SVN: `https://svn.code.sf.net/p/vice-emu/code/` (named in `vice/svn-instructions.txt`).
+- Upstream SVN: `https://svn.code.sf.net/p/vice-emu/code/` (named in `svn-instructions.txt`, at the mirror's root beside `vice/`).
 - Test programs: SVN `testprogs/` (browse https://sourceforge.net/p/vice-emu/code/HEAD/tree/testprogs/). Git mirror of that directory: https://github.com/libsidplayfp/VICE-testprogs (description "mirror of VICE testprogs"; GitHub reports no licence; mirror HEAD `e7aa2aab2e5ac4208fcd53acd4bb237902149e4f`, 2026-10-27).
 
 ## Pinned version
 
-- Release tag `3.10.0` in the mirror -> commit `4d283a2e7dd59b7e378524878e81ecc7826b700c`. The `vice/README` header reads "VICE 3.10 Dez 2025".
-- Source paths below were read at mirror commit `f29db75f4810308875cfe4b37351b03ac30c949d` (tag `r46514`, SVN r46514, 2026-12-06), which is newer than 3.10.0. Re-check paths at the 3.10.0 tag before relying on them. The mirror's `main` HEAD when read was `72b2ec50a890083ab94f228015bf18904d01298d`.
+- Release tag `3.10.0` in the mirror -> commit `4d283a2e7dd59b7e378524878e81ecc7826b700c`. It is SVN trunk r45923, committed 2025-12-24 ("if nothing goes wrong, this is the 3.10.0 release"). The `vice/README` header reads "VICE 3.10 Dez 2025".
+- The source paths below were first read at mirror commit `f29db75f4810308875cfe4b37351b03ac30c949d` (tag `r46514`, SVN r46514, 2026-12-06), which is newer than 3.10.0; the mirror's `main` HEAD then was `72b2ec50a890083ab94f228015bf18904d01298d`. On 2026-12-08 every path in "Source file map" and every file "Command line used for headless testing" quotes was re-checked in the tree of the `3.10.0` tag: all are there except `sid/residfp.cc`, which SVN r46094 added on 2026-05-07, after the tag. The `testprogs/` listing below stays at r46514: `testprogs` is a separate SVN module, and the mirror's tag holds only `vice/`, `.github/` and `svn-instructions.txt`.
 - The mirror has no GitHub Releases; its tags are `3.x.0` release tags plus one `rNNNNN` tag per SVN revision.
 
 ## Licence
@@ -122,7 +122,7 @@ Read on 2026-12-07 from `https://raw.githubusercontent.com/VICE-Team/svn-mirror/
 2. Source of the test programs (the testbench) used as the conformance suite.
 3. Cross-check for CPU, VIC-II, CIA, VIA and 1541 timing.
 
-## Source file map (paths under `vice/src/`, confirmed to exist at r46514)
+## Source file map (paths under `vice/src/`, confirmed to exist at tag 3.10.0)
 
 | Area | Files |
 |---|---|
@@ -134,12 +134,14 @@ Read on 2026-12-07 from `https://raw.githubusercontent.com/VICE-Team/svn-mirror/
 | PLA / memory | `c64/c64pla.c`, `c64/c64mem.c`, `c64/c64meminit.c`, `c64/c64memrom.c`, `c64/c64gluelogic.c`, `c64/c64memsc.c` (x64sc) |
 | Drive CPU and mechanics | `drive/drive.c`, `drive/drivecpu.c`, `drive/rotation.c` (GCR bit-stream rotation), `drive/drivemem.c`, `drive/driverom.c`, `drive/iec/iec.c`, `drive/iec/memiec.c` |
 | GCR / disk images | `gcr.c`, `gcr.h`, `diskimage/`, `vdrive/`, `drive/driveimage.c` |
-| SID wrappers | `sid/sid.c`, `sid/resid.cc`, `sid/residfp.cc`, `sid/fastsid.c`, `sid/sid-resources.c`; engines in `resid/` and (DTV) `resid-dtv/` |
+| SID wrappers | `sid/sid.c`, `sid/resid.cc`, `sid/resid-dtv.cc`, `sid/fastsid.c`, `sid/sid-resources.c`; engines in `resid/` and (DTV) `resid-dtv/`. The reSIDfp wrapper `sid/residfp.cc` is not in 3.10.0: SVN r46094 added it on 2026-05-07 |
 | Tape | `tape/` (`tape.c`, `tap.c`, `t64.c`, `tapeimage.c`), `datasette/`, `tapeport/`, `c64/c64datasette.c` |
 | Debug cartridge | `c64/cart/debugcart.c`, `c64/cart/debugcart.h`; VSID variant `c64/vsid-debugcart.c` |
-| Command line | `initcmdline.c`, `machine.c` (exit-screenshot resource), `main.c` |
+| Command line | `initcmdline.c`, `machine.c` (exit-screenshot resource and option), `main.c`, `vsync.c` (warp option), `sound.c` (sound option) |
 
 ## Command line used for headless testing (from source)
+
+Read 2026-12-08 at tag `3.10.0`, from `https://raw.githubusercontent.com/VICE-Team/svn-mirror/4d283a2e7dd59b7e378524878e81ecc7826b700c/vice/src/<file>`; each quote below is the file's text there, and line numbers are of the files at that tag. SHA-256: `initcmdline.c` (627 lines) `fd76e145f2c2dc57027816d40be915829529f263c619b9f5090987e124010d2c`, `c64/cart/debugcart.c` (156) `6ab1631d5aaf7087cc864ec91b5ba269580e73e01520866553f3ff31a86830eb`, `machine.c` (579) `a7085b5d7ca432a8b9a40039ede5d64709fa8e86209e25bdcdbe699fde0f85ca`, `main.c` (552) `cfed5b5147971600775ed87891fe527bdef5fc86be080c3267eec4b326c860db`, `vsync.c` (716) `838475b447203960b964a08a14432111d8e5bd00d53a045cf759f3afd6265e01`, `sound.c` (1,937) `cdb42660b9d0c1e4b44e99734fc36628f10a3ddfa2a732618790ac8bc75cf426`. In `initcmdline.c`, the `-limitcycles` entry is at lines 417 to 419 and its handler at 279 to 288; in `c64/cart/debugcart.c`, the options are at lines 141 to 146, the device's range at 53 to 54 and the store handler's two lines at 77 to 78.
 
 `initcmdline.c`:
 
@@ -157,9 +159,15 @@ The device is an I/O source at "`0xd7ff, 0xd7ff`", write-only ("read is never va
 
 So VICE prints `DBGCART: exit(<value>) cycles elapsed: <N>` and exits with the written byte.
 
-`machine.c` keeps a string resource `ExitScreenshotName` and, on exit, calls `screenshot_save("PNG", ExitScreenshotName, canvas)` (a FIXME notes the format is always PNG). The option spelling `-exitscreenshot` is not directly visible in the files read; GitHub code search lists `machine.c`, `main.c`, `initcmdline.c` as containing "exitscreenshot", and the testbench readme TODO mentions "`-exitscreenshot`". Exact option help text: UNCONFIRMED. Comments in `initcmdline.c` and `main.c` say "video_disabled_mode = 1; Breaks exitscreenshot", and the testbench TODO says "crash when using -exitscreenshot with -console".
+`machine.c` keeps a string resource `ExitScreenshotName` and, on exit, calls `screenshot_save("PNG", ExitScreenshotName, canvas)` (line 332; a FIXME on line 331 notes the format is always PNG). Its option, in `cmdline_options[]`, lines 556 to 558:
 
-A plausible headless invocation (assembled from the options above, not run): `x64sc -debugcart -limitcycles <N> -exitscreenshot out.png <test.prg>`, with `-autostart` to run a PRG. `-warp`, sound-off and `-console` use: UNCONFIRMED.
+> `{ "-exitscreenshot", SET_RESOURCE, CMDLINE_ATTRIB_NEED_ARGS, NULL, NULL, "ExitScreenshotName", NULL, "<Name>", "Set name of screenshot to save when emulator exits." }`
+
+x128's table, `cmdline_options_c128[]`, also has `-exitscreenshotvicii`, which sets `ExitScreenshotName1` (lines 545 to 547). Comments in `initcmdline.c` (line 310) and `main.c` (line 270) say "video_disabled_mode = 1; Breaks exitscreenshot", and the testbench TODO says "crash when using -exitscreenshot with -console".
+
+The other options a headless run may use, at the tag: `-autostart <Name>`, `"Attach and autostart tape/disk image <name>"` (`initcmdline.c` lines 441 to 443); `-warp`, `"Initially enable warp mode"` (`vsync.c` lines 238 to 240); `+sound`, which sets the resource `Sound` to 0, `"Disable sound playback"` (`sound.c` lines 774 to 776); `-console`, `"Console mode (for music playback)"` (`initcmdline.c` lines 421 to 423).
+
+A plausible headless invocation (assembled from the options above, not run): `x64sc -debugcart -limitcycles <N> -exitscreenshot out.png <test.prg>`, with `-autostart` to run a PRG. Whether a headless run needs `-warp`, `+sound` or `-console`, and whether `-console` breaks `-exitscreenshot`, was not tried: UNCONFIRMED.
 
 ## `testprogs/` layout and result reporting
 
