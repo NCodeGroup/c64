@@ -1054,8 +1054,9 @@ brief have no record of their own, because they follow the template's:
   credit.
 - **Q4.** Does VirtualC64's core build with MSVC, and how is it stepped synchronously? Decided:
   [virtualc64.md](../references/virtualc64.md). Peddle steps synchronously through its public `reset()` and
-  `execute()`, while the whole machine's stepping is private to its emulator thread, which E2's oracle story opens; the
-  core builds with GCC and Clang, and CI's Windows job builds it with MSVC.
+  `execute()`, and the whole machine through `C64::oracleCycle()`, which
+  `tools/oracle/patches/0002-whole-machine-step.patch` adds ([virtualc64.md](../references/virtualc64.md), "Stepping
+  the whole machine"); the core builds with GCC and Clang, and CI's Windows job builds it with MSVC.
 - **Q5.** The 1541's clock and the crystal divisors against a primary source: E6's kickoff.
 
 ## Rollout and Phases
