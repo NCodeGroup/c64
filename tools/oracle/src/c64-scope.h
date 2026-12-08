@@ -28,6 +28,11 @@ namespace c64_scope_detail
 {
 
 constexpr u8 RUNNER_RDY = 0x80;
+// The cycles of the reset sequence before the read of $FFFC, written as x lines (docs/designs/cpu.md, section
+// 6.5); its twin is RESET_CYCLES_BEFORE_VECTOR in packages/core/src/cpu/cpu-states.ts.
+constexpr std::uint64_t RESET_CYCLES_BEFORE_VECTOR = 5;
+// The two reads of the reset vector, $FFFC and $FFFD, which the runner writes itself while it holds the CPU.
+constexpr std::uint64_t VECTOR_READS = 2;
 
 // The lines of cycles in which the CPU is held wait for the address of the next line that is not held.
 class HeldLines
@@ -141,12 +146,12 @@ inline void runC64Scope(const C64StartState &state, std::FILE *out)
             cpu.setP(p | 0x04);
             cpu.oracle.jammed = false;
             cpu.pullDownRdyLine(RUNNER_RDY);
-            vecAt = c + 5;
+            vecAt = c + RESET_CYCLES_BEFORE_VECTOR;
             resetCycle = c;
-            guardEnd = c + 6;
+            guardEnd = vecAt + VECTOR_READS - 1;
             guarded = true;
         }
-        if (c == vecAt + 2)
+        if (c == vecAt + VECTOR_READS)
             cpu.releaseRdyLine(RUNNER_RDY);
 
         cpu.oracle.access = false;
