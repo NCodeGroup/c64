@@ -12,7 +12,7 @@ import { checkBlock } from '../state/block.ts';
 import { INP_FOURCC, INP_SIZE, INP_VERSION, INP_WORD_COUNT, INP_WORDS, SLOT_INPUT_LATCH } from '../state/layout.ts';
 
 // Each word's index in the sixteen; its `ctl` word is 16 more.
-export const INPUT_SEQ = 0; // odd while the main thread writes
+export const INPUT_SEQ = 0; // the host's write-sequence word: copied with the rest, and the machine gives it no meaning
 export const INPUT_KEYS_LO = 1; // the keys of PA0 to PA3: bit pa * 8 + pb
 export const INPUT_KEYS_HI = 2; // the keys of PA4 to PA7: bit (pa - 4) * 8 + pb
 export const INPUT_SPECIAL = 3; // SPECIAL_RESTORE and SPECIAL_SHIFT_LOCK

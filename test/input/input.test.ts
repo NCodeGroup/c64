@@ -54,6 +54,7 @@ describe('Input', () => {
     const { input } = createInput();
     expect(() => input.set(new Int32Array(15))).toThrow(RangeError);
     expect(() => input.set(new Int32Array(15))).toThrow(/15 words, expected 16/);
+    expect(() => input.set(new Int32Array(17))).toThrow(/17 words, expected 16/);
   });
 
   it('latches a copy of the words through the slot INPUT_LATCH at the current cycle', () => {
