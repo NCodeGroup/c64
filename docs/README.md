@@ -19,12 +19,17 @@ the contracts it offers. Every document in `docs/` has a line here.
 - [lookups/](lookups/README.md): data tables the emulator and its tests read, such as the opcodes, the VIC-II's
   cycles, the keyboard matrix, the palettes, the ROM checksums and the file formats, each a TypeScript module that
   names its source and has a test.
+- [plans/](plans/cpu-opcode-group.md): example plans, each the finished plan of a family's first story, which the
+  family's `plan:pattern` stories follow, with a note on what changes from one member to the next.
 - [references.md](references.md): the index of every source the design, the lookups and the tests rest on, with its
   URL, version or commit, licence and use, and the licence questions still open.
 - [references/](references/): one summary per source, with links and quotes, which a design document or a plan
   cites for every claim about hardware.
 - [replies.md](replies.md): the standard replies to people outside the project, for declining an issue, closing a pull
   request and answering a claim, which the maintainers post word for word.
+- [runbooks/](runbooks/fable-story.md): procedures a coordinator session follows when the maintainer asks for them:
+  [runbooks/fable-story.md](runbooks/fable-story.md) plans and runs one `plan:fable` story, and
+  [runbooks/fable-replan.md](runbooks/fable-replan.md) re-plans one step on Fable.
 
 ## Rules
 

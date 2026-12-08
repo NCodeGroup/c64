@@ -530,7 +530,9 @@ The operations are Peddle's, case by case. The points a port gets wrong:
 - **Read-modify-write.** The old value is written back before the new one: "INC effectively does LDX loc;STX loc;INX;STX
   loc" ([6510-cpu.md](../references/6510-cpu.md)). Both writes reach the bus.
 - **ADC in decimal mode**, with `s` the operand ([6510-cpu.md](../references/6510-cpu.md)):
-  1. `AL = (A & 15) + (s & 15) + C`; `AH = (A >> 4) + (s >> 4) + (AL > 15 ? 1 : 0)`; when `AL > 9`, `AL += 6`.
+  1. `AL = (A & 15) + (s & 15) + C`; when `AL > 9`, `AL += 6`; then `AH = (A >> 4) + (s >> 4) + (AL > 15 ? 1 : 0)`.
+     The carry into `AH` is taken after the fix-up of `AL`, as Peddle's `adcBcd` takes it (read at the pin). 64doc's
+     routine takes it before, and gets 1,492 of the 10,000 tests of `69.json` wrong (measured at the pin, 2026-12-07).
   2. Z is set when `(A + s + C) & 255` is 0, as in binary mode.
   3. N is bit 3 of `AH`; V is set when `((AH << 4) ^ A) & 128` is set and `(A ^ s) & 128` is clear.
   4. When `AH > 9`, `AH += 6`. C is `AH > 15`. `A = ((AH << 4) | (AL & 15)) & 255`.
