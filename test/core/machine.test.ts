@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { TraceWriter } from '../../packages/core/src/headless/trace-writer.ts';
+import { C64TraceWriter } from '../../packages/core/src/headless/c64-trace-writer.ts';
 import type { Bus, EventHandler, Machine, RomSet } from '../../packages/core/src/index.ts';
 import {
   BASIC_SIZE,
@@ -35,7 +35,11 @@ import {
   STOP_FRAME,
   STOP_JAM,
 } from '../../packages/core/src/index.ts';
-import { CYCLES_PER_FRAME } from '../machine-helpers.ts';
+// @ts-expect-error the tools are plain JavaScript modules without type declarations
+import { readOpenRoms } from '../../tools/roms.mjs';
+import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
+import { CYCLES_PER_FRAME, machineOn } from '../machine-helpers.ts';
+import { OPEN_ROMS_FETCHED } from '../roms.ts';
 
 const JAM = 0x02; // a JAM opcode (docs/lookups/opcodes.ts)
 const PROGRAM = 0x1000;
@@ -153,7 +157,7 @@ describe('C64Machine', () => {
     expect(() => m.run(-1)).toThrow(RangeError);
     expect(() => m.run(1.5)).toThrow(RangeError);
     expect(() => m.run(Number.NaN)).toThrow(RangeError);
-    expect(() => m.runTraced(-1, new TraceWriter({ write: () => {} }))).toThrow(RangeError);
+    expect(() => m.runTraced(-1, new C64TraceWriter({ write: () => {} }))).toThrow(RangeError);
   });
 
   it('powers on to cycle 0 with nothing scheduled', () => {
@@ -280,21 +284,64 @@ describe('C64Machine', () => {
     expect(m.debugExit).toBe(NO_DEBUG_EXIT);
   });
 
-  it('traces one line per cycle and runs as runPlain does', () => {
-    const traced = new C64Machine();
-    const plain = new C64Machine();
+  it.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)(
+    'traces one line per cycle, as the oracle writes the first three, and runs as runPlain does',
+    () => {
+      const roms = readOpenRoms();
+      const traced = machineOn(roms);
+      const plain = machineOn(roms);
+      const texts: string[] = [];
+      const writer = new C64TraceWriter({ write: (text) => texts.push(text) });
+      expect(traced.runTraced(1, writer)).toBe(STOP_FRAME | STOP_BUDGET);
+      expect(traced.runTraced(49, writer)).toBe(STOP_BUDGET);
+      writer.end();
+      expect(plain.runPlain(1)).toBe(STOP_FRAME | STOP_BUDGET);
+      expect(plain.runPlain(49)).toBe(STOP_BUDGET);
+      const lines = texts.join('').trimEnd().split('\n');
+      expect(lines.length).toBe(50);
+      expect(lines.slice(0, 3)).toEqual([
+        '0 b r fffc e2 00 v 138 01 70 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17',
+        '1 b r fffd fc 00 v 000 02 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17',
+        '2 b s fce2 78 00 c fce2 00 00 00 fd 34 v 000 03 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17',
+      ]);
+      expect(lines[49]!.startsWith('49 b ')).toBe(true);
+      expect([traced.cycle, traced.cpu.pc, traced.cpu.s]).toEqual([plain.cycle, plain.cpu.pc, plain.cpu.s]);
+    },
+  );
+
+  it('writes the reset sequence as x lines and releases held lines with the next read\u2019s address', () => {
+    const m = new C64Machine();
+    m.setRoms(roms(PROGRAM));
+    m.powerOn();
+    // LDA #$1B; STA $D011; JMP $1005: switches the display on, so that line 48 is a bad line, then loops.
+    m.poke(PROGRAM, Uint8Array.of(0xa9, 0x1b, 0x8d, 0x11, 0xd0, 0x4c, 0x05, 0x10));
     const texts: string[] = [];
-    const writer = new TraceWriter({ write: (text) => texts.push(text) });
-    expect(traced.runTraced(1, writer)).toBe(STOP_FRAME | STOP_BUDGET);
-    expect(traced.runTraced(49, writer)).toBe(STOP_BUDGET);
+    const writer = new C64TraceWriter({ write: (text) => texts.push(text) });
+    writer.header('0'.repeat(64));
+    writer.resetSequence(3);
+    expect(m.runTraced(1, writer)).toBe(STOP_FRAME | STOP_BUDGET);
+    expect(m.runTraced(3399, writer)).toBe(STOP_BUDGET);
     writer.end();
-    expect(plain.runPlain(1)).toBe(STOP_FRAME | STOP_BUDGET);
-    expect(plain.runPlain(49)).toBe(STOP_BUDGET);
-    const lines = texts.join('').trimEnd().split('\n');
-    expect(lines.length).toBe(50);
-    expect(lines[0]).toBe('0 b r fffc 00 00');
-    expect(lines[49]!.startsWith('49 b ')).toBe(true);
-    expect([traced.cycle, traced.cpu.pc, traced.cpu.s]).toEqual([plain.cycle, plain.cpu.pc, plain.cpu.s]);
+    const all = texts.join('').trimEnd().split('\n');
+    expect(all[0]!.startsWith('#ncode-c64-trace {"v":1,"scope":"c64",')).toBe(true);
+    const lines = all.slice(1);
+    expect(lines.length).toBe(3400);
+    expect(lines[0]).toMatch(/^0 b x ---- -- 00 v 138 01 /);
+    expect(lines[2]).toMatch(/^2 b x ---- -- 00 /);
+    expect(lines[3]).toMatch(/^3 b r 1001 1b /);
+    const fields = lines.map((line) => line.split(' '));
+    const held = fields.flatMap((f, i) => (f[2] === 'h' ? [i] : []));
+    expect(held.length).toBeGreaterThan(0);
+    for (const i of held) {
+      const next = fields.slice(i).find((f) => f[2] !== 'h')!;
+      expect(fields[i]![3]).toBe(next[3]);
+      expect(fields[i]![4]).toBe('--');
+    }
+    const lineBits = fields.map((f) => Number.parseInt(f[5]!, 16));
+    const baFirst = lineBits.findIndex((bits) => (bits & 4) !== 0);
+    const holdsFirst = lineBits.findIndex((bits) => (bits & 8) !== 0);
+    expect(baFirst).toBeGreaterThan(0);
+    expect(holdsFirst).toBe(baFirst + 3);
   });
 
   it('has the six stop bits', () => {

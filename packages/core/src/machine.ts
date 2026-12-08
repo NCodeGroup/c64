@@ -10,7 +10,7 @@ import { Cia2 } from './cia/cia2.ts';
 import { Clock } from './clock/clock.ts';
 import type { EventHandler } from './clock/clock.ts';
 import { Cpu6510 } from './cpu/cpu.ts';
-import type { TraceWriter } from './headless/trace-writer.ts';
+import type { C64TraceWriter } from './headless/c64-trace-writer.ts';
 import { Input } from './input/input.ts';
 import { C64Bus } from './memory/c64-bus.ts';
 import { createBlock } from './state/block.ts';
@@ -209,11 +209,10 @@ export class C64Machine implements Machine, EventHandler {
     return clock.cycle >= end ? this.stop | STOP_BUDGET : this.stop;
   }
 
-  /** The loop of `runPlain`, writing each cycle's bus and CPU columns to `writer` after the CPU's step. */
-  runTraced(maxCycles: number, writer: TraceWriter): number {
+  /** The loop of `runPlain`, writing each cycle's line of scope `c64` to `writer` after the CPU's step. */
+  runTraced(maxCycles: number, writer: C64TraceWriter): number {
     checkBudget(maxCycles, 'runTraced');
     const clock = this.clock;
-    const lines = clock.lines;
     const cia1 = this.cia1;
     const cia2 = this.cia2;
     const vic = this.vic;
@@ -228,7 +227,7 @@ export class C64Machine implements Machine, EventHandler {
       vic.cycle();
       if (vic.lineCycle === 1 && vic.line === 0) this.stop |= STOP_FRAME;
       cpu.cycle();
-      writer.cycle(c, cpu, lines);
+      writer.cycle(c, this);
       if (cpu.jammed !== 0) this.stop |= STOP_JAM;
       clock.cycle = c + 1;
       if (this.stop !== 0) break;
