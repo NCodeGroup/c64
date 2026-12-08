@@ -23,8 +23,9 @@ function lineOf(rig: VicRig, line: number): CycleView[] {
   const cycles: CycleView[] = [];
   for (let i = 0; i < 63; i++) {
     memory.addresses.length = 0;
+    memory.colorAddresses.length = 0;
     vic.cycle();
-    expect(memory.addresses.length).toBe(1);
+    expect(memory.addresses.length).toBe(1 + memory.colorAddresses.length);
     cycles.push({
       ba: (lines.baLow & BA_VIC) !== 0,
       holds: vic.holdsBus,
