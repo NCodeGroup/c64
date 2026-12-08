@@ -48,6 +48,17 @@ const vicFields: readonly Field[] = [
   ['VIC_SPRITE_DMA', L.VIC_SPRITE_DMA, 93, 1],
 ];
 
+const memFields: readonly Field[] = [
+  ['MEM_RAM', L.MEM_RAM, 16, 65536, 1],
+  ['MEM_COLOR_RAM', L.MEM_COLOR_RAM, 65552, 1024, 1],
+  ['MEM_PORT_DIRECTION', L.MEM_PORT_DIRECTION, 66576, 1],
+  ['MEM_PORT_DATA', L.MEM_PORT_DATA, 66577, 1],
+  ['MEM_PORT_CHARGE', L.MEM_PORT_CHARGE, 66578, 1],
+  ['MEM_GAME', L.MEM_GAME, 66579, 1],
+  ['MEM_EXROM', L.MEM_EXROM, 66580, 1],
+  ['MEM_VIC_BANK', L.MEM_VIC_BANK, 66581, 1],
+];
+
 const clkFields: readonly Field[] = [
   ['CLK_CYCLE', L.CLK_CYCLE, 16, 8],
   ['CLK_DUE', L.CLK_DUE, 24, 256],
@@ -153,9 +164,17 @@ describe('the state layout', () => {
     checkTable(vicFields, L.VIC_SIZE);
   });
 
+  it('lays out the MEM block as cpu.md section 8 does', () => {
+    expect(L.MEM_SIZE).toBe(66584);
+    expect(L.MEM_SIZE % 8).toBe(0);
+    expect(L.MEM_VERSION).toBe(1);
+    expect(L.MEM_RAM + 65536).toBe(L.MEM_COLOR_RAM);
+    expect(L.MEM_COLOR_RAM + 1024).toBe(L.MEM_PORT_DIRECTION);
+    checkTable(memFields, L.MEM_SIZE);
+  });
+
   it('sketches the sizes of the other blocks in multiples of 8', () => {
     const sizes: ReadonlyArray<readonly [number, number]> = [
-      [L.MEM_SIZE_SKETCH, 66592],
       [L.CIA_SIZE_SKETCH, 128],
       [L.SID_SIZE_SKETCH, 32928],
       [L.SIDW_SIZE_SKETCH, 1048576],
