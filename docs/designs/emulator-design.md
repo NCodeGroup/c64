@@ -213,6 +213,13 @@ The sources of each line are from [6510-interrupt-timing.md](../references/6510-
 The hot loop exists twice, as `runPlain` and `runTraced`, so tracing costs nothing when it is off. Both follow
 "Performance rules for the core's hot path" in the brief.
 
+A run stops after the cycle in which a stop condition arose. Frame complete is the cycle whose VIC-II step moved to
+cycle 1 of line 0. Power-on leaves the VIC-II at cycle 63 of line 311 ([the VIC-II's design](vic-ii.md), section 12),
+so the first cycle after a power-on completes a frame of one cycle, and a harness that counts frames runs it first.
+"CPU jammed" stops every run while the CPU is jammed. With the debug cartridge plugged in, a write to its register,
+`$D7FF` while I/O is mapped, stops the run with "debug cartridge written", and the machine keeps the byte until the
+next power-on ([vice-testprogs.md](../references/vice-testprogs.md)).
+
 #### 2.1 The 1541's clock ratio
 
 The drive's 6502 runs on its own clock, nominally 1 MHz, not locked to the C64's
@@ -881,10 +888,12 @@ reports the run whose `avgMsPerFrame` is the median
 ([ADR-1015](../decisions/1015-a-benchmark-gates-the-average-frame-time.md)). The page has a `/bench` route that runs
 the same workload in the Worker, for the device measurements.
 
-The workload is `bench/cpu.start.json`, a start state in scope `cpu` whose program loops over indexed, indirect,
-read-modify-write, stack and decimal-mode instructions; the story that adds a chip adds that chip's load.
-`--core <folder>` measures the core of another checkout of the repository: `tools/bench.mjs` loads
-`packages/core/src/headless/cpu-machine.ts` and `start-state.ts` from that folder and keeps its own workload, frame
+The workload is the whole machine on the Open ROMs from power-on: they boot to their start screen and then blink its
+cursor, so most frames run the KERNAL's idle loop with CIA 1's interrupts and the VIC-II's bad lines. Every frame runs
+that standard's cycles: until E5 adds the NTSC models, the `ntsc` figure runs the PAL machine for NTSC's frames. The
+story that adds a chip adds that chip's load. `--workload <folder>` runs the images `kernal.bin`, `basic.bin` and
+`chargen.bin` of a folder instead, as the tests do. `--core <folder>` measures the core of another checkout of the
+repository: `tools/bench.mjs` loads `packages/core/src/machine.ts` from that folder and keeps its own workload, frame
 counts and timing loop.
 
 The gate compares a commit with its base on one machine, so the runner's hardware cancels and no figure is recorded
