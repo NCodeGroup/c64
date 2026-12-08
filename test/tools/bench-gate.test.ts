@@ -16,30 +16,19 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-function standard(normalized: number, worst = 0.5) {
-  return {
-    frames: 3008,
-    cyclesPerFrame: 19656,
-    avgMsPerFrame: 0.25,
-    worstMsPerFrame: worst,
-    calibrationMs: 0.5,
-    normalized,
-  };
+function standard(avg: number, worst = 0.5, frames = 3008) {
+  return { frames, cyclesPerFrame: 19656, avgMsPerFrame: avg, worstMsPerFrame: worst };
 }
 
 function benchResult(pal: number, ntsc: number, worst = 0.5) {
   return {
     v: 1,
     workload: 'bench/cpu.start.json',
-    runs: 3,
-    machine: { platform: 'linux', arch: 'arm64', imageOS: 'ubuntu26', cpu: 'Neoverse-N2', node: 'v26.13.1' },
+    runs: 1,
+    machine: { platform: 'linux', arch: 'x64', imageOS: 'ubuntu24', cpu: 'AMD EPYC 7763', node: 'v26.13.1' },
     pal: standard(pal, worst),
     ntsc: standard(ntsc, worst),
   };
-}
-
-function onMachine(value: object, cpu: string, arch = 'x64') {
-  return { ...value, machine: { platform: 'linux', arch, imageOS: 'ubuntu26', cpu, node: 'v26.13.1' } };
 }
 
 let counter = 0;
@@ -50,163 +39,136 @@ function write(value: unknown): string {
   return path;
 }
 
+function pair(base: unknown, head: unknown) {
+  return ['--pair', write(base), write(head)];
+}
+
 function run(args: string[]) {
   return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
 }
 
 describe('tools/bench-gate.mjs', () => {
   it('passes equal figures and says the worst frame is not gated', () => {
-    const baseline = write(benchResult(0.5, 0.5));
-    const result = write(benchResult(0.5, 0.5));
-
-    const run1 = run(['--baseline', baseline, '--result', result]);
+    const run1 = run(pair(benchResult(0.5, 0.5), benchResult(0.5, 0.5)));
 
     expect(run1.status).toBe(0);
     expect(run1.stdout).toContain('reported, not gated');
+    expect(run1.stdout).toContain('pal: +0.0% against the base, the median of 1 pair (+0.0%)');
   });
 
-  it('passes exactly 10% above the baseline', () => {
-    const baseline = write(benchResult(0.5, 0.5));
-    const result = write(benchResult(0.55, 0.55));
-
-    expect(run(['--baseline', baseline, '--result', result]).status).toBe(0);
+  it('passes a head exactly 10% above its base', () => {
+    expect(run(pair(benchResult(0.5, 0.5), benchResult(0.55, 0.55))).status).toBe(0);
   });
 
-  it('fails a standard more than 10% above the baseline and names only that standard', () => {
-    const baseline = write(benchResult(0.5, 0.5));
-    const result = write(benchResult(0.5, 0.56));
-
-    const run1 = run(['--baseline', baseline, '--result', result]);
+  it('fails a standard more than 10% above its base and names only that standard', () => {
+    const run1 = run(pair(benchResult(0.5, 0.5), benchResult(0.5, 0.56)));
 
     expect(run1.status).toBe(1);
     expect(run1.stdout).toContain('ntsc: regression above 10%');
     expect(run1.stdout).not.toContain('pal: regression');
   });
 
-  it('never gates the worst frame', () => {
-    const baseline = write(benchResult(0.5, 0.5, 1));
-    const result = write(benchResult(0.5, 0.5, 1000));
+  it('gates the median of the pairs, so one slow pair passes', () => {
+    const base = benchResult(0.5, 0.5);
+    const run1 = run([
+      ...pair(base, benchResult(0.5, 0.5)),
+      ...pair(base, benchResult(0.75, 0.5)),
+      ...pair(base, benchResult(0.525, 0.5)),
+    ]);
 
-    expect(run(['--baseline', baseline, '--result', result]).status).toBe(0);
+    expect(run1.status).toBe(0);
+    expect(run1.stdout).toContain('pal: +5.0% against the base, the median of 3 pairs (+0.0%, +50.0%, +5.0%)');
   });
 
-  it('prints the result as the baseline to record when the baseline is missing', () => {
-    const missing = join(dir, 'missing.json');
-    const value = benchResult(0.5, 0.6);
-    const result = write(value);
-
-    const run1 = run(['--baseline', missing, '--result', result]);
-
-    expect(run1.status).toBe(1);
-    expect(run1.stdout).toContain('is missing');
-    const between = run1.stdout.split('--- baseline begin ---\n')[1]?.split('\n--- baseline end ---')[0];
-    expect(JSON.parse(between ?? '')).toEqual(value);
-  });
-
-  it('exits 2 without arguments', () => {
-    const run1 = run([]);
-
-    expect(run1.status).toBe(2);
-    expect(run1.stderr).toContain('bench-gate:');
-  });
-
-  it('exits 2 when an option has no file', () => {
-    const run1 = run(['--baseline']);
-    const run2 = run(['--baseline', 'x', '--result']);
-
-    expect(run1.status).toBe(2);
-    expect(run1.stderr).toContain('--baseline needs a file');
-    expect(run2.status).toBe(2);
-    expect(run2.stderr).toContain('--result needs a file');
-  });
-
-  it('exits 2 when a figure is not a positive number', () => {
-    const baseline = write(benchResult(0.5, 0.5));
-    const value = benchResult(0.5, 0.5);
-    const result = write({ ...value, pal: { ...value.pal, normalized: 'x' } });
-
-    const run1 = run(['--baseline', baseline, '--result', result]);
-
-    expect(run1.status).toBe(2);
-    expect(run1.stderr).toContain('pal.normalized is not a positive number');
-  });
-
-  it('exits 2 when a file is not JSON', () => {
-    const baseline = write(benchResult(0.5, 0.5));
-    const result = write('not json');
-
-    const run1 = run(['--baseline', baseline, '--result', result]);
-
-    expect(run1.status).toBe(2);
-    expect(run1.stderr).toContain('cannot read');
-  });
-
-  it('exits 2 when the baseline is malformed', () => {
-    const baseline = write({ pal: {}, ntsc: {} });
-    const result = write(benchResult(0.5, 0.5));
-
-    expect(run(['--baseline', baseline, '--result', result]).status).toBe(2);
-  });
-
-  it('compares no figures across CPU models and prints the result to record', () => {
-    // CI's figures for unchanged code: the baseline from an Intel Xeon 6975P-C, the result from an AMD EPYC 9V74.
-    const baseline = write(onMachine(benchResult(0.00226572, 0.00197061), 'Intel(R) Xeon(R) 6975P-C'));
-    const value = onMachine(benchResult(0.00251412, 0.00217909), 'AMD EPYC 9V74 80-Core Processor');
-    const result = write(value);
-
-    const run1 = run(['--baseline', baseline, '--result', result]);
-
-    expect(run1.status).toBe(1);
-    expect(run1.stdout).toContain(
-      'was measured on x64 AMD EPYC 9V74 80-Core Processor, and the baseline on x64 Intel(R) Xeon(R) 6975P-C',
-    );
-    expect(run1.stdout).not.toContain('regression above 10%');
-    const between = run1.stdout.split('--- baseline begin ---\n')[1]?.split('\n--- baseline end ---')[0];
-    expect(JSON.parse(between ?? '')).toEqual(value);
-  });
-
-  it('compares no figures across architectures', () => {
-    const baseline = write(onMachine(benchResult(0.5, 0.5), 'Neoverse-N2', 'x64'));
-    const result = write(onMachine(benchResult(0.5, 0.5), 'Neoverse-N2', 'arm64'));
-
-    const run1 = run(['--baseline', baseline, '--result', result]);
-
-    expect(run1.status).toBe(1);
-    expect(run1.stdout).toContain('was measured on arm64 Neoverse-N2, and the baseline on x64 Neoverse-N2');
-  });
-
-  it("refuses a result that doesn't name its CPU model", () => {
-    const baseline = write(benchResult(0.5, 0.5));
-    const result = write(onMachine(benchResult(0.5, 0.5), 'unknown', 'arm64'));
-
-    const run1 = run(['--baseline', baseline, '--result', result]);
-
-    expect(run1.status).toBe(1);
-    expect(run1.stdout).toContain("doesn't name its CPU model");
-    expect(run1.stdout).not.toContain('--- baseline begin ---');
-  });
-
-  it("prints the result to record when the baseline doesn't name its CPU model", () => {
-    const baseline = write(onMachine(benchResult(0.5, 0.5), 'unknown', 'arm64'));
-    const value = benchResult(0.5, 0.5);
-    const result = write(value);
-
-    const run1 = run(['--baseline', baseline, '--result', result]);
-
-    expect(run1.status).toBe(1);
-    expect(run1.stdout).toContain("doesn't name its CPU model");
-    const between = run1.stdout.split('--- baseline begin ---\n')[1]?.split('\n--- baseline end ---')[0];
-    expect(JSON.parse(between ?? '')).toEqual(value);
-  });
-
-  it('gates a regression measured on the CPU model of the baseline', () => {
-    const baseline = write(onMachine(benchResult(0.5, 0.5), 'Neoverse-N2', 'arm64'));
-    const result = write(onMachine(benchResult(0.56, 0.5), 'Neoverse-N2', 'arm64'));
-
-    const run1 = run(['--baseline', baseline, '--result', result]);
+  it('fails when two of three pairs are more than 10% above', () => {
+    const base = benchResult(0.5, 0.5);
+    const run1 = run([
+      ...pair(base, benchResult(0.5, 0.5)),
+      ...pair(base, benchResult(0.6, 0.5)),
+      ...pair(base, benchResult(0.6, 0.5)),
+    ]);
 
     expect(run1.status).toBe(1);
     expect(run1.stdout).toContain('pal: regression above 10%');
-    expect(run1.stdout).not.toContain('ntsc: regression');
+  });
+
+  it('takes the mean of the middle two pairs for an even count', () => {
+    const base = benchResult(0.5, 0.5);
+    const failing = run([...pair(base, benchResult(0.5, 0.5)), ...pair(base, benchResult(0.65, 0.5))]);
+    const passing = run([...pair(base, benchResult(0.5, 0.5)), ...pair(base, benchResult(0.55, 0.5))]);
+
+    expect(failing.status).toBe(1);
+    expect(passing.status).toBe(0);
+  });
+
+  it("never gates the worst frame and prints the head's highest", () => {
+    const run1 = run([
+      ...pair(benchResult(0.5, 0.5, 1), benchResult(0.5, 0.5, 1000)),
+      ...pair(benchResult(0.5, 0.5, 1), benchResult(0.5, 0.5, 2000)),
+    ]);
+
+    expect(run1.status).toBe(0);
+    expect(run1.stdout).toContain('worst 2000 ms');
+  });
+
+  it('compares figures whatever machine each file names', () => {
+    const base = {
+      ...benchResult(0.5, 0.5),
+      machine: {
+        platform: 'linux',
+        arch: 'x64',
+        imageOS: 'ubuntu24',
+        cpu: 'Intel(R) Xeon(R) 6975P-C',
+        node: 'v26.13.1',
+      },
+    };
+    const head: Record<string, unknown> = benchResult(0.5, 0.5);
+    delete head.machine;
+
+    expect(run(pair(base, head)).status).toBe(0);
+  });
+
+  it.each([
+    { args: [], message: 'at least one --pair' },
+    { args: ['--pair'], message: '--pair needs two files' },
+    { args: ['--pair', 'a.json'], message: '--pair needs two files' },
+    { args: ['--bogus'], message: 'bench-gate:' },
+    { args: ['stray'], message: 'bench-gate:' },
+  ])('exits 2 on the usage error $args', ({ args, message }) => {
+    const run1 = run(args);
+
+    expect(run1.status).toBe(2);
+    expect(run1.stderr).toContain('bench-gate:');
+    expect(run1.stderr).toContain(message);
+  });
+
+  it('exits 2 when a file is missing or is not JSON', () => {
+    const base = write(benchResult(0.5, 0.5));
+    const missing = run(['--pair', base, join(dir, 'missing.json')]);
+    const malformed = run(['--pair', base, write('{')]);
+
+    expect(missing.status).toBe(2);
+    expect(missing.stderr).toContain('cannot read');
+    expect(malformed.status).toBe(2);
+    expect(malformed.stderr).toContain('cannot read');
+  });
+
+  it.each([undefined, 0, -1, '0.5'])('exits 2 when a figure is not a positive number: %s', (figure) => {
+    const head = benchResult(0.5, 0.5);
+    const broken = { ...head, pal: { ...head.pal, avgMsPerFrame: figure } };
+
+    const run1 = run(pair(benchResult(0.5, 0.5), broken));
+
+    expect(run1.status).toBe(2);
+    expect(run1.stderr).toContain('pal.avgMsPerFrame is not a positive number');
+  });
+
+  it('exits 2 when the two files of a pair measured different frames', () => {
+    const head = { ...benchResult(0.5, 0.5), pal: standard(0.5, 0.5, 2) };
+
+    const run1 = run(pair(benchResult(0.5, 0.5), head));
+
+    expect(run1.status).toBe(2);
+    expect(run1.stderr).toContain('measured different frames of pal');
   });
 });
