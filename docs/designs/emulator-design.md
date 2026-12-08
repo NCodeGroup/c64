@@ -855,14 +855,19 @@ three runs times the calibration loop, then the PAL and the NTSC workloads, and 
 `avgMsPerFrame / calibrationMs` is the median. `tools/bench-gate.mjs` fails when either standard's figure is more
 than 10% above the baseline's and prints the worst frame without gating it. It compares only figures measured on one
 CPU model, the same `machine.arch` and `machine.cpu` in both files: the calibration loop and the core keep their
-ratio on one model, not across models. On `ubuntu-latest`, which assigns Intel Xeon and AMD EPYC models, unchanged
-code measured 11% to 23% above an Intel baseline on two AMD models, while two runs on one model whose speeds differed
-by a third agreed within 2% ([#37](https://github.com/NCodeGroup/c64/issues/37)). So CI's Benchmark job runs on
-`ubuntu-26.04-arm`, whose runners are all one model, Azure's Cobalt 100. To record or re-record the baseline,
-delete `bench/baseline.json`: CI's Benchmark job then fails and prints its run's result between
+ratio on one model, not across models. As of December 2026, `ubuntu-latest` assigns Intel Xeon and AMD EPYC models:
+unchanged code measured 11% and 13% above an Intel Xeon 6975P-C baseline on an AMD EPYC 9V74
+([run](https://github.com/NCodeGroup/c64/actions/runs/47964435781/job/147134691039),
+[run](https://github.com/NCodeGroup/c64/actions/runs/47964435781/job/147137819484)) and 23% above it on an AMD EPYC
+7763 ([run](https://github.com/NCodeGroup/c64/actions/runs/47965453656)), while those two EPYC 9V74 runs, whose speeds
+differed by a third, agreed within 2% ([#37](https://github.com/NCodeGroup/c64/issues/37)). So CI's Benchmark job runs
+on `ubuntu-26.04-arm`, whose runners were all one model, Azure's Cobalt 100, as of December 2026. To record or
+re-record the baseline, delete `bench/baseline.json`: CI's Benchmark job then fails and prints its run's result between
 `--- baseline begin ---` and `--- baseline end ---`, which is committed unchanged as `bench/baseline.json`, so the
-baseline is always recorded on that runner. A run on another CPU model than the baseline's fails the same way and
-prints its result, to record only once the runner type's hardware has changed.
+baseline is always recorded on that runner. `tools/bench.mjs` names an arm64 model by the implementer and part numbers
+of `/proc/cpuinfo`, since Node reports none there, and the gate compares nothing for a file that names no model. A run
+on another CPU model than the baseline's fails the same way and prints its result, to record only once the runner
+type's hardware has changed.
 
 ## Security Analysis
 
