@@ -1,0 +1,279 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Fetches VirtualC64 at the commit that tools/oracle/oracle.lock.json pins into .cache/oracle/vc64/, checks the files
+// of its core against the lock's manifest hash, applies the patches of tools/oracle/patches/ and builds the project's
+// runner, tools/oracle/src/, with CMake (docs/designs/emulator-design.md, section 11.3; ADR-1010). The built runner is
+// identified by a fingerprint of the lock, the patches and the runner's sources, which is written to
+// .cache/oracle/stamp.json; a runner that is current is not built again. It runs on Node.js with built-ins only and
+// starts git and cmake with argument arrays, never through a shell. Every message goes to standard error.
+// Usage: node tools/oracle/fetch.mjs [--lock <file>] [--cache <dir>] [--remote <dir>] [--no-build] [--force]
+// --remote takes only an existing absolute local directory that is a git repository, for tests.
+// Exit code: 0 when the runner is built and current (with --no-build: the checkout is checked and patched), 1 when a
+// fetch, a hash, a patch or the build fails, 2 on a usage or lock error, 3 when git, cmake or a C++ compiler is missing.
+
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const DEFAULT_LOCK = join(ROOT, 'tools', 'oracle', 'oracle.lock.json');
+const REPOSITORY = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
+const VERSION = /^[0-9]+(\.[0-9]+)*$/;
+const COMMIT = /^[0-9a-f]{40}$/;
+const PATH = /^[A-Za-z0-9._-]+$/;
+const HASH = /^[0-9a-f]{64}$/;
+const PATCH_NAME = /^[A-Za-z0-9._-]+\.patch$/;
+const NO_COMPILER = [
+  'No CMAKE_CXX_COMPILER could be found',
+  'CMAKE_CXX_COMPILER not set',
+  'could not find any instance of Visual Studio',
+];
+
+function sha256(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+function say(message) {
+  console.error(`oracle: ${message}`);
+}
+
+function fail(message) {
+  say(message);
+  return 2;
+}
+
+function slashes(path) {
+  return path.replaceAll('\\', '/');
+}
+
+// Returns the problem with the lock, naming the field, or '' when every field is safe to put into a path or a command.
+function validate(lock) {
+  if (typeof lock !== 'object' || lock === null || Array.isArray(lock)) return 'the lock is not an object';
+  if (typeof lock.repository !== 'string' || !REPOSITORY.test(lock.repository)) {
+    return 'repository is not <owner>/<name>';
+  }
+  if (typeof lock.version !== 'string' || !VERSION.test(lock.version)) return 'version is not a dotted number';
+  if (typeof lock.commit !== 'string' || !COMMIT.test(lock.commit)) return 'commit is not 40 hexadecimal digits';
+  if (typeof lock.path !== 'string' || !PATH.test(lock.path) || lock.path === '.' || lock.path === '..') {
+    return 'path is not a folder name';
+  }
+  if (!Number.isInteger(lock.files) || lock.files <= 0) return 'files is not a positive integer';
+  if (typeof lock.sha256 !== 'string' || !HASH.test(lock.sha256))
+    return 'sha256 is not 64 lowercase hexadecimal digits';
+  return '';
+}
+
+function listFiles(folder) {
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder, { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name)
+    .sort();
+}
+
+// The SHA-256 over the lock, each patch and each file directly in the runner's sources, each with its name.
+function fingerprint(lockPath, patchesDir, srcDir) {
+  const hash = createHash('sha256');
+  hash.update(readFileSync(lockPath));
+  for (const name of listFiles(patchesDir).filter((n) => n.endsWith('.patch'))) {
+    hash.update(`${name}\0`);
+    hash.update(readFileSync(join(patchesDir, name)));
+  }
+  for (const name of listFiles(srcDir)) {
+    hash.update(`${name}\0`);
+    hash.update(readFileSync(join(srcDir, name)));
+  }
+  return hash.digest('hex');
+}
+
+function git(args) {
+  return spawnSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+}
+
+function gitFailure(what, result) {
+  say(
+    `${what} failed: ${(result.stderr || '').trim() || (result.error ? result.error.message : `exit ${result.status}`)}`,
+  );
+  return 1;
+}
+
+function runnerPath(cache) {
+  return join(cache, 'build', 'bin', process.platform === 'win32' ? 'oracle.exe' : 'oracle');
+}
+
+function main(args) {
+  let lockPath = DEFAULT_LOCK;
+  let cache = join(ROOT, '.cache', 'oracle');
+  let remote = '';
+  let build = true;
+  let force = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--lock') {
+      const value = args[++i];
+      if (value === undefined) return fail('--lock needs a file');
+      lockPath = resolve(process.cwd(), value);
+    } else if (arg === '--cache') {
+      const value = args[++i];
+      if (value === undefined) return fail('--cache needs a folder');
+      cache = resolve(process.cwd(), value);
+    } else if (arg === '--remote') {
+      const value = args[++i];
+      if (value === undefined) return fail('--remote needs a folder');
+      if (!isAbsolute(value) || !existsSync(value) || !statSync(value).isDirectory()) {
+        return fail('--remote must be an existing absolute local directory');
+      }
+      remote = value;
+    } else if (arg === '--no-build') {
+      build = false;
+    } else if (arg === '--force') {
+      force = true;
+    } else {
+      return fail(`unknown option ${arg}`);
+    }
+  }
+
+  let lock;
+  try {
+    lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+  } catch (error) {
+    return fail(`cannot read the lock ${lockPath}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const problem = validate(lock);
+  if (problem !== '') return fail(`lock: ${problem}`);
+
+  const lockDir = dirname(lockPath);
+  const patchesDir = join(lockDir, 'patches');
+  const srcDir = join(lockDir, 'src');
+  const patches = listFiles(patchesDir);
+  for (const name of patches) {
+    if (!PATCH_NAME.test(name)) return fail(`patch name "${name}" does not match ${PATCH_NAME}`);
+  }
+  const stampPath = join(cache, 'stamp.json');
+  const runner = runnerPath(cache);
+  const current = fingerprint(lockPath, patchesDir, srcDir);
+
+  if (build && !force && existsSync(runner) && existsSync(stampPath)) {
+    try {
+      if (JSON.parse(readFileSync(stampPath, 'utf8')).fingerprint === current) {
+        say('up to date');
+        return 0;
+      }
+    } catch {
+      // an unreadable stamp: build again
+    }
+  }
+
+  const checkout = join(cache, 'vc64');
+  if (git(['--version']).error?.code === 'ENOENT') {
+    say('git is missing: it cannot be started');
+    return 3;
+  }
+  mkdirSync(cache, { recursive: true });
+  const repo = ['-C', checkout];
+  if (!existsSync(join(checkout, '.git'))) {
+    mkdirSync(checkout, { recursive: true });
+    let result = git(['init', checkout]);
+    if (result.status !== 0) return gitFailure('git init', result);
+    result = git([
+      ...repo,
+      'remote',
+      'add',
+      'origin',
+      remote !== '' ? remote : `https://github.com/${lock.repository}.git`,
+    ]);
+    if (result.status !== 0) return gitFailure('git remote add', result);
+  }
+  let result = git([...repo, 'config', 'core.autocrlf', 'false']);
+  if (result.status !== 0) return gitFailure('git config', result);
+
+  result = git([...repo, 'rev-parse', '--verify', '--quiet', 'HEAD']);
+  if (result.stdout.trim() !== lock.commit) {
+    say(`fetching ${lock.repository} at ${lock.commit}`);
+    result = git([...repo, 'fetch', '--depth', '1', 'origin', lock.commit]);
+    if (result.status !== 0) return gitFailure('git fetch', result);
+    result = git([...repo, 'checkout', '--force', '--detach', 'FETCH_HEAD']);
+    if (result.status !== 0) return gitFailure('git checkout', result);
+    result = git([...repo, 'rev-parse', 'HEAD']);
+    if (result.stdout.trim() !== lock.commit) {
+      say(`the checkout is at ${result.stdout.trim()}, the lock says ${lock.commit}`);
+      return 1;
+    }
+  }
+  result = git([...repo, 'reset', '--hard', lock.commit]);
+  if (result.status !== 0) return gitFailure('git reset', result);
+
+  rmSync(stampPath, { force: true });
+  result = git([...repo, 'ls-files', '-z', '--', lock.path]);
+  if (result.status !== 0) return gitFailure('git ls-files', result);
+  const files = result.stdout
+    .split('\0')
+    .filter((name) => name !== '')
+    .sort();
+  const total = createHash('sha256');
+  for (const file of files) {
+    total.update(`${sha256(readFileSync(join(checkout, file)))}  ${file}\n`);
+  }
+  const digest = total.digest('hex');
+  if (files.length !== lock.files || digest !== lock.sha256) {
+    say(
+      `the checkout has ${files.length} files with SHA-256 ${digest}; the lock says ${lock.files} and ${lock.sha256}`,
+    );
+    return 1;
+  }
+
+  for (const name of patches) {
+    result = git([...repo, 'apply', '--unidiff-zero', '--whitespace=nowarn', join(patchesDir, name)]);
+    if (result.status !== 0) return gitFailure(`applying ${name}`, result);
+  }
+  if (!build) return 0;
+
+  const configure = spawnSync(
+    'cmake',
+    [
+      '-S',
+      slashes(srcDir),
+      '-B',
+      slashes(join(cache, 'build')),
+      '-DCMAKE_BUILD_TYPE=Release',
+      `-DVC64_DIR=${slashes(checkout)}`,
+      `-DORACLE_PRODUCER=virtualc64 ${lock.version} ${lock.commit}`,
+    ],
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+  );
+  if (configure.error?.code === 'ENOENT') {
+    say('cmake is missing: it cannot be started');
+    return 3;
+  }
+  process.stderr.write(configure.stdout ?? '');
+  process.stderr.write(configure.stderr ?? '');
+  const output = `${configure.stdout ?? ''}${configure.stderr ?? ''}`;
+  if (configure.status !== 0) {
+    if (NO_COMPILER.some((text) => output.includes(text))) {
+      say('cmake cannot find a C++ compiler');
+      return 3;
+    }
+    say(`cmake configure failed with exit ${configure.status}`);
+    return 1;
+  }
+  const built = spawnSync(
+    'cmake',
+    ['--build', slashes(join(cache, 'build')), '--config', 'Release', '--target', 'oracle', '--parallel'],
+    { stdio: ['ignore', 2, 2] },
+  );
+  if (built.status !== 0) {
+    say(`cmake build failed with exit ${built.status}`);
+    return 1;
+  }
+  if (!existsSync(runner)) {
+    say(`the build did not produce ${runner}`);
+    return 1;
+  }
+  writeFileSync(stampPath, `${JSON.stringify({ fingerprint: current, commit: lock.commit }, null, 2)}\n`);
+  return 0;
+}
+
+process.exitCode = main(process.argv.slice(2));
