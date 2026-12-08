@@ -6,7 +6,8 @@
 // runner, tools/oracle/src/, with CMake (docs/designs/emulator-design.md, section 11.3; ADR-1010). The built runner is
 // identified by a fingerprint of the lock, the patches and the runner's sources, which is written to
 // .cache/oracle/stamp.json; a runner that is current is not built again. It runs on Node.js with built-ins only and
-// starts git and cmake with argument arrays, never through a shell. Every message goes to standard error.
+// starts git and cmake with argument arrays, never through a shell. git never asks for credentials, and a fetch that
+// stalls or takes longer than 15 minutes fails. Every message goes to standard error.
 // Usage: node tools/oracle/fetch.mjs [--lock <file>] [--cache <dir>] [--remote <dir>] [--no-build] [--force]
 // --remote takes only an existing absolute local directory that is a git repository, for tests.
 // Exit code: 0 when the runner is built and current (with --no-build: the checkout is checked and patched), 1 when a
@@ -17,7 +18,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildJobs } from './commands.mjs';
+import { buildJobs, FETCH_TIMEOUT_MS, fetchArgs, gitEnv } from './commands.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const DEFAULT_LOCK = join(ROOT, 'tools', 'oracle', 'oracle.lock.json');
@@ -90,8 +91,8 @@ function fingerprint(lockPath, patchesDir, srcDir) {
   return hash.digest('hex');
 }
 
-function git(args) {
-  return spawnSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+function git(args, timeout = 0) {
+  return spawnSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: gitEnv(), timeout });
 }
 
 function gitFailure(what, result) {
@@ -194,7 +195,11 @@ function main(args) {
   result = git([...repo, 'rev-parse', '--verify', '--quiet', 'HEAD']);
   if (result.stdout.trim() !== lock.commit) {
     say(`fetching ${lock.repository} at ${lock.commit}`);
-    result = git([...repo, 'fetch', '--depth', '1', 'origin', lock.commit]);
+    result = git(fetchArgs(checkout, lock.commit), FETCH_TIMEOUT_MS);
+    if (result.error?.code === 'ETIMEDOUT') {
+      say(`git fetch took longer than ${FETCH_TIMEOUT_MS / 60000} minutes`);
+      return 1;
+    }
     if (result.status !== 0) return gitFailure('git fetch', result);
     result = git([...repo, 'checkout', '--force', '--detach', 'FETCH_HEAD']);
     if (result.status !== 0) return gitFailure('git checkout', result);
