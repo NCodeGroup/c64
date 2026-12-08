@@ -182,6 +182,11 @@ describe('C64Bus', () => {
     expect(bus.opcodeNibble()).toBe(0x0c);
   });
 
+  it('says so when opcodeNibble runs before attachCpu', () => {
+    const { bus } = createBusRig();
+    expect(() => bus.opcodeNibble()).toThrow('attachCpu');
+  });
+
   it('holds the ROM images where the oracle does', () => {
     const { bus } = createBusRig();
     expect(bus.rom[0xa000]).toBe(BASIC_BYTE);

@@ -103,7 +103,7 @@ export class C64Bus implements Bus, VicMemory {
   private readonly clock: Clock;
   private readonly u8: Uint8Array;
   private vic!: Vic;
-  private cpu!: ProgramCounter;
+  private cpu: ProgramCounter | undefined;
   private mapBase = 0; // the configuration's number times 16: its row of BANK_MAP
   private ultimax = 0; // 1 when EXROM is high and GAME low
   private vicBase = 0; // the VIC-II's bank times 16 KB
@@ -124,7 +124,9 @@ export class C64Bus implements Bus, VicMemory {
     this.vic = vic;
   }
 
-  /** Gives the bus the CPU whose program counter `opcodeNibble` reads. */
+  /**
+   * Gives the bus the CPU whose program counter `opcodeNibble` reads. The machine assembly calls it next to attachVic.
+   */
   attachCpu(cpu: ProgramCounter): void {
     this.cpu = cpu;
   }
@@ -266,6 +268,7 @@ export class C64Bus implements Bus, VicMemory {
 
   /** The low four bits of RAM at the CPU's program counter, under any ROM (Q7; VICIICycles.cpp cAccess). */
   opcodeNibble(): number {
+    if (this.cpu === undefined) throw new Error('C64Bus.opcodeNibble needs the CPU: call attachCpu first');
     return this.ram[this.cpu.pc & 0xffff]! & COLOR_BITS;
   }
 
