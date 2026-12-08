@@ -7,7 +7,7 @@
 
 This document describes the design every epic builds to. A part of it is built once its epic under
 [Rollout and Phases](#rollout-and-phases) is closed. Each chip has a design document of its own, written by its epic's
-kickoff story; the CPU's is `docs/designs/cpu.md`. Where this document and
+kickoff story; the CPU's is `docs/designs/cpu.md` and the VIC-II's `docs/designs/vic-ii.md`. Where this document and
 [the original brief](emulator-prompt.md) differ, this document and the decision records win.
 
 Every claim about hardware names its source summary in [docs/references/](../references/). A fact a summary marks
@@ -197,8 +197,9 @@ The order is read from the oracle's source, and no trace compares it yet: scope 
 first comparisons in scope `c64` confirm it and settle the last two forms, and a VICE test program the order fails
 overrules the oracle, as ADR-1014 says.
 
-The VIC-II is called once per cycle. Whether it also needs a hook after the CPU's access, for a register write that
-changes pixels of the same cycle, is its design document's decision (E2's kickoff).
+The VIC-II is called once per cycle and has no hook after the CPU's access. A register write reaches it through
+`write()`, inside the CPU's step, which changes the register state at once; the VIC-II's next step acts on it
+([the VIC-II's design](vic-ii.md), section 11).
 
 Lines between chips are numbers in the clock's state, one bit per source, so a wired-OR is a comparison with zero:
 
@@ -315,7 +316,7 @@ The VIC-II writes one palette index per pixel, borders and blanking included. A 
 
 The pixel of raster line `y`, cycle `n` (1-based, as [vic-ii-bauer.md](../references/vic-ii-bauer.md) numbers them)
 and position `p` (0–7) within the cycle is byte `y * width + (n - 1) * 8 + p`. Columns follow cycle order, not the
-VIC-II's X coordinate; the presenter crops to the visible window with a per-model rectangle from `docs/lookups/`.
+VIC-II's X coordinate; the presenter crops to the visible window with a per-model rectangle from `VIC_GEOMETRY` of the cycle lookup.
 
 | Bytes | Content |
 | --- | --- |
@@ -398,7 +399,7 @@ follow in descending alignment: `Float64`, then `Int32` and `Uint32`, then `Uint
 | `CPU ` | The 6510's registers and its per-instruction state; fields in `docs/designs/cpu.md` | E1 |
 | `MEM ` | RAM (65,536 bytes), colour RAM (1,024), the processor port and its fade state, the banking configuration | E2 |
 | `CIA1`, `CIA2` | Timers, latches, pipelines, time of day, serial register, ports | E2 |
-| `VIC ` | Registers, raster and sprite state, pipelines; the frame buffers are not state | E2, E3 |
+| `VIC ` | Registers, raster and sprite state, pipelines; fields in `docs/designs/vic-ii.md`; the frame buffers are not state | E2, E3 |
 | `SID ` | Shadow registers for each SID, the write log, the engine's configuration; `SIDW` is the engine's memory | E4 |
 | `INP ` | The latched input block | E4 |
 | `DRV8`, `DRV9` | The drive's 6502, 2 KB RAM, both VIAs, head and motor | E6 |

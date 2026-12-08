@@ -75,7 +75,7 @@ The workflow files come from a Copier template, which owns them: never edit `.te
 - [SECURITY.md](SECURITY.md): how to report a vulnerability privately.
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [GOVERNANCE.md](GOVERNANCE.md) and [ROADMAP.md](ROADMAP.md): how we work together, who decides, and where the project is going.
 - [docs/architecture.md](docs/architecture.md) and [docs/assurance-case.md](docs/assurance-case.md): how the project is built, and why it meets its security requirements.
-- [docs/designs/emulator-design.md](docs/designs/emulator-design.md) and [docs/designs/cpu.md](docs/designs/cpu.md): the design of the emulator and of its CPU.
+- [docs/designs/emulator-design.md](docs/designs/emulator-design.md), [docs/designs/cpu.md](docs/designs/cpu.md) and [docs/designs/vic-ii.md](docs/designs/vic-ii.md): the design of the emulator, of its CPU and of its VIC-II.
 - [docs/decisions/](docs/decisions/README.md): the decisions behind the design, the project's and the template's.
 - [docs/references.md](docs/references.md) and [docs/lookups/](docs/lookups/README.md): every source the design rests on, and the data tables taken from them.
 - [NOTICE.md](NOTICE.md): the upstream projects NCode C64 builds on, with their licences.
