@@ -132,7 +132,7 @@ describe('the CIA registers', () => {
     expect(cia.counterB).toBe(0x4455);
   });
 
-  it('starts, loads and stops the timers through the control registers', () => {
+  it('starts, loads and stops timer A through CRA', () => {
     const a = createCia().cia;
     a.write(REG_CRA, 0x19);
     expect(a.read(REG_CRA)).toBe(0x09);
@@ -141,9 +141,15 @@ describe('the CIA registers', () => {
     a.write(REG_CRA, 0);
     expect(a.delayLo & (COUNT_A0 | COUNT_A1)).toBe(0);
     expect(a.feedLo).toBe(0);
+  });
+
+  it('does not count phi2 in timer A in CNT mode', () => {
     const counted = createCia().cia;
     counted.write(REG_CRA, 0x21);
     expect(counted.delayLo & (COUNT_A0 | COUNT_A1)).toBe(0);
+  });
+
+  it('starts, loads and stops timer B through CRB', () => {
     const b = createCia().cia;
     b.write(REG_CRB, 0x19);
     expect(b.read(REG_CRB)).toBe(0x09);
@@ -152,6 +158,9 @@ describe('the CIA registers', () => {
     b.write(REG_CRB, 0);
     expect(b.delayLo & (COUNT_B0 | COUNT_B1)).toBe(0);
     expect(b.feedLo).toBe(0);
+  });
+
+  it('does not count phi2 in timer B in cascade mode', () => {
     const cascaded = createCia().cia;
     cascaded.write(REG_CRB, 0x41);
     expect(cascaded.delayLo & (COUNT_B0 | COUNT_B1)).toBe(0);
@@ -284,6 +293,15 @@ describe('the CIA registers', () => {
     expect(cia.pb67Mode).toBe(PB6);
     expect(cia.imr).toBe(0x1f);
     expect(cia.delayLo).toBe(COUNT_A0 | COUNT_A1);
+  });
+
+  it('adopts a block whose serial counter is 8', () => {
+    const { cia } = createCia();
+    cia.serCounter = 8;
+    cia.flush();
+    new Uint8Array(cia.block)[CIA_SER_COUNTER] = 8;
+    expect(() => cia.adopt()).not.toThrow();
+    expect(cia.serCounter).toBe(8);
   });
 
   it('refuses a bad block and keeps its fields', () => {
