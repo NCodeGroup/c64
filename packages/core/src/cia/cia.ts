@@ -1,0 +1,708 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The 6526 CIA, as docs/references/virtualc64-cia.md quotes the oracle. Its logic is ported from
+// VCCore/Components/CIA/CIA.cpp, CIARegs.cpp and TOD.cpp of VirtualC64 v6.2, commit
+// 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a.
+//
+// VirtualC64: Copyright (C) Dirk W. Hoffmann. www.dirkwhoffmann.de
+// Those files are dual-licensed, GPL-3.0-or-later OR MPL-2.0, and are used under GPL-3.0-or-later (ADR-1009).
+
+import type { Clock } from '../clock/clock.ts';
+import type { LineState } from '../clock/lines.ts';
+import { checkBlock, fourccName } from '../state/block.ts';
+import {
+  CIA_CNT,
+  CIA_COUNTER_A,
+  CIA_COUNTER_B,
+  CIA_CRA,
+  CIA_CRB,
+  CIA_DDRA,
+  CIA_DDRB,
+  CIA_DELAY_HI,
+  CIA_DELAY_LO,
+  CIA_FEED_HI,
+  CIA_FEED_LO,
+  CIA_ICR,
+  CIA_ICR_ACK,
+  CIA_IMR,
+  CIA_INT,
+  CIA_LATCH_A,
+  CIA_LATCH_B,
+  CIA_PA,
+  CIA_PB,
+  CIA_PB67_MODE,
+  CIA_PB67_OUT,
+  CIA_PB67_TOGGLE,
+  CIA_PRA,
+  CIA_PRB,
+  CIA_SDR,
+  CIA_SER_COUNTER,
+  CIA_SER_LOADED,
+  CIA_SER_PENDING,
+  CIA_SIZE,
+  CIA_TOD,
+  CIA_TOD_FROZEN,
+  CIA_TOD_MATCHING,
+  CIA_TOD_SIZE,
+  CIA_TOD_STOPPED,
+  CIA_VERSION,
+} from '../state/layout.ts';
+
+// The registers, as offsets from the CIA's base address (cia-6526.md, "Register map").
+export const REG_PRA = 0x0; // port A
+export const REG_PRB = 0x1; // port B
+export const REG_DDRA = 0x2; // data direction of port A
+export const REG_DDRB = 0x3; // data direction of port B
+export const REG_TA_LO = 0x4; // timer A, low byte
+export const REG_TA_HI = 0x5; // timer A, high byte
+export const REG_TB_LO = 0x6; // timer B, low byte
+export const REG_TB_HI = 0x7; // timer B, high byte
+export const REG_TOD_TENTH = 0x8; // time of day, tenths
+export const REG_TOD_SEC = 0x9; // time of day, seconds
+export const REG_TOD_MIN = 0xa; // time of day, minutes
+export const REG_TOD_HOUR = 0xb; // time of day, hours
+export const REG_SDR = 0xc; // serial data register
+export const REG_ICR = 0xd; // interrupt control register
+export const REG_CRA = 0xe; // control register A
+export const REG_CRB = 0xf; // control register B
+export const REGISTER_MASK = 0xf; // the CIA decodes the low four bits of the address
+
+// The bits of control registers A and B.
+export const CR_START = 0x01; // the timer runs
+export const CR_PBON = 0x02; // the timer's output on PB6 or PB7
+export const CR_TOGGLE = 0x04; // toggle the output, else pulse it for one cycle
+export const CR_ONE_SHOT = 0x08; // stop after one underflow
+export const CR_LOAD = 0x10; // force-load strobe; reads as 0
+export const CRA_CNT = 0x20; // timer A counts the CNT pin, not the clock
+export const CRA_SP_OUT = 0x40; // the shift register outputs
+export const CRA_TOD_50 = 0x80; // the mains is 50 Hz
+export const CRB_INMODE = 0x60; // timer B's input mode
+export const CRB_CASCADE = 0x41; // CRB & CRB_CASCADE_CNT equals this: timer B counts timer A's underflows
+export const CRB_CASCADE_CNT = 0x61; // the mask of that test; equal to it, timer B counts them while CNT is high
+export const CRB_ALARM = 0x80; // writes to the time of day set the alarm
+
+// The interrupt bits of the ICR and the IMR.
+export const ICR_TA = 0x01; // timer A
+export const ICR_TB = 0x02; // timer B
+export const ICR_ALARM = 0x04; // the time of day's alarm
+export const ICR_SP = 0x08; // the serial port
+export const ICR_FLAG = 0x10; // the FLAG pin
+export const ICR_SOURCES = 0x1f; // the five sources
+export const ICR_IR = 0x80; // an interrupt is pending
+
+// The bits of port B that timers A and B drive.
+export const PB6 = 0x40;
+export const PB7 = 0x80;
+export const PB67 = 0xc0;
+
+// The time of day: the bytes of the block's twelve, the PM bit, and the cycles of a tenth on the PAL clock.
+export const TOD_TENTH = 0; // the time: tenths, seconds, minutes, hours
+export const TOD_SEC = 1;
+export const TOD_MIN = 2;
+export const TOD_HOUR = 3;
+export const TOD_LATCH = 4; // the latch, filled by a read of the hours
+export const TOD_ALARM = 8; // the alarm
+export const TOD_PM = 0x80; // the hours' PM bit
+export const TOD_CLOCK = 985249; // PAL::CLOCK_FREQUENCY
+export const TOD_TENTH_50 = Math.floor(TOD_CLOCK / 10); // a tenth on a 50 Hz mains
+export const TOD_TENTH_60 = Math.floor((TOD_CLOCK * 6) / 50); // a tenth on a 60 Hz mains
+
+const TOD_HOUR_MASK = 0x9f; // the hours' PM bit and the BCD of 1 to 12
+const TOD_BCD_MASK = 0x7f; // seconds and minutes
+const TOD_TENTH_MASK = 0x0f;
+const TOD_HOUR_BCD = 0x1f; // the hours without their PM bit
+const TOD_HOUR_11 = 0x11;
+const TOD_HOUR_12 = 0x12;
+const TOD_HOUR_9 = 0x09;
+const TOD_HOUR_10 = 0x10;
+const BCD_TENS = 0x10;
+const BCD_60 = 0x60;
+const BCD_LOW = 0x0f;
+const BCD_HIGH = 0xf0;
+
+// The pipeline's flags: the bits 0 to 31 of the oracle's 64-bit `delay` and `feed` in `delayLo` and `feedLo`, the bits
+// 32 to 42 as bits 0 to 10 in `delayHi` and `feedHi`.
+export const COUNT_A0 = 1 << 0;
+export const COUNT_A1 = 1 << 1;
+export const COUNT_A2 = 1 << 2;
+export const COUNT_A3 = 1 << 3;
+export const COUNT_B0 = 1 << 4;
+export const COUNT_B1 = 1 << 5;
+export const COUNT_B2 = 1 << 6;
+export const COUNT_B3 = 1 << 7;
+export const LOAD_A0 = 1 << 8;
+export const LOAD_A1 = 1 << 9;
+export const LOAD_A2 = 1 << 10;
+export const LOAD_B0 = 1 << 11;
+export const LOAD_B1 = 1 << 12;
+export const LOAD_B2 = 1 << 13;
+export const PB6_LOW0 = 1 << 14;
+export const PB6_LOW1 = 1 << 15;
+export const PB7_LOW0 = 1 << 16;
+export const PB7_LOW1 = 1 << 17;
+export const SET_INT0 = 1 << 18;
+export const SET_INT1 = 1 << 19;
+export const CLEAR_INT0 = 1 << 20;
+export const ONE_SHOT_A0 = 1 << 21;
+export const ONE_SHOT_B0 = 1 << 22;
+export const READ_ICR0 = 1 << 23;
+export const READ_ICR1 = 1 << 24;
+export const CLEAR_ICR0 = 1 << 25;
+export const CLEAR_ICR1 = 1 << 26;
+export const CLEAR_ICR2 = 1 << 27;
+export const ACK_ICR0 = 1 << 28;
+export const ACK_ICR1 = 1 << 29;
+export const SET_ICR0 = 1 << 30;
+export const SET_ICR1 = 1 << 31;
+export const TOD_INT0 = 1 << (32 - 32);
+export const SER_INT0 = 1 << (33 - 32);
+export const SER_INT1 = 1 << (34 - 32);
+export const SER_INT2 = 1 << (35 - 32);
+export const SER_LOAD0 = 1 << (36 - 32);
+export const SER_LOAD1 = 1 << (37 - 32);
+export const SER_CLK0 = 1 << (38 - 32);
+export const SER_CLK1 = 1 << (39 - 32);
+export const SER_CLK2 = 1 << (40 - 32);
+export const SER_CLK3 = 1 << (41 - 32);
+export const PIPE_LAST = 1 << (42 - 32);
+
+// A first stage holds only what `feed` or a register write put there in this cycle, so the shift clears it.
+export const DELAY_MASK_LO = ~(
+  COUNT_A0 |
+  COUNT_B0 |
+  LOAD_A0 |
+  LOAD_B0 |
+  PB6_LOW0 |
+  PB7_LOW0 |
+  SET_INT0 |
+  CLEAR_INT0 |
+  ONE_SHOT_A0 |
+  ONE_SHOT_B0 |
+  READ_ICR0 |
+  CLEAR_ICR0 |
+  ACK_ICR0 |
+  SET_ICR0
+);
+// Bit 31 shifts into the oracle's bit 32, `TOD_INT0`, which the mask clears: `delayLo` needs no carry into `delayHi`.
+export const DELAY_MASK_HI = ~(PIPE_LAST | TOD_INT0 | SER_INT0 | SER_LOAD0 | SER_CLK0);
+
+/** The CIA chip: the 6526, or the 8521 of the C64C. */
+export type CiaModel = '6526' | '8521';
+
+/** One BCD step of the oracle's `incBCD`: a low digit of 9 carries into the tens, which may leave the byte at 0x60. */
+export function incBcd(x: number): number {
+  const next = (x & BCD_LOW) === TOD_HOUR_9 ? (x & BCD_HIGH) + BCD_TENS : (x & BCD_HIGH) + ((x + 1) & BCD_LOW);
+  return next & 0xff;
+}
+
+/** The state and logic every CIA shares; an instance fixes its block, its time-of-day slot and its bits of the lines. */
+export class Cia {
+  readonly block: ArrayBuffer;
+  /** Configuration, not state: the chip's model. */
+  model: CiaModel = '6526';
+  /** Configuration, not state: the 6526's timer B bug hides ICR bit 1 when the ICR is read. */
+  timerBBug = true;
+  counterA = 0;
+  counterB = 0;
+  latchA = 0;
+  latchB = 0;
+  delayLo = 0;
+  delayHi = 0;
+  feedLo = 0;
+  feedHi = 0;
+  cra = 0;
+  crb = 0;
+  icr = 0;
+  icrAck = 0;
+  imr = 0;
+  pb67Mode = 0;
+  pb67Out = 0;
+  pb67Toggle = 0;
+  pra = 0;
+  prb = 0;
+  ddra = 0;
+  ddrb = 0;
+  sdr = 0;
+  serCounter = 0;
+  serLoaded = 0;
+  serPending = 0;
+  todFrozen = 0;
+  todMatching = 0;
+  pa = 0xff;
+  pb = 0xff;
+  cnt = 1;
+  int = 1;
+  todStopped = 1;
+  /** The time of day: the time, its latch and the alarm, four BCD bytes each; a view on the block. */
+  readonly tod: Uint8Array;
+
+  protected readonly clock: Clock;
+  protected readonly lines: LineState;
+
+  private readonly fourcc: number;
+  private readonly todSlot: number;
+  private readonly irqBit: number;
+  private readonly nmiBit: number;
+  // Views on the whole block, indexed by a field's offset divided by the view's element size.
+  private readonly i32: Int32Array;
+  private readonly u16: Uint16Array;
+  private readonly u8: Uint8Array;
+
+  constructor(block: ArrayBuffer, fourcc: number, clock: Clock, todSlot: number, irqBit: number, nmiBit: number) {
+    checkBlock(block, fourcc, CIA_VERSION, CIA_SIZE);
+    this.block = block;
+    this.fourcc = fourcc;
+    this.clock = clock;
+    this.lines = clock.lines;
+    this.todSlot = todSlot;
+    this.irqBit = irqBit;
+    this.nmiBit = nmiBit;
+    this.i32 = new Int32Array(block);
+    this.u16 = new Uint16Array(block);
+    this.u8 = new Uint8Array(block);
+    this.tod = new Uint8Array(block, CIA_TOD, CIA_TOD_SIZE);
+    this.powerOn();
+  }
+
+  /** Writes the reset image of the oracle's `_didReset` and flushes it into the block. */
+  powerOn(): void {
+    this.counterA = 0xffff;
+    this.counterB = 0xffff;
+    this.latchA = 0xffff;
+    this.latchB = 0xffff;
+    this.delayLo = 0;
+    this.delayHi = 0;
+    this.feedLo = 0;
+    this.feedHi = 0;
+    this.cra = 0;
+    this.crb = 0;
+    this.icr = 0;
+    this.icrAck = 0;
+    this.imr = 0;
+    this.pb67Mode = 0;
+    this.pb67Out = 0;
+    this.pb67Toggle = 0;
+    this.pra = 0;
+    this.prb = 0;
+    this.ddra = 0;
+    this.ddrb = 0;
+    this.sdr = 0;
+    this.serCounter = 0;
+    this.serLoaded = 0;
+    this.serPending = 0;
+    this.todFrozen = 0;
+    this.todMatching = 0;
+    this.cnt = 1;
+    this.int = 1;
+    this.tod.fill(0);
+    this.tod[TOD_HOUR] = 1;
+    this.todStopped = 1;
+    this.clock.cancel(this.todSlot);
+    this.releaseInterrupt();
+    this.updatePA();
+    this.updatePB();
+    this.flush();
+  }
+
+  /** The reset line reaches the /RES pin: the CIA takes the same image as at power-on. */
+  reset(): void {
+    this.powerOn();
+  }
+
+  /** A read of one register; the CIA decodes the low four bits. */
+  read(register: number): number {
+    switch (register & REGISTER_MASK) {
+      case REG_PRA:
+        this.updatePA();
+        return this.pa;
+      case REG_PRB:
+        this.updatePB();
+        return this.pb;
+      case REG_DDRA:
+        return this.ddra;
+      case REG_DDRB:
+        return this.ddrb;
+      case REG_TA_LO:
+        return this.counterA & 0xff;
+      case REG_TA_HI:
+        return this.counterA >> 8;
+      case REG_TB_LO:
+        return this.counterB & 0xff;
+      case REG_TB_HI:
+        return this.counterB >> 8;
+      case REG_TOD_TENTH: {
+        const value = this.todRead(TOD_TENTH) & TOD_TENTH_MASK;
+        this.todFrozen = 0;
+        return value;
+      }
+      case REG_TOD_SEC:
+        return this.todRead(TOD_SEC) & TOD_BCD_MASK;
+      case REG_TOD_MIN:
+        return this.todRead(TOD_MIN) & TOD_BCD_MASK;
+      case REG_TOD_HOUR:
+        if (!this.todFrozen) {
+          this.tod.copyWithin(TOD_LATCH, TOD_TENTH, TOD_LATCH);
+          this.todFrozen = 1;
+        }
+        return this.todRead(TOD_HOUR) & TOD_HOUR_MASK;
+      case REG_SDR:
+        return this.sdr;
+      case REG_ICR:
+        return this.readIcr();
+      case REG_CRA:
+        return this.cra & ~CR_LOAD;
+      default:
+        return this.crb & ~CR_LOAD;
+    }
+  }
+
+  /** A write to one register; the CIA decodes the low four bits. */
+  write(register: number, value: number): void {
+    const v = value & 0xff;
+    switch (register & REGISTER_MASK) {
+      case REG_PRA:
+        this.pra = v;
+        this.updatePA();
+        break;
+      case REG_PRB:
+        this.prb = v;
+        this.updatePB();
+        break;
+      case REG_DDRA:
+        this.ddra = v;
+        this.updatePA();
+        break;
+      case REG_DDRB:
+        this.ddrb = v;
+        this.updatePB();
+        break;
+      case REG_TA_LO:
+        this.latchA = (this.latchA & 0xff00) | v;
+        if (this.delayLo & LOAD_A2) this.counterA = (this.counterA & 0xff00) | v;
+        break;
+      case REG_TA_HI:
+        this.latchA = (this.latchA & 0x00ff) | (v << 8);
+        if (this.delayLo & LOAD_A2) this.counterA = (this.counterA & 0x00ff) | (v << 8);
+        if (!(this.cra & CR_START)) this.delayLo |= LOAD_A0;
+        break;
+      case REG_TB_LO:
+        this.latchB = (this.latchB & 0xff00) | v;
+        if (this.delayLo & LOAD_B2) this.counterB = (this.counterB & 0xff00) | v;
+        break;
+      case REG_TB_HI:
+        this.latchB = (this.latchB & 0x00ff) | (v << 8);
+        if (this.delayLo & LOAD_B2) this.counterB = (this.counterB & 0x00ff) | (v << 8);
+        if (!(this.crb & CR_START)) this.delayLo |= LOAD_B0;
+        break;
+      case REG_TOD_TENTH:
+        if (this.crb & CRB_ALARM) {
+          this.todSet(TOD_ALARM + TOD_TENTH, v & TOD_TENTH_MASK);
+        } else {
+          this.todSet(TOD_TENTH, v & TOD_TENTH_MASK);
+          this.todStopped = 0;
+          this.clock.schedule(this.todSlot, this.clock.cycle + this.todTenth());
+        }
+        break;
+      case REG_TOD_SEC:
+        this.todSet((this.crb & CRB_ALARM ? TOD_ALARM : 0) + TOD_SEC, v & TOD_BCD_MASK);
+        break;
+      case REG_TOD_MIN:
+        this.todSet((this.crb & CRB_ALARM ? TOD_ALARM : 0) + TOD_MIN, v & TOD_BCD_MASK);
+        break;
+      case REG_TOD_HOUR:
+        if (this.crb & CRB_ALARM) {
+          this.todSet(TOD_ALARM + TOD_HOUR, v & TOD_HOUR_MASK);
+        } else {
+          // Writing 12 pm into the hours turns it to 12 am and vice versa.
+          const hours = (v & TOD_HOUR_BCD) === TOD_HOUR_12 ? v ^ TOD_PM : v;
+          this.todSet(TOD_HOUR, hours & TOD_HOUR_MASK);
+          this.todStopped = 1;
+          this.clock.cancel(this.todSlot);
+        }
+        break;
+      case REG_SDR:
+        this.sdr = v;
+        if (this.serLoaded) {
+          this.serPending = 1;
+        } else {
+          this.serLoaded = 1;
+          this.delayHi |= SER_LOAD0;
+          this.feedHi |= SER_LOAD0;
+        }
+        break;
+      case REG_ICR:
+        this.writeIcr(v);
+        break;
+      case REG_CRA:
+        this.writeCra(v);
+        break;
+      default:
+        this.writeCrb(v);
+        break;
+    }
+  }
+
+  /** The time of day's event: one tenth passes, then the next tick is scheduled. */
+  todTick(): void {
+    if (this.todStopped) return;
+    const tod = this.tod;
+    const tenth = incBcd(tod[TOD_TENTH]!);
+    if (tenth < BCD_TENS) {
+      tod[TOD_TENTH] = tenth;
+    } else {
+      tod[TOD_TENTH] = 0;
+      const sec = incBcd(tod[TOD_SEC]!);
+      if (sec < BCD_60) {
+        tod[TOD_SEC] = sec;
+      } else {
+        tod[TOD_SEC] = 0;
+        const min = incBcd(tod[TOD_MIN]!);
+        if (min < BCD_60) {
+          tod[TOD_MIN] = min;
+        } else {
+          tod[TOD_MIN] = 0;
+          tod[TOD_HOUR] = this.nextHour(tod[TOD_HOUR]!);
+        }
+      }
+    }
+    this.todCheck();
+    this.clock.schedule(this.todSlot, this.clock.cycle + this.todTenth());
+  }
+
+  /** Writes the numeric fields into the block, at a cycle boundary. */
+  flush(): void {
+    this.i32[CIA_DELAY_LO / 4] = this.delayLo;
+    this.i32[CIA_DELAY_HI / 4] = this.delayHi;
+    this.i32[CIA_FEED_LO / 4] = this.feedLo;
+    this.i32[CIA_FEED_HI / 4] = this.feedHi;
+    this.u16[CIA_COUNTER_A / 2] = this.counterA;
+    this.u16[CIA_COUNTER_B / 2] = this.counterB;
+    this.u16[CIA_LATCH_A / 2] = this.latchA;
+    this.u16[CIA_LATCH_B / 2] = this.latchB;
+    this.u8[CIA_CRA] = this.cra;
+    this.u8[CIA_CRB] = this.crb;
+    this.u8[CIA_ICR] = this.icr;
+    this.u8[CIA_ICR_ACK] = this.icrAck;
+    this.u8[CIA_IMR] = this.imr;
+    this.u8[CIA_PB67_MODE] = this.pb67Mode;
+    this.u8[CIA_PB67_OUT] = this.pb67Out;
+    this.u8[CIA_PB67_TOGGLE] = this.pb67Toggle;
+    this.u8[CIA_PRA] = this.pra;
+    this.u8[CIA_PRB] = this.prb;
+    this.u8[CIA_DDRA] = this.ddra;
+    this.u8[CIA_DDRB] = this.ddrb;
+    this.u8[CIA_PA] = this.pa;
+    this.u8[CIA_PB] = this.pb;
+    this.u8[CIA_SDR] = this.sdr;
+    this.u8[CIA_SER_COUNTER] = this.serCounter;
+    this.u8[CIA_SER_LOADED] = this.serLoaded;
+    this.u8[CIA_SER_PENDING] = this.serPending;
+    this.u8[CIA_CNT] = this.cnt;
+    this.u8[CIA_INT] = this.int;
+    this.u8[CIA_TOD_FROZEN] = this.todFrozen;
+    this.u8[CIA_TOD_STOPPED] = this.todStopped;
+    this.u8[CIA_TOD_MATCHING] = this.todMatching;
+  }
+
+  /** Reads the block back, at a cycle boundary; refuses a bad block and then changes no field. */
+  adopt(): void {
+    checkBlock(this.block, this.fourcc, CIA_VERSION, CIA_SIZE);
+    const serCounter = this.u8[CIA_SER_COUNTER]!;
+    if (serCounter > 8) throw new Error(`'${fourccName(this.fourcc)}' block holds serial counter ${serCounter}`);
+    this.delayLo = this.i32[CIA_DELAY_LO / 4]!;
+    this.delayHi = this.i32[CIA_DELAY_HI / 4]!;
+    this.feedLo = this.i32[CIA_FEED_LO / 4]!;
+    this.feedHi = this.i32[CIA_FEED_HI / 4]!;
+    this.counterA = this.u16[CIA_COUNTER_A / 2]!;
+    this.counterB = this.u16[CIA_COUNTER_B / 2]!;
+    this.latchA = this.u16[CIA_LATCH_A / 2]!;
+    this.latchB = this.u16[CIA_LATCH_B / 2]!;
+    this.cra = this.u8[CIA_CRA]!;
+    this.crb = this.u8[CIA_CRB]!;
+    this.icr = this.u8[CIA_ICR]! & (ICR_IR | ICR_SOURCES);
+    this.icrAck = this.u8[CIA_ICR_ACK]! & (ICR_IR | ICR_SOURCES);
+    this.imr = this.u8[CIA_IMR]! & ICR_SOURCES;
+    this.pb67Mode = this.u8[CIA_PB67_MODE]! & PB67;
+    this.pb67Out = this.u8[CIA_PB67_OUT]! & PB67;
+    this.pb67Toggle = this.u8[CIA_PB67_TOGGLE]! & PB67;
+    this.pra = this.u8[CIA_PRA]!;
+    this.prb = this.u8[CIA_PRB]!;
+    this.ddra = this.u8[CIA_DDRA]!;
+    this.ddrb = this.u8[CIA_DDRB]!;
+    this.pa = this.u8[CIA_PA]!;
+    this.pb = this.u8[CIA_PB]!;
+    this.sdr = this.u8[CIA_SDR]!;
+    this.serCounter = serCounter;
+    this.serLoaded = this.u8[CIA_SER_LOADED]! & 1;
+    this.serPending = this.u8[CIA_SER_PENDING]! & 1;
+    this.cnt = this.u8[CIA_CNT]! & 1;
+    this.int = this.u8[CIA_INT]! & 1;
+    this.todFrozen = this.u8[CIA_TOD_FROZEN]! & 1;
+    this.todStopped = this.u8[CIA_TOD_STOPPED]! & 1;
+    this.todMatching = this.u8[CIA_TOD_MATCHING]! & 1;
+  }
+
+  /** Recomputes the value of port A's pins from its register and direction. */
+  protected updatePA(): void {
+    this.pa = ((this.pra & this.ddra) | ~this.ddra) & 0xff;
+  }
+
+  /** Recomputes the value of port B's pins from its register, direction and the timers' outputs. */
+  protected updatePB(): void {
+    this.pb = this.timerOutputs(((this.prb & this.ddrb) | ~this.ddrb) & 0xff);
+  }
+
+  /** Replaces PB6 and PB7 by the timers' outputs where a timer drives them. */
+  protected timerOutputs(value: number): number {
+    return (value & ~this.pb67Mode) | (this.pb67Out & this.pb67Mode);
+  }
+
+  /** Pulls this CIA's bits of the interrupt lines. */
+  protected pullInterrupt(): void {
+    this.lines.irqLine |= this.irqBit;
+    this.lines.nmiLine |= this.nmiBit;
+  }
+
+  /** Releases this CIA's bits of the interrupt lines. */
+  protected releaseInterrupt(): void {
+    this.lines.irqLine &= ~this.irqBit;
+    this.lines.nmiLine &= ~this.nmiBit;
+  }
+
+  private readIcr(): number {
+    if (this.delayLo & SET_INT1 && this.icr & ICR_SOURCES && this.model === '8521') this.icr |= ICR_IR;
+    const result = this.icr;
+    if (this.int === 0) this.delayLo |= CLEAR_INT0;
+    this.delayLo &= ~(SET_INT0 | SET_INT1);
+    if (this.model === '8521') {
+      this.delayLo |= CLEAR_ICR0 | ACK_ICR0;
+      this.icrAck = this.icr;
+    } else {
+      this.delayLo |= CLEAR_ICR0;
+      this.icr &= ICR_IR;
+    }
+    this.delayLo |= READ_ICR0;
+    return result;
+  }
+
+  private writeIcr(v: number): void {
+    if (v & ICR_IR) this.imr |= v & ICR_SOURCES;
+    else this.imr &= ~(v & ICR_SOURCES);
+    if (this.imr & this.icr & ICR_SOURCES && this.int) {
+      if (this.model === '8521') {
+        if (!(this.delayLo & READ_ICR1)) this.delayLo |= SET_INT1 | SET_ICR1;
+      } else {
+        this.delayLo |= SET_INT0 | SET_ICR0;
+      }
+    } else if (this.delayLo & CLEAR_ICR2 && this.model === '6526') {
+      // Taken from Hoxs64, as the oracle notes.
+      this.delayLo &= ~(SET_INT1 | SET_ICR1);
+    }
+  }
+
+  private writeCra(v: number): void {
+    if (v & CR_START) {
+      this.delayLo |= COUNT_A1 | COUNT_A0;
+      this.feedLo |= COUNT_A0;
+      if (!(this.cra & CR_START)) this.pb67Toggle |= PB6;
+    } else {
+      this.delayLo &= ~(COUNT_A1 | COUNT_A0);
+      this.feedLo &= ~COUNT_A0;
+    }
+    if (v & CR_PBON) {
+      this.pb67Mode |= PB6;
+      if (!(v & CR_TOGGLE)) {
+        // The oracle tests PB7_LOW1, timer B's pulse, here.
+        this.pb67Out = (this.pb67Out & ~PB6) | (this.delayLo & PB7_LOW1 ? PB6 : 0);
+      } else {
+        this.pb67Out = (this.pb67Out & ~PB6) | (this.pb67Toggle & PB6);
+      }
+    } else {
+      this.pb67Mode &= ~PB6;
+    }
+    this.feedLo = (this.feedLo & ~ONE_SHOT_A0) | (v & CR_ONE_SHOT ? ONE_SHOT_A0 : 0);
+    if (v & CR_LOAD) this.delayLo |= LOAD_A0;
+    if (v & CRA_CNT) {
+      this.delayLo &= ~(COUNT_A1 | COUNT_A0);
+      this.feedLo &= ~COUNT_A0;
+    }
+    if ((v ^ this.cra) & CRA_SP_OUT) {
+      this.delayHi &= ~(SER_LOAD0 | SER_LOAD1 | SER_CLK0 | SER_CLK1 | SER_CLK2);
+      this.feedHi &= ~(SER_LOAD0 | SER_CLK0);
+      this.serCounter = 0;
+      this.serLoaded = 0;
+      this.serPending = 0;
+    }
+    this.updatePB();
+    this.cra = v;
+  }
+
+  private writeCrb(v: number): void {
+    if (v & CR_START) {
+      this.delayLo |= COUNT_B1 | COUNT_B0;
+      this.feedLo |= COUNT_B0;
+      if (!(this.crb & CR_START)) this.pb67Toggle |= PB7;
+    } else {
+      this.delayLo &= ~(COUNT_B1 | COUNT_B0);
+      this.feedLo &= ~COUNT_B0;
+    }
+    if (v & CR_PBON) {
+      this.pb67Mode |= PB7;
+      if (!(v & CR_TOGGLE)) {
+        this.pb67Out = (this.pb67Out & ~PB7) | (this.delayLo & PB7_LOW1 ? PB7 : 0);
+      } else {
+        this.pb67Out = (this.pb67Out & ~PB7) | (this.pb67Toggle & PB7);
+      }
+    } else {
+      this.pb67Mode &= ~PB7;
+    }
+    this.feedLo = (this.feedLo & ~ONE_SHOT_B0) | (v & CR_ONE_SHOT ? ONE_SHOT_B0 : 0);
+    if (v & CR_LOAD) this.delayLo |= LOAD_B0;
+    if (v & CRB_INMODE) {
+      this.delayLo &= ~(COUNT_B1 | COUNT_B0);
+      this.feedLo &= ~COUNT_B0;
+    }
+    this.updatePB();
+    this.crb = v;
+  }
+
+  /** A byte of the time, from the latch while a read of the hours holds it. */
+  private todRead(index: number): number {
+    return this.tod[this.todFrozen ? TOD_LATCH + index : index]!;
+  }
+
+  /** Stores a byte of the time or the alarm, then compares them. */
+  private todSet(index: number, value: number): void {
+    this.tod[index] = value;
+    this.todCheck();
+  }
+
+  /** Raises the alarm on the edge where the time becomes equal to the alarm. */
+  private todCheck(): void {
+    const tod = this.tod;
+    const equal =
+      tod[TOD_TENTH] === tod[TOD_ALARM + TOD_TENTH] &&
+      tod[TOD_SEC] === tod[TOD_ALARM + TOD_SEC] &&
+      tod[TOD_MIN] === tod[TOD_ALARM + TOD_MIN] &&
+      tod[TOD_HOUR] === tod[TOD_ALARM + TOD_HOUR];
+    if (!this.todMatching && equal) this.delayHi |= TOD_INT0;
+    this.todMatching = equal ? 1 : 0;
+  }
+
+  /** The cycles of a tenth on the mains the CRA selects. */
+  private todTenth(): number {
+    return this.cra & CRA_TOD_50 ? TOD_TENTH_50 : TOD_TENTH_60;
+  }
+
+  /** The hours after one more hour, keeping the PM bit, which flips when they leave 11. */
+  private nextHour(hours: number): number {
+    let pm = hours & TOD_PM;
+    let h = hours & TOD_HOUR_BCD;
+    if (h === TOD_HOUR_11) pm ^= TOD_PM;
+    if (h === TOD_HOUR_12) h = 1;
+    else if (h === TOD_HOUR_9) h = TOD_HOUR_10;
+    else h = (h & TOD_HOUR_10) | ((h + 1) & BCD_LOW);
+    return pm | h;
+  }
+}
