@@ -799,6 +799,19 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
   vector, so Dormann's image starts at `$0400` ([dormann-functional-test.md](../references/dormann-functional-test.md)).
 - **Stop:** after `cycles`, at a debug cartridge write, or, in scope `cpu`, when the program counter stays on one
   address (`"pcLoop": true`).
+- **Scope `cpu` in full:** `columns` is `["bus", "cpu"]`. `ram` is `{ "pattern": "blocks", "period", "first",
+  "second" }` or `{ "file": "<path>" }`, an image of 1 to 65,536 bytes loaded at `$0000` over zeroed RAM. An `inject`
+  entry holds either `"file"`, with an optional `"skip"` of leading bytes, or `"bytes"`, an array of byte values. An
+  `events` entry is `{ "cycle", "type": "irq" or "nmi", "asserted": true or false }`: at that cycle, before the CPU
+  steps, it pulls the line low or releases it. `stop.cycles` is required, so a JAM opcode never runs forever. A path
+  is relative to the start state's folder, and keys the scope does not use are ignored. Injections and line events
+  both fire from the `INJECT` slot, in cycle order and, within a cycle, injections first, each in the file's order.
+- **`pcLoop`:** the run stops after the last cycle of an instruction that leaves the program counter at its own
+  opcode's address, such as `JMP *` or a branch to itself, and the trace's last line is that cycle's.
+- **The runner in scope `cpu`:** `node tools/trace.mjs --start <file.start.json> [--out <trace file>]`, the command
+  line of section 11.1. Before cycle 0 it runs reset's first five cycles untraced, so that cycle 0 is the read of
+  `$FFFC`, and it sets both magic constants to `$EE`
+  ([ADR-1021](../decisions/1021-the-ane-and-lxa-magic-constants-are-ef-in-the-product-and-ee-under-test.md)).
 
 #### 11.4 The test suites
 
