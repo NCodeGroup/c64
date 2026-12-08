@@ -37,6 +37,9 @@ entry here, in the same pull request. The site's build writes `licenses.txt` fro
   `VICIIMemory.cpp` of `VCCore/Components/VICII/`, used under GPL-3.0-or-later; `packages/core/src/memory/bank-map.ts`
   and `packages/core/src/memory/c64-bus.ts`, whose logic is ported from `Components/Memory/Memory.cpp`,
   `Components/CPU/CPU.cpp` and `Components/VICII/VICIIMemory.cpp` of `VCCore/`, used under GPL-3.0-or-later;
+  `packages/core/src/cia/cia.ts` and `packages/core/src/cia/cia1.ts`, whose logic is ported from
+  `Components/CIA/CIA.cpp`, `Components/CIA/CIARegs.cpp` and `Components/CIA/TOD.cpp` of `VCCore/`, used under
+  GPL-3.0-or-later;
   `tools/oracle/patches/` holds the lines its one patch changes in two of the core's CMake files, used under
   GPL-3.0-or-later ([ADR-1009](docs/decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md), item 2).
 
