@@ -3,9 +3,9 @@
 
 // Fetches one set of the test data that test/data.lock.json pins into .cache/test-data/<set>/, each file at its pinned
 // commit and checked against the lock's SHA-256 hash, and never committed (docs/designs/emulator-design.md, section
-// 11.4; ADR-1013). A cached file whose hash matches is kept; any other is downloaded, hashed in memory and written only
-// when the hash matches, so a failed or mismatching download leaves the cache as it was. It runs on Node.js with
-// built-ins only.
+// 11.4; ADR-1014, item 9, with ADR-1013's locked manifest). A cached file whose hash matches is kept; any other is
+// downloaded, hashed in memory and written only when the hash matches, so a failed or mismatching download leaves the
+// cache as it was. It runs on Node.js with built-ins only.
 // Usage: node tools/fetch-test-data.mjs <set> [--lock <file>] [--base-url <url>]
 // --base-url takes only https://raw.githubusercontent.com, the default, or a loopback server,
 // http://127.0.0.1:<port>, for its tests.
