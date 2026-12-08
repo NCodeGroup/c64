@@ -39,7 +39,7 @@ describe('golden traces', () => {
     expect(lines).toEqual(golden('irq.golden.txt'));
   });
 
-  it.each(['reset-nmi'])('the reset start state %s', (name) => {
+  it.each(['reset-nmi', 'reset-irq-pulse'])('the reset start state %s', (name) => {
     const { hash, header, lines } = trace(`${name}.start.json`);
     expect(header).toBe(
       `#ncode-c64-trace {"v":1,"scope":"cpu","producer":"ncode-c64 ${CORE_VERSION}","columns":["bus","cpu"],"start":"${hash}"}`,
