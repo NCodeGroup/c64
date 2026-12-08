@@ -2,7 +2,7 @@
 
 ## Sources (all fetched 2026-12-06)
 
-1. **VICE `viciisc` chip model tables**: `vice/src/viciisc/vicii-chip-model.c` (author header: Daniel Kahlin; "free software ... GNU General Public License ... version 2 ... or (at your option) any later version"), `vicii-resources.c`, `vicii-draw-cycle.c`, `vicii-cycle.c`, from <https://github.com/VICE-Team/svn-mirror/tree/main/vice/src/viciisc> (branch `main`; commit not recorded: UNCONFIRMED). This is cycle-exact emulator source built on hardware tests: it is the best machine-readable per-cycle table available, but it is an emulator's model, not Commodore documentation.
+1. **VICE `viciisc` chip model tables**: `vice/src/viciisc/vicii-chip-model.c` (author header: Daniel Kahlin; "free software ... GNU General Public License ... version 2 ... or (at your option) any later version"), `vicii-resources.c`, `vicii-draw-cycle.c`, `vicii-cycle.c`, from <https://github.com/VICE-Team/svn-mirror/tree/main/vice/src/viciisc> (read 2026-12-06 on branch `main`, and 2026-12-08 at tag `3.10.0`, commit `4d283a2e7dd59b7e378524878e81ecc7826b700c`: section "The re-read at VICE's tag 3.10.0"). This is cycle-exact emulator source built on hardware tests: it is the best machine-readable per-cycle table available, but it is an emulator's model, not Commodore documentation.
 2. **Bauer VIC article** (`vic-ii-bauer.md`), section 3.4 for lines/cycles per model.
 3. **C64-Wiki "VIC"** <https://www.c64-wiki.com/wiki/VIC> (licence: UNCONFIRMED, wiki content). Revision lists and the grey-dots statement.
 4. **Wikipedia "MOS Technology VIC-II"** <https://en.wikipedia.org/wiki/MOS_Technology_VIC-II> (CC BY-SA 4.0 per Wikipedia convention; licence line not seen in the fetched extract: UNCONFIRMED). Revision/part list and process history.
@@ -43,7 +43,7 @@ Only those stated in the sources: cycles per line (63/64/65) and lines per frame
 ## VICE per-half-cycle tables (vicii-chip-model.c), condensed
 
 Columns: `cycle(s): x=<X coordinate at start of phi1, hex> <phi1 access>|<phi2 access> BA=<BA-related sprite set>|<same for phi2> <flags>`.
-Access codes: `p<n>` sprite pointer (p-access), `s<n>.<0,1,2>` sprite data byte 0-2 (s-access), `r` refresh, `c` video-matrix c-access, `g` g-access, `i` idle, `-` none. `BA=C` means BA low for the badline c-fetch window (`BaFetch`), `(a,b,c)` means BA low for those sprites' DMA windows (`BaSpr*`). Flags are VICE's per-half-cycle housekeeping markers: `VC` = VCBASE->VC load (Bauer rule 2), `RC` = RC update/VCBASE reload check (rule 5), `MCBASE<-MC` = sprite MCBASE update (Bauer rule 7), `SprCrunch` = check sprite crunch (rule 7a), `SprDma` = check sprite DMA start (rule 2), `SprExp` = check Y-expansion flip-flop (rule 3), `SprDisp` = display on/off check (rule 4), `Brd*` = border flip-flop checks. A flag after `/` is attached to the phi2 row. Semantics relative to Bauer's "first phase of cycle N" wording were not verified: UNCONFIRMED; use Bauer's text for the rule and these tables for access/BA placement. Table x coordinates in the cycle where X wraps (cycle 14 starts at x=$004) agree with Bauer's X coordinate rows.
+Access codes: `p<n>` sprite pointer (p-access), `s<n>.<0,1,2>` sprite data byte 0-2 (s-access), `r` refresh, `c` video-matrix c-access, `g` g-access, `i` idle, `-` none. `BA=C` means BA low for the badline c-fetch window (`BaFetch`), `(a,b,c)` means BA low for those sprites' DMA windows (`BaSpr*`). Flags are VICE's per-half-cycle housekeeping markers: `VC` = VCBASE->VC load (Bauer rule 2), `RC` = RC update/VCBASE reload check (rule 5), `MCBASE<-MC` = sprite MCBASE update (Bauer rule 7), `SprCrunch` = check sprite crunch (rule 7a), `SprDma` = check sprite DMA start (rule 2), `SprExp` = check Y-expansion flip-flop (rule 3), `SprDisp` = display on/off check (rule 4), `Brd*` = border flip-flop checks. A flag after `/` is attached to the phi2 row. The half-cycle row VICE gives each flag is in "The re-read at VICE's tag 3.10.0", and [the VIC-II's design](../designs/vic-ii.md), section 5, says how each is applied. Table x coordinates in the cycle where X wraps (cycle 14 starts at x=$004) agree with Bauer's X coordinate rows.
 
 ```
 == 6569 (PAL, 63 cycles)
@@ -137,8 +137,66 @@ Access codes: `p<n>` sprite pointer (p-access), `s<n>.<0,1,2>` sprite data byte 
 
 (Cycles 19-54 are identical in all three tables: `g|c`, x increments by 8 per cycle from $02c; BA=C|C. In the 6567R8 table cycle numbering shifts because sprite 3's p-access is the last cycle (65) of the previous line.)
 
+## The re-read at VICE's tag 3.10.0
+
+Read 2026-12-08 at tag `3.10.0`, commit `4d283a2e7dd59b7e378524878e81ecc7826b700c` ([vice.md](vice.md)), from
+`https://raw.githubusercontent.com/VICE-Team/svn-mirror/4d283a2e7dd59b7e378524878e81ecc7826b700c/vice/src/viciisc/<file>`.
+Line numbers are of the files at that tag. SHA-256: `vicii-chip-model.c`
+`95ea3ef61e59a1c850ff516c1a827ae849521dce3199307586e061af97db639d`, `vicii-cycle.c`
+`561876187fde8bfe8636e64593543aa77a5e0855ebbd9fe56d9da4fa6eb564ba`, `vicii-mem.c`
+`f8e2bdd30fbe8abf60a7e77647723f4615834e5b414f2695698ed28b31857edf`, `vicii-irq.c`
+`527433a575005fc89a4f6fce9c9c0681db95b65468de8bd9929f8f5a66a38d39`. Also read: `vicii-fetch.c`, `vicii.c`,
+`vicii-phi1.c`, `viciitypes.h`, `vicii-chip-model.h`. Each file's header says "either version 2 of the License,
+or (at your option) any later version".
+
+- **The tables equal the lookup.** `cycle_tab_pal` (lines 111 to 238), `cycle_tab_ntsc` (272 to 403) and
+  `cycle_tab_ntsc_old` (437 to 566) were parsed and compared with the three arrays of
+  `packages/core/src/lookups/vic-cycles.ts`, field by field: the X coordinate of the first-phase row, the access
+  of each phase, BA of both half-cycles, and the flags of both half-cycles as `marks`. All 63, 65 and 64 rows
+  are identical. The 6567R8's X of `$184` in both cycle 62 and cycle 63 is the file's own (lines 396 to 397).
+- **The flags** (lines 86 to 97) and the lookup's marks: `UpdateVc` is `VC`, `ChkSprCrunch` `SprCrunch`,
+  `UpdateMcBase` `MCBASE<-MC`, `ChkBrdL1`, `ChkBrdL0`, `ChkBrdR0` and `ChkBrdR1` the four `Brd` marks, `ChkSprDma`
+  `SprDma`, `ChkSprExp` `SprExp`, `ChkSprDisp` `SprDisp`, `UpdateRc` `RC`.
+- **The half-cycle row of each flag in the 6569's table:** `UpdateVc` on `Phi2(14)`, `ChkSprCrunch` on
+  `Phi2(15)`, `UpdateMcBase` on `Phi2(16)`, `ChkBrdL1` on `Phi2(17)`, `ChkBrdL0` on `Phi2(18)`, `ChkSprDma` on
+  `Phi1(55)` and `Phi1(56)`, `ChkBrdR0 | ChkSprExp` on `Phi2(56)`, `ChkBrdR1` on `Phi2(57)`, `ChkSprDisp` on
+  `Phi1(58)`, `UpdateRc` on `Phi2(58)`.
+- **One entry per cycle.** `vicii_chip_model_set` (lines 579 to 811) merges the two rows of a cycle:
+  `unsigned int f = flags_phi[0] | flags_phi[1];` (line 731), so the row of a flag is not kept. BA is the
+  first-phase row's (lines 735 to 736).
+- **`vicii_cycle()`** (`vicii-cycle.c` line 374) is called once per cycle and applies every flag of the cycle in
+  that call, in this order: the second-phase sprite fetch of the cycle before (line 383, "perform phi2 fetch after
+  the cpu has executed"); the first-phase fetch, `vicii.last_read_phi1 = cycle_phi1_fetch(...)` (line 402); the
+  end and start of a line in cycle 1 and the counter (lines 447 to 460); the raster compare (464 to 474); the
+  sprite flags (492 to 511); the bad line check (523 to 531); `UpdateVc` (543) and `UpdateRc` (553); BA (572 to
+  592); the matrix fetch (594 to 602). The sprite crunch is tested in the `$D017` write (`vicii-mem.c` line 198).
+- **The raster counter.** In cycle 1 `raster_line++`, except after the last line, where `start_of_frame` is set
+  and `vicii_cycle_start_of_frame()` (line 202) sets `raster_line = 0` and `refresh_counter = 0xff` in cycle 2.
+  The compare: `if (raster_line == raster_irq_line) { if (!raster_irq_triggered) { vicii_irq_raster_trigger();
+raster_irq_triggered = 1; } } else raster_irq_triggered = 0;`, in every call.
+- **The bad line.** `check_badline()` (line 51) sets `bad_line` to whether `(raster_line & 7) == ysmooth`, in
+  every call while `allow_bad_lines` is set. `allow_bad_lines` becomes the DEN bit in any call on line `$30`
+  while it is 0, and once more in cycle 1 of the line after `$30` (line 228 on), and is cleared at the start of
+  the frame and after line `$f7`.
+- **BA and the three cycles** (lines 572 to 592): `ba_low` is set when `bad_line` and the cycle's `BaFetch`, or
+  a sprite's DMA and its BA bit. "If ba_low transitioning from non-active to active, always count 3 cycles before
+  allowing any Phi2 accesses": `prefetch_cycles` is `3 + 1` while BA is high and counts down by one in each
+  call with BA low, so it is 0 from the fourth consecutive cycle of BA low. While it is not 0, the matrix fetch
+  stores `0xff` and `ram_base_phi2[reg_pc] & 0xf` (`vicii-fetch.c` lines 194 to 196).
+- **The first-phase byte.** `uint8_t vicii_read_phi1(void) { return vicii.last_read_phi1; }` (`vicii-phi1.c` lines
+  34 to 37). The fetches: refresh `fetch_phi1(0x3f00 + vicii.refresh_counter--)` (`vicii-fetch.c` line 203), idle
+  `fetch_phi1(0x3fff)` (line 208), the sprite pointer (line 275), and `vicii_fetch_sprite_dma_1` (line 282), which
+  returns the idle fetch while the sprite's DMA is off.
+- **Register writes** (`vicii-mem.c`). `$D011` (line 145) and `$D012` (line 158) store the value and the compare
+  line, `regs[0x12] | (regs[0x11] & 0x80) << 1`, and compare nothing: the next `vicii_cycle()` does. `$D019` (line
+  227): `irq_status &= ~((value & 0xf) | 0x80); vicii_irq_set_line();`. `$D01A` (line 235): `regs[0x1a] = value &
+0xf; vicii_irq_set_line();`. `vicii_irq_set_line()` (`vicii-irq.c` lines 36 to 44) asserts or releases the CPU's
+  IRQ at once. Reads: `$D011` and `$D012` give `raster_line`; `$D019` gives `irq_status | 0x70`.
+- **Power-up and reset** (`vicii.c`). `vicii_powerup()` (line 330) clears the registers, `irq_status`, the compare
+  line and `allow_bad_lines`, and calls `vicii_reset()`. `vicii_reset()` (line 286, "Reset the VIC-II chip") sets `raster_line = 0`, `raster_cycle = 6`, `raster_irq_triggered = 0` and `regs[0x1a] = 0`.
+
 ## Open items
 
-- Verify VICE table semantics against Bauer cycle rules; verify NTSC R56A vs R8 sprite offsets with test programs (VICE `testprogs/VICII`).
+- Verify NTSC R56A vs R8 sprite offsets with test programs (VICE `testprogs/VICII`).
 - Luminance/colour numeric tables per revision: UNCONFIRMED.
 - Which behaviours differ between 6569R3/R4/R5: UNCONFIRMED.

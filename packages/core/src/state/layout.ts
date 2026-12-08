@@ -1,13 +1,14 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The state layout: the block header, the scheduler's slots, the offsets of the `CLK ` and `CPU ` blocks and a
+// The state layout: the block header, the scheduler's slots, the offsets of the `CLK `, `CPU ` and `VIC ` blocks and a
 // sketched size for every other block.
 //
 // Sources: docs/designs/emulator-design.md section 4.5 (the block header, the FourCCs, the order of the blocks),
-// section 3 (the slots), docs/designs/cpu.md section 3 (the `CPU ` block) and ADR-1007 (each chip keeps its state in
-// one block at offsets from this file). A FourCC constant is its four ASCII characters with the first in the most
-// significant byte. A layout change raises the block's version in the same change.
+// section 3 (the slots), docs/designs/cpu.md section 3 (the `CPU ` block), docs/designs/vic-ii.md section 3 (the
+// `VIC ` block) and ADR-1007 (each chip keeps its state in one block at offsets from this file). A FourCC constant is
+// its four ASCII characters with the first in the most significant byte. A layout change raises the block's version in
+// the same change.
 
 // The block header, 16 bytes at the start of every block.
 export const BLOCK_FOURCC = 0; // Uint32
@@ -70,6 +71,24 @@ export const CPU_JAMMED = 42;
 export const CPU_KIND = 43;
 export const CPU_DATA = 44;
 
+// The `VIC ` block, layout version 1 (docs/designs/vic-ii.md section 3).
+export const VIC_FOURCC = 0x56494320;
+export const VIC_VERSION = 1;
+export const VIC_SIZE = 96;
+export const VIC_RASTER = 16; // Uint16
+export const VIC_LINE = 18; // Uint16
+export const VIC_REGS = 20; // Uint8 x 64
+export const VIC_LINE_CYCLE = 84; // Uint8
+export const VIC_IRR = 85;
+export const VIC_IMR = 86;
+export const VIC_RASTER_MATCH = 87;
+export const VIC_BAD_LINE = 88;
+export const VIC_DEN_SEEN = 89;
+export const VIC_BA_COUNT = 90;
+export const VIC_LAST_PHI1 = 91;
+export const VIC_REFRESH = 92;
+export const VIC_SPRITE_DMA = 93;
+
 // Sketched blocks: each size is an estimate that its chip's design document replaces (ADR-1007, consequences).
 
 // `MEM ` sketch: 16 header + 65,536 RAM + 1,024 colour RAM + 16 (design section 4.5).
@@ -80,10 +99,6 @@ export const MEM_SIZE_SKETCH = 66592;
 export const CIA1_FOURCC = 0x43494131;
 export const CIA2_FOURCC = 0x43494132;
 export const CIA_SIZE_SKETCH = 128;
-
-// `VIC ` sketch: 1,024 bytes, an estimate.
-export const VIC_FOURCC = 0x56494320;
-export const VIC_SIZE_SKETCH = 1024;
 
 // `SID ` sketch: 16 header + 3 SIDs x 32 + a write log of 4,096 entries x 8 bytes + 48 (design section 6).
 export const SID_FOURCC = 0x53494420;

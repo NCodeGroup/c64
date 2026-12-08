@@ -33,8 +33,9 @@ entry here, in the same pull request. The site's build writes `licenses.txt` fro
   GPL-2.0-or-later for its copy of reSID.
 - **Use:** the first source each chip is ported from, and the reference oracle the emulator's traces are compared
   with. The oracle is fetched and built by `tools/oracle/`; nothing of it is committed.
-- **Files from it:** no file of it is copied; `tools/oracle/patches/` holds the lines its one patch changes in two of
-  the core's CMake files, used under GPL-3.0-or-later
+- **Files from it:** `packages/core/src/vic/vic.ts`, whose logic is ported from `VICII.cpp`, `VICIICycles.cpp` and
+  `VICIIMemory.cpp` of `VCCore/Components/VICII/`, used under GPL-3.0-or-later; `tools/oracle/patches/` holds the
+  lines its one patch changes in two of the core's CMake files, used under GPL-3.0-or-later
   ([ADR-1009](docs/decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md), item 2).
 
 ### VICE
@@ -50,7 +51,7 @@ entry here, in the same pull request. The site's build writes `licenses.txt` fro
   [docs/references/vice.md](docs/references/vice.md) also quotes it.
 - **Use:** the second source for a chip's behaviour; its `x64sc` as a second opinion by screenshot; the debug
   cartridge's contract; the tables its files and manual publish, re-expressed in `docs/lookups/`.
-- **Files from it:** none ported. `docs/lookups/vic-cycles.ts`, `docs/lookups/roms.ts`,
+- **Files from it:** none ported. `packages/core/src/lookups/vic-cycles.ts`, `docs/lookups/roms.ts`,
   `docs/lookups/cartridge-types.ts` and `docs/lookups/file-formats.ts` hold facts read from its sources and manual.
 
 The copyright notice in `vice/README` at that tag, in full:
