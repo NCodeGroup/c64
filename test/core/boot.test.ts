@@ -5,8 +5,6 @@
 // through the keyboard matrix reads back from screen RAM. Screen RAM is at $0400 and holds screen codes
 // (docs/references/c64-screen.md).
 
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { KEY_MATRIX, type MatrixKey } from '../../docs/lookups/keyboard.ts';
 import {
@@ -17,9 +15,9 @@ import {
   type RomSet,
 } from '../../packages/core/src/index.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
-import { ASSETS_FOLDER, readOpenRoms } from '../../tools/roms.mjs';
+import { readOpenRoms } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
-import { NEEDS_ROMS, requireRoms } from '../roms.ts';
+import { NEEDS_ROMS, OPEN_ROMS_FETCHED, requireRoms } from '../roms.ts';
 
 const CYCLES_PER_FRAME = 312 * 63; // the 6569's lines times its cycles per line (docs/lookups/vic-cycles.ts)
 const SCREEN = 0x0400; // screen RAM at power-on (c64-screen.md)
@@ -89,8 +87,6 @@ function machineOn(roms: RomSet): C64Machine {
   m.powerOn();
   return m;
 }
-
-const OPEN_ROMS_FETCHED = existsSync(join(ASSETS_FOLDER, 'roms', 'open-roms', 'kernal_generic.rom'));
 
 describe('the machine boots headless', () => {
   it(`boots Commodore's ROMs to READY. ${NEEDS_ROMS}`, { timeout: TIMEOUT }, (context) => {

@@ -6,10 +6,15 @@
 // unset the test is skipped with a message, unless ROMS_REQUIRED is 1, which fails it. Before the test runs, each
 // image is named by its dump's part number, or by its SHA-1 when the table of known dumps lacks it.
 
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import type { TestContext } from 'vitest';
 import type { RomDump } from '../docs/lookups/roms.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
-import { describeRom, ROMS_UNSET, readRomFolder, romFolder } from '../tools/roms.mjs';
+import { ASSETS_FOLDER, describeRom, ROMS_UNSET, readRomFolder, romFolder } from '../tools/roms.mjs';
+
+/** True where tools/fetch-assets.mjs has fetched the Open ROMs. */
+export const OPEN_ROMS_FETCHED: boolean = existsSync(join(ASSETS_FOLDER, 'roms', 'open-roms', 'kernal_generic.rom'));
 
 /** The words in the name of every test that needs Commodore's ROMs. */
 export const NEEDS_ROMS = '(needs C64_ROMS)';
