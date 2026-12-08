@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "scope": "cpu",
+  "ram": { "pattern": "blocks", "period": 128, "first": 0, "second": 255 },
+  "columns": ["bus", "cpu"],
+  "inject": [
+    { "cycle": 0, "address": 0, "bytes": [88, 234, 234, 76, 1, 0] },
+    { "cycle": 0, "address": 16, "bytes": [232, 64] },
+    { "cycle": 0, "address": 65530, "bytes": [16, 0, 0, 0, 1, 0] }
+  ],
+  "events": [
+    { "cycle": 12, "type": "nmi", "asserted": true },
+    { "cycle": 14, "type": "nmi", "asserted": false },
+    { "cycle": 40, "type": "irq", "asserted": true }
+  ],
+  "stop": { "cycles": 200, "pcLoop": true }
+}
