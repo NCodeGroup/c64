@@ -53,6 +53,9 @@ describe('golden traces', () => {
       `#ncode-c64-trace {"v":1,"scope":"cpu","producer":"ncode-c64 ${CORE_VERSION}","columns":["bus","cpu"],"start":"${hash}"}`,
     );
     expect(lines).toEqual(golden('pcloop-irq.golden.txt'));
+  });
+
+  it('stops the start state pcloop-irq by pcLoop at cycle 49', () => {
     const load = (p: string): Uint8Array => new Uint8Array(readFileSync(resolve(TRACE, p)));
     const start = parseStartState(readFileSync(resolve(TRACE, 'pcloop-irq.start.json'), 'utf8'), load);
     const machine = new CpuMachine(start);
