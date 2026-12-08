@@ -33,6 +33,9 @@ const PATCH = [
   '',
 ].join('\n');
 
+// The same patch against a line the file doesn't have.
+const STALE_PATCH = PATCH.replace('-flags -Wall -Werror', '-flags -O2');
+
 function sha256(bytes: Buffer | string) {
   return createHash('sha256').update(bytes).digest('hex');
 }
@@ -48,9 +51,9 @@ function git(cwd: string, ...args: string[]) {
 
 let commit = '';
 
-function writeLock(folder: string, fields: Record<string, unknown>) {
+function writeLock(folder: string, fields: Record<string, unknown>, patch = PATCH) {
   mkdirSync(join(folder, 'patches'), { recursive: true });
-  writeFileSync(join(folder, 'patches', '0001-test.patch'), PATCH);
+  writeFileSync(join(folder, 'patches', '0001-test.patch'), patch);
   const lock = join(folder, 'oracle.lock.json');
   writeFileSync(lock, JSON.stringify(fields));
   return lock;
@@ -64,6 +67,15 @@ function run(lock: string, ...extra: string[]) {
       encoding: 'utf8',
     },
   );
+}
+
+// The environment with an empty PATH, so that git and cmake can't be started.
+function noPath(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [name, value] of Object.entries(process.env)) {
+    if (name.toUpperCase() !== 'PATH') env[name] = value;
+  }
+  return { ...env, PATH: '' };
 }
 
 let goodLock = '';
@@ -155,5 +167,41 @@ describe('tools/oracle/fetch.mjs', () => {
     const result = spawnSync(process.execPath, [SCRIPT, '--bogus'], { encoding: 'utf8' });
     expect(result.status).toBe(2);
     expect(result.stdout).toBe('');
+  });
+
+  it('exits 1 and names the patch when a patch does not apply', () => {
+    const lock = writeLock(join(dir, 'stale-lock'), JSON.parse(readFileSync(goodLock, 'utf8')), STALE_PATCH);
+    const result = run(lock);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('applying 0001-test.patch failed');
+  });
+
+  it('exits 3 when git is missing', () => {
+    const result = spawnSync(process.execPath, [SCRIPT, '--lock', goodLock, '--cache', join(dir, 'no-git-cache')], {
+      encoding: 'utf8',
+      env: noPath(),
+    });
+    expect(result.status).toBe(3);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('git is missing');
+  });
+
+  it('exits 0 without starting git when the stamp matches a built runner', () => {
+    const stamped = join(dir, 'stamped-cache');
+    mkdirSync(join(stamped, 'build', 'bin'), { recursive: true });
+    writeFileSync(join(stamped, 'build', 'bin', process.platform === 'win32' ? 'oracle.exe' : 'oracle'), '');
+    // fetch.mjs's fingerprint: the lock, then each patch's name, a NUL and its bytes; the lock's folder has no src/.
+    const hash = createHash('sha256').update(readFileSync(goodLock));
+    hash.update('0001-test.patch\0');
+    hash.update(readFileSync(join(lockDir, 'patches', '0001-test.patch')));
+    writeFileSync(join(stamped, 'stamp.json'), JSON.stringify({ fingerprint: hash.digest('hex'), commit }));
+    const result = spawnSync(process.execPath, [SCRIPT, '--lock', goodLock, '--cache', stamped], {
+      encoding: 'utf8',
+      env: noPath(),
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('oracle: up to date');
   });
 });
