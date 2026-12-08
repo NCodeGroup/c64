@@ -11,13 +11,35 @@ export function byteAt(address: number): number {
   return (address ^ (address >> 8)) & 0xff;
 }
 
+/** The colour every colour RAM address holds in the tests' memory. */
+export function colorAt(address: number): number {
+  return (address ^ 0x05) & 0x0f;
+}
+
+/** The low four bits of the byte at the CPU's program counter in the tests' memory. */
+export const OPCODE_NIBBLE = 0x0a;
+
 export class FakeVicMemory implements VicMemory {
   /** Every address read, in order. */
   readonly addresses: number[] = [];
+  /** Every colour RAM address read, in order. */
+  readonly colorAddresses: number[] = [];
+  /** How many times the opcode's nibble was read. */
+  opcodeReads = 0;
 
   vicRead(address: number): number {
     this.addresses.push(address);
     return byteAt(address);
+  }
+
+  vicColor(address: number): number {
+    this.colorAddresses.push(address);
+    return colorAt(address);
+  }
+
+  opcodeNibble(): number {
+    this.opcodeReads++;
+    return OPCODE_NIBBLE;
   }
 }
 

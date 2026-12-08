@@ -35,17 +35,24 @@ const cpuFields: readonly Field[] = [
 const vicFields: readonly Field[] = [
   ['VIC_RASTER', L.VIC_RASTER, 16, 2],
   ['VIC_LINE', L.VIC_LINE, 18, 2],
-  ['VIC_REGS', L.VIC_REGS, 20, 64, 1],
-  ['VIC_LINE_CYCLE', L.VIC_LINE_CYCLE, 84, 1],
-  ['VIC_IRR', L.VIC_IRR, 85, 1],
-  ['VIC_IMR', L.VIC_IMR, 86, 1],
-  ['VIC_RASTER_MATCH', L.VIC_RASTER_MATCH, 87, 1],
-  ['VIC_BAD_LINE', L.VIC_BAD_LINE, 88, 1],
-  ['VIC_DEN_SEEN', L.VIC_DEN_SEEN, 89, 1],
-  ['VIC_BA_COUNT', L.VIC_BA_COUNT, 90, 1],
-  ['VIC_LAST_PHI1', L.VIC_LAST_PHI1, 91, 1],
-  ['VIC_REFRESH', L.VIC_REFRESH, 92, 1],
-  ['VIC_SPRITE_DMA', L.VIC_SPRITE_DMA, 93, 1],
+  ['VIC_VC', L.VIC_VC, 20, 2],
+  ['VIC_VC_BASE', L.VIC_VC_BASE, 22, 2],
+  ['VIC_REGS', L.VIC_REGS, 24, 64, 1],
+  ['VIC_LINE_CYCLE', L.VIC_LINE_CYCLE, 88, 1],
+  ['VIC_IRR', L.VIC_IRR, 89, 1],
+  ['VIC_IMR', L.VIC_IMR, 90, 1],
+  ['VIC_RASTER_MATCH', L.VIC_RASTER_MATCH, 91, 1],
+  ['VIC_BAD_LINE', L.VIC_BAD_LINE, 92, 1],
+  ['VIC_DEN_SEEN', L.VIC_DEN_SEEN, 93, 1],
+  ['VIC_BA_COUNT', L.VIC_BA_COUNT, 94, 1],
+  ['VIC_LAST_PHI1', L.VIC_LAST_PHI1, 95, 1],
+  ['VIC_REFRESH', L.VIC_REFRESH, 96, 1],
+  ['VIC_SPRITE_DMA', L.VIC_SPRITE_DMA, 97, 1],
+  ['VIC_RC', L.VIC_RC, 98, 1],
+  ['VIC_VMLI', L.VIC_VMLI, 99, 1],
+  ['VIC_DISPLAY_STATE', L.VIC_DISPLAY_STATE, 100, 1],
+  ['VIC_MATRIX', L.VIC_MATRIX, 101, 40, 1],
+  ['VIC_COLOR_LINE', L.VIC_COLOR_LINE, 141, 40, 1],
 ];
 
 const memFields: readonly Field[] = [
@@ -192,10 +199,12 @@ describe('the state layout', () => {
   });
 
   it('lays out the VIC block as vic-ii.md section 3 does', () => {
-    expect(L.VIC_SIZE).toBe(96);
+    expect(L.VIC_SIZE).toBe(184);
     expect(L.VIC_SIZE % 8).toBe(0);
-    expect(L.VIC_VERSION).toBe(1);
+    expect(L.VIC_VERSION).toBe(2);
     expect(L.VIC_REGS + 64).toBe(L.VIC_LINE_CYCLE);
+    expect(L.VIC_MATRIX_SIZE).toBe(40);
+    expect(L.VIC_MATRIX + L.VIC_MATRIX_SIZE).toBe(L.VIC_COLOR_LINE);
     checkTable(vicFields, L.VIC_SIZE);
   });
 

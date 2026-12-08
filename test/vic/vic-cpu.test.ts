@@ -23,6 +23,7 @@ import {
 
 class TestMachine implements Bus, VicMemory {
   readonly ram = new Uint8Array(0x10000);
+  readonly colorRam = new Uint8Array(0x400);
   readonly lines = new LineState();
   readonly vic: Vic;
   readonly cpu: Cpu6510;
@@ -49,6 +50,14 @@ class TestMachine implements Bus, VicMemory {
 
   vicRead(address: number): number {
     return this.ram[address & 0x3fff]!;
+  }
+
+  vicColor(address: number): number {
+    return this.colorRam[address & 0x3ff]! & 0x0f;
+  }
+
+  opcodeNibble(): number {
+    return this.ram[this.cpu.pc & 0xffff]! & 0x0f;
   }
 
   /** The loop's order: the VIC-II, then the CPU. */

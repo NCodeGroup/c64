@@ -72,23 +72,31 @@ export const CPU_JAMMED = 42;
 export const CPU_KIND = 43;
 export const CPU_DATA = 44;
 
-// The `VIC ` block, layout version 1 (docs/designs/vic-ii.md section 3).
+// The `VIC ` block, layout version 2 (docs/designs/vic-ii.md section 3).
 export const VIC_FOURCC = 0x56494320;
-export const VIC_VERSION = 1;
-export const VIC_SIZE = 96;
+export const VIC_VERSION = 2;
+export const VIC_SIZE = 184;
 export const VIC_RASTER = 16; // Uint16
 export const VIC_LINE = 18; // Uint16
-export const VIC_REGS = 20; // Uint8 x 64
-export const VIC_LINE_CYCLE = 84; // Uint8
-export const VIC_IRR = 85;
-export const VIC_IMR = 86;
-export const VIC_RASTER_MATCH = 87;
-export const VIC_BAD_LINE = 88;
-export const VIC_DEN_SEEN = 89;
-export const VIC_BA_COUNT = 90;
-export const VIC_LAST_PHI1 = 91;
-export const VIC_REFRESH = 92;
-export const VIC_SPRITE_DMA = 93;
+export const VIC_VC = 20; // Uint16
+export const VIC_VC_BASE = 22; // Uint16
+export const VIC_REGS = 24; // Uint8 x 64
+export const VIC_LINE_CYCLE = 88; // Uint8
+export const VIC_IRR = 89;
+export const VIC_IMR = 90;
+export const VIC_RASTER_MATCH = 91;
+export const VIC_BAD_LINE = 92;
+export const VIC_DEN_SEEN = 93;
+export const VIC_BA_COUNT = 94;
+export const VIC_LAST_PHI1 = 95;
+export const VIC_REFRESH = 96;
+export const VIC_SPRITE_DMA = 97;
+export const VIC_RC = 98;
+export const VIC_VMLI = 99;
+export const VIC_DISPLAY_STATE = 100;
+export const VIC_MATRIX = 101; // Uint8 x 40: the video matrix line
+export const VIC_COLOR_LINE = 141; // Uint8 x 40: the colour line
+export const VIC_MATRIX_SIZE = 40;
 
 // The `MEM ` block, layout version 1 (docs/designs/cpu.md section 8): RAM, colour RAM, the processor port, the
 // cartridge port's GAME and EXROM lines and the VIC-II's bank bits.

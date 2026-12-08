@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The C64's bus: RAM, colour RAM, the ROM images, the PLA's banking, the processor port at $00 and $01, the I/O area,
-// open addresses and the VIC-II's 16 KB view, as docs/designs/cpu.md section 8 describes. Its logic is ported from
-// VCCore/Components/Memory/Memory.cpp, VCCore/Components/CPU/CPU.cpp and VCCore/Components/VICII/VICIIMemory.cpp of
-// VirtualC64 v6.2, commit 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a, as docs/references/virtualc64-memory.md quotes
-// them.
+// open addresses, the VIC-II's 16 KB view and its colour reads, as docs/designs/cpu.md section 8 and
+// docs/designs/vic-ii.md section 14 describe. Its logic is ported from VCCore/Components/Memory/Memory.cpp,
+// VCCore/Components/CPU/CPU.cpp, VCCore/Components/VICII/VICIIMemory.cpp and VCCore/Components/VICII/VICIICycles.cpp
+// of VirtualC64 v6.2, commit 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a, as docs/references/virtualc64-memory.md and
+// docs/references/virtualc64-vicii.md quote them.
 //
 // VirtualC64: Copyright (C) Dirk W. Hoffmann. www.dirkwhoffmann.de
 // Those files are dual-licensed, GPL-3.0-or-later OR MPL-2.0, and are used under GPL-3.0-or-later (ADR-1009).
@@ -45,6 +46,11 @@ import {
   MT_ROMH,
   MT_ROML,
 } from './bank-map.ts';
+
+/** What the bus reads of the CPU: its program counter, for the c-access the VIC-II makes before it holds the bus. */
+export interface ProgramCounter {
+  readonly pc: number;
+}
 
 /** The power-on RAM patterns of VirtualC64's `eraseWithPattern`; `'vice'` is its default (virtualc64-memory.md). */
 export type RamPattern = 'vice' | 'ccs' | 'zeroes' | 'ones';
@@ -100,6 +106,7 @@ export class C64Bus implements Bus, VicMemory {
   private readonly u8: Uint8Array;
   private vic!: Vic;
   private cia1!: Cia;
+  private cpu: ProgramCounter | undefined;
   private mapBase = 0; // the configuration's number times 16: its row of BANK_MAP
   private ultimax = 0; // 1 when EXROM is high and GAME low
   private vicBase = 0; // the VIC-II's bank times 16 KB
@@ -118,6 +125,13 @@ export class C64Bus implements Bus, VicMemory {
   /** Gives the bus the VIC-II whose registers fill `$D000-$D3FF` and whose `lastPhi1` is the open bus. */
   attachVic(vic: Vic): void {
     this.vic = vic;
+  }
+
+  /**
+   * Gives the bus the CPU whose program counter `opcodeNibble` reads. The machine assembly calls it next to attachVic.
+   */
+  attachCpu(cpu: ProgramCounter): void {
+    this.cpu = cpu;
   }
 
   /** Gives the bus CIA 1, whose registers fill `$DC00-$DCFF`. */
@@ -253,6 +267,17 @@ export class C64Bus implements Bus, VicMemory {
     const a = this.vicBase | (address & VIC_ADDRESS);
     if (this.ultimax !== 0) return (a & 0x3000) === 0x3000 ? NO_CARTRIDGE : this.ram[a]!;
     return (a & 0x7000) === 0x1000 ? this.rom[CHARGEN_BASE | (a & 0x0fff)]! : this.ram[a]!;
+  }
+
+  /** The colour RAM's four bits at a 10-bit VIC-II address, in every bank (Bauer 2.4; VICIICycles.cpp cAccess). */
+  vicColor(address: number): number {
+    return this.colorRam[address & COLOR_RAM_ADDRESS]! & COLOR_BITS;
+  }
+
+  /** The low four bits of RAM at the CPU's program counter, under any ROM (Q7; VICIICycles.cpp cAccess). */
+  opcodeNibble(): number {
+    if (this.cpu === undefined) throw new Error('C64Bus.opcodeNibble needs the CPU: call attachCpu first');
+    return this.ram[this.cpu.pc & 0xffff]! & COLOR_BITS;
   }
 
   /** Writes the numeric fields into the block, at a cycle boundary. RAM and colour RAM are views on it. */

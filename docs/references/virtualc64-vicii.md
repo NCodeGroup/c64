@@ -79,6 +79,31 @@ processDelayedActions();`. The byte of each first-phase access is stored in `dat
   `rAccess`, `iAccess`, `gAccess`, `pAccess` and the middle sprite access; `dataBusPhi2` (line 690) holds the second-phase byte
   and is `0xFF` between cycles. How the CPU's open-bus read reaches `dataBusPhi1` is in `Memory.cpp`, not read.
 
+## The display unit, `VICIICycles.cpp`, `VICII.cpp` and `VICIIMemory.cpp`
+
+Read 2026-12-08 at the same pin, for phase 2 of [vic-ii.md](../designs/vic-ii.md).
+
+- `cAccess` (line 916), with the bus held: `videoMatrix[vmli] = memAccess(VM13VM12VM11VM10() << 6 | vc)` and
+  `colorLine[vmli] = mem.colorRam[vc] & 0x0F` (lines 922 to 926). `cycle15` to `cycle54` call it after
+  `BA_LINE(badLine)` as `if (badLine) cAccess()` (lines 421 to 424 and 516 to 519).
+- `gAccessAddr(bmm, ecm)` (line 1051): `CB13() << 10 | vc << 3 | rc` with BMM, else
+  `CB13CB12CB11() << 10 | videoMatrix[vmli] << 3 | rc`, then `addr &= 0xF9FF` with ECM (lines 1059 to 1070).
+  `CB13()` is `memSelect & 0x08`, `CB13CB12CB11()` is `memSelect & 0x0E` and `VM13VM12VM11VM10()` is
+  `memSelect & 0xF0` (`VICII.h` lines 1323 to 1329). A write to `$D018` sets `memSelect` and returns before the
+  register pipeline (`VICIIMemory.cpp` lines 552 to 555).
+- `gAccessAddr65x` (line 1024), the 6569's: `gAccessAddr(oldBmm | newBmm, newEcm)`, with `newBmm` and `newEcm` from
+  `reg.current.ctrl1` and `oldBmm` from `reg.delayed.ctrl1`; when BMM has changed and the new address is in the
+  character ROM and the old one is not, the address is `(newAddr & 0x3F00) | (oldAddr & 0x00FF)`, "seen in VICE",
+  with the test case `VICII/split-tests/modesplit.prg` (lines 1026 to 1047). Every register write except `$D012`,
+  `$D013`, `$D014`, `$D018`, `$D019`, `$D01A`, `$D01E` and `$D01F` sets `VICUpdateRegisters` (`VICIIMemory.cpp`
+  line 615), and `processDelayedActions()` copies `reg.current` to `reg.delayed` at the end of the next cycle
+  function (`VICII.cpp` lines 760 to 761), so the two BMM bits differ only in the cycle after a write that changes
+  BMM.
+- The display state: a bad line at the start of a line (`VICII.cpp` line 814) or after a `$D011` write
+  (`VICIIMemory.cpp` lines 506 to 508) sets `VICSetDisplayState`, and `processDelayedActions()` does
+  `displayState |= badLine` (`VICII.cpp` lines 757 to 759) at the end of the cycle function, after its g-access. A
+  write in cycle `c` lands after the function of `c`, so its bad line gives display state from the end of `c + 1`.
+
 ## Raster counter, compare and IRQ, `VICII.cpp`
 
 - `yCounter` is a `u32` (`VICII.h` line 398). `beginScanline()` (line 786), called from `cycle1` (line 39): `if
