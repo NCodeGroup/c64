@@ -59,3 +59,18 @@ export {
   STOP_FRAME,
   STOP_JAM,
 } from './machine.ts';
+export {
+  Input,
+  INPUT_JOY1,
+  INPUT_JOY2,
+  INPUT_KEYS_HI,
+  INPUT_KEYS_LO,
+  INPUT_PEN,
+  INPUT_POT1,
+  INPUT_POT2,
+  INPUT_SEQ,
+  INPUT_SPECIAL,
+  JOY_LINES,
+  SPECIAL_RESTORE,
+  SPECIAL_SHIFT_LOCK,
+} from './input/input.ts';

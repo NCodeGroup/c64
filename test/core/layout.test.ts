@@ -228,11 +228,18 @@ describe('the state layout', () => {
     checkTable(ciaFields, L.CIA_SIZE);
   });
 
+  it('lays out the INP block as section 4.3 of the design does', () => {
+    expect(L.INP_SIZE).toBe(80);
+    expect(L.INP_VERSION).toBe(1);
+    expect(L.INP_WORD_COUNT).toBe(16);
+    checkTable([['INP_WORDS', L.INP_WORDS, 16, 4 * L.INP_WORD_COUNT, 4]], L.INP_SIZE);
+    expect(L.INP_WORDS + 4 * L.INP_WORD_COUNT).toBe(L.INP_SIZE);
+  });
+
   it('sketches the sizes of the other blocks in multiples of 8', () => {
     const sizes: ReadonlyArray<readonly [number, number]> = [
       [L.SID_SIZE_SKETCH, 32928],
       [L.SIDW_SIZE_SKETCH, 1048576],
-      [L.INP_SIZE_SKETCH, 80],
       [L.DRV_SIZE_SKETCH, 2304],
       [L.DSK_SIZE_SKETCH, 666320],
       [L.TAPE_SIZE_SKETCH, 64],

@@ -12,9 +12,16 @@ import {
   CPU_SIZE,
   createBlock,
   FlatBus,
+  INP_WORD_COUNT,
+  INPUT_KEYS_LO,
+  INPUT_SPECIAL,
+  Input,
   LineState,
+  NMI_RESTORE,
   SLOT_COUNT,
   SLOT_INJECT,
+  SLOT_INPUT_LATCH,
+  SPECIAL_RESTORE,
   STOP_AUDIO,
   STOP_BREAKPOINT,
   STOP_BUDGET,
@@ -122,6 +129,37 @@ describe('C64Machine', () => {
     m.reset();
     expect(m.cycle).toBe(7);
     expect(m.clock.due[2]).toBe(50);
+  });
+
+  it('latches the input block at the next cycle and holds RESTORE on bit 1 of the NMI line', () => {
+    const m = new C64Machine();
+    m.run(3);
+    const words = new Int32Array(INP_WORD_COUNT);
+    words[INPUT_KEYS_LO] = 0x20;
+    words[INPUT_SPECIAL] = SPECIAL_RESTORE;
+    m.setInput(words);
+    expect(m.clock.due[SLOT_INPUT_LATCH]).toBe(3);
+    expect(m.clock.lines.nmiLine).toBe(0);
+    m.run(1);
+    expect(m.input.words[INPUT_KEYS_LO]).toBe(0x20);
+    expect(m.clock.lines.nmiLine).toBe(NMI_RESTORE);
+    m.setInput(new Int32Array(INP_WORD_COUNT));
+    m.run(1);
+    expect(m.clock.lines.nmiLine).toBe(0);
+    expect(m.cycle).toBe(5);
+  });
+
+  it('powers on with no input latched', () => {
+    const m = new C64Machine();
+    const words = new Int32Array(INP_WORD_COUNT);
+    words[INPUT_KEYS_LO] = 0x20;
+    words[INPUT_SPECIAL] = SPECIAL_RESTORE;
+    m.setInput(words);
+    m.run(1);
+    m.powerOn();
+    expect([...m.input.words]).toEqual(new Array(INP_WORD_COUNT).fill(0));
+    expect(m.clock.lines.nmiLine).toBe(0);
+    expect(m.input).toBeInstanceOf(Input);
   });
 
   it('has the six stop bits', () => {
