@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { REQUIRE_TEST_DATA, TEST_DATA } from '../cpu/harte-runner.ts';
+import { C64_AT_THE_LIMITS, C64_REJECTS, c64StartText } from '../headless/c64-start-state-cases.ts';
 
 const EXE = fileURLToPath(
   new URL(`../../.cache/oracle/build/bin/oracle${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url),
@@ -115,6 +116,29 @@ describe.skipIf(!existsSync(EXE) && !REQUIRED)('the oracle runner', () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('start state: model: must be "6569"');
+  });
+
+  it.each(C64_REJECTS)(
+    "exits 1 with the core's message on a start state of scope c64: $message",
+    ({ overrides, message }) => {
+      const file = join(dir, 'reject.start.json');
+      writeFileSync(file, c64StartText(overrides));
+
+      const result = run(['--start', file]);
+
+      expect(result.status).toBe(1);
+      expect(result.stderr.split('\n')[0]?.trimEnd()).toBe(`oracle: start state: ${message}`);
+    },
+  );
+
+  it('accepts the start state of scope c64 at the limits', () => {
+    const file = join(dir, 'limits.start.json');
+    writeFileSync(file, c64StartText(C64_AT_THE_LIMITS));
+
+    const result = run(['--start', file]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain('oracle: stopped after stop.cycles');
   });
 
   it('exits 1 on a reset in a cycle where the VIC-II pulls BA', () => {
