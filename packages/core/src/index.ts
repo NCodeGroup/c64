@@ -8,6 +8,23 @@ export * from './state/layout.ts';
 export { checkBlock, createBlock, fourccName } from './state/block.ts';
 export type { Bus } from './cpu/bus.ts';
 export { FlatBus } from './cpu/bus.ts';
+export { Cpu6510 } from './cpu/cpu.ts';
+export {
+  FETCH,
+  KIND_FETCH,
+  KIND_HELD,
+  KIND_JAM,
+  KIND_READ,
+  KIND_WRITE,
+  LAST_CYCLE,
+  OP_IRQ,
+  OP_JAM_LOOP,
+  OP_NMI,
+  OP_RESET,
+  STATE_COUNT,
+  VALID_STEP,
+  WRITE_STEP,
+} from './cpu/cpu-states.ts';
 export {
   BA_EXPANSION,
   BA_VIC,

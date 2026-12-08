@@ -59,6 +59,21 @@ jobs:
         if: hashFiles('package.json') != ''
         run: |
           pnpm run build
+      # The test suites test/data.lock.json pins, cached by the lock's hash, checked file by file against its SHA-256
+      # hashes and never committed (docs/designs/emulator-design.md, section 11.4). A lock change keeps the files whose
+      # hashes still match and downloads the rest.
+      - name: Restore the test data
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/test-data
+          key: test-data-${{ hashFiles('test/data.lock.json') }}
+          restore-keys: test-data-
+      - name: Fetch the test data
+        run: |
+          node tools/fetch-test-data.mjs harte
+          if ($LASTEXITCODE) { exit 1 }
+          node tools/fetch-test-data.mjs dormann
+          if ($LASTEXITCODE) { exit 1 }
       - name: Test
         if: hashFiles('package.json') != ''
         run: |

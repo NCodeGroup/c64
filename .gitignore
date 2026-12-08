@@ -36,3 +36,6 @@ node_modules/
 dist/
 coverage/
 lcov.info
+
+# Test data that tools/fetch-test-data.mjs downloads; never committed (docs/designs/emulator-design.md, section 11.4)
+.cache/
