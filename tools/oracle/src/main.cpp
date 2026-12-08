@@ -1,8 +1,9 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The oracle's runner: VirtualC64's Peddle CPU behind the trace of docs/designs/emulator-design.md, sections 11.1 to
-// 11.3. The trace's first line is its header, which holds the SHA-256 of the start-state file.
+// The oracle's runner: VirtualC64's Peddle CPU (scope `cpu`) or its whole machine (scope `c64`) behind the trace of
+// docs/designs/emulator-design.md, sections 11.1 to 11.3. The trace's first line is its header, which holds the SHA-256
+// of the start-state file.
 // Usage: oracle --start <file.start.json> [--out <trace file>]
 // Exit code: 0 when the run reaches its stop, 1 when the start state is wrong or a file can't be read or written, 2 on
 // a usage error.
@@ -12,6 +13,8 @@
 #include "C64.h"
 #include "Peddle.h"
 
+#include "c64-scope.h"
+#include "c64-start-state.h"
 #include "cpu-scope.h"
 #include "sha256.h"
 #include "start-state.h"
@@ -94,11 +97,17 @@ int main(int argc, char **argv)
         return fail("cannot read " + startArg, 1);
     const std::string startHash = sha256Hex(startBytes);
 
-    StartState state;
+    const std::string startText(startBytes.begin(), startBytes.end());
+    const bool wholeMachine = startScope(startText) == "c64";
+    StartState state{};
+    C64StartState c64State{};
     try
     {
         const std::filesystem::path startPath = std::filesystem::u8path(startArg);
-        state = parseStartState(std::string(startBytes.begin(), startBytes.end()), startPath.parent_path());
+        if (wholeMachine)
+            c64State = parseC64StartState(startText, startPath.parent_path());
+        else
+            state = parseStartState(startText, startPath.parent_path());
     }
     catch (const std::exception &error)
     {
@@ -128,15 +137,34 @@ int main(int argc, char **argv)
 #endif
     std::setvbuf(out, nullptr, _IOFBF, 1 << 20);
 
-    std::fprintf(out,
-                 "#ncode-c64-trace {\"v\":1,\"scope\":\"cpu\",\"producer\":\"%s\",\"columns\":[\"bus\",\"cpu\"],"
-                 "\"start\":\"%s\"}\n",
-                 ORACLE_PRODUCER, startHash.c_str());
-
-    const bool looped = runCpuScope(state, out);
-    std::fprintf(stderr, looped ? "oracle: stopped by pcLoop\n" : "oracle: stopped after stop.cycles\n");
-
     int code = 0;
+    if (wholeMachine)
+    {
+        std::fprintf(out,
+                     "#ncode-c64-trace {\"v\":1,\"scope\":\"c64\",\"producer\":\"%s\",\"model\":\"6569\","
+                     "\"columns\":[\"bus\",\"cpu\",\"vic\",\"cia1\",\"cia2\",\"port\"],\"start\":\"%s\"}\n",
+                     ORACLE_PRODUCER, startHash.c_str());
+        try
+        {
+            runC64Scope(c64State, out);
+            std::fprintf(stderr, "oracle: stopped after stop.cycles\n");
+        }
+        catch (const std::exception &error)
+        {
+            code = fail(error.what(), 1);
+        }
+    }
+    else
+    {
+        std::fprintf(out,
+                     "#ncode-c64-trace {\"v\":1,\"scope\":\"cpu\",\"producer\":\"%s\",\"columns\":[\"bus\",\"cpu\"],"
+                     "\"start\":\"%s\"}\n",
+                     ORACLE_PRODUCER, startHash.c_str());
+
+        const bool looped = runCpuScope(state, out);
+        std::fprintf(stderr, looped ? "oracle: stopped by pcLoop\n" : "oracle: stopped after stop.cycles\n");
+    }
+
     if (std::fflush(out) != 0)
         code = fail("cannot write the trace", 1);
     if (out != stdout && std::fclose(out) != 0 && code == 0)
