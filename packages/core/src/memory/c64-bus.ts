@@ -82,6 +82,8 @@ const COLOR_BITS = 0x0f;
 const CIA1_PAGE = 0xc; // $DC00-$DCFF: CIA 1, its registers repeating every 16 bytes (virtualc64-memory.md)
 const CIA2_PAGE = 0xd; // $DD00-$DDFF: CIA 2, its registers repeating every 16 bytes (virtualc64-memory.md)
 const VIC_ADDRESS = 0x3fff; // the VIC-II's 14-bit address
+/** The debug cartridge's register: a test program writes its exit code here (docs/references/vice-testprogs.md). */
+export const DEBUG_CART_ADDRESS = 0xd7ff;
 // C64::random of the oracle, which fills colour RAM at power-on.
 const LCG_A = 1664525;
 const LCG_C = 1013904223;
@@ -102,6 +104,8 @@ export class C64Bus implements Bus, VicMemory {
   game = 1; // the cartridge port's GAME line, 1 when high
   exrom = 1; // the cartridge port's EXROM line, 1 when high
   vicBank = 3; // the two bits of CIA 2's port A that choose the VIC-II's bank, as given
+  /** Called with each byte written to DEBUG_CART_ADDRESS while I/O is mapped; null with no debug cartridge. */
+  debugCartridge: ((value: number) => void) | null = null;
 
   private readonly clock: Clock;
   private readonly u8: Uint8Array;
@@ -356,7 +360,8 @@ export class C64Bus implements Bus, VicMemory {
     else if (chip >= 8 && chip < 12) this.colorRam[a & COLOR_RAM_ADDRESS] = v & COLOR_BITS;
     else if (chip === CIA1_PAGE) this.cia1.write(a & REGISTER_MASK, v);
     else if (chip === CIA2_PAGE) this.cia2.write(a & REGISTER_MASK, v);
-    // The SID, I/O 1 and I/O 2 take no write until their stories wire them.
+    else if (a === DEBUG_CART_ADDRESS && this.debugCartridge !== null) this.debugCartridge(v);
+    // The SID, I/O 1 and I/O 2 take no other write until their stories wire them.
   }
 
   private updateBanking(): void {

@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
+import { JAM, LOOP, workload as makeWorkload } from './workload.ts';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const SCRIPT = fileURLToPath(new URL('../../tools/bench-compare.mjs', import.meta.url));
@@ -21,9 +22,11 @@ function run(args: string[]) {
   return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: ROOT, encoding: 'utf8' });
 }
 
+const workload = (name: string, code: number[]) => makeWorkload(dir, name, code);
+
 describe('tools/bench-compare.mjs', () => {
   it('compares the checkout with a base folder and passes equal code', { timeout: 60000 }, () => {
-    const result = run(['--base-dir', ROOT, '--pairs', '2', '--frames', '2']);
+    const result = run(['--base-dir', ROOT, '--pairs', '2', '--frames', '2', '--workload', workload('equal', LOOP)]);
 
     expect([0, 1]).toContain(result.status);
     expect(result.stdout).toMatch(/^pal: .*the median of 2 pairs/m);
@@ -32,7 +35,7 @@ describe('tools/bench-compare.mjs', () => {
   });
 
   it('extracts the revision --base names and compares with it', { timeout: 60000 }, () => {
-    const result = run(['--base', 'HEAD', '--pairs', '1', '--frames', '2']);
+    const result = run(['--base', 'HEAD', '--pairs', '1', '--frames', '2', '--workload', workload('head', LOOP)]);
 
     expect([0, 1]).toContain(result.status);
     expect(result.stdout).toContain('bench-compare: the base is HEAD');
@@ -42,7 +45,16 @@ describe('tools/bench-compare.mjs', () => {
   it("measures the head alone and passes when the base can't run the benchmark", { timeout: 60000 }, () => {
     mkdirSync(join(dir, 'empty'));
 
-    const result = run(['--base-dir', join(dir, 'empty'), '--pairs', '1', '--frames', '2']);
+    const result = run([
+      '--base-dir',
+      join(dir, 'empty'),
+      '--pairs',
+      '1',
+      '--frames',
+      '2',
+      '--workload',
+      workload('alone', LOOP),
+    ]);
 
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('not comparable');
@@ -51,21 +63,7 @@ describe('tools/bench-compare.mjs', () => {
   });
 
   it("exits 1 when the head's run fails", { timeout: 60000 }, () => {
-    const workload = join(dir, 'jam.start.json');
-    writeFileSync(
-      workload,
-      JSON.stringify({
-        v: 1,
-        scope: 'cpu',
-        columns: ['bus', 'cpu'],
-        ram: { pattern: 'blocks', period: 2, first: 0, second: 0 },
-        vector: 512,
-        inject: [{ cycle: 0, address: 512, bytes: [2] }],
-        stop: { cycles: 100 },
-      }),
-    );
-
-    const result = run(['--base-dir', ROOT, '--pairs', '1', '--frames', '2', '--workload', workload]);
+    const result = run(['--base-dir', ROOT, '--pairs', '1', '--frames', '2', '--workload', workload('jam', JAM)]);
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("the head's run failed");

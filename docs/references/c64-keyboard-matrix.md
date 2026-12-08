@@ -32,7 +32,7 @@ Software writes a 0 bit to the PRA line to select a row, then reads PRB: a press
 
 "The matrix directly covers 64 out of the 66 keys. The remaining two are Restore which is tied to the NMI line and not part of the matrix, and Shift Lock which is tied to the same wire as LSHIFT."
 
-The wiki table was flattened in the fetch; the column order (PB7..PB0 left to right) follows the page's header order and matches the example code, but UNCONFIRMED against a second source (check e.g. the Programmer's Reference Guide keyboard table, not fetched).
+The wiki table was flattened in the fetch; the column order (PB7..PB0 left to right) follows the page's header order and matches the example code. The KERNAL confirms it: on 2026-12-08, on Commodore's KERNAL 901227-03, `test/core/boot.test.ts` typed the 50 keys of PA1 to PA7 that print a character with no SHIFT, every PB line among them, at this table's positions, and screen RAM read back each expected character; RETURN, at PA0 and PB1, ended the line ([#61](https://github.com/NCodeGroup/c64/issues/61)).
 
 ## Joystick lines on the same ports (C64-Wiki table margins)
 

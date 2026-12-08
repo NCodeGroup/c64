@@ -23,7 +23,7 @@ function standard(avg: number, worst = 0.5, frames = 3008) {
 function benchResult(pal: number, ntsc: number, worst = 0.5) {
   return {
     v: 1,
-    workload: 'bench/cpu.start.json',
+    workload: 'open-roms',
     runs: 1,
     machine: { platform: 'linux', arch: 'x64', imageOS: 'ubuntu24', cpu: 'AMD EPYC 7763', node: 'v26.13.1' },
     pal: standard(pal, worst),

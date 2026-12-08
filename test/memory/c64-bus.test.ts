@@ -15,7 +15,7 @@ import {
   MT_ROMH,
   MT_ROML,
 } from '../../packages/core/src/memory/bank-map.ts';
-import { PORT_FLOATING } from '../../packages/core/src/memory/c64-bus.ts';
+import { DEBUG_CART_ADDRESS, PORT_FLOATING } from '../../packages/core/src/memory/c64-bus.ts';
 import {
   BLOCK_VERSION,
   MEM_COLOR_RAM,
@@ -332,5 +332,19 @@ describe('C64Bus', () => {
     const { bus } = createBusRig();
     new Uint16Array(bus.block, 0, 8)[BLOCK_VERSION / 2] = 2;
     expect(() => bus.adopt()).toThrow(/layout version 2/);
+  });
+
+  it('hands the debug cartridge each byte written to $D7FF while I/O is mapped, and no other write', () => {
+    const { bus } = createBusRig();
+    const written: number[] = [];
+    bus.write(DEBUG_CART_ADDRESS, 0x11);
+    bus.debugCartridge = (value) => written.push(value);
+    bus.write(DEBUG_CART_ADDRESS, 0x00);
+    bus.write(DEBUG_CART_ADDRESS, 0x1ff);
+    bus.write(0xd7fe, 0x22);
+    setConfig(bus, 0x18);
+    bus.write(DEBUG_CART_ADDRESS, 0x33);
+    expect(written).toEqual([0x00, 0xff]);
+    expect(bus.ram[DEBUG_CART_ADDRESS]).toBe(0x33);
   });
 });
