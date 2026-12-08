@@ -100,7 +100,7 @@ jobs:
   # machine time on PAL and on NTSC, and fails when the median ratio of a standard's average frame times, this
   # commit's over its parent's, is above 1.10. The worst frame is printed, not gated. For a pull request the commit is
   # GitHub's merge commit, whose first parent is the target branch's tip. The benchmark imports the core's TypeScript
-  # sources alone, so the job installs no packages.
+  # sources alone, so the job installs no packages; it fetches the Open ROMs its workload runs.
   bench:
     name: Benchmark
     runs-on: ubuntu-latest
@@ -117,6 +117,18 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
+      # The workload is the Open ROMs from power-on: the files packages/web/assets.lock.json pins, cached by the lock's
+      # hash and checked against its sizes and SHA-256 hashes (ADR-1012, ADR-1013).
+      - name: Restore the assets
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/web/public/roms
+          key: assets-${{ hashFiles('packages/web/assets.lock.json') }}
+          restore-keys: assets-
+      - name: Fetch the assets
+        run: |
+          node tools/fetch-assets.mjs
+          if ($LASTEXITCODE) { exit 1 }
       - name: Compare this commit with its base
         run: node tools/bench-compare.mjs
 
