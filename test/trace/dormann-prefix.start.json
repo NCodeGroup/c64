@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "scope": "cpu",
+  "ram": { "file": "../../.cache/test-data/dormann/6502_functional_test.bin" },
+  "vector": 1024,
+  "columns": ["bus", "cpu"],
+  "stop": { "cycles": 100000 }
+}
