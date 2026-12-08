@@ -49,7 +49,7 @@ Environment variable `EMUDIR` selects the emulator binary directory; the default
 - Build a headless runner: write to `$D7FF` ends the run with that exit code; a cycle limit guards hangs; a screenshot at exit is compared with `references/<test>.png` after palette mapping (VICE reference screenshots use the Pepto PAL palette; see `palettes.md`).
 - Many tests need specific chip models (old/new CIA, 6581/8580, VIC-II revision, PAL/NTSC): the runner must be able to select the model per test from the options column.
 - Assembling tests from source needs `acme` (some use 64tass, e.g. the Lorenz sources); prebuilt `.prg` files are committed in the repository.
-- The set `vice-testprogs` of `test/data.lock.json` pins these programs at the commit above, fetched by `node tools/fetch-test-data.mjs vice-testprogs` and never committed; `VICII/rasterirq/rasterirq_hold.prg` is of type `screenshot` in `testbench/c64-testlist.in`, so it gives a verdict only with pixels (#6); the `interrupts/irqdma` programs are of type `exitcode` and turn sprites on through `$D015`, so they give one only with sprite DMA (#6).
+- The set `vice-testprogs` of `test/data.lock.json` pins these programs at the commit above, fetched by `node tools/fetch-test-data.mjs vice-testprogs` and never committed; `VICII/rasterirq/rasterirq_hold.prg` is of type `screenshot` in `testbench/c64-testlist.in`, so it gives a verdict only with pixels ([#6](https://github.com/NCodeGroup/c64/issues/6)); the `interrupts/irqdma` programs are of type `exitcode` and turn sprites on through `$D015`, so they give one only with sprite DMA ([#6](https://github.com/NCodeGroup/c64/issues/6)).
 
 ## `VICII/colorfetchbug`
 
