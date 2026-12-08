@@ -87,6 +87,7 @@ export const BAD_LINE_LAST = 0xf7;
 export const VC_MASK = 0x3ff;
 export const VMLI_MASK = 0x3f;
 export const RC_LAST = 7;
+export const DISPLAY_STATE_MASK = 0x01; // the display state is one bit
 
 // The g-access's addresses (Bauer 3.7): the idle address, and ECM's mask, which holds address lines 9 and 10 low.
 export const ADDRESS_IDLE = 0x3fff;
@@ -411,6 +412,6 @@ export class Vic {
     this.vcBase = this.u16[VIC_VC_BASE / 2]! & VC_MASK;
     this.rc = this.u8[VIC_RC]! & RC_LAST;
     this.vmli = vmli;
-    this.displayState = this.u8[VIC_DISPLAY_STATE]! & 1;
+    this.displayState = this.u8[VIC_DISPLAY_STATE]! & DISPLAY_STATE_MASK;
   }
 }
