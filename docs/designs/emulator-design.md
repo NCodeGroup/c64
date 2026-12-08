@@ -847,6 +847,15 @@ time of a fixed pure-JavaScript loop on the same machine; the gate compares `avg
 ([ADR-1015](../decisions/1015-a-benchmark-gates-the-average-frame-time.md)). The page has a `/bench` route that runs
 the same workload in the Worker, for the device measurements.
 
+The workload is `bench/cpu.start.json`, a start state in scope `cpu` whose program loops over indexed, indirect,
+read-modify-write, stack and decimal-mode instructions; the story that adds a chip adds that chip's load. Each of the
+three runs times the calibration loop, then the PAL and the NTSC workloads, and each standard reports the run whose
+`avgMsPerFrame / calibrationMs` is the median. `tools/bench-gate.mjs` fails when either standard's figure is more
+than 10% above the baseline's and prints the worst frame without gating it. To record or re-record the baseline,
+delete `bench/baseline.json`: CI's Benchmark job then fails and prints its run's result between
+`--- baseline begin ---` and `--- baseline end ---`, which is committed unchanged as `bench/baseline.json`, so the
+baseline is always recorded on CI's `ubuntu-latest` runner.
+
 ## Security Analysis
 
 | Threat | Mitigation | What remains |
