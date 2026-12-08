@@ -3,13 +3,13 @@
 ## Sources
 
 - Official git mirror of the SVN trunk: https://github.com/VICE-Team/svn-mirror ("The official git mirror of the official VICE subversion trunk."). Sources are under `vice/`.
-- Upstream SVN: `https://svn.code.sf.net/p/vice-emu/code/` (named in `vice/svn-instructions.txt`).
+- Upstream SVN: `https://svn.code.sf.net/p/vice-emu/code/` (named in `svn-instructions.txt`, at the mirror's root beside `vice/`).
 - Test programs: SVN `testprogs/` (browse https://sourceforge.net/p/vice-emu/code/HEAD/tree/testprogs/). Git mirror of that directory: https://github.com/libsidplayfp/VICE-testprogs (description "mirror of VICE testprogs"; GitHub reports no licence; mirror HEAD `e7aa2aab2e5ac4208fcd53acd4bb237902149e4f`, 2026-10-27).
 
 ## Pinned version
 
-- Release tag `3.10.0` in the mirror -> commit `4d283a2e7dd59b7e378524878e81ecc7826b700c`. The `vice/README` header reads "VICE 3.10 Dez 2025".
-- Source paths below were read at mirror commit `f29db75f4810308875cfe4b37351b03ac30c949d` (tag `r46514`, SVN r46514, 2026-12-06), which is newer than 3.10.0. Re-check paths at the 3.10.0 tag before relying on them. The mirror's `main` HEAD when read was `72b2ec50a890083ab94f228015bf18904d01298d`.
+- Release tag `3.10.0` in the mirror -> commit `4d283a2e7dd59b7e378524878e81ecc7826b700c`. It is SVN trunk r45923, committed 2025-12-24 ("if nothing goes wrong, this is the 3.10.0 release"). The `vice/README` header reads "VICE 3.10 Dez 2025".
+- The source paths below were first read at mirror commit `f29db75f4810308875cfe4b37351b03ac30c949d` (tag `r46514`, SVN r46514, 2026-12-06), which is newer than 3.10.0; the mirror's `main` HEAD then was `72b2ec50a890083ab94f228015bf18904d01298d`. On 2026-12-08 every path in "Source file map" and every file "Command line used for headless testing" quotes was re-checked in the tree of the `3.10.0` tag: all are there except `sid/residfp.cc`, which SVN r46094 added on 2026-05-07, after the tag. The `testprogs/` listing below stays at r46514: `testprogs` is a separate SVN module, and the mirror's tag holds only `vice/`, `.github/` and `svn-instructions.txt`.
 - The mirror has no GitHub Releases; its tags are `3.x.0` release tags plus one `rNNNNN` tag per SVN revision.
 
 ## Licence
