@@ -1,14 +1,15 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The state layout: the block header, the scheduler's slots, the offsets of the `CLK `, `CPU `, `VIC ` and `MEM `
-// blocks and a sketched size for every other block.
+// The state layout: the block header, the scheduler's slots, the offsets of the `CLK `, `CPU `, `VIC `, `MEM `, `CIA1`
+// and `CIA2` blocks and a sketched size for every other block.
 //
 // Sources: docs/designs/emulator-design.md section 4.5 (the block header, the FourCCs, the order of the blocks),
 // section 3 (the slots), docs/designs/cpu.md section 3 (the `CPU ` block) and section 8 (the `MEM ` block),
-// docs/designs/vic-ii.md section 3 (the `VIC ` block) and ADR-1007 (each chip keeps its state in one block at offsets
-// from this file). A FourCC constant is its four ASCII characters with the first in the most significant byte. A
-// layout change raises the block's version in the same change.
+// docs/designs/vic-ii.md section 3 (the `VIC ` block), docs/references/virtualc64-cia.md (the `CIA1` and `CIA2` blocks)
+// and ADR-1007 (each chip keeps its state in one block at offsets from this file). A FourCC constant is its four ASCII
+// characters with the first in the most significant byte. A layout change raises the block's version in the same
+// change.
 
 // The block header, 16 bytes at the start of every block.
 export const BLOCK_FOURCC = 0; // Uint32
@@ -113,12 +114,47 @@ export const MEM_GAME = 66579;
 export const MEM_EXROM = 66580;
 export const MEM_VIC_BANK = 66581;
 
-// Sketched blocks: each size is an estimate that its chip's design document replaces (ADR-1007, consequences).
-
-// `CIA1`, `CIA2` sketch: 128 bytes each, an estimate.
+// The `CIA1` and `CIA2` blocks, layout version 1 (docs/references/virtualc64-cia.md, "State"): the oracle's CIA and
+// TOD fields, its 64-bit pipeline as two Int32 words, and the time of day as twelve BCD bytes.
 export const CIA1_FOURCC = 0x43494131;
 export const CIA2_FOURCC = 0x43494132;
-export const CIA_SIZE_SKETCH = 128;
+export const CIA_VERSION = 1;
+export const CIA_SIZE = 80;
+export const CIA_DELAY_LO = 16; // Int32
+export const CIA_DELAY_HI = 20;
+export const CIA_FEED_LO = 24;
+export const CIA_FEED_HI = 28;
+export const CIA_COUNTER_A = 32; // Uint16
+export const CIA_COUNTER_B = 34;
+export const CIA_LATCH_A = 36;
+export const CIA_LATCH_B = 38;
+export const CIA_TOD = 40; // Uint8 x 12: the time, its latch and the alarm
+export const CIA_TOD_SIZE = 12;
+export const CIA_CRA = 52; // Uint8
+export const CIA_CRB = 53;
+export const CIA_ICR = 54;
+export const CIA_ICR_ACK = 55;
+export const CIA_IMR = 56;
+export const CIA_PB67_MODE = 57;
+export const CIA_PB67_OUT = 58;
+export const CIA_PB67_TOGGLE = 59;
+export const CIA_PRA = 60;
+export const CIA_PRB = 61;
+export const CIA_DDRA = 62;
+export const CIA_DDRB = 63;
+export const CIA_PA = 64;
+export const CIA_PB = 65;
+export const CIA_SDR = 66;
+export const CIA_SER_COUNTER = 67;
+export const CIA_SER_LOADED = 68;
+export const CIA_SER_PENDING = 69;
+export const CIA_CNT = 70;
+export const CIA_INT = 71;
+export const CIA_TOD_FROZEN = 72;
+export const CIA_TOD_STOPPED = 73;
+export const CIA_TOD_MATCHING = 74;
+
+// Sketched blocks: each size is an estimate that its chip's design document replaces (ADR-1007, consequences).
 
 // `SID ` sketch: 16 header + 3 SIDs x 32 + a write log of 4,096 entries x 8 bytes + 48 (design section 6).
 export const SID_FOURCC = 0x53494420;
