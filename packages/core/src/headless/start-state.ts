@@ -38,15 +38,24 @@ function isCycle(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
+const RAM_SHAPE = 'must be an object with exactly one of "pattern" and "file"';
+const INJECT_SHAPE = 'must be an object with exactly one of "file" and "bytes"';
+const CYCLE_RANGE = 'must be a safe integer, 0 or more';
+const BYTE_RANGE = 'must be an integer from 0 to 255';
+const ADDRESS_RANGE = 'must be an integer from 0 to 65535';
+const NON_EMPTY_STRING = 'must be a non-empty string';
+const AN_OBJECT = 'must be an object';
+const AN_ARRAY = 'must be an array';
+const A_BOOLEAN = 'must be a boolean';
 function fail(field: string, problem: string): never {
   throw new Error(`start state: ${field}: ${problem}`);
 }
 
 function parseRam(raw: unknown, load: (path: string) => Uint8Array): Uint8Array {
-  if (!isRecord(raw)) return fail('ram', 'must be an object with exactly one of "pattern" and "file"');
+  if (!isRecord(raw)) return fail('ram', RAM_SHAPE);
   const hasPattern = 'pattern' in raw;
   const hasFile = 'file' in raw;
-  if (hasPattern === hasFile) return fail('ram', 'must be an object with exactly one of "pattern" and "file"');
+  if (hasPattern === hasFile) return fail('ram', RAM_SHAPE);
   const ram = new Uint8Array(RAM_SIZE);
   if (hasPattern) {
     if (raw.pattern !== 'blocks') return fail('ram.pattern', 'must be "blocks"');
@@ -54,12 +63,12 @@ function parseRam(raw: unknown, load: (path: string) => Uint8Array): Uint8Array 
     if (!isIntegerIn(period, 2, RAM_SIZE) || period % 2 !== 0) {
       return fail('ram.period', 'must be an even integer from 2 to 65536');
     }
-    if (!isIntegerIn(first, 0, 255)) return fail('ram.first', 'must be an integer from 0 to 255');
-    if (!isIntegerIn(second, 0, 255)) return fail('ram.second', 'must be an integer from 0 to 255');
+    if (!isIntegerIn(first, 0, 255)) return fail('ram.first', BYTE_RANGE);
+    if (!isIntegerIn(second, 0, 255)) return fail('ram.second', BYTE_RANGE);
     for (let i = 0; i < RAM_SIZE; i++) ram[i] = i % period < period / 2 ? first : second;
     return ram;
   }
-  if (typeof raw.file !== 'string' || raw.file === '') return fail('ram.file', 'must be a non-empty string');
+  if (typeof raw.file !== 'string' || raw.file === '') return fail('ram.file', NON_EMPTY_STRING);
   const image = load(raw.file);
   if (image.length < 1 || image.length > RAM_SIZE) return fail('ram.file', 'must hold 1 to 65536 bytes');
   ram.set(image, 0);
@@ -68,16 +77,16 @@ function parseRam(raw: unknown, load: (path: string) => Uint8Array): Uint8Array 
 
 function parseInjection(raw: unknown, index: number, load: (path: string) => Uint8Array): Injection {
   const name = `inject[${index}]`;
-  if (!isRecord(raw)) return fail(name, 'must be an object with exactly one of "file" and "bytes"');
+  if (!isRecord(raw)) return fail(name, INJECT_SHAPE);
   const hasFile = 'file' in raw;
   const hasBytes = 'bytes' in raw;
-  if (hasFile === hasBytes) return fail(name, 'must be an object with exactly one of "file" and "bytes"');
+  if (hasFile === hasBytes) return fail(name, INJECT_SHAPE);
   const { cycle, address } = raw;
-  if (!isCycle(cycle)) return fail(`${name}.cycle`, 'must be a safe integer, 0 or more');
-  if (!isIntegerIn(address, 0, 65535)) return fail(`${name}.address`, 'must be an integer from 0 to 65535');
+  if (!isCycle(cycle)) return fail(`${name}.cycle`, CYCLE_RANGE);
+  if (!isIntegerIn(address, 0, 65535)) return fail(`${name}.address`, ADDRESS_RANGE);
   let bytes: Uint8Array;
   if (hasFile) {
-    if (typeof raw.file !== 'string' || raw.file === '') return fail(`${name}.file`, 'must be a non-empty string');
+    if (typeof raw.file !== 'string' || raw.file === '') return fail(`${name}.file`, NON_EMPTY_STRING);
     const image = load(raw.file);
     if (image.length === 0) return fail(`${name}.file`, 'must hold at least 1 byte');
     let skip = 0;
@@ -101,11 +110,11 @@ function parseInjection(raw: unknown, index: number, load: (path: string) => Uin
 
 function parseLineEvent(raw: unknown, index: number): LineEvent {
   const name = `events[${index}]`;
-  if (!isRecord(raw)) return fail(name, 'must be an object');
+  if (!isRecord(raw)) return fail(name, AN_OBJECT);
   const { cycle, type, asserted } = raw;
-  if (!isCycle(cycle)) return fail(`${name}.cycle`, 'must be a safe integer, 0 or more');
+  if (!isCycle(cycle)) return fail(`${name}.cycle`, CYCLE_RANGE);
   if (type !== 'irq' && type !== 'nmi') return fail(`${name}.type`, 'must be "irq" or "nmi"');
-  if (typeof asserted !== 'boolean') return fail(`${name}.asserted`, 'must be a boolean');
+  if (typeof asserted !== 'boolean') return fail(`${name}.asserted`, A_BOOLEAN);
   return { cycle, line: type, asserted };
 }
 
@@ -116,7 +125,7 @@ export function parseStartState(text: string, load: (path: string) => Uint8Array
   } catch (error) {
     return fail('JSON', (error as Error).message);
   }
-  if (!isRecord(root)) return fail('(root)', 'must be an object');
+  if (!isRecord(root)) return fail('(root)', AN_OBJECT);
   if (root.v !== 1) return fail('v', 'must be 1');
   if (root.scope !== 'cpu') return fail('scope', 'must be "cpu"');
   const { columns } = root;
@@ -125,31 +134,31 @@ export function parseStartState(text: string, load: (path: string) => Uint8Array
   }
   const ram = parseRam(root.ram, load);
   if (root.vector !== undefined) {
-    if (!isIntegerIn(root.vector, 0, 65535)) return fail('vector', 'must be an integer from 0 to 65535');
+    if (!isIntegerIn(root.vector, 0, 65535)) return fail('vector', ADDRESS_RANGE);
     ram[0xfffc] = root.vector & 0xff;
     ram[0xfffd] = root.vector >> 8;
   }
   const injections: Injection[] = [];
   if (root.inject !== undefined) {
-    if (!Array.isArray(root.inject)) return fail('inject', 'must be an array');
+    if (!Array.isArray(root.inject)) return fail('inject', AN_ARRAY);
     root.inject.forEach((entry: unknown, i: number) => {
       injections.push(parseInjection(entry, i, load));
     });
   }
   const lineEvents: LineEvent[] = [];
   if (root.events !== undefined) {
-    if (!Array.isArray(root.events)) return fail('events', 'must be an array');
+    if (!Array.isArray(root.events)) return fail('events', AN_ARRAY);
     root.events.forEach((entry: unknown, i: number) => {
       lineEvents.push(parseLineEvent(entry, i));
     });
   }
   const { stop } = root;
-  if (!isRecord(stop)) return fail('stop', 'must be an object');
+  if (!isRecord(stop)) return fail('stop', AN_OBJECT);
   const { cycles, pcLoop } = stop;
   if (typeof cycles !== 'number' || !Number.isSafeInteger(cycles) || cycles < 1) {
     return fail('stop.cycles', 'must be a safe integer, 1 or more');
   }
-  if (pcLoop !== undefined && typeof pcLoop !== 'boolean') return fail('stop.pcLoop', 'must be a boolean');
+  if (pcLoop !== undefined && typeof pcLoop !== 'boolean') return fail('stop.pcLoop', A_BOOLEAN);
   injections.sort((a, b) => a.cycle - b.cycle);
   lineEvents.sort((a, b) => a.cycle - b.cycle);
   return { ram, injections, lineEvents, stopCycles: cycles, pcLoop: pcLoop === true };
