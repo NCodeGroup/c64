@@ -6,7 +6,8 @@ The steps that implemented the 6510's documented opcodes, one addressing mode or
 this file follows them, such as the undocumented opcodes of [#22](https://github.com/NCodeGroup/c64/issues/22)
 ([ADR-1016](../decisions/1016-fable-plans-the-timing-critical-stories-through-the-fable-planner-agent.md)). The steps
 are copied below as they were planned, with the numbers of the plan that held them, whose earlier steps built the
-fetch script, the CPU's frame and the Harte harness they rely on.
+fetch script, the CPU's frame and the Harte harness they rely on. Their boxes are left open, since they were copied
+before they ran, and a plan that follows them starts its own steps open too.
 
 ## How a member of the family is planned
 
