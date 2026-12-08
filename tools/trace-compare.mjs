@@ -30,6 +30,12 @@ const HEADER_PREFIX = '#ncode-c64-trace ';
 const KEEP_BYTES = 2048;
 const LINES_BEFORE = 16;
 const TAIL_CHARS = 2000;
+// A line starts `<cycle> b <k> <addr> <data>`: the offsets of `k` and `data` from the space after the cycle, and the
+// two kinds the count of an instruction's cycles reads (docs/designs/emulator-design.md, section 11.2).
+const KIND_OFFSET = 3;
+const OPCODE_OFFSET = 10;
+const KIND_FETCH = 0x73; // `s`, an opcode fetch, whose data is the opcode
+const KIND_HELD = 0x68; // `h`, held by RDY, which is no cycle of the instruction
 const GROUPS = {
   b: ['k', 'addr', 'data', 'lines'],
   c: ['pc', 'a', 'x', 'y', 's', 'p'],
@@ -202,7 +208,7 @@ class LineReader {
     const lines = [];
     let end = this.buf[lineStart - 1] === 10 ? lineStart - 1 : lineStart;
     while (lines.length < max && end > 0) {
-      const prev = end > 0 ? this.buf.lastIndexOf(10, end - 1) : -1;
+      const prev = this.buf.lastIndexOf(10, end - 1);
       if (prev === -1 && this.partial) break;
       lines.push(this.text(prev + 1, end));
       end = prev === -1 ? 0 : prev;
@@ -324,11 +330,11 @@ async function compare(ours, oracle, startHash, entries) {
     } else {
       let i = a.start;
       while (a.buf[i] !== 32 && i < a.end) i++;
-      const kind = a.buf[i + 3];
-      if (kind === 0x73) {
-        opcode = a.text(i + 10, i + 12);
+      const kind = a.buf[i + KIND_OFFSET];
+      if (kind === KIND_FETCH) {
+        opcode = a.text(i + OPCODE_OFFSET, i + OPCODE_OFFSET + 2);
         cycleInInstruction = 1;
-      } else if (kind !== 0x68) {
+      } else if (kind !== KIND_HELD) {
         cycleInInstruction += 1;
       }
       if (a.end - a.start === b.end - b.start && a.buf.compare(b.buf, b.start, b.end, a.start, a.end) === 0) {
