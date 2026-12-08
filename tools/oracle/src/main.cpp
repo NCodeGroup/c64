@@ -12,6 +12,7 @@
 #include "C64.h"
 #include "Peddle.h"
 
+#include "cpu-scope.h"
 #include "sha256.h"
 #include "start-state.h"
 
@@ -116,14 +117,13 @@ int main(int argc, char **argv)
 #endif
     std::setvbuf(out, nullptr, _IOFBF, 1 << 20);
 
-    // The link against VCCore is proved by constructing the machine; it is never launched.
-    auto emulator = std::make_unique<vc64::Emulator>();
-    auto c64 = std::make_unique<vc64::C64>(*emulator, 0);
-
     std::fprintf(out,
                  "#ncode-c64-trace {\"v\":1,\"scope\":\"cpu\",\"producer\":\"%s\",\"columns\":[\"bus\",\"cpu\"],"
                  "\"start\":\"%s\"}\n",
                  ORACLE_PRODUCER, startHash.c_str());
+
+    const bool looped = runCpuScope(state, out);
+    std::fprintf(stderr, looped ? "oracle: stopped by pcLoop\n" : "oracle: stopped after stop.cycles\n");
 
     int code = 0;
     if (std::fflush(out) != 0)
