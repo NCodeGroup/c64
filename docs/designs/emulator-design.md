@@ -841,33 +841,44 @@ differential screenshots runs it first and records the working options.
 ### 12. The benchmark
 
 `pnpm bench` runs the headless runner for 60 seconds of machine time on PAL and on NTSC, 3,008 and 3,590 frames, with
-the tracing off, and writes one JSON object: `v`, `workload`, `runs`, `calibrationChecksum` and `machine` (the
-platform, architecture, runner image, CPU model and Node.js version), and a `pal` and an `ntsc` object, each with
-`frames`, `cyclesPerFrame`, `avgMsPerFrame`, `worstMsPerFrame`, `calibrationMs` and `normalized`, the gated figure.
-`calibrationMs` is the time of a fixed pure-JavaScript loop on the same machine; the gate compares
-`avgMsPerFrame / calibrationMs` with `bench/baseline.json`, to take the runner's own speed out of the comparison
+the tracing off, and writes one JSON object: `v`, `workload`, `runs` and `machine` (the platform, architecture,
+runner image, CPU model and Node.js version), and a `pal` and an `ntsc` object, each with `frames`,
+`cyclesPerFrame`, `avgMsPerFrame`, the gated figure, and `worstMsPerFrame`. It runs three times, and each standard
+reports the run whose `avgMsPerFrame` is the median
 ([ADR-1015](../decisions/1015-a-benchmark-gates-the-average-frame-time.md)). The page has a `/bench` route that runs
 the same workload in the Worker, for the device measurements.
 
 The workload is `bench/cpu.start.json`, a start state in scope `cpu` whose program loops over indexed, indirect,
-read-modify-write, stack and decimal-mode instructions; the story that adds a chip adds that chip's load. Each of the
-three runs times the calibration loop, then the PAL and the NTSC workloads, and each standard reports the run whose
-`avgMsPerFrame / calibrationMs` is the median. `tools/bench-gate.mjs` fails when either standard's figure is more
-than 10% above the baseline's and prints the worst frame without gating it. It compares only figures measured on one
-CPU model, the same `machine.arch` and `machine.cpu` in both files: the calibration loop and the core keep their
-ratio on one model, not across models. As of December 2026, `ubuntu-latest` assigns Intel Xeon and AMD EPYC models:
-unchanged code measured 11% and 13% above an Intel Xeon 6975P-C baseline on an AMD EPYC 9V74
-([run](https://github.com/NCodeGroup/c64/actions/runs/47964435781/job/147134691039),
-[run](https://github.com/NCodeGroup/c64/actions/runs/47964435781/job/147137819484)) and 23% above it on an AMD EPYC
-7763 ([run](https://github.com/NCodeGroup/c64/actions/runs/47965453656)), while those two EPYC 9V74 runs, whose speeds
-differed by a third, agreed within 2% ([#37](https://github.com/NCodeGroup/c64/issues/37)). So CI's Benchmark job runs
-on `ubuntu-26.04-arm`, whose runners were all one model, Azure's Cobalt 100, as of December 2026. To record or
-re-record the baseline, delete `bench/baseline.json`: CI's Benchmark job then fails and prints its run's result between
-`--- baseline begin ---` and `--- baseline end ---`, which is committed unchanged as `bench/baseline.json`, so the
-baseline is always recorded on that runner. `tools/bench.mjs` names an arm64 model by the implementer and part numbers
-of `/proc/cpuinfo`, since Node reports none there, and the gate compares nothing for a file that names no model. A run
-on another CPU model than the baseline's fails the same way and prints its result, to record only once the runner
-type's hardware has changed.
+read-modify-write, stack and decimal-mode instructions; the story that adds a chip adds that chip's load.
+`--core <folder>` measures the core of another checkout of the repository: `tools/bench.mjs` loads
+`packages/core/src/headless/cpu-machine.ts` and `start-state.ts` from that folder and keeps its own workload, frame
+counts and timing loop.
+
+The gate compares a commit with its base on one machine, so the runner's hardware cancels and no figure is recorded
+([ADR-1023](../decisions/1023-the-benchmark-gate-compares-a-commit-with-its-base-on-one-machine.md)). CI's Benchmark
+job runs `node tools/bench-compare.mjs`, which:
+
+1. takes HEAD's first parent as the base: the target branch's tip for a pull request, whose checkout is GitHub's
+   merge commit, and the commit before for a push to the default branch. `--base <rev>` names another revision and
+   `--base-dir <folder>` a checkout already on disk;
+2. writes the base's files to a temporary folder with `git read-tree` into a temporary index and
+   `git checkout-index`, which touch neither the working tree nor the index;
+3. runs five pairs (`--pairs <n>`), each one run of the base, through `--core`, and one of the head, base first in
+   even pairs and head first in odd ones;
+4. passes the pairs to `tools/bench-gate.mjs`, which takes each pair's `avgMsPerFrame` of the head divided by the
+   base's, fails when a standard's median over the pairs is above 1.10, and prints the head's worst frame without
+   gating it.
+
+| Case | Outcome |
+| --- | --- |
+| HEAD has no parent in a full clone, as the first commit | The head alone is measured and printed; exit 0 |
+| HEAD has no parent in a shallow clone | Exit 2: the job's checkout needs `fetch-depth: 2` |
+| A pull request's HEAD is not a merge commit | Exit 2: its first parent is not the target branch |
+| A run of the base fails: its core can't be loaded, or jams or throws on the head's workload | Not comparable: a warning, the head alone is measured and printed; exit 0 |
+| A run of the head fails | Exit 1 |
+
+A base fails this way when a story changes the workload or the interface the harness drives; its pull request is not
+gated, and the commit after it is.
 
 ## Security Analysis
 
