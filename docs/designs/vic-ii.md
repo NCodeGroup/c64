@@ -99,6 +99,8 @@ the CPU at the end of `c` ([the CPU's design](cpu.md), sections 4 and 6.2).
 export interface VicMemory {
     /** The byte at a 14-bit VIC-II address. The implementer adds the bank and maps the character ROM. */
     vicRead(address: number): number;
+    vicColor(address: number): number; // colour RAM's four bits at the low 10 bits of the address
+    opcodeNibble(): number; // the low four bits of RAM at the CPU's program counter
 }
 
 export class Vic {
@@ -111,6 +113,13 @@ export class Vic {
     imr: number; // the interrupt enable, 4 bits
     badLine: number; // 1 while the bad line condition holds
     lastPhi1: number; // the byte of the last first-phase access
+    vc: number; // the video counter VC, 10 bits
+    vcBase: number; // VCBASE, 10 bits
+    rc: number; // the row counter RC, 3 bits
+    vmli: number; // the video matrix line index VMLI, 0..40
+    displayState: number; // 1 in display state, 0 in idle state
+    readonly videoMatrix: Uint8Array; // the 40 bytes of the video matrix line
+    readonly colorLine: Uint8Array; // the 40 colour nibbles of the colour line
     readonly holdsBus: boolean; // a getter: the VIC-II owns the second phase of this cycle
     powerOn(): void;
     reset(): void;
@@ -125,7 +134,8 @@ export class Vic {
 - `packages/core/src/vic/vic-table.ts` compiles the lookup's rows into a `Uint32Array` (section 4).
 - `packages/core/src/lookups/vic-cycles.ts` is the lookup itself, the one copy of the table.
 - The bus of the memory story maps `$D000-$D3FF` to `read` and `write` with `address & 0x3f`, since "the registers
-  repeat every 64 bytes" (Bauer 3.2), implements `VicMemory`, and reads `lastPhi1`.
+  repeat every 64 bytes" (Bauer 3.2), implements `VicMemory`, and reads `lastPhi1`. Its `attachCpu` gives
+  `opcodeNibble` the CPU's program counter.
 - The machine calls `vic.cycle()` as step 2 of the loop. Nothing else calls the VIC-II in a cycle (D2).
 
 ### 2. What the port keeps and what it changes
@@ -148,35 +158,43 @@ ported. Where the two differ, the oracle's behaviour is built and the difference
 
 ### 3. State
 
-The `VIC ` block, layout version 1, 96 bytes ([the whole design](emulator-design.md), section 4.5). The offsets are
+The `VIC ` block, layout version 2, 184 bytes ([the whole design](emulator-design.md), section 4.5). The offsets are
 constants of `packages/core/src/state/layout.ts`.
 
-| Offset | Constant           | Type         | Holds                                                                                                                   |
-| ------ | ------------------ | ------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| 0      | header             | 16 bytes     | FourCC `VIC `, version 1, length 96                                                                                     |
-| 16     | `VIC_RASTER`       | `Uint16`     | The raster counter, 0 to 311; 312 from power-on until the first reset (section 12)                                      |
-| 18     | `VIC_LINE`         | `Uint16`     | The line of the frame, 0 to 311                                                                                         |
-| 20     | `VIC_REGS`         | `Uint8` x 64 | The registers as written, by `address & 0x3f`. Bytes `$13`, `$14`, `$19`, `$1A`, `$1E`, `$1F` and `$2F` to `$3F` stay 0 |
-| 84     | `VIC_LINE_CYCLE`   | `Uint8`      | The cycle of the line of the last step, 1 to 63                                                                         |
-| 85     | `VIC_IRR`          | `Uint8`      | The interrupt latch: bit 0 IRST, 1 IMBC, 2 IMMC, 3 ILP (Bauer 3.2)                                                      |
-| 86     | `VIC_IMR`          | `Uint8`      | The interrupt enable, the same four bits                                                                                |
-| 87     | `VIC_RASTER_MATCH` | `Uint8`      | 1 while the counter equals the compare value, as last evaluated                                                         |
-| 88     | `VIC_BAD_LINE`     | `Uint8`      | 1 while the bad line condition holds, as the last step evaluated it                                                     |
-| 89     | `VIC_DEN_SEEN`     | `Uint8`      | 1 when DEN was set in line `$30`                                                                                        |
-| 90     | `VIC_BA_COUNT`     | `Uint8`      | Consecutive cycles of BA low, saturating at 4                                                                           |
-| 91     | `VIC_LAST_PHI1`    | `Uint8`      | The byte of the last first-phase access                                                                                 |
-| 92     | `VIC_REFRESH`      | `Uint8`      | The refresh counter REF                                                                                                 |
-| 93     | `VIC_SPRITE_DMA`   | `Uint8`      | One bit per sprite whose DMA is on; 0 until [#6] sets it                                                                |
-| 94     | —                  | 2 bytes      | Padding to a multiple of 8                                                                                              |
+| Offset | Constant            | Type         | Holds                                                                                                                   |
+| ------ | ------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| 0      | header              | 16 bytes     | FourCC `VIC `, version 2, length 184                                                                                    |
+| 16     | `VIC_RASTER`        | `Uint16`     | The raster counter, 0 to 311; 312 from power-on until the first reset (section 12)                                      |
+| 18     | `VIC_LINE`          | `Uint16`     | The line of the frame, 0 to 311                                                                                         |
+| 20     | `VIC_VC`            | `Uint16`     | VC, the video counter, 10 bits (Bauer 3.7)                                                                              |
+| 22     | `VIC_VC_BASE`       | `Uint16`     | VCBASE, 10 bits                                                                                                         |
+| 24     | `VIC_REGS`          | `Uint8` x 64 | The registers as written, by `address & 0x3f`. Bytes `$13`, `$14`, `$19`, `$1A`, `$1E`, `$1F` and `$2F` to `$3F` stay 0 |
+| 88     | `VIC_LINE_CYCLE`    | `Uint8`      | The cycle of the line of the last step, 1 to 63                                                                         |
+| 89     | `VIC_IRR`           | `Uint8`      | The interrupt latch: bit 0 IRST, 1 IMBC, 2 IMMC, 3 ILP (Bauer 3.2)                                                      |
+| 90     | `VIC_IMR`           | `Uint8`      | The interrupt enable, the same four bits                                                                                |
+| 91     | `VIC_RASTER_MATCH`  | `Uint8`      | 1 while the counter equals the compare value, as last evaluated                                                         |
+| 92     | `VIC_BAD_LINE`      | `Uint8`      | 1 while the bad line condition holds, as the last step evaluated it                                                     |
+| 93     | `VIC_DEN_SEEN`      | `Uint8`      | 1 when DEN was set in line `$30`                                                                                        |
+| 94     | `VIC_BA_COUNT`      | `Uint8`      | Consecutive cycles of BA low, saturating at 4                                                                           |
+| 95     | `VIC_LAST_PHI1`     | `Uint8`      | The byte of the last first-phase access                                                                                 |
+| 96     | `VIC_REFRESH`       | `Uint8`      | The refresh counter REF                                                                                                 |
+| 97     | `VIC_SPRITE_DMA`    | `Uint8`      | One bit per sprite whose DMA is on; 0 until [#6] sets it                                                                |
+| 98     | `VIC_RC`            | `Uint8`      | RC, the row counter, 0 to 7                                                                                             |
+| 99     | `VIC_VMLI`          | `Uint8`      | VMLI, the index into the video matrix line and the colour line, 0 to 40                                                 |
+| 100    | `VIC_DISPLAY_STATE` | `Uint8`      | 1 in display state, 0 in idle state                                                                                     |
+| 101    | `VIC_MATRIX`        | `Uint8` x 40 | The video matrix line: the byte each c-access read, by VMLI                                                             |
+| 141    | `VIC_COLOR_LINE`    | `Uint8` x 40 | The colour line: the four bits of colour each c-access read, by VMLI                                                    |
+| 181    | —                   | 3 bytes      | Padding to a multiple of 8                                                                                              |
 
-- `regs` is a `Uint8Array` view on the block. Every other field is a numeric field of the class, written by `flush()`
-  and read by `adopt()` at a cycle boundary (ADR-1007).
+- `regs`, `videoMatrix` and `colorLine` are `Uint8Array` views on the block. Every other field is a numeric field of
+  the class, written by `flush()` and read by `adopt()` at a cycle boundary (ADR-1007).
 - The compare value is not stored: it is `regs[0x12] | ((regs[0x11] & 0x80) << 1)`, "bit 7 in register $d011 (RST8) is
   bit 8 of register $d012" (Bauer 3.2). `regs[0x12]` holds the value written, never the counter.
 - The VIC-II's bits of `irqLine` and `baLow` are in the `CLK ` block with the other lines.
 - `adopt()` refuses a block whose `VIC_LINE` is above 311, whose `VIC_LINE_CYCLE` is outside 1 to 63, whose
-  `VIC_RASTER` is above 312 or whose `VIC_BA_COUNT` is above 4, and masks every other field to its width.
-- Phase 2 and [#6] add fields and raise the layout version in the same change.
+  `VIC_RASTER` is above 312, whose `VIC_BA_COUNT` is above 4 or whose `VIC_VMLI` is above 40, and masks every other
+  field to its width.
+- A change that adds fields raises the layout version in the same change: phase 2's are at version 2.
 
 ### 4. How the step reads the lookup
 
@@ -228,8 +246,8 @@ against the CPU's access, and that always follows the whole step. So a mark has 
 | `SprDisp`        | 58                | step  | Bauer 3.8 rule 4                                                         | [#6]     |
 | `RC`             | 58                | step  | Bauer 3.7 rule 5: the RC=7 test, VCBASE from VC, RC incremented          | Phase 2  |
 
-Phase 1 compiles every mark and acts on none. Where within the cycle's eight pixels a border comparison falls is
-[#6]'s kickoff to place, from the table's `x`.
+The step compiles every mark and acts on `VC` and `RC` (section 14); the others are [#6]'s. Where within the cycle's
+eight pixels a border comparison falls is [#6]'s kickoff to place, from the table's `x`.
 
 ### 6. One cycle
 
@@ -237,14 +255,15 @@ Phase 1 compiles every mark and acts on none. Where within the cycle's eight pix
 
 1. **Position.** `k = lineCycle + 1`; past 63, `k = 1` and `line` becomes `line + 1`, or 0 after 311. "The line starts
    with cycle 1 and consists of 63 cycles on the 6569" (Bauer 3.6.3); 312 lines (Bauer 3.4).
-2. **The start of a line** (`k === 1`). On line 0, `refresh = $ff`. On any other line, `raster = raster + 1`. On line
-   `$30`, `denSeen` becomes the DEN bit. Then `checkRaster(raster)` (section 7).
+2. **The start of a line** (`k === 1`). On line 0, `refresh = $ff` and `vcBase = 0`. On any other line,
+   `raster = raster + 1`. On line `$30`, `denSeen` becomes the DEN bit. Then `checkRaster(raster)` (section 7).
 3. **The second cycle of line 0** (`k === 2` and `line === 0`). `raster = 0`, then `checkRaster(0)`.
 4. **The bad line condition** (section 8).
 5. **The first-phase access**, by `VT_PHI1`, and `lastPhi1` (section 9).
-6. **The step marks** of `e` (section 5). None in phase 1.
+6. **The step marks** of `e` (section 5): `VC` and `RC` (section 14).
 7. **BA** and `baCount` (section 8).
-8. **The second-phase access**, by `VT_PHI2`, when the VIC-II holds the bus (section 9). None in phase 1.
+8. **The second-phase access**, by `VT_PHI2`: the c-access of a bad line (section 14). Then, on a bad line, the
+   display state starts (section 14).
 9. **The IRQ line:** bit 0 of `irqLine` is set when `irr & imr` is not 0 and cleared otherwise (section 7).
 
 The order follows the oracle's cycle functions: the frame and line logic, the first-phase fetch, the raster
