@@ -108,6 +108,26 @@ describe('parseStartState', () => {
     expect(() => parseStartState(text, load)).toThrow(/inject\[0\]\.file: must hold at least 1 byte/);
   });
 
+  it("accepts every limit's last valid value", () => {
+    const fullImage = new Uint8Array(65536);
+    fullImage[65535] = 0x5a;
+    const loadFull = (path: string): Uint8Array => (path === 'full.bin' ? fullImage : load(path));
+
+    const blocks = parseStartState(state({ ram: { ...pattern, period: 65536 } }), load);
+    expect([blocks.ram[0], blocks.ram[32767], blocks.ram[32768], blocks.ram[65535]]).toEqual([0, 0, 255, 255]);
+
+    expect(parseStartState(state({ ram: { file: 'full.bin' } }), loadFull).ram[65535]).toBe(0x5a);
+
+    const vector = parseStartState(state({ vector: 65535 }), load);
+    expect([vector.ram[0xfffc], vector.ram[0xfffd]]).toEqual([0xff, 0xff]);
+
+    const inline = parseStartState(state({ inject: [{ cycle: 0, address: 65534, bytes: [1, 2] }] }), load);
+    expect(inline.injections.map((x) => [x.address, x.bytes.length])).toEqual([[65534, 2]]);
+
+    const skipped = parseStartState(state({ inject: [{ cycle: 0, address: 0, file: 'four.bin', skip: 3 }] }), load);
+    expect(skipped.injections.map((x) => [...x.bytes])).toEqual([[4]]);
+  });
+
   const bad: readonly [field: string, text: string][] = [
     ['JSON', '{'],
     ['\\(root\\)', '[]'],
