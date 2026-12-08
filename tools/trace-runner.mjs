@@ -5,6 +5,7 @@
 // apart so that tests can check it without the oracle's build.
 
 import { spawn } from 'node:child_process';
+import { PassThrough } from 'node:stream';
 
 const TAIL_CHARS = 2000;
 
@@ -22,6 +23,12 @@ function describe(error) {
  */
 export function startRunner(command, args) {
   const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  // Node.js resumes a child's standard output that nothing reads when the child exits, which drops what it holds, and
+  // tools/trace-compare.mjs reads this stream only after the other runner's first line: piping it into a stream of our
+  // own at once keeps the output of a runner that exits first.
+  const stream = new PassThrough();
+  child.stdout.pipe(stream);
+  child.stdout.on('error', (error) => stream.destroy(error));
   let tail = '';
   child.stderr.on('data', (chunk) => {
     tail = (tail + chunk.toString('utf8')).slice(-TAIL_CHARS);
@@ -35,12 +42,13 @@ export function startRunner(command, args) {
   });
   return {
     name: command,
-    stream: child.stdout,
+    stream,
     exit,
     tail: () => tail,
     stop() {
       child.kill();
       child.stdout.destroy();
+      stream.destroy();
     },
   };
 }
