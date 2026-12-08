@@ -3,12 +3,13 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const SCRIPT = fileURLToPath(new URL('../../tools/trace-compare.mjs', import.meta.url));
 const START = fileURLToPath(new URL('../trace/irq.start.json', import.meta.url));
 const HASH = createHash('sha256').update(readFileSync(START)).digest('hex');
@@ -48,6 +49,41 @@ function skips(entries: object[]): string {
 }
 
 const NONE = skips([]);
+
+// A copy of the files trace-compare.mjs and fetch.mjs read, in a folder of its own, so that fetch.mjs finds no built
+// oracle there, whatever .cache/ holds; `lock` replaces the oracle's lock. Returns the copy of trace-compare.mjs.
+function tree(lock?: string): string {
+  const root = join(dir, `${counter++}-tree`);
+  for (const file of [
+    'tools/trace-compare.mjs',
+    'tools/oracle/fetch.mjs',
+    'tools/oracle/commands.mjs',
+    'tools/oracle/oracle.lock.json',
+    'test/data.lock.json',
+  ]) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    copyFileSync(join(ROOT, file), join(root, file));
+  }
+  if (lock !== undefined) writeFileSync(join(root, 'tools', 'oracle', 'oracle.lock.json'), lock);
+  return join(root, 'tools', 'trace-compare.mjs');
+}
+
+// The environment without CI and with an empty PATH, so that fetch.mjs can't start git, and with `extra` added.
+function noTools(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [name, value] of Object.entries(process.env)) {
+    if (!['PATH', 'CI'].includes(name.toUpperCase())) env[name] = value;
+  }
+  return { ...env, PATH: '', ...extra };
+}
+
+// Runs a copy of trace-compare.mjs with a stored trace for ours and none for the oracle, so that it starts fetch.mjs.
+function compareWithoutOracle(script: string, env: NodeJS.ProcessEnv, extra: string[] = []) {
+  return spawnSync(process.execPath, [script, START, '--ours', trace(plain(2)), '--skips', NONE, ...extra], {
+    encoding: 'utf8',
+    env,
+  });
+}
 
 function compare(ours: string, oracle: string, options: { skips?: string; start?: string; extra?: string[] } = {}) {
   return spawnSync(
@@ -331,5 +367,34 @@ describe('tools/trace-compare.mjs', () => {
     expect(out[ours + 1]).toBe('trace-compare:   19984 b r 0800 ea 00');
     expect(out[ours + 16]).toBe('trace-compare:   19999 b r 0800 ea 00');
     expect(out[ours + 17]).toBe('trace-compare: oracle, the 16 lines before:');
+  });
+
+  it("skips the comparison with exit 0 when the oracle's tools are missing", () => {
+    const result = compareWithoutOracle(tree(), noTools());
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain('oracle: git is missing');
+    expect(result.stderr).toContain('trace-compare: skipped');
+  });
+
+  it("exits 2 when the oracle's tools are missing and --require-oracle is given", () => {
+    const result = compareWithoutOracle(tree(), noTools(), ['--require-oracle']);
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('the oracle is required and its tools are missing');
+  });
+
+  it("exits 2 when the oracle's tools are missing and CI is true", () => {
+    const result = compareWithoutOracle(tree(), noTools({ CI: 'true' }));
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('the oracle is required and its tools are missing');
+  });
+
+  it('exits 2 when building the oracle fails', () => {
+    const result = compareWithoutOracle(tree('{'), noTools());
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('trace-compare: building the oracle failed');
   });
 });
