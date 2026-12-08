@@ -692,7 +692,12 @@ What the oracle's runner does so that Peddle writes the same lines, for E1's ora
 1. It calls Peddle's `reset()`, which reads the vector itself and leaves the stack pointer at 0, and sets the stack
    pointer to `$FD`. Then it reads `$FFFC` at cycle 0 and `$FFFD` at cycle 1 from RAM itself, after each cycle's
    injections, writes their two lines and sets Peddle's program counter, because `reset()` reads the vector inside the
-   call.
+   call. So the lines of cycles 0 and 1 are the runner's, not Peddle's: a comparison checks Peddle there only through
+   what follows, since the runner still passes each line event of those cycles to `pullDownIrqLine`,
+   `releaseIrqLine`, `pullDownNmiLine` or `releaseNmiLine`. The start states `test/trace/reset-nmi.start.json`,
+   `reset-irq-pulse.start.json` and `reset-nmi-pulse.start.json` move the IRQ and NMI lines in those cycles. The
+   runner tests `pcLoop` from cycle 2, the first opcode fetch, and `test/trace/pcloop-irq.start.json`, whose reset
+   vector is `$0000`, ends its run with an interrupt sequence under `pcLoop`.
 2. It writes `r`, not `s`, for the access made after `irqWillTrigger()` or `nmiWillTrigger()` is called.
 3. It leaves Peddle's `0xEE` as it is, and this CPU's runner sets both magic constants to `$EE`.
 4. It sets Peddle's model to `MOS_6502`, so `$0000` and `$0001` are RAM, and sets `clock` to the cycle plus one before
