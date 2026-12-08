@@ -3,6 +3,7 @@
 
 // The list of Lorenz's programs against the suite's Makefile (docs/references/lorenz-suite.md, "The programs in src/").
 
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LORENZ_BUGS, LORENZ_NEEDS_DRIVE, LORENZ_PROGRAMS } from './programs.ts';
 
@@ -44,5 +45,15 @@ describe("the list of Lorenz's programs", () => {
     }
     const bugs = LORENZ_PROGRAMS.filter((p) => typeof p.status === 'object').map((p) => p.name);
     expect(bugs.sort()).toEqual(Object.keys(LORENZ_BUGS).sort());
+  });
+
+  it('has each program it runs, and no other file, in the set lorenz of the lock, at the pin', () => {
+    const lock = JSON.parse(readFileSync(new URL('../data.lock.json', import.meta.url), 'utf8'));
+    const set = lock.sets.lorenz;
+    expect(set.repository).toBe('libsidplayfp/VICE-testprogs');
+    expect(set.commit).toBe('e7aa2aab2e5ac4208fcd53acd4bb237902149e4f');
+    expect(set.path).toBe('general/Lorenz-2.15/src');
+    const runs = LORENZ_PROGRAMS.filter((p) => p.status !== 'drive').map((p) => `${p.name}.prg`);
+    expect(Object.keys(set.files).sort()).toEqual(runs.sort());
   });
 });

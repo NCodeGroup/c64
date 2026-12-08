@@ -4,15 +4,19 @@
 // The runner of Lorenz's suite, on the Open ROMs, with programs made in the suite's shape: the BASIC line
 // `2016 SYS02062` at $0801 and the code at $080E (docs/references/lorenz-suite.md, "The programs in src/").
 
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BASIC_SIZE, CHARGEN_SIZE, KERNAL_SIZE, NO_DEBUG_EXIT, type RomSet } from '../../packages/core/src/index.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { readOpenRoms } from '../../tools/roms.mjs';
-import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
+import { REQUIRE_TEST_DATA, TEST_DATA } from '../cpu/harte-runner.ts';
 import { OPEN_ROMS_FETCHED } from '../roms.ts';
 import { LORENZ_CYCLE_LIMIT, LORENZ_LOAD_ADDRESS, runLorenz } from './runner.ts';
 
 const TIMEOUT = 60_000;
+const LORENZ_DATA = join(TEST_DATA, 'lorenz');
+const LORENZ_FETCHED = existsSync(join(LORENZ_DATA, 'ldab.prg'));
 const JAM = 0x02; // a JAM opcode (docs/lookups/opcodes.ts)
 // The load address $0801, then the suite's BASIC line 2016 SYS02062 and the end of the program (lorenz-suite.md).
 const STUB = [0x01, 0x08, 0x0b, 0x08, 0xe0, 0x07, 0x9e, 0x30, 0x32, 0x30, 0x36, 0x32, 0x00, 0x00, 0x00];
@@ -76,3 +80,22 @@ describe("the runner of Lorenz's suite refuses", () => {
     expect(() => runLorenz(BLANK_ROMS, Uint8Array.of(0x01, 0x08))).toThrow(/2 bytes holds no program/);
   });
 });
+
+describe.skipIf(!(OPEN_ROMS_FETCHED && LORENZ_FETCHED) && !REQUIRE_TEST_DATA)(
+  "Lorenz's programs on the Open ROMs",
+  () => {
+    it('runs start and ldab to $00', { timeout: TIMEOUT }, () => {
+      for (const name of ['start', 'ldab']) {
+        const file = join(LORENZ_DATA, `${name}.prg`);
+        expect(existsSync(file), 'run node tools/fetch-test-data.mjs lorenz').toBe(true);
+        const run = runLorenz(readOpenRoms(), new Uint8Array(readFileSync(file)));
+        expect(run.exit, `${name}:\n${run.screen.join('\n')}`).toBe(0x00);
+      }
+    });
+
+    it('reads the line ldab prints when it passes', { timeout: TIMEOUT }, () => {
+      const run = runLorenz(readOpenRoms(), new Uint8Array(readFileSync(join(LORENZ_DATA, 'ldab.prg'))));
+      expect(run.screen).toContain('LDAB - OK'.padEnd(40));
+    });
+  },
+);
