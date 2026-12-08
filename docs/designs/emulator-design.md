@@ -193,9 +193,9 @@ The loop keeps four forms of its own:
 - (d) the time-of-day ticks are the events `TOD1` and `TOD2`, where the oracle increments both at the end of each
   raster line.
 
-The order is read from the oracle's source, and no trace compares it yet: scope `cpu` runs no chip but the CPU. E2's
-first comparisons in scope `c64` confirm it and settle the last two forms, and a VICE test program the order fails
-overrules the oracle, as ADR-1014 says.
+The order is read from the oracle's source, and the ten scope `c64` comparisons of section 11.4 hold it, with these four
+forms, over every chip's columns; scope `cpu` runs no chip but the CPU. A VICE test program the order fails overrules
+the oracle, as ADR-1014 says.
 
 The VIC-II is called once per cycle and has no hook after the CPU's access. A register write reaches it through
 `write()`, inside the CPU's step, which changes the register state at once; the VIC-II's next step acts on it
@@ -697,8 +697,15 @@ The oracle is VirtualC64's core at v6.2, commit `9ca323a3d51a68aa7a888ad7d948fac
 `tools/oracle/fetch.mjs` fetches that commit into `.cache/oracle/` with `git fetch --depth 1`, checks the SHA-256 that
 `tools/oracle/oracle.lock.json` holds (the SHA-256 of the text of one line `<SHA-256 of the file's bytes>  <path>` for
 each file `git ls-files` lists under `VCCore`, sorted), applies `tools/oracle/patches/*.patch`, and builds
-`tools/oracle/src/`, the project's own runner, against the `VCCore` library target with CMake. The one patch turns off
-warnings-as-errors ([ADR-1010](../decisions/1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md)).
+`tools/oracle/src/`, the project's own runner, against the `VCCore` library target with CMake. There are two patches:
+`0001-no-warnings-as-errors.patch` turns off warnings-as-errors
+([ADR-1010](../decisions/1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md)), and
+`0002-whole-machine-step.patch` adds a public `C64::oracleCycle()`, which runs one `executeCycle<false, false,
+false>()` and ends the scanline as `C64::execute` does, and a tap in `CPU` that records the one bus access of an armed
+cycle, the processor port's included. `executeCycle` is a private template with no caller the runner could name, so a
+friend declaration would not be enough. `fetch.mjs` keeps a patched checkout: `.cache/oracle/patched.json` holds the
+SHA-256 over the lock file and each patch file, and a checkout whose patches are applied and unchanged is left alone,
+so that CMake recompiles only what changed.
 The built runner is identified by a fingerprint, the SHA-256 over the lock file, each patch file and each file of
 `tools/oracle/src/`, which `fetch.mjs` writes to `.cache/oracle/stamp.json` after a build. The runner is a program of
 its own beside `VC64Headless`, because that target runs RetroShell scripts on the core's emulator thread and a trace
@@ -712,9 +719,20 @@ Two scopes, selected by the start state:
   `execute` ([peddle.md](../references/peddle.md)). No ROMs. The runner sets Peddle's model to `MOS_6502`, so `$0000`
   and `$0001` are RAM as in this project's flat bus: `MOS_6510` routes those two addresses to the processor port and
   never to `read` and `write`, and the port belongs to scope `c64`.
-- **`c64`** (E2): the whole machine. With the Open ROMs profile it needs no Commodore ROM, since VirtualC64's headless
-  path installs Open ROMs itself ([open-roms.md](../references/open-roms.md)), so these comparisons run in CI on every
-  push; comparisons on Commodore's ROMs run where `C64_ROMS` is set.
+- **`c64`** (E2): the whole machine, stepped cycle by cycle through `C64::oracleCycle()`; the drives and the expansion
+  port are not stepped. A bare `C64` has a zeroed configuration, so the runner calls `resetConfig()` and sets
+  `Opt::VICII_REVISION` to `PAL_6569_R3`; the defaults give CIA 6526 with the timer B bug. With the Open ROMs profile
+  it needs no Commodore ROM: the runner installs VirtualC64's embedded Open ROMs with `installOpenRoms()`, byte for
+  byte the files `packages/web/assets.lock.json` pins ([open-roms.md](../references/open-roms.md)), so these
+  comparisons run in CI on every push; comparisons on Commodore's ROMs run where `C64_ROMS` is set. The oracle's reset
+  loads the program counter from the vector at once, so the runner holds its CPU through RDY for two cycles and
+  writes the two vector reads itself, which puts its first opcode fetch in cycle 2, as the core's is
+  ([the CPU design](cpu.md), D8). Peddle goes on executing after a JAM opcode, so from the cycle `cpuDidJam()` runs the
+  runner pulls its own RDY bit and writes `j ffff --` until a reset. A `reset` event calls `C64::softReset()`, which
+  clears the CPU's registers, `rdyLine` and `irqLine`, so the runner carries A, X and Y over, sets `S - 3` and the I
+  flag, holds the CPU for seven cycles and writes five `x` lines and the two vector reads itself, and it refuses a
+  reset while the VIC-II asserts its interrupt or pulls BA (section 11.3). In `lines`, bit 2 is the oracle's
+  `vic.baLine.current()` and bit 3 its `vic.baLine.delayed()`, sampled after the whole cycle.
 
 Both emulators have the same command line:
 
@@ -730,9 +748,11 @@ The full form is `node tools/trace-compare.mjs <file.start.json> [--skips <file>
 [--oracle <trace file>] [--require-oracle]`. It holds only each side's current buffer and its last 2,048 consumed
 bytes, so a trace of any length is never stored; `--ours` and `--oracle` read a stored trace instead of starting that
 runner. The headers' `v`, `scope`, `columns` and `start` must be equal, and `start` must be the SHA-256 of the
-start-state file; `producer` is not compared. Exit codes: 0 equal, or skipped; 1 a difference; 2 a usage error, a wrong
-skips file, headers that do not match, or a runner that failed. A column is named `<group letter>.<field>`: `b.k`,
-`b.addr`, `b.data`, `b.lines`, `c.pc`, `c.a`, `c.x`, `c.y`, `c.s`, `c.p`, and `cycle` for the line's number. The report
+start-state file; `model` is compared when either header has it, and `producer` is not. Exit codes: 0 equal, or
+skipped; 1 a difference; 2 a usage error, a wrong skips file, headers that do not match, or a runner that failed. A
+column is named `<group letter>.<field>`: `b.k`, `b.addr`, `b.data`, `b.lines`, `c.pc`, `c.a`, `c.x`, `c.y`, `c.s`,
+`c.p`, `v.raster`, `v.linecycle`, `v.irqs`, `1.ta`, `1.tb`, `1.icr`, `1.cra`, `1.crb`, the same five for `2`, `p.dir`,
+`p.data`, and `cycle` for the line's number. The report
 names the first differing cycle, one line for each differing column (`b.k: ours r, oracle n`), the 16 lines before it
 from each side, and the two differing lines, then one line for each skip entry that masked a line. The comparison builds
 the oracle by running `fetch.mjs`; when `git`, `cmake` or the C++ compiler is missing it prints
@@ -743,9 +763,11 @@ lists each such behaviour as `{ id, tests, columns, from?, to?, when?, reason, e
 start-state paths, `columns` the column names above, `from` and `to` a range of cycles, inclusive, and `when` an
 `{ "opcode", "cycle" }` pair that selects the one cycle of an instruction with that opcode, as this project's side of
 the trace counts it. In scope `cpu`, `evidence` is a SingleStepTests file this project's CPU passes
-([ADR-1018](../decisions/1018-in-scope-cpu-a-singlesteptests-file-is-evidence-for-a-skip.md)); otherwise it names the
-VICE test program. The comparison masks those columns for those tests and prints the note. A skip without evidence is
-never added.
+([ADR-1018](../decisions/1018-in-scope-cpu-a-singlesteptests-file-is-evidence-for-a-skip.md)); in scope `c64` it is
+the same kind of file only when the entry masks nothing but `b.k`, `b.addr` and `b.data` of one opcode's cycle
+([ADR-1024](../decisions/1024-a-singlesteptests-file-is-evidence-for-a-cpu-bus-skip-in-either-scope.md)), and
+otherwise it names the VICE test program. The comparison masks those columns for those tests and prints the note. A
+skip without evidence is never added.
 
 #### 11.2 The trace format
 
@@ -757,8 +779,9 @@ fixed width except the cycle. The first line is a header:
 ```
 
 Then one line per cycle, starting at cycle 0, the cycle of the first fetch from the reset vector, the read of `$FFFC`
-([6510-cpu.md](../references/6510-cpu.md)); the reset sequence before it is not traced. A line is the cycle number in
-decimal, then one group per column set, each introduced by its letter:
+([6510-cpu.md](../references/6510-cpu.md)), which is also the master counter's cycle 0 ([the CPU design](cpu.md), D8);
+the reset sequence before it is not traced, and after a `reset` event its first five cycles are the `x` lines. A line is
+the cycle number in decimal, then one group per column set, each introduced by its letter:
 
 ```
 <cycle> b <k> <addr> <data> <lines> [c <pc> <a> <x> <y> <s> <p>] [v <raster> <linecycle> <irqs>] [1 <ta> <tb> <icr> <cra> <crb>] [2 ...] [p <dir> <data>]
@@ -766,8 +789,8 @@ decimal, then one group per column set, each introduced by its letter:
 
 | Group | Fields | Meaning |
 | --- | --- | --- |
-| `b` (bus), every line | `k` | `r` read, `w` write, `s` opcode fetch, `h` the CPU is held by RDY and made no access, `j` the CPU is jammed, `n` the oracle's CPU made no access in a cycle that RDY does not hold and no JAM opcode explains |
-| | `addr` (4), `data` (2) | The CPU's address bus, and the byte read or written; `data` is `--` for `h`, `j` and `n`, `n` lines have `----` and `--`, and `addr` follows the two rules below the table |
+| `b` (bus), every line | `k` | `r` read, `w` write, `s` opcode fetch, `h` the CPU is held by RDY and made no access, `j` the CPU is jammed, `n` the oracle's CPU made no access in a cycle that RDY does not hold and no JAM opcode explains, `x` one of the five cycles of the reset sequence before the vector read, after a `reset` event |
+| | `addr` (4), `data` (2) | The CPU's address bus, and the byte read or written; `data` is `--` for `h`, `j`, `n` and `x`, `n` and `x` lines have `----` and `--`, and `addr` follows the two rules below the table |
 | | `lines` (2) | At the cycle's end: bit 0 IRQ asserted, bit 1 NMI asserted, bit 2 BA low, bit 3 the VIC-II holds the bus in phase 2 |
 | `c` (CPU), only on `s` lines | `pc` (4), `a`, `x`, `y`, `s`, `p` (2 each) | The registers as the instruction about to be fetched finds them; `pc` equals `addr`. Bits 4 and 5 of `p` are written as 1. |
 | `v` (VIC-II) | `raster` (3), `linecycle` (2), `irqs` (2) | The raster counter and `$D019` as a read at this cycle's end returns them, and the cycle within the line, from 1 |
@@ -783,8 +806,8 @@ Two rules belong to the trace writer, the same in both emulators, so that the tw
 in these cycles, write the same lines ([the CPU design](cpu.md#11-the-trace), section 11):
 
 - **An `h` line's address is the waiting read's.** A held CPU makes no access, so the writer keeps `h` lines back
-  and fills in their `addr` from the next line that is not `h`, the read that was waiting. An `h` line still waiting
-  when the trace ends is written with `----`.
+  and fills in their `addr` from the next line that is not `h`, the read that was waiting: `ffff` from a `j` line,
+  `----` from an `x` or `n` line. An `h` line still waiting when the trace ends is written with `----`.
 - **A `j` line is `j ffff --`,** from cycle 2 of a JAM opcode until reset, whatever the bus shows: the oracle's CPU
   makes no access after a JAM opcode's fetch, and this CPU makes the reads SingleStepTests records
   ([the CPU design](cpu.md#95-jam), section 9.5).
@@ -803,6 +826,16 @@ Example, scope `cpu`:
 4 b s 0401 a2 00 c 0401 00 00 00 fd 34
 ```
 
+Example, scope `c64`, the first three cycles of the boot on the Open ROMs (the `v` group's `irqs` is `$D019`, the
+CIAs' timers read `ffff`, and the port reads `$00` and `$17`):
+
+```
+#ncode-c64-trace {"v":1,"scope":"c64","producer":"ncode-c64 0.1.0","model":"6569","columns":["bus","cpu","vic","cia1","cia2","port"],"start":"…"}
+0 b r fffc e2 00 v 138 01 70 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17
+1 b r fffd fc 00 v 000 02 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17
+2 b s fce2 78 00 c fce2 00 00 00 fd 34 v 000 03 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17
+```
+
 #### 11.3 The start state
 
 A start state is one JSON file both runners read, so a comparison is repeatable from one input:
@@ -817,22 +850,23 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
   "columns": ["bus", "cpu", "vic", "cia1", "cia2", "port"],
   "inject": [ { "cycle": 2500000, "address": 2049, "file": "irq-test.prg", "skip": 2 } ],
   "events": [ { "cycle": 2600000, "type": "keys", "words": [0, 0, 0] } ],
-  "stop": { "cycles": 4000000, "debugCart": true }
+  "stop": { "cycles": 4000000 }
 }
 ```
 
 - **Power-on:** both runners build the machine from `model`, `cia` and `sid`, install the same ROMs (`"open-roms"`, or
-  `"env"` for the folder in `C64_ROMS`), fill RAM with the same pattern, and pull reset. Each runner writes the
-  pattern into RAM itself before reset, so neither depends on the other's power-on default. `"blocks"` alternates
+  `"env"` for the folder in `C64_ROMS`) and power on; then each writes `ram` into RAM when the file has one, since
+  both power-ons fill RAM, so neither depends on the other's power-on default, and without `ram` both hold the same
+  pattern, each power-on's own ([virtualc64-memory.md](../references/virtualc64-memory.md)). `"blocks"` alternates
   `period / 2` bytes of `first` with as many of `second`; the product's own power-on pattern is the setting
-  `ramPattern` of `C64Bus`, `'vice'` by default, which is the oracle's default and VICE's pattern
-  ([virtualc64-memory.md](../references/virtualc64-memory.md)).
+  `ramPattern` of `C64Bus`, `'vice'` by default, which is the oracle's default and VICE's pattern.
 - **Alignment:** cycle 0 is the read of `$FFFC`. Every `cycle` in the file counts from there.
 - **Injection:** at the named cycle, before any chip steps (scheduler slot `INJECT` in the core), the bytes are written
   straight into RAM in both emulators. A harness starts a program with injections alone, by writing the program and
   the memory locations that make the ROM run it; those locations are the harness story's to cite. Snapshots are never
   used: the two formats differ.
-- **Events:** input changes and, in scope `cpu`, `irq` and `nmi` line changes, each at a cycle.
+- **Events:** at a cycle, input changes, in scope `c64` also a `reset`, and in scope `cpu` `irq` and `nmi` line
+  changes.
 - **Scope `cpu`:** `ram` may instead name an image file loaded at `$0000`, and `"vector": 1024` writes the reset
   vector, so Dormann's image starts at `$0400` ([dormann-functional-test.md](../references/dormann-functional-test.md)).
 - **Stop:** after `cycles`, at a debug cartridge write, or, in scope `cpu`, when the program counter stays on one
@@ -844,13 +878,30 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
   steps, it pulls the line low or releases it. `stop.cycles` is required, so a JAM opcode never runs forever. A path
   is relative to the start state's folder, and keys the scope does not use are ignored. Injections and line events
   both fire from the `INJECT` slot, in cycle order and, within a cycle, injections first, each in the file's order.
+- **Scope `c64` in full:** `v` is 1, `scope` is `"c64"` and `model` is `"6569"`; `cia` and `sid` are optional, `"6526"`
+  and `"6581"` when present; `roms` is `"open-roms"`; `columns` is exactly `["bus", "cpu", "vic", "cia1", "cia2",
+  "port"]`. `ram` is optional and is the `blocks` pattern only, never a file; each runner writes it after power-on and
+  before cycle 0. `inject` is as in scope `cpu`. An `events` entry is `{ "cycle", "type": "keys", "words": [lo, hi,
+  special] }`, the keyboard matrix as the input block holds it (section 4.3: bit `PA × 8 + PB` of the 64 bits
+  `hi:lo`; `special` is 0), or `{ "cycle", "type": "reset" }`. `stop.cycles` is required and `stop.debugCart` must be
+  absent or false, since the debug cartridge belongs to the harness story. Within a cycle injections apply first, then
+  events, each in the file's order, before any chip steps. A `reset` calls `C64Machine.reset()` in the core and
+  `C64::softReset()` in the oracle; the VIC-II's raster counter, line cycle and `$D019` run on across it in both. The
+  oracle's soft reset clears the lines the VIC-II still pulls, so its runner refuses a reset while the VIC-II asserts
+  its interrupt or pulls BA in the event's cycle or the six after it, and exits 1; a start state resets where neither
+  holds, such as the lower border.
+- **Starting a program on the Open ROMs:** at cycle 0 inject `09 80 09 80 c3 c2 cd 38 30` at `$8000` and the program at
+  `$8009`. The KERNAL's reset routine compares `$8004` to `$8008` with `CBM80` and jumps through `($8000)`, so the
+  program's first fetch is cycle 111 ([open-roms.md](../references/open-roms.md#how-the-kernal-starts-a-cartridge)). A
+  program banks the ROMs out (`$00 = $2F`, `$01 = $35`) and uses vectors injected at `$FFFA`.
 - **`pcLoop`:** the run stops after the last cycle of an instruction that leaves the program counter at its own
   opcode's address, such as `JMP *` or a branch to itself, or of an interrupt sequence whose vector is the address of
   the last opcode fetched, and the trace's last line is that cycle's. Both runners test it from cycle 2, the first
   opcode fetch, never in cycles 0 and 1, which read the reset vector.
-- **The runner in scope `cpu`:** `node tools/trace.mjs --start <file.start.json> [--out <trace file>]`, the command
+- **The runner:** `node tools/trace.mjs --start <file.start.json> [--out <trace file>]` for both scopes, the command
   line of section 11.1. Before cycle 0 it runs reset's first five cycles untraced, so that cycle 0 is the read of
-  `$FFFC`, and it sets both magic constants to `$EE`
+  `$FFFC` (in scope `c64`, `C64Machine.powerOn()` runs them with no other chip stepped and the master counter at 0,
+  [the CPU design](cpu.md), D8), and in scope `cpu` it sets both magic constants to `$EE`
   ([ADR-1021](../decisions/1021-the-ane-and-lxa-magic-constants-are-ef-in-the-product-and-ee-under-test.md)).
 
 #### 11.4 The test suites
@@ -863,6 +914,21 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
 | VICE test programs | Every chip; exit code at `$D7FF` (`$00` pass, `$FF` fail) or a reference screenshot | [vice-testprogs.md](../references/vice-testprogs.md); no licence file | per test |
 | Oracle comparisons | Trace equality | section 11.1 | Open ROMs or `C64_ROMS` |
 | VICE `x64sc` screenshots | A second opinion where the oracle skips a behaviour | [vice.md](../references/vice.md) | `C64_ROMS`, a VICE install |
+
+The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, ten files. CI runs all of
+them on every push, on Linux and on Windows, on the Open ROMs; each is equal to the oracle up to the skip
+`peddle-pla-stack-read`, which the boot meets in cycle 3 of `PLA`:
+
+- `c64-boot`: the boot to the start screen, 1,000,000 cycles, with the KERNAL's idle loop and its CIA 1 interrupts.
+- `c64-keys`: a key pressed and released through `keys` events, read by the KERNAL's keyboard scan.
+- `c64-reset`: a `reset` event in the lower border, the five `x` lines and the second boot.
+- `c64-golden`: a short program with a raster interrupt, whose trace is also kept as a golden file.
+- `c64-vic-raster-irq`: a raster interrupt every three lines, bad lines and the held CPU included.
+- `c64-vic-compare-312`: a write to `$D012` in every cycle of the line, among them cycle 63 of line 311.
+- `c64-cia1-timer-irq`: CIA 1's timer A and the timer B that counts its underflows, with the IRQ.
+- `c64-cia2-timer-nmi`: the same timers on CIA 2, with the NMI.
+- `c64-port-fade`: the processor port's input bits and the fade of their charge.
+- `c64-jam`: a JAM opcode, with `j` lines from cycle 112 and the `ram` pattern.
 
 All test data is fetched, never committed: `tools/fetch-test-data.mjs <set>` reads `test/data.lock.json`, which names
 each set's repository, commit and the SHA-256 of every file used, downloads into `.cache/test-data/<set>/`, and fails
