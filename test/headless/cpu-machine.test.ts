@@ -41,7 +41,7 @@ function started(options: StateOptions): CpuMachine {
 }
 
 describe('CpuMachine', () => {
-  it('traces from the read of $FFFC with the oracle magic constants', () => {
+  it('traces from the read of $FFFC', () => {
     const start = prepare({ vector: 512, inject: [{ cycle: 0, address: 512, bytes: [234, 76, 1, 2] }] });
     const texts: string[] = [];
     traceStart(start, 'abc', { write: (text) => texts.push(text) }, 3);
@@ -53,9 +53,16 @@ describe('CpuMachine', () => {
       '2 b s 0200 ea 00 c 0200 00 00 00 fd 34',
       '',
     ]);
+  });
+
+  it('sets the oracle magic constants', () => {
     const machine = started({});
     expect(machine.cpu.aneMagic).toBe(MAGIC.oracle);
     expect(machine.cpu.lxaMagic).toBe(MAGIC.oracle);
+  });
+
+  it('starts at cycle 0', () => {
+    const machine = started({});
     expect(machine.clock.cycle).toBe(0);
   });
 
@@ -93,19 +100,25 @@ describe('CpuMachine', () => {
     expect([lines.irqLine, lines.nmiLine]).toEqual([0, NMI_CIA2]);
   });
 
-  it('stops on a pcLoop', () => {
-    const inject = [{ cycle: 0, address: 512, bytes: [76, 0, 2] }];
-    const plain = started({ vector: 512, inject, pcLoop: true });
+  const loop = [{ cycle: 0, address: 512, bytes: [76, 0, 2] }];
+
+  it('stops runPlain on a pcLoop', () => {
+    const plain = started({ vector: 512, inject: loop, pcLoop: true });
     expect(plain.runPlain(1000)).toBe(STOP_PC_LOOP);
     expect(plain.clock.cycle).toBe(5);
     expect(plain.cpu.pc).toBe(0x0200);
+  });
 
-    const traced = started({ vector: 512, inject, pcLoop: true });
+  it('stops runTraced on a pcLoop', () => {
+    const traced = started({ vector: 512, inject: loop, pcLoop: true });
     const texts: string[] = [];
     expect(traced.runTraced(1000, new TraceWriter({ write: (text) => texts.push(text) }))).toBe(STOP_PC_LOOP);
     expect(traced.clock.cycle).toBe(5);
     expect(traced.cpu.pc).toBe(0x0200);
+  });
 
+  it('reports the budget with a pcLoop on its last cycle and alone without one', () => {
+    const inject = loop;
     expect(started({ vector: 512, inject, pcLoop: true }).runPlain(5)).toBe(STOP_PC_LOOP | STOP_BUDGET);
     expect(started({ vector: 512, inject }).runPlain(1000)).toBe(STOP_BUDGET);
   });
