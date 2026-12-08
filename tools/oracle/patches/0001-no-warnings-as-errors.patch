@@ -1,0 +1,25 @@
+diff --git a/VCCore/CMakeLists.txt b/VCCore/CMakeLists.txt
+index ea9418a..341b3cb 100644
+--- a/VCCore/CMakeLists.txt
++++ b/VCCore/CMakeLists.txt
+@@ -40 +40 @@ if(MSVC)
+-  target_compile_options(VCCore PUBLIC /W4 /WX /Zc:preprocessor)
++  target_compile_options(VCCore PUBLIC /W4 /Zc:preprocessor)
+@@ -43 +43 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+-  target_compile_options(VCCore PUBLIC -Wall -Werror)
++  target_compile_options(VCCore PUBLIC -Wall)
+@@ -49 +49 @@ else()
+-  target_compile_options(VCCore PUBLIC -Wall -Werror)
++  target_compile_options(VCCore PUBLIC -Wall)
+diff --git a/VCCore/rvlib/CMakeLists.txt b/VCCore/rvlib/CMakeLists.txt
+index 5b65695..14309c4 100644
+--- a/VCCore/rvlib/CMakeLists.txt
++++ b/VCCore/rvlib/CMakeLists.txt
+@@ -12 +11,0 @@ target_compile_options(rvlib PUBLIC
+-    $<$<CXX_COMPILER_ID:MSVC>:/WX>
+@@ -22 +20,0 @@ target_compile_options(rvlib PUBLIC
+-    $<$<CXX_COMPILER_ID:GNU>:-Werror>
+@@ -30 +27,0 @@ target_compile_options(rvlib PUBLIC
+-    $<$<CXX_COMPILER_ID:Clang>:-Werror>
+@@ -35 +31,0 @@ target_compile_options(rvlib PUBLIC
+-    $<$<CXX_COMPILER_ID:AppleClang>:-Werror>
