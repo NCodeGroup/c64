@@ -69,6 +69,7 @@ export const REG_CRB = 0xf; // control register B
 export const REGISTER_MASK = 0xf; // the CIA decodes the low four bits of the address
 export const COUNTER_MAX = 0xffff; // a timer's counter and latch are 16 bits
 export const BYTE_MASK = 0xff; // one byte
+export const PORT_IDLE = 0xff; // all pins read high with nothing driving them
 export const HIGH_BYTE_MASK = 0xff00; // the high byte of a 16-bit register
 export const BYTE_BITS = 8; // the width of a register's half
 export const SER_BITS = 8; // the shift register's width
@@ -125,6 +126,7 @@ const TOD_HOUR_10 = 0x10;
 const BCD_TENS = 0x10;
 const BCD_60 = 0x60;
 const BCD_LOW = 0x0f;
+const BCD_NINE = 0x09; // the digit nine of a BCD byte
 const BCD_HIGH = 0xf0;
 
 // The pipeline's flags: the bits 0 to 31 of the oracle's 64-bit `delay` and `feed` in `delayLo` and `feedLo`, the bits
@@ -198,7 +200,7 @@ export type CiaModel = '6526' | '8521';
 
 /** One BCD step of the oracle's `incBCD`: a low digit of 9 carries into the tens, which may leave the byte at 0x60. */
 export function incBcd(x: number): number {
-  const next = (x & BCD_LOW) === TOD_HOUR_9 ? (x & BCD_HIGH) + BCD_TENS : (x & BCD_HIGH) + ((x + 1) & BCD_LOW);
+  const next = (x & BCD_LOW) === BCD_NINE ? (x & BCD_HIGH) + BCD_TENS : (x & BCD_HIGH) + ((x + 1) & BCD_LOW);
   return next & BYTE_MASK;
 }
 
@@ -235,8 +237,8 @@ export class Cia {
   serPending = 0;
   todFrozen = 0;
   todMatching = 0;
-  pa = 0xff;
-  pb = 0xff;
+  pa = PORT_IDLE;
+  pb = PORT_IDLE;
   cnt = 1;
   int = 1;
   todStopped = 1;
