@@ -317,9 +317,9 @@ export class Cia {
    */
   cycle(): void {
     let lo = this.delayLo;
-    const hi = this.delayHi;
+    let hi = this.delayHi;
     let feedLo = this.feedLo;
-    const feedHi = this.feedHi;
+    let feedHi = this.feedHi;
 
     // (1) Timer A counts down when its pipeline says so.
     if ((lo & COUNT_A3) !== 0) this.counterA = (this.counterA - 1) & 0xffff;
@@ -360,6 +360,37 @@ export class Cia {
     if ((lo & LOAD_B1) !== 0) {
       this.counterB = this.latchB;
       lo &= ~COUNT_B2;
+    }
+
+    // (6a) The serial register shifts at half of timer A's underflow rate, and its interrupt follows the last bit.
+    if (outA && (this.cra & CRA_SP_OUT) !== 0) {
+      if (this.serCounter !== 0) {
+        feedHi ^= SER_CLK0;
+      } else if ((hi & SER_LOAD1) !== 0) {
+        hi &= ~(SER_LOAD1 | SER_LOAD0);
+        feedHi &= ~SER_LOAD0;
+        this.serCounter = 8;
+        feedHi ^= SER_CLK0;
+      }
+    }
+    if (this.serCounter !== 0) {
+      const edge = hi & (SER_CLK2 | SER_CLK1);
+      if (edge === SER_CLK1) {
+        // The positive edge.
+        if (this.serCounter === 1) {
+          hi |= SER_INT0;
+          if (this.serPending !== 0) {
+            this.serPending = 0;
+            hi |= SER_LOAD0;
+            feedHi |= SER_LOAD0;
+          } else {
+            this.serLoaded = 0;
+          }
+        }
+      } else if (edge === SER_CLK2) {
+        // The negative edge.
+        this.serCounter--;
+      }
     }
 
     // (7) Timer A's output on PB6: toggled, or a pulse of one cycle.
