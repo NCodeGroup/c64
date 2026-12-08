@@ -49,3 +49,13 @@ Environment variable `EMUDIR` selects the emulator binary directory; the default
 - Build a headless runner: write to `$D7FF` ends the run with that exit code; a cycle limit guards hangs; a screenshot at exit is compared with `references/<test>.png` after palette mapping (VICE reference screenshots use the Pepto PAL palette; see `palettes.md`).
 - Many tests need specific chip models (old/new CIA, 6581/8580, VIC-II revision, PAL/NTSC): the runner must be able to select the model per test from the options column.
 - Assembling tests from source needs `acme` (some use 64tass, e.g. the Lorenz sources); prebuilt `.prg` files are committed in the repository.
+
+## `VICII/colorfetchbug`
+
+Read 2026-12-08 at the pin: https://raw.githubusercontent.com/libsidplayfp/VICE-testprogs/e7aa2aab2e5ac4208fcd53acd4bb237902149e4f/VICII/colorfetchbug/readme.txt and the folder's file list.
+
+- Files: `main.prg`, `main2.prg`, `main3.prg`, `main4.prg` and `bitmap.prg`, their `.asm` sources, a `Makefile`, `readme.txt` and `references/`. `testbench/c64-testlist.in` lists each `.prg` as type `screenshot`, timeout 7,100,000, option `vicii-pal`.
+- "This program creates badlines after cycle 14 on every 4th rasterline, starting with rasterline $30."
+- "On real C64s, the colors are mid grey (which is the color stored in $d800 ... $d827), which one would expect since the VIC c-accesses read 12 bits at a time."
+- On its timing, counting the first cycle of a line as 0, the readme says that vscroll "is updated in cycle 15 (when first cycle is counted as zero), hence" the badline state "is active in cycle 16", and that it "disables idle mode but display logic recognize it in cycle 17."
+- The readme links VICE's bug 1627, https://sourceforge.net/p/vice-emu/bugs/1627/, which this summary did not read.
