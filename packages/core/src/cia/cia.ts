@@ -67,6 +67,12 @@ export const REG_ICR = 0xd; // interrupt control register
 export const REG_CRA = 0xe; // control register A
 export const REG_CRB = 0xf; // control register B
 export const REGISTER_MASK = 0xf; // the CIA decodes the low four bits of the address
+export const COUNTER_MAX = 0xffff; // a timer's counter and latch are 16 bits
+export const BYTE_MASK = 0xff; // one byte
+export const HIGH_BYTE_MASK = 0xff00; // the high byte of a 16-bit register
+export const BYTE_BITS = 8; // the width of a register's half
+export const SER_BITS = 8; // the shift register's width
+export const FLAG_MASK = 1; // the bit a stored flag keeps
 
 // The bits of control registers A and B.
 export const CR_START = 0x01; // the timer runs
@@ -193,7 +199,7 @@ export type CiaModel = '6526' | '8521';
 /** One BCD step of the oracle's `incBCD`: a low digit of 9 carries into the tens, which may leave the byte at 0x60. */
 export function incBcd(x: number): number {
   const next = (x & BCD_LOW) === TOD_HOUR_9 ? (x & BCD_HIGH) + BCD_TENS : (x & BCD_HIGH) + ((x + 1) & BCD_LOW);
-  return next & 0xff;
+  return next & BYTE_MASK;
 }
 
 /** The state and logic every CIA shares; an instance fixes its block, its time-of-day slot and its bits of the lines. */
@@ -267,10 +273,10 @@ export class Cia {
 
   /** Writes the reset image of the oracle's `_didReset` and flushes it into the block. */
   powerOn(): void {
-    this.counterA = 0xffff;
-    this.counterB = 0xffff;
-    this.latchA = 0xffff;
-    this.latchB = 0xffff;
+    this.counterA = COUNTER_MAX;
+    this.counterB = COUNTER_MAX;
+    this.latchA = COUNTER_MAX;
+    this.latchB = COUNTER_MAX;
     this.delayLo = 0;
     this.delayHi = 0;
     this.feedLo = 0;
@@ -322,7 +328,7 @@ export class Cia {
     let feedHi = this.feedHi;
 
     // (1) Timer A counts down when its pipeline says so.
-    if ((lo & COUNT_A3) !== 0) this.counterA = (this.counterA - 1) & 0xffff;
+    if ((lo & COUNT_A3) !== 0) this.counterA = (this.counterA - 1) & COUNTER_MAX;
 
     // (2) Timer A underflows at zero.
     const outA = this.counterA === 0 && (lo & COUNT_A2) !== 0;
@@ -346,7 +352,7 @@ export class Cia {
     }
 
     // (6) Timer B, as timer A without the cascade.
-    if ((lo & COUNT_B3) !== 0) this.counterB = (this.counterB - 1) & 0xffff;
+    if ((lo & COUNT_B3) !== 0) this.counterB = (this.counterB - 1) & COUNTER_MAX;
     const outB = this.counterB === 0 && (lo & COUNT_B2) !== 0;
     if (outB) {
       this.icrAck &= ~ICR_TB;
@@ -369,7 +375,7 @@ export class Cia {
       } else if ((hi & SER_LOAD1) !== 0) {
         hi &= ~(SER_LOAD1 | SER_LOAD0);
         feedHi &= ~SER_LOAD0;
-        this.serCounter = 8;
+        this.serCounter = SER_BITS;
         feedHi ^= SER_CLK0;
       }
     }
@@ -477,13 +483,13 @@ export class Cia {
       case REG_DDRB:
         return this.ddrb;
       case REG_TA_LO:
-        return this.counterA & 0xff;
+        return this.counterA & BYTE_MASK;
       case REG_TA_HI:
-        return this.counterA >> 8;
+        return this.counterA >> BYTE_BITS;
       case REG_TB_LO:
-        return this.counterB & 0xff;
+        return this.counterB & BYTE_MASK;
       case REG_TB_HI:
-        return this.counterB >> 8;
+        return this.counterB >> BYTE_BITS;
       case REG_TOD_TENTH: {
         const value = this.todRead(TOD_TENTH) & TOD_TENTH_MASK;
         this.todFrozen = 0;
@@ -512,7 +518,7 @@ export class Cia {
 
   /** A write to one register; the CIA decodes the low four bits. */
   write(register: number, value: number): void {
-    const v = value & 0xff;
+    const v = value & BYTE_MASK;
     switch (register & REGISTER_MASK) {
       case REG_PRA:
         this.pra = v;
@@ -531,21 +537,21 @@ export class Cia {
         this.updatePB();
         break;
       case REG_TA_LO:
-        this.latchA = (this.latchA & 0xff00) | v;
-        if (this.delayLo & LOAD_A2) this.counterA = (this.counterA & 0xff00) | v;
+        this.latchA = (this.latchA & HIGH_BYTE_MASK) | v;
+        if (this.delayLo & LOAD_A2) this.counterA = (this.counterA & HIGH_BYTE_MASK) | v;
         break;
       case REG_TA_HI:
-        this.latchA = (this.latchA & 0x00ff) | (v << 8);
-        if (this.delayLo & LOAD_A2) this.counterA = (this.counterA & 0x00ff) | (v << 8);
+        this.latchA = (this.latchA & BYTE_MASK) | (v << BYTE_BITS);
+        if (this.delayLo & LOAD_A2) this.counterA = (this.counterA & BYTE_MASK) | (v << BYTE_BITS);
         if (!(this.cra & CR_START)) this.delayLo |= LOAD_A0;
         break;
       case REG_TB_LO:
-        this.latchB = (this.latchB & 0xff00) | v;
-        if (this.delayLo & LOAD_B2) this.counterB = (this.counterB & 0xff00) | v;
+        this.latchB = (this.latchB & HIGH_BYTE_MASK) | v;
+        if (this.delayLo & LOAD_B2) this.counterB = (this.counterB & HIGH_BYTE_MASK) | v;
         break;
       case REG_TB_HI:
-        this.latchB = (this.latchB & 0x00ff) | (v << 8);
-        if (this.delayLo & LOAD_B2) this.counterB = (this.counterB & 0x00ff) | (v << 8);
+        this.latchB = (this.latchB & BYTE_MASK) | (v << BYTE_BITS);
+        if (this.delayLo & LOAD_B2) this.counterB = (this.counterB & BYTE_MASK) | (v << BYTE_BITS);
         if (!(this.crb & CR_START)) this.delayLo |= LOAD_B0;
         break;
       case REG_TOD_TENTH:
@@ -662,7 +668,7 @@ export class Cia {
   adopt(): void {
     checkBlock(this.block, this.fourcc, CIA_VERSION, CIA_SIZE);
     const serCounter = this.u8[CIA_SER_COUNTER]!;
-    if (serCounter > 8) throw new Error(`'${fourccName(this.fourcc)}' block holds serial counter ${serCounter}`);
+    if (serCounter > SER_BITS) throw new Error(`'${fourccName(this.fourcc)}' block holds serial counter ${serCounter}`);
     this.delayLo = this.i32[CIA_DELAY_LO / 4]!;
     this.delayHi = this.i32[CIA_DELAY_HI / 4]!;
     this.feedLo = this.i32[CIA_FEED_LO / 4]!;
@@ -687,23 +693,23 @@ export class Cia {
     this.pb = this.u8[CIA_PB]!;
     this.sdr = this.u8[CIA_SDR]!;
     this.serCounter = serCounter;
-    this.serLoaded = this.u8[CIA_SER_LOADED]! & 1;
-    this.serPending = this.u8[CIA_SER_PENDING]! & 1;
-    this.cnt = this.u8[CIA_CNT]! & 1;
-    this.int = this.u8[CIA_INT]! & 1;
-    this.todFrozen = this.u8[CIA_TOD_FROZEN]! & 1;
-    this.todStopped = this.u8[CIA_TOD_STOPPED]! & 1;
-    this.todMatching = this.u8[CIA_TOD_MATCHING]! & 1;
+    this.serLoaded = this.u8[CIA_SER_LOADED]! & FLAG_MASK;
+    this.serPending = this.u8[CIA_SER_PENDING]! & FLAG_MASK;
+    this.cnt = this.u8[CIA_CNT]! & FLAG_MASK;
+    this.int = this.u8[CIA_INT]! & FLAG_MASK;
+    this.todFrozen = this.u8[CIA_TOD_FROZEN]! & FLAG_MASK;
+    this.todStopped = this.u8[CIA_TOD_STOPPED]! & FLAG_MASK;
+    this.todMatching = this.u8[CIA_TOD_MATCHING]! & FLAG_MASK;
   }
 
   /** Recomputes the value of port A's pins from its register and direction. */
   protected updatePA(): void {
-    this.pa = ((this.pra & this.ddra) | ~this.ddra) & 0xff;
+    this.pa = ((this.pra & this.ddra) | ~this.ddra) & BYTE_MASK;
   }
 
   /** Recomputes the value of port B's pins from its register, direction and the timers' outputs. */
   protected updatePB(): void {
-    this.pb = this.timerOutputs(((this.prb & this.ddrb) | ~this.ddrb) & 0xff);
+    this.pb = this.timerOutputs(((this.prb & this.ddrb) | ~this.ddrb) & BYTE_MASK);
   }
 
   /** Replaces PB6 and PB7 by the timers' outputs where a timer drives them. */
