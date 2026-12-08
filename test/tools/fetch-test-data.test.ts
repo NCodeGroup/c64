@@ -30,7 +30,7 @@ function base() {
   };
 }
 
-function runWithLock(caseNumber: number, name: string, set: object) {
+function runWithLock(caseNumber: number, name: string, set: unknown) {
   const lockFile = join(dir, `${caseNumber}.json`);
   writeFileSync(lockFile, JSON.stringify({ sets: { [name]: set } }));
   return spawnSync(process.execPath, [SCRIPT, name, '--lock', lockFile], { encoding: 'utf8' });
@@ -75,7 +75,13 @@ describe('tools/fetch-test-data.mjs refuses a malformed lock', () => {
     ['hash in upper case', 11, 'refusal-check', { ...base(), files: { '00.json': 'A'.repeat(64) } }, 'hash is not'],
     ['empty files', 12, 'refusal-check', { ...base(), files: {} }, 'files is empty'],
     ['set name with an underscore', 13, 'Bad_Name', base(), 'set name'],
-  ] as [string, number, string, object, string][])(
+    ['path with a . segment', 14, 'refusal-check', { ...base(), path: '6502/./v1' }, 'path is not'],
+    ['files as an array', 15, 'refusal-check', { ...base(), files: ['00.json'] }, 'files is not an object'],
+    ['file named ..', 16, 'refusal-check', { ...base(), files: { '..': '0'.repeat(64) } }, 'is not safe'],
+    ['file named .', 17, 'refusal-check', { ...base(), files: { '.': '0'.repeat(64) } }, 'is not safe'],
+    ['hash that is a number', 18, 'refusal-check', { ...base(), files: { '00.json': 0 } }, 'hash is not'],
+    ['set that is not an object', 19, 'refusal-check', 'not a set', 'the set is not an object'],
+  ] as [string, number, string, unknown, string][])(
     'exits 2 before any download for a %s',
     (_label, caseNumber, name, set, text) => {
       const result = runWithLock(caseNumber, name, set);
