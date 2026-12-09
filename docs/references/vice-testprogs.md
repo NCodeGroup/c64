@@ -78,7 +78,8 @@ https://github.com/VICE-Team/svn-mirror/blob/3.10.0/vice/src/autostart.c.
   `kbdbuf_feed(AutostartRunCommand)`; the commands it offers are `"RUN\r"` and `"RUN:\r"` (`autostart.c`, lines
   208 to 209 and 978 to 986).
 - A run on 2026-12-08 on the planning PC (Node.js 26.13.1, Commodore's ROMs), with the harness of `test/vice/`
-  and the time of day's carry of #64: of the 297 lines it runs, 185 wrote `$00` as VICE expects, the 24
+  and the time of day's carry of [#64](https://github.com/NCodeGroup/c64/issues/64): of the 297 lines it runs,
+  185 wrote `$00` as VICE expects, the 24
   `expect:error` lines wrote `$FF`, the 17 `expect:timeout` lines never wrote `$D7FF` (15 jammed the CPU), and 71
   wrote `$FF` where VICE expects `$00`: the other 64 lines of `cia-sdr-icr/`, `CIA/tod/hzsync1.prg`, `hzsync3.prg`
   and `hzsync6.prg`, `CPU/lax/lax.prg`, `lax-none.prg` and `lax-border.prg`, and
