@@ -21,7 +21,7 @@ import {
 } from './runner.ts';
 
 const TIMEOUT = 60_000;
-const LIMIT = 4_000_000; // well past the Open ROMs' READY, about 190,000 cycles after power-on
+const LIMIT = 4_000_000; // cycles from power-on, the boot included: the first test checks READY comes well before it
 const JAM = 0x02; // a JAM opcode (docs/lookups/opcodes.ts)
 // The load address $0801, then the suite's BASIC line 2016 SYS02062 and the end of the program (lorenz-suite.md).
 const STUB = [0x01, 0x08, 0x0b, 0x08, 0xe0, 0x07, 0x9e, 0x30, 0x32, 0x30, 0x36, 0x32, 0x00, 0x00, 0x00];
@@ -47,6 +47,7 @@ const BLANK_ROMS: RomSet = {
 describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)("the runner of VICE's programs", () => {
   it('puts the program at $0801, VARTAB one past it and RUN in the keyboard buffer', { timeout: TIMEOUT }, () => {
     const m = startVice(readOpenRoms(), PASSES, 'old');
+    expect(m.cycle).toBeLessThan(LIMIT / 10);
     const ram = m.bus.ram;
     const end = VICE_LOAD_ADDRESS + PASSES.length - 2;
     expect(Array.from(ram.subarray(VICE_LOAD_ADDRESS, end))).toEqual(Array.from(PASSES.subarray(2)));

@@ -17,7 +17,11 @@ import { VICE_PROGRAMS, type ViceNeed, type ViceProgram } from './programs.ts';
 import { runVice, type ViceRun } from './runner.ts';
 
 const VICE_DATA = join(TEST_DATA, 'vice-testprogs');
-/** The fewest cycles a run makes in a millisecond, anywhere it runs: a test's timeout is its limit over this. */
+/**
+ * A floor under the cycles a run makes in a millisecond: a test's timeout is its limit over this. The slowest pass ran
+ * 712,147,247 cycles in 38 s, about 18,700 a millisecond, on the planning PC on 2026-12-08
+ * (docs/references/vice-testprogs.md, "The CPU, CIA and interrupt programs").
+ */
 const CYCLES_PER_MS = 2_000;
 const MIN_TIMEOUT = 60_000;
 const NEEDED: Readonly<Record<ViceNeed, string>> = {
