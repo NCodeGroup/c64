@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
+import { MAGIC } from '../../docs/lookups/opcodes.ts';
 import { HeadlessC64, traceC64Start } from '../../packages/core/src/headless/c64-headless.ts';
 import { parseC64StartState } from '../../packages/core/src/headless/c64-start-state.ts';
 import type { PreparedC64Start } from '../../packages/core/src/headless/c64-start-state.ts';
 import { C64TraceWriter } from '../../packages/core/src/headless/c64-trace-writer.ts';
+import { ORACLE_MAGIC } from '../../packages/core/src/headless/cpu-machine.ts';
 import { STOP_BUDGET, STOP_FRAME, STOP_JAM } from '../../packages/core/src/machine.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { readOpenRoms } from '../../tools/roms.mjs';
@@ -56,6 +58,12 @@ function started(options: StateOptions): { machine: HeadlessC64; lines: () => st
 }
 
 describe('HeadlessC64', () => {
+  it.skipIf(SKIP)("runs ANE and LXA with the oracle's constant, as every comparison does (ADR-1021 item 3)", () => {
+    const { machine } = started({});
+    expect(ORACLE_MAGIC).toBe(MAGIC.oracle);
+    expect([machine.cpu.aneMagic, machine.cpu.lxaMagic]).toEqual([MAGIC.oracle, MAGIC.oracle]);
+  });
+
   it.skipIf(SKIP)('has an injection of cycle 0 in RAM when cycle 0 is traced', () => {
     const { machine, lines } = started({});
     expect(machine.runTo(1)).toBe(STOP_FRAME | STOP_BUDGET);
