@@ -189,14 +189,26 @@ The loop keeps four forms of its own:
   counter reads one more during the same work (an event scheduled "one cycle from now" fires at the start of the next
   cycle in both);
 - (c) every sparse event fires before the CIAs step, where the oracle services its two CIA events first and its other
-  events after them;
-- (d) the time-of-day ticks are the events `TOD1` and `TOD2`, where the oracle increments both at the end of each
-  raster line.
+  events after them. No event the machine has shows the difference: both runners apply an injection, a `keys` and a
+  `reset` event before the cycle (section 11.3); the oracle's time-of-day increment is no scheduler event and falls
+  between two cycles; and the processor port's fade, for which the oracle has no slot, changes no state a CIA reads. A
+  story that gives another slot a handler compares that slot's order in a start state of its own when the oracle
+  services its counterpart after the CIAs and the handler changes a pin or a port line a CIA's step reads;
+- (d) the time-of-day ticks are the events `TOD1` and `TOD2`, in two firings a tenth. In the cycle a tenth is due, the
+  event stores `Vic.cyclesToNextLine()` in the CIA's `todLate` and schedules itself for the first cycle of the next
+  raster line. In that cycle, before any chip steps, the tenth passes, the alarm is compared and the next tenth is due
+  one tenth after the due cycle. That is where the oracle's increment, which `C64::endScanline` makes after a line's
+  last cycle, is first seen, so a tick is 1 to 63 cycles after its due cycle on the 6569 and the tenths do not drift
+  ([ADR-1025](../decisions/1025-the-time-of-day-ticks-in-the-first-cycle-of-a-raster-line.md),
+  [virtualc64-cia.md](../references/virtualc64-cia.md)).
 
-The order is read from the oracle's source, and the ten scope `c64` comparisons of section 11.4 hold it and forms (a)
-and (b) over every chip's columns; forms (c) and (d) are confirmed against the oracle's trace by
-[#29](https://github.com/NCodeGroup/c64/issues/29). Scope `cpu` runs no chip but the CPU. A VICE test program the
-order fails overrules the oracle, as ADR-1014 says.
+The order is read from the oracle's source, and the twelve scope `c64` comparisons of section 11.4 hold it and forms
+(a), (b) and (d) over every chip's columns; `c64-cia1-tod` and `c64-cia2-tod` hold (d), and (c) holds for the events
+the machine has. Scope `cpu` runs no chip but the CPU. A VICE test program the order fails overrules the oracle, as
+ADR-1014 says: VICE's `CIA/tod` and `CIA/irqdelay` programs run in the harness of
+[#64](https://github.com/NCodeGroup/c64/issues/64), and `VICII/rasterirq` holds one program, a screenshot test that
+needs pixels ([#78](https://github.com/NCodeGroup/c64/issues/78);
+[vice-testprogs.md](../references/vice-testprogs.md)).
 
 The VIC-II is called once per cycle and has no hook after the CPU's access. A register write reaches it through
 `write()`, inside the CPU's step, which changes the register state at once; the VIC-II's next step acts on it
@@ -266,7 +278,7 @@ Events at the same cycle fire in ascending slot order, which makes runs repeatab
 | --- | --- |
 | 0 | `SID_FLUSH`: catch the SID up and stop the run with "audio block ready" (section 6) |
 | 1 | `INPUT_LATCH`: apply the pending input block |
-| 2, 3 | `TOD1`, `TOD2`: the CIAs' time-of-day ticks |
+| 2, 3 | `TOD1`, `TOD2`: the CIAs' time-of-day ticks, two firings a tenth (section 2, form (d)) |
 | 4, 5 | `PORT_FADE6`, `PORT_FADE7`: the processor port's unused bits fall to 0, about 350,000 cycles after they float ([6510-processor-port.md](../references/6510-processor-port.md)) |
 | 6 | `TAPE_PULSE`: the Datasette's next pulse ([formats-tape.md](../references/formats-tape.md)) |
 | 7 | `INJECT`: a trace start state's or a harness's RAM write (section 11.3) |
@@ -930,7 +942,7 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
 | Oracle comparisons | Trace equality | section 11.1 | Open ROMs or `C64_ROMS` |
 | VICE `x64sc` screenshots | A second opinion where the oracle skips a behaviour | [vice.md](../references/vice.md) | `C64_ROMS`, a VICE install |
 
-The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, ten files. CI runs all of
+The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, twelve files. CI runs all of
 them on every push, on Linux and on Windows, on the Open ROMs; each is equal to the oracle up to the skip
 `peddle-pla-stack-read`, which the boot meets in cycle 3 of `PLA`:
 
@@ -943,6 +955,9 @@ them on every push, on Linux and on Windows, on the Open ROMs; each is equal to 
 - `c64-vic-compare-312`: a write to `$D012` in every cycle of the line, among them cycle 63 of line 311.
 - `c64-cia1-timer-irq`: CIA 1's timer A and the timer B that counts its underflows, with the IRQ.
 - `c64-cia2-timer-nmi`: the same timers on CIA 2, with the NMI.
+- `c64-cia1-tod`: CIA 1's time of day on a 50 Hz input, read through its latch in a loop, with the alarm's IRQ
+  and a change of CRA's bit 7 between two ticks.
+- `c64-cia2-tod`: CIA 2's time of day while nothing else reads the chip, with the alarm's NMI.
 - `c64-port-fade`: the processor port's input bits and the fade of their charge.
 - `c64-jam`: a JAM opcode, with `j` lines from cycle 112 and the `ram` pattern.
 

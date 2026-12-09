@@ -1,6 +1,6 @@
 # 1022. The loop steps the chips in the oracle's order
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1025)
 - **Date:** 2026-12-07
 - **Deciders:** Marcin Polewski
 - **Amends:** 1003

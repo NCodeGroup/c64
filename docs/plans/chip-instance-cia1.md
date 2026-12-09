@@ -63,8 +63,8 @@ copied before they ran, and a plan that follows them starts its own steps open t
     `if (chip === CIA1_PAGE) return this.cia1.read(a & REGISTER_MASK);`, and that return's comment loses `CIA 1, `. In
     `writeIo`, after the colour RAM line, `else if (chip === CIA1_PAGE) this.cia1.write(a & REGISTER_MASK, v);`, and
     the comment below it loses `CIA 1, `.
-  - `test/memory/helpers.ts`: `BusEvents` gets `cia1: Cia1 | null = null`, and its `dispatch` calls
-    `this.cia1!.todTick()` for `SLOT_TOD1`, else `portFade`; `BusRig` gets `cia1: Cia1`; `createBusRig` builds
+  - `test/memory/helpers.ts`: `BusEvents` gets `cia1: Cia1 | null = null`, and its `dispatch(slot, cycle)` calls
+    `this.cia1!.todEvent(cycle, 1)` for `SLOT_TOD1`, else `portFade`; `BusRig` gets `cia1: Cia1`; `createBusRig` builds
     `const cia1 = new Cia1(createBlock(CIA1_FOURCC, CIA_VERSION, CIA_SIZE), clock);` after `attachVic`, sets
     `events.cia1`, calls `bus.attachCia1(cia1)` and returns it; its doc comment names the `Cia1`.
   - `c64-bus.test.ts`: in "reads lastPhi1 and ignores writes where nothing is wired yet", drop `0xdc00,` from the list.

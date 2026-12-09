@@ -43,6 +43,7 @@ import {
   CIA_SIZE,
   CIA_TOD,
   CIA_TOD_FROZEN,
+  CIA_TOD_LATE,
   CIA_TOD_MATCHING,
   CIA_TOD_SIZE,
   CIA_TOD_STOPPED,
@@ -242,6 +243,8 @@ export class Cia {
   cnt = 1;
   int = 1;
   todStopped = 1;
+  /** The cycles a due tick waits for its raster line to end, 1 to the line's length; 0 while none waits. */
+  todLate = 0;
   /** The time of day: the time, its latch and the alarm, four BCD bytes each; a view on the block. */
   readonly tod: Uint8Array;
 
@@ -306,6 +309,7 @@ export class Cia {
     this.tod.fill(0);
     this.tod[TOD_HOUR] = 1;
     this.todStopped = 1;
+    this.todLate = 0;
     this.clock.cancel(this.todSlot);
     this.releaseInterrupt();
     this.updatePA();
@@ -562,6 +566,7 @@ export class Cia {
         } else {
           this.todSet(TOD_TENTH, v & TOD_TENTH_MASK);
           this.todStopped = 0;
+          this.todLate = 0;
           this.clock.schedule(this.todSlot, this.clock.cycle + this.todTenth());
         }
         break;
@@ -579,6 +584,7 @@ export class Cia {
           const hours = (v & TOD_HOUR_BCD) === TOD_HOUR_12 ? v ^ TOD_PM : v;
           this.todSet(TOD_HOUR, hours & TOD_HOUR_MASK);
           this.todStopped = 1;
+          this.todLate = 0;
           this.clock.cancel(this.todSlot);
         }
         break;
@@ -604,7 +610,7 @@ export class Cia {
     }
   }
 
-  /** The time of day's event: one tenth passes, then the next tick is scheduled. */
+  /** One tenth passes: the time counts in BCD and the alarm is compared, as TOD::increment() does past its test. */
   todTick(): void {
     if (this.todStopped) return;
     const tod = this.tod;
@@ -628,7 +634,25 @@ export class Cia {
       }
     }
     this.todCheck();
-    this.clock.schedule(this.todSlot, this.clock.cycle + this.todTenth());
+  }
+
+  /**
+   * The time of day's event, in two firings a tenth. The first is in the cycle the tenth is due, the oracle's
+   * `nextTodTrigger`: the tick waits for `toNextLine` more cycles, to the first cycle of the next raster line, which
+   * is where the increment that C64::endScanline() makes after a line's last cycle is first seen. The second is in
+   * that cycle, before any chip steps: the tenth passes and the next is due one tenth after this one was, whatever the
+   * wait, as `nextTodTrigger += todTickDelay(CRA)` has it (docs/references/virtualc64-cia.md, ADR-1025).
+   */
+  todEvent(cycle: number, toNextLine: number): void {
+    if (this.todLate === 0) {
+      this.todLate = toNextLine;
+      this.clock.schedule(this.todSlot, cycle + toNextLine);
+      return;
+    }
+    const due = cycle - this.todLate;
+    this.todLate = 0;
+    this.todTick();
+    this.clock.schedule(this.todSlot, due + this.todTenth());
   }
 
   /** Writes the numeric fields into the block, at a cycle boundary. */
@@ -663,6 +687,7 @@ export class Cia {
     this.u8[CIA_INT] = this.int;
     this.u8[CIA_TOD_FROZEN] = this.todFrozen;
     this.u8[CIA_TOD_STOPPED] = this.todStopped;
+    this.u8[CIA_TOD_LATE] = this.todLate;
     this.u8[CIA_TOD_MATCHING] = this.todMatching;
   }
 
@@ -703,6 +728,7 @@ export class Cia {
     this.int = this.u8[CIA_INT]! & FLAG_MASK;
     this.todFrozen = this.u8[CIA_TOD_FROZEN]! & FLAG_MASK;
     this.todStopped = this.u8[CIA_TOD_STOPPED]! & FLAG_MASK;
+    this.todLate = this.u8[CIA_TOD_LATE]!;
     this.todMatching = this.u8[CIA_TOD_MATCHING]! & FLAG_MASK;
   }
 

@@ -193,6 +193,14 @@ export class Vic {
     // The reset line changes nothing in the VIC-II (docs/designs/vic-ii.md, section 12).
   }
 
+  /**
+   * The cycles from the cycle about to be stepped to the first cycle of the next raster line, 1 to the line's length:
+   * 1 before the step of a line's last cycle. Read before `cycle()`, as a scheduler event does.
+   */
+  cyclesToNextLine(): number {
+    return this.cyclesPerLine - (this.lineCycle % this.cyclesPerLine);
+  }
+
   /** One cycle of the 6569: the counters, the accesses of both phases, the display unit and the IRQ line. */
   cycle(): void {
     let k = this.lineCycle + 1;
