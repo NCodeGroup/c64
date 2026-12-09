@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "scope": "c64",
+  "model": "6569",
+  "cia": "6526",
+  "sid": "6581",
+  "roms": "env",
+  "columns": ["bus", "cpu", "vic", "cia1", "cia2", "port"],
+  "stop": { "cycles": 2060000 }
+}
