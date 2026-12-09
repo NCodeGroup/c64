@@ -12,11 +12,47 @@ async function readAll(stream: AsyncIterable<Buffer>): Promise<string> {
   return text;
 }
 
+// The text the child below writes: 40,000 lines of the trace's shape.
+const LINES = 40_000;
+const TEXT = Array.from({ length: LINES }, (_, i) => `${i} b r 0800 ea 00\n`).join('');
+
+// A child that writes TEXT to standard output in pieces of 1 to 70,000 characters, cut at places a fixed seed picks.
+const CHILD = [
+  'let seed = 7;',
+  'const next = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed; };',
+  `const text = Array.from({ length: ${LINES} }, (_, i) => i + ' b r 0800 ea 00\\n').join('');`,
+  'let at = 0;',
+  'const more = () => {',
+  '  while (at < text.length) {',
+  '    const size = 1 + (next() % 70000);',
+  '    const flushed = process.stdout.write(text.slice(at, at + size));',
+  '    at += size;',
+  "    if (!flushed) { process.stdout.once('drain', more); return; }",
+  '  }',
+  '};',
+  'more();',
+].join('\n');
+
 describe('tools/trace-runner.mjs', () => {
   it('keeps the output of a runner that exits before its stream is read', async () => {
     const runner = startRunner(process.execPath, ['-e', "process.stdout.write('line\\n')"]);
     expect(await runner.exit).toBe(0);
     expect(await readAll(runner.stream)).toBe('line\n');
+  });
+
+  it('passes on every byte of a runner that writes in pieces of random sizes, read with pauses', async () => {
+    const runner = startRunner(process.execPath, ['-e', CHILD]);
+
+    let text = '';
+    let count = 0;
+    for await (const chunk of runner.stream) {
+      text += chunk.toString('utf8');
+      count += 1;
+      if (count % 5 === 0) await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+
+    expect(await runner.exit).toBe(0);
+    expect(text).toBe(TEXT);
   });
 
   it("keeps a runner's exit code and the tail of its standard error", async () => {
