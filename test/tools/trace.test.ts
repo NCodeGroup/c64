@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { CORE_VERSION } from '../../packages/core/src/index.ts';
 import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
@@ -17,6 +17,7 @@ const START = fileURLToPath(new URL('../trace/irq.start.json', import.meta.url))
 const GOLDEN = fileURLToPath(new URL('../trace/irq.golden.txt', import.meta.url));
 const C64_START = fileURLToPath(new URL('../trace/c64-golden.start.json', import.meta.url));
 const C64_GOLDEN = fileURLToPath(new URL('../trace/c64-golden.golden.txt', import.meta.url));
+const SHORT_WRITES = fileURLToPath(new URL('./short-writes.mjs', import.meta.url));
 
 const dir = mkdtempSync(join(tmpdir(), 'c64-trace-'));
 
@@ -59,6 +60,19 @@ describe('tools/trace.mjs', () => {
 
     expect(result.status).toBe(0);
     expect(result.stdout).toBe('');
+    expect(readFileSync(out, 'utf8')).toBe(expected());
+  });
+
+  it('writes the whole trace when a write takes only part of the text, none of it, or fails with EAGAIN', () => {
+    const out = join(dir, 'short-writes.trace.txt');
+
+    const result = spawnSync(
+      process.execPath,
+      ['--import', pathToFileURL(SHORT_WRITES).href, SCRIPT, '--start', START, '--out', out],
+      { encoding: 'utf8' },
+    );
+
+    expect(result.status).toBe(0);
     expect(readFileSync(out, 'utf8')).toBe(expected());
   });
 
