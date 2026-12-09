@@ -168,6 +168,18 @@ describe.skipIf(!existsSync(EXE) && !REQUIRED)('the oracle runner', () => {
     expect(result.stderr.split('\n')[0]?.trimEnd()).toBe(`oracle: ${ROMS_UNSET}`);
   });
 
+  it('refuses a blank C64_ROMS and reads the folder of one with blanks around it', () => {
+    const folder = join(dir, 'padded-roms');
+    writeNopRoms(folder);
+
+    const blank = runWithRoms(EXE, ['--start', envStart(10)], '  ');
+    const padded = runWithRoms(EXE, ['--start', envStart(10)], ` ${folder} `);
+
+    expect(blank.status).toBe(1);
+    expect(blank.stderr.split('\n')[0]?.trimEnd()).toBe(`oracle: ${ROMS_UNSET}`);
+    expect(padded.status).toBe(0);
+  });
+
   it('exits 1 on a start state on "env" whose folder has no chargen.bin', () => {
     const folder = join(dir, 'no-chargen');
     writeNopRoms(folder);
