@@ -35,10 +35,28 @@ constexpr std::size_t KERNAL_SIZE = 8192;
 constexpr std::size_t BASIC_SIZE = 8192;
 constexpr std::size_t CHARGEN_SIZE = 4096;
 
+// The value of the environment variable `name`, or "" where it is unset. MSVC warns of getenv (C4996), so it reads
+// the variable with _dupenv_s.
+inline std::string environmentValue(const char *name)
+{
+#ifdef _MSC_VER
+    char *buffer = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&buffer, &length, name) != 0 || buffer == nullptr)
+        return "";
+    std::string value(buffer);
+    std::free(buffer);
+    return value;
+#else
+    const char *value = std::getenv(name);
+    return value == nullptr ? "" : value;
+#endif
+}
+
 inline std::vector<std::uint8_t> readImage(const std::string &folder, const char *name, const char *kind,
                                            std::size_t size)
 {
-    const std::filesystem::path path = std::filesystem::u8path(folder) / name;
+    const std::filesystem::path path = std::filesystem::path(folder) / name;
     std::ifstream file(path, std::ios::binary);
     if (!file)
         throw std::runtime_error("C64_ROMS: " + folder + " has no " + name);
@@ -55,8 +73,7 @@ inline std::vector<std::uint8_t> readImage(const std::string &folder, const char
 inline C64Roms readEnvRoms()
 {
     using namespace c64_roms_detail;
-    const char *value = std::getenv("C64_ROMS");
-    std::string folder = value == nullptr ? "" : value;
+    std::string folder = environmentValue("C64_ROMS");
     const std::size_t first = folder.find_first_not_of(" \t\r\n");
     folder = first == std::string::npos ? "" : folder.substr(first, folder.find_last_not_of(" \t\r\n") - first + 1);
     if (folder.empty())
