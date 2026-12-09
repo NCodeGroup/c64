@@ -3,7 +3,7 @@
 
 // The tests run the core as Node.js loads it, with its types stripped, not as Vite's module runner rewrites it. The
 // runner turns each imported binding into a read through a getter of the imported module's object, such as
-// `__vite_ssr_import_2__.FETCH`, which slows the core in every whole-machine test (#73). A class's source text, which
+// `__vite_ssr_import_2__.FETCH`, which slows the core in every whole-machine test. A class's source text, which
 // `toString()` gives, shows which of the two loaded it.
 
 import { describe, expect, it } from 'vitest';
