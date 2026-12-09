@@ -3,8 +3,9 @@
 
 // Runs the machine a start-state file names and writes its trace to standard output or a file
 // (docs/designs/emulator-design.md, sections 11.1 to 11.3): scope `cpu` runs the 6510 alone over 64 KB of RAM, scope
-// `c64` runs the whole machine on the Open ROMs. The trace's first line is its header, which holds the SHA-256 of the
-// start-state file; the machines, the start-state parsers and the trace writers are in
+// `c64` runs the whole machine on the Open ROMs, or on Commodore's from the folder C64_ROMS names where the start state
+// says `"roms": "env"`. The trace's first line is its header, which holds the SHA-256 of the start-state file; the
+// machines, the start-state parsers and the trace writers are in
 // packages/core/src/headless/. It runs on Node.js, which strips the types of the core's .ts files.
 // Usage: node tools/trace.mjs --start <file.start.json> [--out <trace file>]
 // Exit code: 0 when the run reaches its stop, 1 when the start state is wrong or a file can't be read or written, 2 on
@@ -17,7 +18,7 @@ import { traceC64Start } from '../packages/core/src/headless/c64-headless.ts';
 import { parseC64StartState, startScope } from '../packages/core/src/headless/c64-start-state.ts';
 import { STOP_PC_LOOP, traceStart } from '../packages/core/src/headless/cpu-machine.ts';
 import { parseStartState } from '../packages/core/src/headless/start-state.ts';
-import { readOpenRoms } from './roms.mjs';
+import { readEnvRoms, readOpenRoms } from './roms.mjs';
 
 // The milliseconds a write waits before it tries again after a call that wrote nothing.
 const RETRY_WAIT_MS = 1;
@@ -82,7 +83,7 @@ function main(args) {
     const load = (p) => new Uint8Array(readFileSync(resolve(dirname(startPath), p)));
     if (startScope(text) === 'c64') {
       start = parseC64StartState(text, load);
-      roms = readOpenRoms();
+      roms = start.roms === 'env' ? readEnvRoms() : readOpenRoms();
     } else {
       start = parseStartState(text, load);
     }
