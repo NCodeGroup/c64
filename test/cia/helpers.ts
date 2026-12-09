@@ -17,16 +17,19 @@ import {
 
 export class CiaEvents implements EventHandler {
   cia: Cia | null = null;
+  /** The cycles from an event's cycle to the first of the next raster line, which the machine reads from the VIC-II. */
+  toNextLine = 1;
 
-  dispatch(slot: number): void {
+  dispatch(slot: number, cycle: number): void {
     if (slot !== SLOT_TOD1) throw new Error(`unexpected event in slot ${slot}`);
-    this.cia!.todTick();
+    this.cia!.todEvent(cycle, this.toNextLine);
   }
 }
 
 export interface CiaRig {
   cia: Cia;
   clock: Clock;
+  events: CiaEvents;
 }
 
 /** A `Clock` and a `Cia` on new blocks, with the `CIA1` FourCC, the first time-of-day slot and the IRQ line's CIA 1 bit. */
@@ -35,15 +38,22 @@ export function createCia(): CiaRig {
   const clock = new Clock(createBlock(CLK_FOURCC, CLK_VERSION, CLK_SIZE), events);
   const cia = new Cia(createBlock(CIA1_FOURCC, CIA_VERSION, CIA_SIZE), CIA1_FOURCC, clock, SLOT_TOD1, IRQ_CIA1, 0);
   events.cia = cia;
-  return { cia, clock };
+  return { cia, clock, events };
 }
 
-/** Runs the time of day's event at its due cycle and returns that cycle. */
+/** Runs the time of day's event at its scheduled cycle and returns that cycle. */
+export function todEvent(rig: CiaRig): number {
+  const at = rig.clock.due[SLOT_TOD1]!;
+  if (at === Number.POSITIVE_INFINITY) throw new Error('the time of day has no event scheduled');
+  rig.clock.cycle = at;
+  rig.clock.runDue(at);
+  return at;
+}
+
+/** Runs both of a tenth's events, the due cycle's and the next raster line's, and returns the due cycle. */
 export function todTick(rig: CiaRig): number {
-  const due = rig.clock.due[SLOT_TOD1]!;
-  if (due === Number.POSITIVE_INFINITY) throw new Error('the time of day has no event scheduled');
-  rig.clock.cycle = due;
-  rig.clock.runDue(due);
+  const due = todEvent(rig);
+  todEvent(rig);
   return due;
 }
 

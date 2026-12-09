@@ -16,8 +16,8 @@ import {
   TOD_TENTH_50,
   TOD_TENTH_60,
 } from '../../packages/core/src/cia/cia.ts';
-import { SLOT_TOD1 } from '../../packages/core/src/state/layout.ts';
-import { createCia, todTick } from './helpers.ts';
+import { CIA_TOD_LATE, SLOT_TOD1 } from '../../packages/core/src/state/layout.ts';
+import { createCia, todEvent, todTick } from './helpers.ts';
 
 /** Writes the hours, minutes, seconds and tenths, in that order. */
 function setTime(cia: Cia, hour: number, min: number, sec: number, tenth: number): void {
@@ -145,5 +145,91 @@ describe('the time of day', () => {
     todTick(rig);
     expect(cia.delayHi & TOD_INT0).toBe(0);
     expect(cia.todMatching).toBe(0);
+  });
+
+  it('counts a tenth in the first cycle of the next raster line and times the next from the due cycle', () => {
+    const rig = createCia();
+    const { cia, clock, events } = rig;
+    events.toNextLine = 40;
+    clock.cycle = 100;
+    setTime(cia, 0x08, 0x30, 0x15, 0x04);
+    expect(todEvent(rig)).toBe(100 + TOD_TENTH_60);
+    expect(readTime(cia)).toEqual([0x08, 0x30, 0x15, 0x04]);
+    expect(cia.todLate).toBe(40);
+    expect(clock.due[SLOT_TOD1]).toBe(100 + TOD_TENTH_60 + 40);
+    events.toNextLine = 63;
+    expect(todEvent(rig)).toBe(100 + TOD_TENTH_60 + 40);
+    expect(readTime(cia)).toEqual([0x08, 0x30, 0x15, 0x05]);
+    expect(cia.todLate).toBe(0);
+    expect(clock.due[SLOT_TOD1]).toBe(100 + 2 * TOD_TENTH_60);
+    expect(todEvent(rig)).toBe(100 + 2 * TOD_TENTH_60);
+    expect(cia.todLate).toBe(63);
+    expect(clock.due[SLOT_TOD1]).toBe(100 + 2 * TOD_TENTH_60 + 63);
+  });
+
+  it("takes the next tenth's length from CRA as it is when the tick counts", () => {
+    const rig = createCia();
+    const { cia, clock } = rig;
+    clock.cycle = 100;
+    setTime(cia, 0x08, 0x30, 0x15, 0x04);
+    cia.write(REG_CRA, CRA_TOD_50);
+    expect(todEvent(rig)).toBe(100 + TOD_TENTH_60);
+    cia.write(REG_CRA, 0);
+    todEvent(rig);
+    expect(clock.due[SLOT_TOD1]).toBe(100 + 2 * TOD_TENTH_60);
+    todEvent(rig);
+    cia.write(REG_CRA, CRA_TOD_50);
+    todEvent(rig);
+    expect(clock.due[SLOT_TOD1]).toBe(100 + 2 * TOD_TENTH_60 + TOD_TENTH_50);
+  });
+
+  it('starts a new tenth on a write of the tenths while a tick waits', () => {
+    const rig = createCia();
+    const { cia, clock, events } = rig;
+    events.toNextLine = 40;
+    setTime(cia, 0x08, 0x30, 0x15, 0x04);
+    const due = todEvent(rig);
+    clock.cycle = due + 10;
+    cia.write(REG_TOD_TENTH, 0x07);
+    expect(cia.todLate).toBe(0);
+    expect(clock.due[SLOT_TOD1]).toBe(due + 10 + TOD_TENTH_60);
+    expect(todEvent(rig)).toBe(due + 10 + TOD_TENTH_60);
+    expect(readTime(cia)).toEqual([0x08, 0x30, 0x15, 0x07]);
+    expect(cia.todLate).toBe(40);
+  });
+
+  it('drops a waiting tick on a write of the hours', () => {
+    const rig = createCia();
+    const { cia, clock } = rig;
+    setTime(cia, 0x08, 0x30, 0x15, 0x04);
+    todEvent(rig);
+    expect(cia.todLate).toBe(1);
+    cia.write(REG_TOD_HOUR, 0x08);
+    expect(cia.todLate).toBe(0);
+    expect(clock.due[SLOT_TOD1]).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it('drops a waiting tick on a reset', () => {
+    const rig = createCia();
+    const { cia, clock } = rig;
+    setTime(cia, 0x08, 0x30, 0x15, 0x04);
+    todEvent(rig);
+    expect(cia.todLate).toBe(1);
+    cia.reset();
+    expect(cia.todLate).toBe(0);
+    expect(clock.due[SLOT_TOD1]).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it('keeps a waiting tick across flush() and adopt()', () => {
+    const rig = createCia();
+    const { cia, events } = rig;
+    events.toNextLine = 40;
+    setTime(cia, 0x08, 0x30, 0x15, 0x04);
+    todEvent(rig);
+    cia.flush();
+    expect(new Uint8Array(cia.block)[CIA_TOD_LATE]).toBe(40);
+    cia.todLate = 0;
+    cia.adopt();
+    expect(cia.todLate).toBe(40);
   });
 });

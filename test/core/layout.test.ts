@@ -99,6 +99,7 @@ const ciaFields: readonly Field[] = [
   ['CIA_TOD_FROZEN', L.CIA_TOD_FROZEN, 72, 1],
   ['CIA_TOD_STOPPED', L.CIA_TOD_STOPPED, 73, 1],
   ['CIA_TOD_MATCHING', L.CIA_TOD_MATCHING, 74, 1],
+  ['CIA_TOD_LATE', L.CIA_TOD_LATE, 75, 1],
 ];
 
 const clkFields: readonly Field[] = [
@@ -222,7 +223,7 @@ describe('the state layout', () => {
   it('lays out the CIA1 and CIA2 blocks as virtualc64-cia.md does', () => {
     expect(L.CIA_SIZE).toBe(80);
     expect(L.CIA_SIZE % 8).toBe(0);
-    expect(L.CIA_VERSION).toBe(1);
+    expect(L.CIA_VERSION).toBe(2);
     expect(L.CIA_TOD_SIZE).toBe(12);
     expect(L.CIA_TOD + L.CIA_TOD_SIZE).toBe(L.CIA_CRA);
     checkTable(ciaFields, L.CIA_SIZE);

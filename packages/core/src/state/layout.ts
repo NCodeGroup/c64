@@ -114,11 +114,12 @@ export const MEM_GAME = 66579;
 export const MEM_EXROM = 66580;
 export const MEM_VIC_BANK = 66581;
 
-// The `CIA1` and `CIA2` blocks, layout version 1 (docs/references/virtualc64-cia.md, "State"): the oracle's CIA and
-// TOD fields, its 64-bit pipeline as two Int32 words, and the time of day as twelve BCD bytes.
+// The `CIA1` and `CIA2` blocks, layout version 2 (docs/references/virtualc64-cia.md, "State"): the oracle's CIA and
+// TOD fields, its 64-bit pipeline as two Int32 words, and the time of day as twelve BCD bytes; the scheduler's slot and
+// CIA_TOD_LATE stand for the oracle's nextTodTrigger (ADR-1025).
 export const CIA1_FOURCC = 0x43494131;
 export const CIA2_FOURCC = 0x43494132;
-export const CIA_VERSION = 1;
+export const CIA_VERSION = 2;
 export const CIA_SIZE = 80;
 export const CIA_DELAY_LO = 16; // Int32
 export const CIA_DELAY_HI = 20;
@@ -153,6 +154,7 @@ export const CIA_INT = 71;
 export const CIA_TOD_FROZEN = 72;
 export const CIA_TOD_STOPPED = 73;
 export const CIA_TOD_MATCHING = 74;
+export const CIA_TOD_LATE = 75; // the cycles a due tick waits for its raster line to end; 0 while none waits
 
 // The `INP ` block, layout version 1 (design section 4.3): the latched input block, its sixteen Int32 words in the
 // order of `ctl` words 16 to 31.

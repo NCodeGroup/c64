@@ -298,4 +298,18 @@ describe('Vic raster counter, compare and interrupt', () => {
       expect(fields(vic), name).toEqual(before);
     }
   });
+
+  it('counts the cycles from the next step to the first cycle of the next raster line', () => {
+    const { vic } = createVic();
+    expect(vic.cyclesToNextLine()).toBe(63);
+    vic.cycle();
+    expect(vic.lineCycle).toBe(1);
+    expect(vic.cyclesToNextLine()).toBe(62);
+    for (let i = 0; i < 61; i++) vic.cycle();
+    expect(vic.lineCycle).toBe(62);
+    expect(vic.cyclesToNextLine()).toBe(1);
+    vic.cycle();
+    expect(vic.lineCycle).toBe(63);
+    expect(vic.cyclesToNextLine()).toBe(63);
+  });
 });

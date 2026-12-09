@@ -69,7 +69,11 @@ own:
 | Each CIA is stepped by a direct call every cycle | An awake CIA runs as an event it reschedules every cycle, and an idle one sleeps (`CIA.cpp` lines 500 to 541) |
 | The counter is incremented at the end of the cycle: it counts completed cycles, and the first cycle run is cycle 0 | The counter is incremented at the start (line 1027), so during the cycle's work it reads one more |
 | Every due event fires before the CIAs step | The two CIA events are serviced first and the other events after them (lines 1493 to 1498) |
-| The time-of-day ticks are the scheduler events `TOD1` and `TOD2` | TOD increments at the end of each scanline (`endScanline`, line 1291) |
+| The time-of-day ticks are the scheduler events `TOD1` and `TOD2`, which count a tenth in the first cycle of the raster line after it is due, before any chip steps | TOD increments at the end of each scanline (`endScanline`, line 1291), after the line's last cycle: the same point between two cycles |
+
+The comparisons in scope `c64` hold the first, second and fourth rows. No event the design's machine has shows
+the third: [ADR-1025](../decisions/1025-the-time-of-day-ticks-in-the-first-cycle-of-a-raster-line.md) says why,
+and which later slots compare their own order.
 
 The CPU's sampling of the IRQ and NMI lines and the VIC-II's IRQ and BA are in
 [virtualc64-c64-interrupts.md](virtualc64-c64-interrupts.md).
