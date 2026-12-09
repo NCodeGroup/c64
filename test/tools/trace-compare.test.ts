@@ -71,6 +71,7 @@ function tree(lock?: string): string {
   const root = join(dir, `${counter++}-tree`);
   for (const file of [
     'tools/trace-compare.mjs',
+    'tools/trace-lines.mjs',
     'tools/trace-runner.mjs',
     'tools/oracle/fetch.mjs',
     'tools/oracle/commands.mjs',
