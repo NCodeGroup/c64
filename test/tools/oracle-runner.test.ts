@@ -183,16 +183,20 @@ describe.skipIf(!existsSync(EXE) && !REQUIRED)('the oracle runner', () => {
     expect(result.stderr.split('\n')[0]?.trimEnd()).toBe(`oracle: ${ROMS_UNSET}`);
   });
 
-  it('refuses a blank C64_ROMS and reads the folder of one with blanks around it', () => {
+  it('exits 1 on a start state on "env" where C64_ROMS is blank', () => {
+    const result = runWithRoms(EXE, ['--start', envStart(10)], '  ');
+
+    expect(result.status).toBe(1);
+    expect(result.stderr.split('\n')[0]?.trimEnd()).toBe(`oracle: ${ROMS_UNSET}`);
+  });
+
+  it('reads the folder C64_ROMS names with blanks around it', () => {
     const folder = join(dir, 'padded-roms');
     writeNopRoms(folder);
 
-    const blank = runWithRoms(EXE, ['--start', envStart(10)], '  ');
-    const padded = runWithRoms(EXE, ['--start', envStart(10)], ` ${folder} `);
+    const result = runWithRoms(EXE, ['--start', envStart(10)], ` ${folder} `);
 
-    expect(blank.status).toBe(1);
-    expect(blank.stderr.split('\n')[0]?.trimEnd()).toBe(`oracle: ${ROMS_UNSET}`);
-    expect(padded.status).toBe(0);
+    expect(result.status).toBe(0);
   });
 
   it('exits 1 on a start state on "env" whose folder has no chargen.bin', () => {

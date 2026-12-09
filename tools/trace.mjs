@@ -25,8 +25,8 @@ const RETRY_WAIT_MS = 1;
 const retryWait = new Int32Array(new SharedArrayBuffer(4));
 
 // Writes every byte of `text` to `fd`. On a pipe, writeSync can write fewer bytes than it is given, or none, and return
-// that count, or fail with EAGAIN (issue #76), so it writes the rest until none is left, waiting RETRY_WAIT_MS after a
-// call that wrote nothing.
+// that count, or fail with EAGAIN, so it writes the rest until none is left, waiting RETRY_WAIT_MS after a call that
+// wrote nothing.
 function writeAll(fd, text) {
   const bytes = Buffer.from(text, 'utf8');
   let offset = 0;
