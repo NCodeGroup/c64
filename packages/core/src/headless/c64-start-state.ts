@@ -28,6 +28,7 @@ export type C64Event =
   | { readonly cycle: number; readonly type: 'reset' };
 
 export interface PreparedC64Start {
+  readonly roms: 'open-roms' | 'env'; // the Open ROMs, or Commodore's from the folder C64_ROMS names
   readonly ram: Uint8Array | null; // the blocks pattern, 65,536 bytes; null leaves power-on's RAM
   readonly injections: readonly Injection[]; // sorted by cycle; the file's order within a cycle
   readonly events: readonly C64Event[]; // the same
@@ -76,7 +77,8 @@ export function parseC64StartState(text: string, load: (path: string) => Uint8Ar
   if (root.model !== '6569') return fail('model', 'must be "6569"');
   if (root.cia !== undefined && root.cia !== '6526') return fail('cia', 'must be "6526"');
   if (root.sid !== undefined && root.sid !== '6581') return fail('sid', 'must be "6581"');
-  if (root.roms !== 'open-roms') return fail('roms', 'must be "open-roms"');
+  const { roms } = root;
+  if (roms !== 'open-roms' && roms !== 'env') return fail('roms', 'must be "open-roms" or "env"');
   const { columns } = root;
   const names = ['bus', 'cpu', 'vic', 'cia1', 'cia2', 'port'];
   if (!Array.isArray(columns) || columns.length !== names.length || !names.every((n, i) => columns[i] === n)) {
@@ -110,5 +112,5 @@ export function parseC64StartState(text: string, load: (path: string) => Uint8Ar
   if (debugCart !== undefined && debugCart !== false) return fail('stop.debugCart', 'must be absent or false');
   injections.sort((a, b) => a.cycle - b.cycle);
   events.sort((a, b) => a.cycle - b.cycle);
-  return { ram, injections, events, stopCycles: cycles };
+  return { roms, ram, injections, events, stopCycles: cycles };
 }

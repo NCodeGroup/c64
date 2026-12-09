@@ -13,6 +13,7 @@
 #include "C64.h"
 #include "Peddle.h"
 
+#include "c64-roms.h"
 #include "c64-scope.h"
 #include "c64-start-state.h"
 #include "cpu-scope.h"
@@ -114,6 +115,19 @@ int main(int argc, char **argv)
         return fail(error.what(), 1);
     }
 
+    C64Roms roms{};
+    if (wholeMachine && c64State.envRoms)
+    {
+        try
+        {
+            roms = readEnvRoms();
+        }
+        catch (const std::exception &error)
+        {
+            return fail(error.what(), 1);
+        }
+    }
+
     std::FILE *out = stdout;
     if (!outArg.empty())
     {
@@ -146,7 +160,7 @@ int main(int argc, char **argv)
                      ORACLE_PRODUCER, startHash.c_str());
         try
         {
-            runC64Scope(c64State, out);
+            runC64Scope(c64State, c64State.envRoms ? &roms : nullptr, out);
             std::fprintf(stderr, "oracle: stopped after stop.cycles\n");
         }
         catch (const std::exception &error)
@@ -165,7 +179,8 @@ int main(int argc, char **argv)
         std::fprintf(stderr, looped ? "oracle: stopped by pcLoop\n" : "oracle: stopped after stop.cycles\n");
     }
 
-    if (std::fflush(out) != 0)
+    // A write that failed during the run sets the stream's error flag, even when this last flush succeeds.
+    if (std::fflush(out) != 0 || std::ferror(out) != 0)
         code = fail("cannot write the trace", 1);
     if (out != stdout && std::fclose(out) != 0 && code == 0)
         code = fail("cannot write " + outArg, 1);

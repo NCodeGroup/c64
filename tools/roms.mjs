@@ -50,10 +50,16 @@ export function identifyRom(bytes) {
   return { sha1, dump: ROM_DUMPS.find((row) => row.sha1 === sha1) ?? null };
 }
 
-/** Reads the four images of a folder, refusing a missing file, a wrong size and a known dump of another kind. */
-export function readRomFolder(folder) {
+/** The three files of ROM_FILES the machine runs, without the drive's dos1541.bin. */
+const MACHINE_ROM_FILES = Object.freeze(ROM_FILES.filter((file) => file.slot !== 'dos1541'));
+
+/**
+ * Reads the images `files` names, all four of ROM_FILES where it is left out, from a folder, refusing a missing file, a
+ * wrong size and a known dump of another kind.
+ */
+export function readRomFolder(folder, files = ROM_FILES) {
   const set = {};
-  for (const { slot, name, kind } of ROM_FILES) {
+  for (const { slot, name, kind } of files) {
     const path = join(folder, name);
     if (!existsSync(path)) throw new Error(`C64_ROMS: ${folder} has no ${name}`);
     const bytes = new Uint8Array(readFileSync(path));
@@ -67,6 +73,18 @@ export function readRomFolder(folder) {
     set[slot] = { name, bytes, sha1, dump };
   }
   return set;
+}
+
+/**
+ * The three images the machine runs, from the folder C64_ROMS names, for a start state whose roms is "env": read and
+ * checked as readRomFolder reads them, refused with ROMS_UNSET where C64_ROMS is unset. It reads no dos1541.bin, as the
+ * oracle's readEnvRoms in tools/oracle/src/c64-roms.h reads none, so a folder without one runs.
+ */
+export function readEnvRoms(env = process.env) {
+  const folder = romFolder(env);
+  if (folder === '') throw new Error(ROMS_UNSET);
+  const set = readRomFolder(folder, MACHINE_ROM_FILES);
+  return { kernal: set.kernal.bytes, basic: set.basic.bytes, chargen: set.chargen.bytes };
 }
 
 /** Names an image by its dump, or by its SHA-1 where the table of known dumps lacks it. */
