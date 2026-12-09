@@ -402,6 +402,12 @@ one file, `packages/core/src/state/layout.ts`, as plain exported numeric constan
 header: `Uint32` FourCC, `Uint16` layout version, `Uint16` reserved, `Uint32` byte length, `Uint32` reserved. Fields
 follow in descending alignment: `Float64`, then `Int32` and `Uint32`, then `Uint16`, then `Uint8`.
 
+`test/core/layout.test.ts` holds that order: it sorts each block's fields by offset and requires each field's element
+width to be at most the one before it, and its tables pin each field's offset, which `layout.ts` writes as a literal.
+A new `Uint16` field therefore goes before the block's first `Uint8` field and moves every `Uint8` field after it by
+two bytes, in `layout.ts` and in the test's table alike: a plan places a new field by its width before it writes the
+field's test.
+
 | Block | Holds | Built by |
 | --- | --- | --- |
 | `CLK ` | The cycle counter, the scheduler's `due[32]`, the line bitmasks, the drive accumulators | E1 |
@@ -420,6 +426,12 @@ CPU's registers, in numeric fields, as the performance rules allow; it then impl
 fields into its block, and `adopt()`, which reads them back. `save`, `load`, rewind and reset call them at a cycle
 boundary, so a snapshot is still a copy of whole blocks. `SIDW` is a copy of the SID module's linear memory, which
 never grows.
+
+A chip's constructor can power the chip on: `Cia`'s, in `packages/core/src/cia/cia.ts`, calls `powerOn()`, which runs
+the port hooks `updatePA()` and `updatePB()`. A subclass's own fields, those with an initializer too, are set only once
+the base constructor returns, so a subclass that overrides a hook guards each field the hook reads, as `Cia1` does
+with `if (this.input)` and `Cia2` with `this.bank?.`, and its constructor applies the hook's effect again once its
+fields are set, as both do.
 
 The sketched sizes are the `*_SIZE_SKETCH` constants of the layout file, estimates that each chip's design document
 fixes. A FourCC constant is its four ASCII characters with the first in the most significant byte, as `C_MAGIC`
