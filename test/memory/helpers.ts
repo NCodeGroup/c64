@@ -34,9 +34,10 @@ export class BusEvents implements EventHandler {
   cia1: Cia1 | null = null;
   cia2: Cia2 | null = null;
 
-  dispatch(slot: number): void {
-    if (slot === SLOT_TOD1) this.cia1!.todTick();
-    else if (slot === SLOT_TOD2) this.cia2!.todTick();
+  // The rig steps no VIC-II, so every cycle counts as a raster line's last: a due tick waits one cycle.
+  dispatch(slot: number, cycle: number): void {
+    if (slot === SLOT_TOD1) this.cia1!.todEvent(cycle, 1);
+    else if (slot === SLOT_TOD2) this.cia2!.todEvent(cycle, 1);
     else this.bus!.portFade(slot);
   }
 }
