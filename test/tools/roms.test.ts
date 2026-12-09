@@ -144,6 +144,13 @@ describe('tools/roms.mjs: the folder C64_ROMS names', () => {
 
     expect(() => readEnvRoms({ C64_ROMS: folder })).toThrow(`C64_ROMS: ${folder} has no chargen.bin`);
   });
+
+  it('gives a start state on "env" the images of a folder without dos1541.bin', () => {
+    const roms = readEnvRoms({ C64_ROMS: romDir({ 'dos1541.bin': null }) });
+
+    expect(Object.keys(roms).sort()).toEqual(['basic', 'chargen', 'kernal']);
+    expect(roms.kernal).toEqual(new Uint8Array(ROM_SIZES.kernal).fill(1));
+  });
 });
 
 describe('tools/roms.mjs: the Open ROMs', () => {

@@ -3,7 +3,7 @@
 
 // Commodore's ROMs for a start state of scope `c64` whose roms is "env": the KERNAL, BASIC and character images of the
 // folder C64_ROMS names (ADR-1011, decision 4), each checked against its kind's size. Its twin is readEnvRoms in
-// tools/roms.mjs, whose messages it writes; that one also reads dos1541.bin and names a known dump of another kind.
+// tools/roms.mjs, whose messages it writes; that one also names a known dump of another kind.
 
 #pragma once
 
