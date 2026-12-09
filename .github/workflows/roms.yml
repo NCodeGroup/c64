@@ -5,7 +5,8 @@ name: ROM tests
 # into a folder under the runner's temporary folder with tools/decode-roms.mjs, points C64_ROMS at it, and runs every
 # test whose name holds "(needs C64_ROMS)". Where a secret is missing, as in a fork's or Dependabot's pull request, it
 # skips the tests with a notice and passes. No ROM image is committed or cached. It fetches the programs of Lorenz's
-# suite, the set lorenz of test/data.lock.json, which its tests run (docs/references/lorenz-suite.md).
+# suite, the set lorenz of test/data.lock.json, which its tests run (docs/references/lorenz-suite.md), and builds the
+# oracle, which the comparison of test/trace/commodore-boot.start.json runs (docs/designs/emulator-design.md, 11.4).
 on:
   push:
     branches: [main]
@@ -26,7 +27,7 @@ jobs:
   roms:
     name: ROM tests
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: pwsh
@@ -74,10 +75,26 @@ jobs:
         run: |
           node tools/fetch-test-data.mjs lorenz
           if ($LASTEXITCODE) { exit 1 }
-      # ROMS_REQUIRED fails a ROM test that finds C64_ROMS unset instead of skipping it. The verbose reporter, with
-      # console output on, prints each image's part number, or its SHA-1 when the table of known dumps lacks it.
+      # VirtualC64's runner, under the cache key of ci.yml's Oracle job, so a runner built there is reused here.
+      - name: Restore the oracle
+        if: steps.roms.outputs.present == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/oracle/build/bin
+            .cache/oracle/stamp.json
+          key: oracle-${{ runner.os }}-${{ hashFiles('tools/oracle/oracle.lock.json', 'tools/oracle/fetch.mjs', 'tools/oracle/patches/**', 'tools/oracle/src/**') }}
+      - name: Build the oracle
+        if: steps.roms.outputs.present == 'true'
+        run: |
+          node tools/oracle/fetch.mjs
+          if ($LASTEXITCODE) { exit 1 }
+      # ROMS_REQUIRED fails a ROM test that finds C64_ROMS unset instead of skipping it, and ORACLE_REQUIRED one that
+      # finds the oracle unbuilt. The verbose reporter, with console output on, prints each image's part number, or its
+      # SHA-1 when the table of known dumps lacks it.
       - name: Test on Commodore's ROMs
         if: steps.roms.outputs.present == 'true'
         env:
           ROMS_REQUIRED: "1"
+          ORACLE_REQUIRED: "1"
         run: pnpm exec vitest run -t "needs C64_ROMS" --reporter=verbose --silent=false

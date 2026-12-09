@@ -12,8 +12,10 @@
 #include "Emulator.h"
 #include "C64.h"
 
+#include "c64-roms.h"
 #include "c64-start-state.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <memory>
@@ -33,6 +35,11 @@ constexpr u8 RUNNER_RDY = 0x80;
 constexpr std::uint64_t RESET_CYCLES_BEFORE_VECTOR = 5;
 // The two reads of the reset vector, $FFFC and $FFFD, which the runner writes itself while it holds the CPU.
 constexpr std::uint64_t VECTOR_READS = 2;
+// Where each image of Commodore's ROMs goes in VirtualC64's ROM array, which holds each image at its own address
+// (docs/references/virtualc64-memory.md; docs/references/c64-memory-map.md).
+constexpr std::size_t BASIC_START = 0xA000;
+constexpr std::size_t CHARGEN_START = 0xD000;
+constexpr std::size_t KERNAL_START = 0xE000;
 
 // The lines of cycles in which the CPU is held wait for the address of the next line that is not held.
 class HeldLines
@@ -83,8 +90,9 @@ inline std::string resetMessage(std::uint64_t cycle)
 
 } // namespace c64_scope_detail
 
-// Runs the start state and writes the lines after the header; throws std::runtime_error for a refused reset.
-inline void runC64Scope(const C64StartState &state, std::FILE *out)
+// Runs the start state on roms, or on the Open ROMs where roms is null, and writes the lines after the header; throws
+// std::runtime_error for a refused reset.
+inline void runC64Scope(const C64StartState &state, const C64Roms *roms, std::FILE *out)
 {
     using namespace c64_scope_detail;
 
@@ -93,7 +101,14 @@ inline void runC64Scope(const C64StartState &state, std::FILE *out)
     static_cast<CoreComponent &>(*c64).initialize();
     c64->resetConfig();
     c64->vic.setOption(Opt::VICII_REVISION, (i64)VICIIRev::PAL_6569_R3);
-    c64->installOpenRoms();
+    if (roms == nullptr)
+        c64->installOpenRoms();
+    else
+    {
+        std::copy(roms->basic.begin(), roms->basic.end(), c64->mem.rom + BASIC_START);
+        std::copy(roms->chargen.begin(), roms->chargen.end(), c64->mem.rom + CHARGEN_START);
+        std::copy(roms->kernal.begin(), roms->kernal.end(), c64->mem.rom + KERNAL_START);
+    }
     c64->powerOn();
     if (state.hasRam)
     {

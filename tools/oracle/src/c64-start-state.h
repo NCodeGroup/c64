@@ -26,6 +26,7 @@ struct C64Event
 
 struct C64StartState
 {
+    bool envRoms; // Commodore's ROMs from the folder C64_ROMS names; otherwise the Open ROMs
     bool hasRam;
     std::vector<std::uint8_t> ram;     // 65,536 bytes when hasRam
     std::vector<Injection> injections; // sorted by cycle, the file's order within a cycle
@@ -133,8 +134,10 @@ inline C64StartState parseC64StartState(const std::string &text, const std::file
         if (!isString(sid, "6581"))
             fail("sid", "must be \"6581\"");
     }
-    if (!isString(member(root, "roms"), "open-roms"))
-        fail("roms", "must be \"open-roms\"");
+    const Json *roms = member(root, "roms");
+    const bool envRoms = isString(roms, "env");
+    if (!envRoms && !isString(roms, "open-roms"))
+        fail("roms", "must be \"open-roms\" or \"env\"");
     const char *names[6] = {"bus", "cpu", "vic", "cia1", "cia2", "port"};
     const Json *columns = member(root, "columns");
     bool columnsOk = columns != nullptr && columns->is_array() && columns->size() == 6;
@@ -144,6 +147,7 @@ inline C64StartState parseC64StartState(const std::string &text, const std::file
         fail("columns", "must be [\"bus\", \"cpu\", \"vic\", \"cia1\", \"cia2\", \"port\"]");
 
     C64StartState state{};
+    state.envRoms = envRoms;
     if (const Json *ram = member(root, "ram"))
     {
         if (ram->is_object() && member(*ram, "file") != nullptr)

@@ -66,6 +66,7 @@ describe('parseC64StartState', () => {
 
   it('leaves power-on RAM, the injections and the events empty when absent', () => {
     const start = parseC64StartState(c64StartText(), load);
+    expect(start.roms).toBe('open-roms');
     expect(start.ram).toBeNull();
     expect(start.injections).toEqual([]);
     expect(start.events).toEqual([]);
@@ -83,6 +84,11 @@ describe('parseC64StartState', () => {
   it('accepts a run of one cycle', () => {
     const start = parseC64StartState(c64StartText({ stop: { cycles: 1 } }), load);
     expect(start.stopCycles).toBe(1);
+  });
+
+  it('reads roms "env", the ROMs of the folder C64_ROMS names', () => {
+    const start = parseC64StartState(c64StartText({ roms: 'env' }), load);
+    expect(start.roms).toBe('env');
   });
 
   it('rejects text that is not JSON', () => {

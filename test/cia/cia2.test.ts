@@ -94,7 +94,7 @@ describe('CIA 2', () => {
     expect(bank.calls).toEqual([3, 0, 2, 3, 3]);
   });
 
-  it("drives ATN, CLK and DATA on port A's bits 3 to 5, and reads bits 6 and 7 as 1", () => {
+  it("drives ATN, CLK and DATA on port A's bits 3 to 5", () => {
     const cia = createCia2(createClock());
     expect(cia.serialOut()).toBe(0x38);
     cia.write(REG_DDRA, 0x3f);
@@ -102,6 +102,23 @@ describe('CIA 2', () => {
     expect(cia.serialOut()).toBe(0x08);
     cia.write(REG_PRA, 0x30);
     expect(cia.serialOut()).toBe(0x30);
-    expect(cia.read(REG_PRA)).toBe(0xf0);
+  });
+
+  it("reads port A's input bits 6 and 7 as the serial bus's CLK and DATA, low where bits 4 and 5 pull them", () => {
+    const cia = createCia2(createClock());
+    expect(cia.read(REG_PRA)).toBe(0x3f);
+    cia.write(REG_DDRA, 0x3f);
+    cia.write(REG_PRA, 0x07);
+    expect(cia.read(REG_PRA)).toBe(0xc7);
+    cia.write(REG_PRA, 0xd7);
+    expect(cia.read(REG_PRA)).toBe(0x97);
+    cia.write(REG_PRA, 0x27);
+    expect(cia.read(REG_PRA)).toBe(0x67);
+    cia.write(REG_PRA, 0x30);
+    expect(cia.read(REG_PRA)).toBe(0x30);
+    cia.write(REG_DDRA, 0xff);
+    expect(cia.read(REG_PRA)).toBe(0x30);
+    cia.write(REG_PRA, 0xc7);
+    expect(cia.read(REG_PRA)).toBe(0xc7);
   });
 });
