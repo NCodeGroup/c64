@@ -21,6 +21,7 @@ const GOLDEN = fileURLToPath(new URL('../trace/irq.golden.txt', import.meta.url)
 const C64_START = fileURLToPath(new URL('../trace/c64-golden.start.json', import.meta.url));
 const C64_GOLDEN = fileURLToPath(new URL('../trace/c64-golden.golden.txt', import.meta.url));
 const SHORT_WRITES = fileURLToPath(new URL('./short-writes.mjs', import.meta.url));
+const WRITE_FAILS = fileURLToPath(new URL('./write-fails.mjs', import.meta.url));
 
 const dir = mkdtempSync(join(tmpdir(), 'c64-trace-'));
 
@@ -84,6 +85,19 @@ describe('tools/trace.mjs', () => {
 
     expect(result.status).toBe(0);
     expect(readFileSync(out, 'utf8')).toBe(expected());
+  });
+
+  it('exits 1 when a write fails with an error other than EAGAIN', () => {
+    const out = join(dir, 'write-fails.trace.txt');
+
+    const result = spawnSync(
+      process.execPath,
+      ['--import', pathToFileURL(WRITE_FAILS).href, SCRIPT, '--start', START, '--out', out],
+      { encoding: 'utf8' },
+    );
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('trace: EIO: i/o error, write');
   });
 
   it.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)(
