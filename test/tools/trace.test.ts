@@ -6,17 +6,22 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { CORE_VERSION } from '../../packages/core/src/index.ts';
+// @ts-expect-error the tools are plain JavaScript modules without type declarations
+import { ROMS_UNSET } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
-import { OPEN_ROMS_FETCHED } from '../roms.ts';
+import { c64StartText } from '../headless/c64-start-state-cases.ts';
+import { OPEN_ROMS_FETCHED, romsEnv, writeNopRoms } from '../roms.ts';
 
 const SCRIPT = fileURLToPath(new URL('../../tools/trace.mjs', import.meta.url));
 const START = fileURLToPath(new URL('../trace/irq.start.json', import.meta.url));
 const GOLDEN = fileURLToPath(new URL('../trace/irq.golden.txt', import.meta.url));
 const C64_START = fileURLToPath(new URL('../trace/c64-golden.start.json', import.meta.url));
 const C64_GOLDEN = fileURLToPath(new URL('../trace/c64-golden.golden.txt', import.meta.url));
+const SHORT_WRITES = fileURLToPath(new URL('./short-writes.mjs', import.meta.url));
+const WRITE_FAILS = fileURLToPath(new URL('./write-fails.mjs', import.meta.url));
 
 const dir = mkdtempSync(join(tmpdir(), 'c64-trace-'));
 
@@ -26,6 +31,13 @@ afterAll(() => {
 
 function run(args: string[]) {
   return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+}
+
+// A start state of scope c64 on "env" that runs `cycles` cycles, written to the test's folder.
+function envStart(cycles: number): string {
+  const file = join(dir, `env-${cycles}.start.json`);
+  writeFileSync(file, c64StartText({ roms: 'env', stop: { cycles } }));
+  return file;
 }
 
 function expected(): string {
@@ -62,6 +74,32 @@ describe('tools/trace.mjs', () => {
     expect(readFileSync(out, 'utf8')).toBe(expected());
   });
 
+  it('writes the whole trace when a write takes only part of the text, none of it, or fails with EAGAIN', () => {
+    const out = join(dir, 'short-writes.trace.txt');
+
+    const result = spawnSync(
+      process.execPath,
+      ['--import', pathToFileURL(SHORT_WRITES).href, SCRIPT, '--start', START, '--out', out],
+      { encoding: 'utf8' },
+    );
+
+    expect(result.status).toBe(0);
+    expect(readFileSync(out, 'utf8')).toBe(expected());
+  });
+
+  it('exits 1 when a write fails with an error other than EAGAIN', () => {
+    const out = join(dir, 'write-fails.trace.txt');
+
+    const result = spawnSync(
+      process.execPath,
+      ['--import', pathToFileURL(WRITE_FAILS).href, SCRIPT, '--start', START, '--out', out],
+      { encoding: 'utf8' },
+    );
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('trace: EIO: i/o error, write');
+  });
+
   it.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)(
     'writes the header and the golden lines of the whole-machine start state to standard output',
     () => {
@@ -96,6 +134,29 @@ describe('tools/trace.mjs', () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('start state: model: must be "6569"');
+  });
+
+  it('exits 1 on a start state on "env" where C64_ROMS is unset', () => {
+    const result = spawnSync(process.execPath, [SCRIPT, '--start', envStart(10)], { encoding: 'utf8', env: romsEnv() });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`trace: ${ROMS_UNSET}`);
+  });
+
+  it('runs a start state on "env" on the images of the folder C64_ROMS names', () => {
+    const folder = join(dir, 'nop-roms');
+    writeNopRoms(folder);
+
+    const result = spawnSync(process.execPath, [SCRIPT, '--start', envStart(10)], {
+      encoding: 'utf8',
+      env: romsEnv(folder),
+    });
+
+    expect(result.status).toBe(0);
+    const lines = result.stdout.split('\n');
+    expect(lines[1]!.startsWith('0 b r fffc 00 00 ')).toBe(true);
+    expect(lines[2]!.startsWith('1 b r fffd e0 00 ')).toBe(true);
+    expect(lines[3]!.startsWith('2 b s e000 ea 00 c e000 00 00 00 fd 34 ')).toBe(true);
   });
 
   it('reports a stop by pcLoop', () => {

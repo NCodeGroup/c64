@@ -3,11 +3,12 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
+import { NEEDS_ROMS, requireRoms } from '../roms.ts';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const SCRIPT = fileURLToPath(new URL('../../tools/trace-compare.mjs', import.meta.url));
@@ -17,6 +18,11 @@ const HASH = createHash('sha256').update(readFileSync(START)).digest('hex');
 const START64 = fileURLToPath(new URL('../trace/c64-golden.start.json', import.meta.url));
 const HASH64 = createHash('sha256').update(readFileSync(START64)).digest('hex');
 const COLUMNS64 = ['bus', 'cpu', 'vic', 'cia1', 'cia2', 'port'];
+
+const COMMODORE_BOOT = fileURLToPath(new URL('../trace/commodore-boot.start.json', import.meta.url));
+const ORACLE = fileURLToPath(
+  new URL(`../../.cache/oracle/build/bin/oracle${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url),
+);
 
 const dir = mkdtempSync(join(tmpdir(), 'c64-trace-compare-'));
 let counter = 0;
@@ -71,6 +77,7 @@ function tree(lock?: string): string {
   const root = join(dir, `${counter++}-tree`);
   for (const file of [
     'tools/trace-compare.mjs',
+    'tools/trace-lines.mjs',
     'tools/trace-runner.mjs',
     'tools/oracle/fetch.mjs',
     'tools/oracle/commands.mjs',
@@ -474,5 +481,21 @@ describe('tools/trace-compare.mjs', () => {
 
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('trace-compare: building the oracle failed');
+  });
+
+  it(`compares the boot on Commodore's ROMs equal to the oracle ${NEEDS_ROMS}`, { timeout: 300_000 }, (context) => {
+    requireRoms(context);
+    if (!existsSync(ORACLE)) {
+      if (process.env.ORACLE_REQUIRED === '1') throw new Error('the oracle is not built, and ORACLE_REQUIRED is 1');
+      context.skip('the oracle is not built: run node tools/oracle/fetch.mjs');
+    }
+
+    const result = spawnSync(process.execPath, [SCRIPT, COMMODORE_BOOT, '--require-oracle'], {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    });
+
+    expect(result.stdout).toContain('trace-compare: equal, 5000000 cycles');
+    expect(result.status).toBe(0);
   });
 });

@@ -14,7 +14,9 @@ import {
   OPEN_ROMS,
   ROM_FILES,
   readOpenRoms,
+  readEnvRoms,
   readRomFolder,
+  ROMS_UNSET,
   romFolder,
   // @ts-expect-error the tools are plain JavaScript modules without type declarations
 } from '../../tools/roms.mjs';
@@ -121,6 +123,33 @@ describe('tools/roms.mjs: the folder C64_ROMS names', () => {
     expect(describeRom({ name: 'chargen.bin', sha1: 'ab'.repeat(20), dump: null })).toBe(
       `chargen.bin: unknown dump, SHA-1 ${'ab'.repeat(20)}`,
     );
+  });
+
+  it('gives a start state on "env" the KERNAL, BASIC and character images of the folder', () => {
+    const roms = readEnvRoms({ C64_ROMS: ` ${romDir()} ` });
+
+    expect(Object.keys(roms).sort()).toEqual(['basic', 'chargen', 'kernal']);
+    expect(roms.kernal).toEqual(new Uint8Array(ROM_SIZES.kernal).fill(1));
+    expect(roms.basic).toEqual(new Uint8Array(ROM_SIZES.basic).fill(2));
+    expect(roms.chargen).toEqual(new Uint8Array(ROM_SIZES.chargen).fill(3));
+  });
+
+  it('refuses a start state on "env" where C64_ROMS is unset or blank', () => {
+    expect(() => readEnvRoms({})).toThrow(ROMS_UNSET);
+    expect(() => readEnvRoms({ C64_ROMS: '  ' })).toThrow(ROMS_UNSET);
+  });
+
+  it('refuses a start state on "env" whose folder lacks a file', () => {
+    const folder = romDir({ 'chargen.bin': null });
+
+    expect(() => readEnvRoms({ C64_ROMS: folder })).toThrow(`C64_ROMS: ${folder} has no chargen.bin`);
+  });
+
+  it('gives a start state on "env" the images of a folder without dos1541.bin', () => {
+    const roms = readEnvRoms({ C64_ROMS: romDir({ 'dos1541.bin': null }) });
+
+    expect(Object.keys(roms).sort()).toEqual(['basic', 'chargen', 'kernal']);
+    expect(roms.kernal).toEqual(new Uint8Array(ROM_SIZES.kernal).fill(1));
   });
 });
 
