@@ -725,7 +725,10 @@ Two scopes, selected by the start state:
   `Opt::VICII_REVISION` to `PAL_6569_R3`; the defaults give CIA 6526 with the timer B bug. With the Open ROMs profile
   it needs no Commodore ROM: the runner installs VirtualC64's embedded Open ROMs with `installOpenRoms()`, byte for
   byte the files `packages/web/assets.lock.json` pins ([open-roms.md](../references/open-roms.md)), so these
-  comparisons run in CI on every push; comparisons on Commodore's ROMs run where `C64_ROMS` is set. The oracle's reset
+  comparisons run in CI on every push. With `"roms": "env"` it copies the KERNAL, BASIC and character images of the
+  folder `C64_ROMS` names into its ROM array at `$E000`, `$A000` and `$D000` instead
+  ([virtualc64-memory.md](../references/virtualc64-memory.md)), so comparisons on Commodore's ROMs run where `C64_ROMS`
+  is set (section 11.4). The oracle's reset
   loads the program counter from the vector at once, so the runner holds its CPU through RDY for two cycles and
   writes the two vector reads itself, which puts its first opcode fetch in cycle 2, as the core's is
   ([the CPU design](cpu.md), D8). Peddle goes on executing after a JAM opcode, so from the cycle `cpuDidJam()` runs the
@@ -880,7 +883,8 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
   is relative to the start state's folder, and keys the scope does not use are ignored. Injections and line events
   both fire from the `INJECT` slot, in cycle order and, within a cycle, injections first, each in the file's order.
 - **Scope `c64` in full:** `v` is 1, `scope` is `"c64"` and `model` is `"6569"`; `cia` and `sid` are optional, `"6526"`
-  and `"6581"` when present; `roms` is `"open-roms"`; `columns` is exactly `["bus", "cpu", "vic", "cia1", "cia2",
+  and `"6581"` when present; `roms` is `"open-roms"` or `"env"`, which each runner refuses, exiting 1, where `C64_ROMS`
+  is unset; `columns` is exactly `["bus", "cpu", "vic", "cia1", "cia2",
   "port"]`. `ram` is optional and is the `blocks` pattern only, never a file; each runner writes it after power-on and
   before cycle 0. `inject` is as in scope `cpu`. An `events` entry is `{ "cycle", "type": "keys", "words": [lo, hi,
   special] }`, the keyboard matrix as the input block holds it (section 4.3: bit `PA × 8 + PB` of the 64 bits
@@ -931,6 +935,13 @@ them on every push, on Linux and on Windows, on the Open ROMs; each is equal to 
 - `c64-cia2-timer-nmi`: the same timers on CIA 2, with the NMI.
 - `c64-port-fade`: the processor port's input bits and the fade of their charge.
 - `c64-jam`: a JAM opcode, with `j` lines from cycle 112 and the `ram` pattern.
+
+`test/trace/commodore-boot.start.json` boots Commodore's ROMs (`"roms": "env"`) for 2,060,000 cycles, through the
+KERNAL's RAM test. The ROM tests job, `.github/workflows/roms.yml`, builds the oracle and compares it where the ROM
+secrets are set, and `pnpm run test` compares it where `C64_ROMS` is set and the oracle is built. Its stop comes before
+cycle 2,060,416, where the KERNAL reads `$DD00` and bit 6, the serial bus's CLK line, differs: the core's CIA 2 reads
+it as a plain port bit until the serial bus is wired (`packages/core/src/cia/cia2.ts`), while VirtualC64's reads the
+line its own PA4 pulls low ([virtualc64-cia.md](../references/virtualc64-cia.md)).
 
 All test data is fetched, never committed: `tools/fetch-test-data.mjs <set>` reads `test/data.lock.json`, which names
 each set's repository, commit and the SHA-256 of every file used, downloads into `.cache/test-data/<set>/`, and fails
