@@ -16,10 +16,13 @@
   | `Components/CIA/TOD.cpp` | `_didReset`, `increment`, `cont`, `checkIrq` (27 to 107) | `4051adfec78ac460b62fdd405a734e7798a82ace3c56db99c6489a3f7d3de29b` |
   | `Components/CIA/TODTypes.h`, `Components/CIA/CIATypes.h` | the time as four bytes, `CIARev` | `9f68a7f23e6cce22464a78efaba4f9cef4798bfec8451b88abe00bb675939570`, `78dae0c1ddf70e114246fb76f4b8b73a83d793fdd04632431bb7da866be43600` |
   | `Ports/PowerPort.cpp` | `todTickDelay` (25 to 60) | `a62f960a8b9bf4a32e2f7bb093237db92cef05ab66a935398f22348dc04fa2aa` |
-  | `Ports/SerialPort.cpp` | `_didReset` (19 to 37), `_updateIecLines` (39 to 84), `update` (120 to 144) | `ae9678c45f04bb035e83ed6659420047579ed31078fdc6ddfd3c4c701fdeb461` |
+  | `Ports/SerialPort.cpp` | `_didReset` (19 to 37), `_updateIecLines` (39 to 84), `updateIecLines` (86 to 112), `setNeedsUpdate` (114 to 118), `update` (120 to 144) | `ae9678c45f04bb035e83ed6659420047579ed31078fdc6ddfd3c4c701fdeb461` |
+  | `Components/C64.h` | `scheduleAbs` and `scheduleImm` (597 to 634) | `580168fe15c823fb744f1d134251c1c6383652601594077ebffacf99fb2d5455` |
+  | `Peripherals/Drive/Drive.cpp`, `Peripherals/Drive/DriveBase.cpp` | `canConnect` (53 to 57); `resetConfigItems` (157 to 171) | `14531321351562f1cf266266483228d233e73827348f31dc32ef810ded90f11c`, `559d2bf63061cd10a03675bc7e600e876298d8337b678fec20017761758f2354` |
+  | `Peripherals/Drive/VIA.h` | `VIA6522::serialize` (278 to 311) | `5c576994a269206eeb99ffe6000f4a984c96db56e676fdf0c1d124453aed9623` |
   | `Components/VICII/VICIIMemory.cpp` | `switchBank` and `updateBankAddr` (66 to 123) | `0187be68df03c62163c35e8737a4792fd3232a558e529c783ccf6ad08a9a5fcc` |
   | `Components/C64.cpp` | the scheme `PAL` (556 to 567) | `a7c2853a506410cbce544089d61239f240a80931db650ea5d155d3066bf5bd1d` |
-  | `Infrastructure/Constants.h`, `Infrastructure/Defaults.cpp` | `PAL::CLOCK_FREQUENCY` (25), the CIA's and the power grid's defaults (35 to 41) | `45d5d16fcf3f30713b6c4c100e0d9c43e2bb81be2c031dc08879be1583f8f6b7`, `4ff724b4c00beb7e52c913f4df1dd9489f7b4ee0c28eed925c26712c2c58296c` |
+  | `Infrastructure/Constants.h`, `Infrastructure/Defaults.cpp` | `PAL::CLOCK_FREQUENCY` (25), the CIA's and the power grid's defaults (35 to 41), the drives' (137 to 140) | `45d5d16fcf3f30713b6c4c100e0d9c43e2bb81be2c031dc08879be1583f8f6b7`, `4ff724b4c00beb7e52c913f4df1dd9489f7b4ee0c28eed925c26712c2c58296c` |
 
 ## Licence and headers
 
@@ -234,6 +237,23 @@ The pulse case of `0xE` tests `CIAPB7Low1`, timer B's pulse, where `0xF` tests t
   `clockLine = !device1Clock && !device2Clock && !ciaClock` and `dataLine` the same with the data bits (lines 47 to
   49), so a 1 on PA3, PA4 or PA5 pulls its line low. `_didReset` sets `atnLine`, `clockLine` and `dataLine` to 1
   (lines 20 to 24).
+- `updatePA`, which a read of `PRA` and a write to `PRA` or `DDRA` run, calls `serialPort.setNeedsUpdate()`, which is
+  `c64.scheduleImm<SLOT_SER>(SER_UPDATE)` (`SerialPort.cpp`, lines 114 to 118); `scheduleImm` schedules the slot at
+  the current `cpu.clock` (`C64.h`, lines 631 to 634), so the update runs in the next cycle's `processEvents`, before
+  that cycle's CPU step ([virtualc64-c64-loop.md](virtualc64-c64-loop.md)). `update` reads the pins, recomputes the
+  lines and, where one changed, calls `cia2.updatePA()` again (`updateIecLines`, lines 86 to 112), then cancels the
+  slot (line 143). The CPU never reads `$DD00` in the cycle it writes it, so a read finds the lines its last write set.
+- `update` takes each drive's ATN, CLK and DATA from bits 4, 3 and 1 of its VIA 1's `getPB()` (lines 129 to 139), and
+  `_updateIecLines` lets a drive acknowledge ATN on `dataLine` only while `connectedAndOn()` (lines 79 and 80). Drive
+  8 defaults to connected and switched on (`Defaults.cpp`, lines 137 to 140), but `Drive::resetConfigItems` sets
+  `DRV_CONNECT` false while `canConnect()` fails (`DriveBase.cpp`, lines 157 to 171), which is while no 1541 ROM is
+  installed (`Drive.cpp`, lines 53 to 57). The oracle's runner installs none (`tools/oracle/src/c64-scope.h`), and
+  its step, `C64::oracleCycle`, runs `executeCycle<false, false, false>()`, so no drive steps
+  (`tools/oracle/patches/0002-whole-machine-step.patch`). `VIA6522::serialize` lists `pb` with no `isResetter` line
+  (`VIA.h`, lines 278 to 311), so a reset sets it to 0, and no step changes it. In the oracle no device pulls a line,
+  then: `clockLine` is `!ciaClock` and `dataLine` is `!ciaData`, so where DDRA makes PA6 and PA7 inputs a read of
+  `$DD00` has bit 6 set while PA4 is 0 and bit 7 while PA5 is 0. On Commodore's ROMs (2026-12-08) the KERNAL reads
+  `$DD00` as `$C7` at cycle 168, with `PRA` `$07` and `DDRA` `$3F`, and as `$97` at cycle 2,060,416, with `PRA` `$D7`.
 - The bus reads `$DD00-$DDFF` as `cia2.peek(addr & 0x000F)` ([virtualc64-memory.md](virtualc64-memory.md)).
 
 ## What the port leaves out
