@@ -1,13 +1,13 @@
 {
-    "v": 1,
-    "skips": [
-        {
-            "id": "peddle-pla-stack-read",
-            "tests": ["*"],
-            "columns": ["b.k", "b.addr", "b.data"],
-            "when": { "opcode": "68", "cycle": 3 },
-            "reason": "Peddle's PLA makes no access in its third cycle, where the 6502 reads the stack at $0100 + S before it increments S",
-            "evidence": "6502/v1/68.json"
-        }
-    ]
+  "v": 1,
+  "skips": [
+    {
+      "id": "peddle-pla-stack-read",
+      "tests": ["*"],
+      "columns": ["b.k", "b.addr", "b.data"],
+      "when": { "opcode": "68", "cycle": 3 },
+      "reason": "Peddle's PLA makes no access in its third cycle, where the 6502 reads the stack at $0100 + S before it increments S",
+      "evidence": "6502/v1/68.json"
+    }
+  ]
 }
