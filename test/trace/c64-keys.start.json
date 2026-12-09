@@ -1,16 +1,16 @@
 {
-    "v": 1,
-    "scope": "c64",
-    "model": "6569",
-    "cia": "6526",
-    "sid": "6581",
-    "roms": "open-roms",
-    "columns": ["bus", "cpu", "vic", "cia1", "cia2", "port"],
-    "events": [
-        { "cycle": 500000, "type": "keys", "words": [1024, 0, 0] },
-        { "cycle": 560000, "type": "keys", "words": [0, 0, 0] },
-        { "cycle": 600000, "type": "keys", "words": [0, 1, 0] },
-        { "cycle": 640000, "type": "keys", "words": [0, 0, 0] }
-    ],
-    "stop": { "cycles": 700000 }
+  "v": 1,
+  "scope": "c64",
+  "model": "6569",
+  "cia": "6526",
+  "sid": "6581",
+  "roms": "open-roms",
+  "columns": ["bus", "cpu", "vic", "cia1", "cia2", "port"],
+  "events": [
+    { "cycle": 500000, "type": "keys", "words": [1024, 0, 0] },
+    { "cycle": 560000, "type": "keys", "words": [0, 0, 0] },
+    { "cycle": 600000, "type": "keys", "words": [0, 1, 0] },
+    { "cycle": 640000, "type": "keys", "words": [0, 0, 0] }
+  ],
+  "stop": { "cycles": 700000 }
 }
