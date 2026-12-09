@@ -98,7 +98,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[112]!.startsWith('112 b j ffff -- 00 ')).toBe(true);
   });
 
-  it('the folder holds exactly the ten start states of scope c64', () => {
+  it('the folder holds exactly the twelve start states of scope c64', () => {
     const names = readdirSync(TRACE)
       .filter((name) => /^c64-.*\.start\.json$/.test(name))
       .sort();
@@ -106,7 +106,9 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
       [
         'c64-boot',
         'c64-cia1-timer-irq',
+        'c64-cia1-tod',
         'c64-cia2-timer-nmi',
+        'c64-cia2-tod',
         'c64-golden',
         'c64-jam',
         'c64-keys',
