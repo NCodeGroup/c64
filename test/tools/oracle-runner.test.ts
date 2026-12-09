@@ -3,7 +3,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -90,6 +90,21 @@ describe.skipIf(!existsSync(EXE) && !REQUIRED)('the oracle runner', () => {
     expect(filed.status).toBe(0);
     expect(filed.stdout).toBe('');
     expect(readFileSync(out, 'utf8')).toBe(piped.stdout);
+  });
+
+  it('exits 1 when it cannot write the trace', () => {
+    const file = join(dir, 'read-only.trace.txt');
+    writeFileSync(file, '');
+    // A standard output opened for reading only, so every write to it fails, on Linux and Windows alike.
+    const fd = openSync(file, 'r');
+    try {
+      const result = spawnSync(EXE, ['--start', START], { encoding: 'utf8', stdio: ['ignore', fd, 'pipe'] });
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('oracle: cannot write the trace');
+    } finally {
+      closeSync(fd);
+    }
   });
 
   it.skipIf(!existsSync(IMAGE) && !REQUIRE_TEST_DATA)("writes the first lines of Dormann's image", () => {

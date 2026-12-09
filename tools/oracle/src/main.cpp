@@ -179,7 +179,8 @@ int main(int argc, char **argv)
         std::fprintf(stderr, looped ? "oracle: stopped by pcLoop\n" : "oracle: stopped after stop.cycles\n");
     }
 
-    if (std::fflush(out) != 0)
+    // A write that failed during the run sets the stream's error flag, even when this last flush succeeds.
+    if (std::fflush(out) != 0 || std::ferror(out) != 0)
         code = fail("cannot write the trace", 1);
     if (out != stdout && std::fclose(out) != 0 && code == 0)
         code = fail("cannot write " + outArg, 1);
