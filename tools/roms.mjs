@@ -69,6 +69,17 @@ export function readRomFolder(folder) {
   return set;
 }
 
+/**
+ * The three images the machine runs, from the folder C64_ROMS names, for a start state whose roms is "env": read and
+ * checked as readRomFolder reads them, refused with ROMS_UNSET where C64_ROMS is unset.
+ */
+export function readEnvRoms(env = process.env) {
+  const folder = romFolder(env);
+  if (folder === '') throw new Error(ROMS_UNSET);
+  const set = readRomFolder(folder);
+  return { kernal: set.kernal.bytes, basic: set.basic.bytes, chargen: set.chargen.bytes };
+}
+
 /** Names an image by its dump, or by its SHA-1 where the table of known dumps lacks it. */
 export function describeRom(image) {
   if (image.dump === null) return `${image.name}: unknown dump, SHA-1 ${image.sha1}`;
