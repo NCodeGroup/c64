@@ -728,15 +728,14 @@ Two scopes, selected by the start state:
   comparisons run in CI on every push. With `"roms": "env"` it copies the KERNAL, BASIC and character images of the
   folder `C64_ROMS` names into its ROM array at `$E000`, `$A000` and `$D000` instead
   ([virtualc64-memory.md](../references/virtualc64-memory.md)), so comparisons on Commodore's ROMs run where `C64_ROMS`
-  is set (section 11.4). The oracle's reset
-  loads the program counter from the vector at once, so the runner holds its CPU through RDY for two cycles and
-  writes the two vector reads itself, which puts its first opcode fetch in cycle 2, as the core's is
-  ([the CPU design](cpu.md), D8). Peddle goes on executing after a JAM opcode, so from the cycle `cpuDidJam()` runs the
-  runner pulls its own RDY bit and writes `j ffff --` until a reset. A `reset` event calls `C64::softReset()`, which
-  clears the CPU's registers, `rdyLine` and `irqLine`, so the runner carries A, X and Y over, sets `S - 3` and the I
-  flag, holds the CPU for seven cycles and writes five `x` lines and the two vector reads itself, and it refuses a
-  reset while the VIC-II asserts its interrupt or pulls BA (section 11.3). In `lines`, bit 2 is the oracle's
-  `vic.baLine.current()` and bit 3 its `vic.baLine.delayed()`, sampled after the whole cycle.
+  is set (section 11.4). The oracle's reset loads the program counter from the vector at once, so the runner holds its
+  CPU through RDY for two cycles and writes the two vector reads itself, which puts its first opcode fetch in cycle 2,
+  as the core's is ([the CPU design](cpu.md), D8). Peddle goes on executing after a JAM opcode, so from the cycle
+  `cpuDidJam()` runs the runner pulls its own RDY bit and writes `j ffff --` until a reset. A `reset` event calls
+  `C64::softReset()`, which clears the CPU's registers, `rdyLine` and `irqLine`, so the runner carries A, X and Y over,
+  sets `S - 3` and the I flag, holds the CPU for seven cycles and writes five `x` lines and the two vector reads itself,
+  and it refuses a reset while the VIC-II asserts its interrupt or pulls BA (section 11.3). In `lines`, bit 2 is the
+  oracle's `vic.baLine.current()` and bit 3 its `vic.baLine.delayed()`, sampled after the whole cycle.
 
 Both emulators have the same command line:
 
@@ -884,17 +883,16 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
   both fire from the `INJECT` slot, in cycle order and, within a cycle, injections first, each in the file's order.
 - **Scope `c64` in full:** `v` is 1, `scope` is `"c64"` and `model` is `"6569"`; `cia` and `sid` are optional, `"6526"`
   and `"6581"` when present; `roms` is `"open-roms"` or `"env"`, which each runner refuses, exiting 1, where `C64_ROMS`
-  is unset; `columns` is exactly `["bus", "cpu", "vic", "cia1", "cia2",
-  "port"]`. `ram` is optional and is the `blocks` pattern only, never a file; each runner writes it after power-on and
-  before cycle 0. `inject` is as in scope `cpu`. An `events` entry is `{ "cycle", "type": "keys", "words": [lo, hi,
-  special] }`, the keyboard matrix as the input block holds it (section 4.3: bit `PA × 8 + PB` of the 64 bits
-  `hi:lo`; `special` is 0), or `{ "cycle", "type": "reset" }`. `stop.cycles` is required and `stop.debugCart` must be
-  absent or false, since the debug cartridge belongs to the harness story. Within a cycle injections apply first, then
-  events, each in the file's order, before any chip steps. A `reset` calls `C64Machine.reset()` in the core and
-  `C64::softReset()` in the oracle; the VIC-II's raster counter, line cycle and `$D019` run on across it in both. The
-  oracle's soft reset clears the lines the VIC-II still pulls, so its runner refuses a reset while the VIC-II asserts
-  its interrupt or pulls BA in the event's cycle or the six after it, and exits 1; a start state resets where neither
-  holds, such as the lower border.
+  is unset; `columns` is exactly `["bus", "cpu", "vic", "cia1", "cia2", "port"]`. `ram` is optional and is the `blocks`
+  pattern only, never a file; each runner writes it after power-on and before cycle 0. `inject` is as in scope `cpu`. An
+  `events` entry is `{ "cycle", "type": "keys", "words": [lo, hi, special] }`, the keyboard matrix as the input block
+  holds it (section 4.3: bit `PA × 8 + PB` of the 64 bits `hi:lo`; `special` is 0), or `{ "cycle", "type": "reset" }`.
+  `stop.cycles` is required and `stop.debugCart` must be absent or false, since the debug cartridge belongs to the
+  harness story. Within a cycle injections apply first, then events, each in the file's order, before any chip steps. A
+  `reset` calls `C64Machine.reset()` in the core and `C64::softReset()` in the oracle; the VIC-II's raster counter, line
+  cycle and `$D019` run on across it in both. The oracle's soft reset clears the lines the VIC-II still pulls, so its
+  runner refuses a reset while the VIC-II asserts its interrupt or pulls BA in the event's cycle or the six after it,
+  and exits 1; a start state resets where neither holds, such as the lower border.
 - **Starting a program on the Open ROMs:** at cycle 0 inject `09 80 09 80 c3 c2 cd 38 30` at `$8000` and the program at
   `$8009`. The KERNAL's reset routine compares `$8004` to `$8008` with `CBM80` and jumps through `($8000)`, so the
   program's first fetch is cycle 111 ([open-roms.md](../references/open-roms.md#how-the-kernal-starts-a-cartridge)). A
@@ -937,11 +935,11 @@ them on every push, on Linux and on Windows, on the Open ROMs; each is equal to 
 - `c64-jam`: a JAM opcode, with `j` lines from cycle 112 and the `ram` pattern.
 
 `test/trace/commodore-boot.start.json` boots Commodore's ROMs (`"roms": "env"`) for 5,000,000 cycles, through the
-KERNAL's RAM test and its two reads of `$DD00`, at cycles 168 and 2,060,416, whose bits 6 and 7 are the serial bus's
-CLK and DATA lines: with no device on the bus, the core's CIA 2 and VirtualC64's read each line low only while their
-own PA4 or PA5 pulls it (`packages/core/src/cia/cia2.ts`, [virtualc64-cia.md](../references/virtualc64-cia.md)). The
-ROM tests job, `.github/workflows/roms.yml`, builds the oracle and compares it where the ROM secrets are set, and
-`pnpm run test` compares it where `C64_ROMS` is set and the oracle is built.
+KERNAL's RAM test and its two reads of `$DD00`, at cycles 168 and 2,060,416 (measured on 2026-12-08 and recorded in
+[virtualc64-cia.md](../references/virtualc64-cia.md)), whose bits 6 and 7 are the serial bus's CLK and DATA lines: with
+no device on the bus, the core's CIA 2 and VirtualC64's read each line low only while their own PA4 or PA5 pulls it
+(`packages/core/src/cia/cia2.ts`). The ROM tests job, `.github/workflows/roms.yml`, builds the oracle and compares it
+where the ROM secrets are set, and `pnpm run test` compares it where `C64_ROMS` is set and the oracle is built.
 
 All test data is fetched, never committed: `tools/fetch-test-data.mjs <set>` reads `test/data.lock.json`, which names
 each set's repository, commit and the SHA-256 of every file used, downloads into `.cache/test-data/<set>/`, and fails
