@@ -123,7 +123,8 @@ VICE", which makes the four tests of VICE's `C64/raminitpattern` pass, and that 
 - `VICE`: byte `i` is `$FF` when `(i & 0x6) == 0x2 || (i & 0x6) == 0x4`, else `$00`: `$00 $00 $FF $FF $FF $FF $00
   $00` repeated. Then every byte whose address has bit 14 set is inverted, `ram[i] ^= (i & 0x4000) ? 0xFF : 0x00`:
   `$4000-$7FFF` and `$C000-$FFFF`. The comment says "the 2nd and 3rd 16K bank are inverted"; the code inverts the
-  second and the fourth.
+  second and the fourth. The project's bus, `C64Bus.powerOn()` in `packages/core/src/memory/c64-bus.ts`, and its test
+  in `test/memory/c64-bus.test.ts` follow the code, not the comment.
 - `CCS`: `(i & 0x40) ? 0x00 : 0xFF`, 64 bytes of `$FF` and 64 of `$00`.
 - `ZEROES`, `ONES`: every byte `$00` or `$FF`. `RANDOM`: `std::mt19937` seeded from `std::random_device`, so not
   repeatable.

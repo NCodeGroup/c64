@@ -8,6 +8,12 @@ All were read on 2026-12-06. "Open" in the last column is a licence question nob
 [the end](#open-licence-questions) says what each one blocks. A fact a summary marks UNCONFIRMED is named where a
 design document or [the lookups](lookups/README.md) uses it.
 
+Where a summary pins the files it read by their SHA-256 or line count, as
+[virtualc64-memory.md](references/virtualc64-memory.md) does, and the host refuses a scripted fetch, such as with a
+Cloudflare challenge page in place of the file, the summary reads the same file from a mirror or the release archive,
+such as the `VICE-Team/svn-mirror` repository on GitHub for VICE, checks the hash or line count there, and says which
+copy it read and from where. A value no copy confirms is marked UNCONFIRMED.
+
 ## The CPU
 
 | Source | URL | Version or commit | Licence | Used for | Summary | Open |

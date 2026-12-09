@@ -1,24 +1,24 @@
 {
-    "v": 1,
-    "scope": "c64",
-    "model": "6569",
-    "cia": "6526",
-    "sid": "6581",
-    "roms": "open-roms",
-    "ram": {
-        "pattern": "blocks",
-        "period": 128,
-        "first": 0,
-        "second": 255
+  "v": 1,
+  "scope": "c64",
+  "model": "6569",
+  "cia": "6526",
+  "sid": "6581",
+  "roms": "open-roms",
+  "ram": {
+    "pattern": "blocks",
+    "period": 128,
+    "first": 0,
+    "second": 255
+  },
+  "columns": ["bus", "cpu", "vic", "cia1", "cia2", "port"],
+  "inject": [
+    {
+      "cycle": 0,
+      "address": 32768,
+      "bytes": [9, 128, 9, 128, 195, 194, 205, 56, 48]
     },
-    "columns": ["bus", "cpu", "vic", "cia1", "cia2", "port"],
-    "inject": [
-        {
-            "cycle": 0,
-            "address": 32768,
-            "bytes": [9, 128, 9, 128, 195, 194, 205, 56, 48]
-        },
-        { "cycle": 0, "address": 32777, "bytes": [2] }
-    ],
-    "stop": { "cycles": 30000 }
+    { "cycle": 0, "address": 32777, "bytes": [2] }
+  ],
+  "stop": { "cycles": 30000 }
 }
