@@ -4,8 +4,9 @@ The plan that ran VICE's CPU, CIA and interrupt programs on the whole machine, f
 [#64](https://github.com/NCodeGroup/c64/issues/64). A story labelled `plan:pattern` whose `Pattern plan:` line names
 this file follows it, such as one that runs another of VICE's folders by exit code once the machine has what its
 programs need ([ADR-1016](../decisions/1016-fable-plans-the-timing-critical-stories-through-the-fable-planner-agent.md)).
-The plan is copied below as it was written, before its steps ran, so its boxes are open; a plan that follows it
-starts its own steps open too.
+The plan is copied below from its `## Goal` on with its boxes open, as its steps were before they ran; a plan that
+follows it starts its own steps open too. The copy leaves out the fix steps the plan's review added, and links each
+issue it names outside code, where the plan writes the bare number.
 
 ## What changes from one member to the next
 
@@ -71,15 +72,19 @@ and Q10 with the programs that settle them.
 - Kind: feature. The issue's only label, `plan:opus`, maps to no kind, and it asks for a new harness. The time of
   day's carry is a bug the planning run found, so it keeps the bugfix kind's pair: step 3 adds the failing test,
   step 4 fixes the cause.
-- Scope: #64 only. The run named #64 and #73, and #73 was closed by pull request #90 before this plan.
+- Scope: [#64](https://github.com/NCodeGroup/c64/issues/64) only. The run named
+  [#64](https://github.com/NCodeGroup/c64/issues/64) and [#73](https://github.com/NCodeGroup/c64/issues/73), and
+  [#73](https://github.com/NCodeGroup/c64/issues/73) was closed by pull request
+  [#90](https://github.com/NCodeGroup/c64/pull/90) before this plan.
 - Protected paths: Marcin wrote in this session, "i authorized edits to protected paths" (2026-12-08). Step 11 edits
   `.github/workflows/roms.yml` and step 9 `package.json` under it.
 - The list holds every line of type `exitcode` that names a program in `testbench/c64-testlist.in` under `CPU/`,
   `CIA/` and `interrupts/`: 342 lines, 294 programs, in VICE's order. A generator script (step 7) writes it from
   VICE's list at the pin, so its 342 lines aren't typed by hand. Each line is `<path>,<old|new>,<limit>,<expect>`.
 - `VICII/rasterirq/rasterirq_hold.prg` is of type `screenshot`: it needs a picture, so it isn't on the list, as the
-  issue allows; #78 runs it with `interrupts/irqdma` once #6 brings pixels and sprite DMA. `interrupts/nmitest` is of
-  type `interactive` (presses of RESTORE) and isn't on it either.
+  issue allows; [#78](https://github.com/NCodeGroup/c64/issues/78) runs it with `interrupts/irqdma` once
+  [#6](https://github.com/NCodeGroup/c64/issues/6) brings pixels and sprite DMA. `interrupts/nmitest` is of type
+  `interactive` (presses of RESTORE) and isn't on it either.
 - A program starts as VICE's autostart starts it: after READY, the PRG at `$0801`, VARTAB (`$2D`/`$2E`) one past
   it, as LOAD sets it, and R, U, N, RETURN in the keyboard buffer (`$0277`, count at `$C6`). Measured 2026-12-08:
   typing RUN through the matrix, as Lorenz's harness does, failed `CPU/Acid800/cpu_timing.prg` and
@@ -91,18 +96,22 @@ and Q10 with the programs that settle them.
 - The limit is VICE's timeout for the line, counted from power-on, as `-limitcycles` counts. The slowest pass,
   `CPU/decimalmode/scanner.prg`, needs 712,147,247 of its 750,000,000 cycles (2026-12-08); every other pass has at
   least 3,341,278 cycles to spare. A test's Vitest timeout is its limit over 2,000 cycles a millisecond, at least
-  60 s; the planning PC ran about 19,000 cycles a millisecond.
+  60 s; the planning PC ran about 19,000 cycles a millisecond that day.
 - The expectations: `pass`; `fail` for VICE's `expect:error` (24 lines); `timeout` for `expect:timeout` (17 lines);
   `bug <n>` for a program that fails where VICE expects a pass; `needs ntsc`, `needs drive` or `needs sprites` for a
   program the machine can't run yet, which is listed and skipped, as Lorenz's `nextdisk` programs are.
 - `needs sprites`: the 19 lines of `interrupts/irqdma/` and 20 of `CPU/sha`, `CPU/shs` and `CPU/shxy` (variants 2
   to 5). Each writes `$FF`, and a trace comparison from the same start first differs where the oracle's VIC-II holds
   the CPU with BA and ours doesn't, such as `shaabsy4.prg` at cycle 2,268,373 of its start state; the core's VIC-II
-  never sets `spriteDma`. Sprite DMA is #6's, so these get no Bug.
-- Bugs filed on 2026-12-08 as sub-issues of #5, each with its evidence: #91, 64 lines of
-  `CIA/shiftregister/cia-sdr-icr/` (the oracle fails them too: the traces are equal through the write of `$FF`);
-  #92, `CIA/tod/hzsync1`, `hzsync3` and `hzsync6` (the first difference is #80's held PLA cycle, so #92 is blocked by
-  #80); #93, `CPU/lax` (passes only with `lxaMagic` at `$EE`, against ADR-1021, `plan:fable`, for Marcin); #94,
+  never sets `spriteDma`. Sprite DMA is [#6](https://github.com/NCodeGroup/c64/issues/6)'s, so these get no Bug.
+- Bugs filed on 2026-12-08 as sub-issues of [#5](https://github.com/NCodeGroup/c64/issues/5), each with its
+  evidence: [#91](https://github.com/NCodeGroup/c64/issues/91), 64 lines of `CIA/shiftregister/cia-sdr-icr/` (the
+  oracle fails them too: the traces are equal through the write of `$FF`);
+  [#92](https://github.com/NCodeGroup/c64/issues/92), `CIA/tod/hzsync1`, `hzsync3` and `hzsync6` (the first
+  difference is [#80](https://github.com/NCodeGroup/c64/issues/80)'s held PLA cycle, so
+  [#92](https://github.com/NCodeGroup/c64/issues/92) is blocked by [#80](https://github.com/NCodeGroup/c64/issues/80));
+  [#93](https://github.com/NCodeGroup/c64/issues/93), `CPU/lax` (passes only with `lxaMagic` at `$EE`, against
+  ADR-1021, `plan:fable`, for Marcin); [#94](https://github.com/NCodeGroup/c64/issues/94),
   `interrupts/irq-ackn-bug/irq-ack-vicii.prg`.
 - The time of day's carry, root cause: `todTick` carries when `incBcd` of a field reaches `0x60` (tenths `0x10`),
   where the oracle's `TOD::increment()` carries only from `0x59` (tenths `0x09`) and masks seconds and minutes with
@@ -110,21 +119,24 @@ and Q10 with the programs that settle them.
   and count on to `0x70` in the oracle. Evidence: on `CIA/tod/fix-min.prg` the comparison first differs at cycle
   21,745,922, a read of `$DD0B` that gives `02` in ours and `01` in the oracle. With the fix, `fix-min.prg` and
   `fix-sec.prg` pass and the comparisons of `c64-cia1-tod` and `c64-cia2-tod` stay equal.
-- Scope `c64` comparisons set ANE's and LXA's constant to the oracle's `$EE`, as ADR-1021 item 3 says every start
-  state does; until now only scope `cpu` did (`cpu-machine.ts`). Found while tracing `CPU/lax`. `ORACLE_MAGIC` names
-  the value once for both scopes.
+- Comparisons in both scopes, `cpu` and `c64`, set ANE's and LXA's constant to the oracle's `$EE`, as ADR-1021
+  item 3 says every start state does; `ORACLE_MAGIC` in `cpu-machine.ts` names the value once for both. Scope `c64`'s
+  setting was found while tracing `CPU/lax`.
 - The harness keeps the product's constants, `$EF`, as Lorenz's does: `CPU/ane` passes with them and `CPU/lax`
-  fails, and with `$EE` the opposite happens. #93 carries the question to Marcin; no decision record changes here.
+  fails, and with `$EE` the opposite happens. [#93](https://github.com/NCodeGroup/c64/issues/93) carries the
+  question to Marcin; no decision record changes here.
 - Q4 departs from the issue's "closed by the program it names": its program, `interrupts/irqdma`, needs sprite DMA.
-  Q4 closes on the oracle's `c64-vic-raster-irq`, and its row hands `irqdma` to #6 and #78. Q5 adds
+  Q4 closes on the oracle's `c64-vic-raster-irq`, and its row hands `irqdma` to
+  [#6](https://github.com/NCodeGroup/c64/issues/6) and [#78](https://github.com/NCodeGroup/c64/issues/78). Q5 adds
   `interrupts/cia-int` and `CIA/irqdelay`, which pass on both CIAs. Q13's "in E2" check is done by `CPU/cpuport/test1.prg`
   and Lorenz `cpuport`, so its row says so too.
 - Three test files, `vice-cpu`, `vice-cia` and `vice-interrupts`, so Vitest runs them in parallel; `pnpm run test`
   leaves them out, as it does Lorenz's, and the ROM tests job runs them by their `(needs C64_ROMS)` names. `ci.yml`
   is unchanged: the runner's tests use made-up programs on the Open ROMs and the list's tests read only the
   repository.
-- The lock's set `vice-testprogs` keeps its 17 files and adds the 252 programs the list runs, 269 in all, sorted.
-  `roms.yml` caches `.cache/test-data` under a new key, `test-data-roms-`, since it now holds two sets.
+- The lock's set `vice-testprogs` holds 269 files, sorted: the 252 programs the list runs and the set's 17 other
+  files. `roms.yml` caches `.cache/test-data`, which holds the sets `lorenz` and `vice-testprogs`, under the job's own
+  key, `test-data-roms-`, since `ci.yml` caches every set under `test-data-`.
 - The example plan, `docs/plans/suite-vice.md`, is this plan from `## Goal` on, behind a header that says what
   changes from one member of the family to the next. Step 1 copies it from `PLAN.md`, so the two can't drift.
 - Changelog: one entry under `### Added` in `changelog.d/20261209-issue-64.md`. The project is pre-release with
@@ -132,9 +144,11 @@ and Q10 with the programs that settle them.
   shipped the wrong carry.
 
 ## Out of scope
-- Fixing #91, #92, #93 or #94, adding an entry to `tools/oracle/skips.json`, or changing `aneMagic`, `lxaMagic`,
-  `MAGIC` or ADR-1021.
-- VICE's VIC-II programs (#6), the drive's (#9), NTSC, and any change to `test/lorenz/`.
+- Fixing [#91](https://github.com/NCodeGroup/c64/issues/91), [#92](https://github.com/NCodeGroup/c64/issues/92),
+  [#93](https://github.com/NCodeGroup/c64/issues/93) or [#94](https://github.com/NCodeGroup/c64/issues/94), adding an
+  entry to `tools/oracle/skips.json`, or changing `aneMagic`, `lxaMagic`, `MAGIC` or ADR-1021.
+- VICE's VIC-II programs ([#6](https://github.com/NCodeGroup/c64/issues/6)), the drive's
+  ([#9](https://github.com/NCodeGroup/c64/issues/9)), NTSC, and any change to `test/lorenz/`.
 - Any change under `packages/` beyond `cia.ts`, `c64-headless.ts` and `cpu-machine.ts`, and any change to `ci.yml`.
 - Filing issues: the planning session filed the Bugs.
 
@@ -199,7 +213,8 @@ and Q10 with the programs that settle them.
       `kbdbuf_feed(AutostartRunCommand)`; the commands it offers are `"RUN\r"` and `"RUN:\r"` (`autostart.c`, lines
       208 to 209 and 978 to 986).
     - A run on 2026-12-08 on the planning PC (Node.js 26.13.1, Commodore's ROMs), with the harness of `test/vice/`
-      and the time of day's carry of #64: of the 297 lines it runs, 185 wrote `$00` as VICE expects, the 24
+      and the time of day's carry of [#64](https://github.com/NCodeGroup/c64/issues/64): of the 297 lines it runs,
+      185 wrote `$00` as VICE expects, the 24
       `expect:error` lines wrote `$FF`, the 17 `expect:timeout` lines never wrote `$D7FF` (15 jammed the CPU), and 71
       wrote `$FF` where VICE expects `$00`: the other 64 lines of `cia-sdr-icr/`, `CIA/tod/hzsync1.prg`, `hzsync3.prg`
       and `hzsync6.prg`, `CPU/lax/lax.prg`, `lax-none.prg` and `lax-border.prg`, and
@@ -759,4 +774,5 @@ and Q10 with the programs that settle them.
 - The TOD fix changes only the carry; `c64-cia1-tod` and `c64-cia2-tod` stay equal to the oracle.
 - `ORACLE_MAGIC` is the only `0xee` left in `packages/core/src/headless/`.
 - The Q rows of `docs/designs/cpu.md` name programs that pass in this pull request's ROM tests job.
-- `docs/plans/suite-vice.md` equals this plan from `## Goal` on.
+- `docs/plans/suite-vice.md` equals this plan from `## Goal` on, without its fix steps, 15 on, and with each issue it
+  names outside code written as a link.
