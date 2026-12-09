@@ -252,7 +252,8 @@ export class C64Machine implements Machine, EventHandler {
       case SLOT_INPUT_LATCH:
         this.input.latch();
         break;
-      // Step 0 runs before the VIC-II's step, so the VIC-II still holds the cycle before this one (ADR-1025).
+      // The time-of-day events run before the VIC-II steps this cycle, so cyclesToNextLine() counts from the cycle before
+      // this one (ADR-1025).
       case SLOT_TOD1:
         this.cia1.todEvent(cycle, this.vic.cyclesToNextLine());
         break;

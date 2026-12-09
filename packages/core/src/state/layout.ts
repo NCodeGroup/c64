@@ -114,12 +114,12 @@ export const MEM_GAME = 66579;
 export const MEM_EXROM = 66580;
 export const MEM_VIC_BANK = 66581;
 
-// The `CIA1` and `CIA2` blocks, layout version 1 (docs/references/virtualc64-cia.md, "State"): the oracle's CIA and
+// The `CIA1` and `CIA2` blocks, layout version 2 (docs/references/virtualc64-cia.md, "State"): the oracle's CIA and
 // TOD fields, its 64-bit pipeline as two Int32 words, and the time of day as twelve BCD bytes; the scheduler's slot and
 // CIA_TOD_LATE stand for the oracle's nextTodTrigger (ADR-1025).
 export const CIA1_FOURCC = 0x43494131;
 export const CIA2_FOURCC = 0x43494132;
-export const CIA_VERSION = 1;
+export const CIA_VERSION = 2;
 export const CIA_SIZE = 80;
 export const CIA_DELAY_LO = 16; // Int32
 export const CIA_DELAY_HI = 20;

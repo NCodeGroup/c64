@@ -198,7 +198,7 @@ describe('the time of day', () => {
     expect(cia.todLate).toBe(40);
   });
 
-  it('drops a waiting tick on a write of the hours and on a reset', () => {
+  it('drops a waiting tick on a write of the hours', () => {
     const rig = createCia();
     const { cia, clock } = rig;
     setTime(cia, 0x08, 0x30, 0x15, 0x04);
@@ -207,7 +207,12 @@ describe('the time of day', () => {
     cia.write(REG_TOD_HOUR, 0x08);
     expect(cia.todLate).toBe(0);
     expect(clock.due[SLOT_TOD1]).toBe(Number.POSITIVE_INFINITY);
-    cia.write(REG_TOD_TENTH, 0x04);
+  });
+
+  it('drops a waiting tick on a reset', () => {
+    const rig = createCia();
+    const { cia, clock } = rig;
+    setTime(cia, 0x08, 0x30, 0x15, 0x04);
     todEvent(rig);
     expect(cia.todLate).toBe(1);
     cia.reset();

@@ -17,10 +17,9 @@ counts a tenth once `cpu.clock` has reached `nextTodTrigger`; it then adds one t
 ([the CIA's summary](../references/virtualc64-cia.md), [the loop's summary](../references/virtualc64-c64-loop.md)).
 So the oracle's tick is up to a raster line later than the due cycle, and its tenths do not drift.
 
-The comparison shows the difference. With the tick in the due cycle, the start state `c64-cia1-tod`, which
-reads `$DC08` in a loop, first differs from the oracle at cycle 98730, and `c64-cia2-tod`, whose alarm pulls the
-NMI line, at cycle 118423 (measured 2026-12-09 with `node tools/trace-compare.mjs --require-oracle`, VirtualC64
-at the pinned commit; the commit that adds the two start states reproduces it).
+The difference is observable. The oracle ticks at a line's end, so a tick in the due cycle differs from it on any
+program that reads the time of day or takes its alarm. The start states `c64-cia1-tod`, which reads `$DC08` in a
+loop, and `c64-cia2-tod`, whose alarm pulls the NMI line, hold the order against the oracle's trace.
 
 No source fixes the tick's phase against the system clock. The datasheet says "The clock requires an external
 60Hz or 50Hz (programmable) TTL level input on the TOD pin", and the source of the C64's signal is unconfirmed
@@ -58,7 +57,8 @@ has run.
 
 ## Consequences
 
-- The CIA's block holds `CIA_TOD_LATE`, the cycles a due tick waits; the scheduler's slot holds the cycle.
+- The CIA's block holds `CIA_TOD_LATE`, the cycles a due tick waits; the scheduler's slot holds the cycle. The
+  block's layout version is 2, as [ADR-1007](1007-each-chip-keeps-its-state-in-one-block-at-offsets-from-one-layout-file.md) item 6 asks.
 - The machine's dispatch reads the VIC-II's line position for a CIA; a rig without a VIC-II passes 1.
 - A tick is 1 to 63 cycles after its due cycle on the 6569.
 - The start states `c64-cia1-tod` and `c64-cia2-tod` hold the form in CI.
