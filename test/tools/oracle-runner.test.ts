@@ -8,8 +8,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
+// @ts-expect-error the tools are plain JavaScript modules without type declarations
+import { ROMS_UNSET } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA, TEST_DATA } from '../cpu/harte-runner.ts';
 import { C64_AT_THE_LIMITS, C64_REJECTS, c64StartText } from '../headless/c64-start-state-cases.ts';
+import { romsEnv, writeNopRoms } from '../roms.ts';
 
 const EXE = fileURLToPath(
   new URL(`../../.cache/oracle/build/bin/oracle${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url),
@@ -25,6 +28,7 @@ const DORMANN_GOLDEN = fileURLToPath(new URL('../trace/dormann.golden.txt', impo
 const C64_START = fileURLToPath(new URL('../trace/c64-golden.start.json', import.meta.url));
 const C64_GOLDEN = fileURLToPath(new URL('../trace/c64-golden.golden.txt', import.meta.url));
 const IMAGE = join(TEST_DATA, 'dormann', '6502_functional_test.bin');
+const TRACE = fileURLToPath(new URL('../../tools/trace.mjs', import.meta.url));
 
 const REQUIRED = process.env.ORACLE_REQUIRED === '1';
 
@@ -36,6 +40,18 @@ afterAll(() => {
 
 function run(args: string[]) {
   return spawnSync(EXE, args, { encoding: 'utf8', maxBuffer: 1 << 26 });
+}
+
+// Writes a start state of scope c64 on "env" that runs `cycles` cycles; returns its path.
+function envStart(cycles: number): string {
+  const file = join(dir, `env-${cycles}.start.json`);
+  writeFileSync(file, c64StartText({ roms: 'env', stop: { cycles } }));
+  return file;
+}
+
+// Runs `command` with `args` where C64_ROMS names `folder`, or is unset when `folder` is undefined.
+function runWithRoms(command: string, args: string[], folder?: string) {
+  return spawnSync(command, args, { encoding: 'utf8', maxBuffer: 1 << 26, env: romsEnv(folder) });
 }
 
 function golden(path: string): string {
@@ -143,6 +159,52 @@ describe.skipIf(!existsSync(EXE) && !REQUIRED)('the oracle runner', () => {
 
     expect(result.status).toBe(0);
     expect(result.stderr).toContain('oracle: stopped after stop.cycles');
+  });
+
+  it('exits 1 on a start state on "env" where C64_ROMS is unset', () => {
+    const result = runWithRoms(EXE, ['--start', envStart(10)]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr.split('\n')[0]?.trimEnd()).toBe(`oracle: ${ROMS_UNSET}`);
+  });
+
+  it('exits 1 on a start state on "env" whose folder has no chargen.bin', () => {
+    const folder = join(dir, 'no-chargen');
+    writeNopRoms(folder);
+    rmSync(join(folder, 'chargen.bin'));
+
+    const result = runWithRoms(EXE, ['--start', envStart(10)], folder);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr.split('\n')[0]?.trimEnd()).toBe(`oracle: C64_ROMS: ${folder} has no chargen.bin`);
+  });
+
+  it('exits 1 on a start state on "env" whose basic.bin is not 8,192 bytes', () => {
+    const folder = join(dir, 'short-basic');
+    writeNopRoms(folder);
+    writeFileSync(join(folder, 'basic.bin'), new Uint8Array(100));
+
+    const result = runWithRoms(EXE, ['--start', envStart(10)], folder);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr.split('\n')[0]?.trimEnd()).toBe(
+      'oracle: C64_ROMS: basic.bin holds 100 bytes; a basic image holds 8192',
+    );
+  });
+
+  it('writes the lines of tools/trace.mjs for a start state on "env" on the images of the folder C64_ROMS names', () => {
+    const folder = join(dir, 'nop-roms');
+    writeNopRoms(folder);
+    const start = envStart(2000);
+
+    const oracle = runWithRoms(EXE, ['--start', start], folder);
+    const ours = runWithRoms(process.execPath, [TRACE, '--start', start], folder);
+
+    expect(oracle.status).toBe(0);
+    expect(ours.status).toBe(0);
+    const lines = oracle.stdout.slice(oracle.stdout.indexOf('\n') + 1);
+    expect(lines.split('\n')[2]!.startsWith('2 b s e000 ea 00 c e000 00 00 00 fd 34 ')).toBe(true);
+    expect(lines).toBe(ours.stdout.slice(ours.stdout.indexOf('\n') + 1));
   });
 
   it('exits 1 on a reset in a cycle where the VIC-II pulls BA', () => {
