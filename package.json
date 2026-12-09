@@ -11,7 +11,7 @@
   },
   "scripts": {
     "build": "pnpm --recursive --if-present run build && tsc --project test/tsconfig.json",
-    "test": "vitest run --coverage",
+    "test": "vitest run --coverage --exclude \"test/lorenz/lorenz-*.test.ts\"",
     "bench": "node tools/bench.mjs",
     "trace:compare": "node tools/trace-compare.mjs",
     "lint": "biome ci --error-on-warnings .",

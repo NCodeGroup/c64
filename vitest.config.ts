@@ -6,6 +6,9 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['test/**/*.test.ts'],
+    // Node.js loads each module itself, with its types stripped: Vite's module runner reads each imported binding
+    // through a getter, which slows the core in every whole-machine test (test/core/module-loading.test.ts).
+    experimental: { viteModuleRunner: false },
     coverage: {
       provider: 'v8',
       include: ['packages/*/src/**/*.ts', 'docs/lookups/**/*.ts'],
