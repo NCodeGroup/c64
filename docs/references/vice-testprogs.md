@@ -60,3 +60,37 @@ Read 2026-12-08 at the pin: https://raw.githubusercontent.com/libsidplayfp/VICE-
 - "On real C64s, the colors are mid grey (which is the color stored in $d800 ... $d827), which one would expect since the VIC c-accesses read 12 bits at a time."
 - On its timing, counting the first cycle of a line as 0, the readme says that vscroll "is updated in cycle 15 (when first cycle is counted as zero), hence" the badline state "is active in cycle 16", and that it "disables idle mode but display logic recognize it in cycle 17."
 - The readme links VICE's bug 1627, https://sourceforge.net/p/vice-emu/bugs/1627/, which this summary did not read.
+
+## The CPU, CIA and interrupt programs
+
+Read on 2026-12-08 at the pin: `testbench/c64-testlist.in`; and VICE's `src/autostart.c` at the mirror's tag `3.10.0`,
+https://github.com/VICE-Team/svn-mirror/blob/3.10.0/vice/src/autostart.c.
+
+- `c64-testlist.in` has 343 lines of type `exitcode` in `CPU/`, `CIA/` and `interrupts/`. One, `../CPU/cpuport/`,
+  names no program and mounts the cartridge `initvalue.crt`. The other 342 name 294 programs: a program that runs
+  on both CIAs has a line with `cia-old` and one with `cia-new`.
+- Their options: `cia-old`, `cia-new`, `vicii-pal`, `vicii-ntsc` (five lines), `mountd81:ciaflag.d81`
+  (`CIA/1581/ciaflag.prg`), `comment:` notes, `expect:error` (24 lines, all in `CIA/shiftregister/cia-sdr-icr/`)
+  and `expect:timeout` (17 lines: the 16 of `CPU/cpujam/` and `interrupts/irqnoack/ackraster.prg`). Timeouts run
+  from 5,500,000 cycles (`CPU/cpuport/test1.prg`) to 750,000,000 (`CPU/decimalmode/scanner.prg`).
+- `interrupts/nmitest/nmitest.prg` and `nmitest2.prg` are of type `interactive`, "repeatedly press RESTORE".
+- VICE's autostart, once it has loaded a program, feeds its run command into the keyboard buffer with
+  `kbdbuf_feed(AutostartRunCommand)`; the commands it offers are `"RUN\r"` and `"RUN:\r"` (`autostart.c`, lines
+  208 to 209 and 978 to 986).
+- A run on 2026-12-08 on the planning PC (Node.js 26.13.1, Commodore's ROMs), with the harness of `test/vice/`
+  and the time of day's carry of [#64](https://github.com/NCodeGroup/c64/issues/64): of the 297 lines it runs,
+  185 wrote `$00` as VICE expects, the 24
+  `expect:error` lines wrote `$FF`, the 17 `expect:timeout` lines never wrote `$D7FF` (15 jammed the CPU), and 71
+  wrote `$FF` where VICE expects `$00`: the other 64 lines of `cia-sdr-icr/`, `CIA/tod/hzsync1.prg`, `hzsync3.prg`
+  and `hzsync6.prg`, `CPU/lax/lax.prg`, `lax-none.prg` and `lax-border.prg`, and
+  `interrupts/irq-ackn-bug/irq-ack-vicii.prg`. The slowest pass, `CPU/decimalmode/scanner.prg`, wrote `$00` after
+  712,147,247 of its 750,000,000 cycles, in 38 s.
+- In that run 39 lines needed sprite DMA, which the core's VIC-II doesn't do yet: the 19 of `interrupts/irqdma/`,
+  and `shaabsy2` to `shaabsy5` and `shazpy2` to `shazpy5` of `CPU/sha/`, `shsabsy2` to `shsabsy5` of `CPU/shs/`, and
+  `shxy2` to `shxy5` and `shyx2` to `shyx5` of `CPU/shxy/`. Each wrote `$FF`, and a comparison with the oracle from
+  the same start first differs where the oracle's VIC-II holds the CPU with BA and ours doesn't.
+- Typing RUN through the keyboard matrix instead failed `CPU/Acid800/cpu_timing.prg` and
+  `CIA/shiftregister/cia-sp-test-oneshot-old.prg`, which pass from the keyboard buffer. Leaving BASIC's VARTAB as
+  the boot left it failed `CIA/tod/hour-test.prg` and `ampmtest.prg` with "?OUT OF DATA ERROR IN 50". With the
+  timer B bug on, the new CIA failed `CIA/cia-timer/cia-timer-newcias.prg` and `cia3new`, `cia3anew`, `cia4new`
+  and `cia8new` of `CIA/ciavarious/`; VICE gives the bug to the old model alone (`docs/references/cia-6526.md`).

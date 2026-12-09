@@ -11,6 +11,7 @@ import type { RomSet } from '../machine.ts';
 import { INP_WORD_COUNT, SLOT_INJECT, SLOT_INPUT_LATCH } from '../state/layout.ts';
 import type { PreparedC64Start } from './c64-start-state.ts';
 import { C64TraceWriter } from './c64-trace-writer.ts';
+import { ORACLE_MAGIC } from './cpu-machine.ts';
 import type { TraceSink } from './trace-writer.ts';
 
 /** The whole machine with a start state's RAM, injections and events, tracing every cycle it runs to `writer`. */
@@ -25,6 +26,7 @@ export class HeadlessC64 extends C64Machine {
     this.start = start;
     this.writer = writer;
     this.setRoms(roms);
+    this.cpu.aneMagic = this.cpu.lxaMagic = ORACLE_MAGIC;
     this.powerOn();
     if (start.ram !== null) this.bus.ram.set(start.ram);
     this.scheduleNext();

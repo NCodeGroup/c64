@@ -981,6 +981,15 @@ program's first write to `$D7FF`, which each of the mirror's converted programs 
 one ([lorenz-suite.md](../references/lorenz-suite.md)). `nextdisk1` to `nextdisk3`, which wait for a key and load from
 drive 8, are listed as the drive's and not run.
 
+VICE's harness, `test/vice/`, runs the programs `test/vice/programs.txt` lists: every line of type `exitcode` with a
+program in VICE's `testbench/c64-testlist.in` from `CPU/`, `CIA/` and `interrupts/`, 342 lines. It starts each as
+VICE's autostart does: it boots Commodore's ROMs to READY, puts the program at `$0801`, sets BASIC's VARTAB one past
+it and feeds `RUN` and RETURN into the keyboard buffer. It stops at the program's first write to `$D7FF`, or at the
+line's cycle limit, VICE's timeout, counted from power-on. A line's `cia-new` runs both CIAs as 8521s without the
+timer B bug. A line expects a pass, a failure or no write, as VICE's list does, or the failure an open Bug records,
+or names what the program needs and is not run: an NTSC VIC-II, the drive, or the VIC-II's sprites
+([vice-testprogs.md](../references/vice-testprogs.md), "The CPU, CIA and interrupt programs").
+
 The exact `x64sc` command line is UNCONFIRMED in [vice.md](../references/vice.md); the story that wires the
 differential screenshots runs it first and records the working options.
 

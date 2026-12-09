@@ -5,8 +5,9 @@ name: ROM tests
 # into a folder under the runner's temporary folder with tools/decode-roms.mjs, points C64_ROMS at it, and runs every
 # test whose name holds "(needs C64_ROMS)". Where a secret is missing, as in a fork's or Dependabot's pull request, it
 # skips the tests with a notice and passes. No ROM image is committed or cached. It fetches the programs of Lorenz's
-# suite, the set lorenz of test/data.lock.json, which its tests run (docs/references/lorenz-suite.md), and builds the
-# oracle, which the comparison of test/trace/commodore-boot.start.json runs (docs/designs/emulator-design.md, 11.4).
+# suite and VICE's, the sets lorenz and vice-testprogs of test/data.lock.json, which its tests run
+# (docs/references/lorenz-suite.md, docs/references/vice-testprogs.md), and builds the oracle, which the comparison of
+# test/trace/commodore-boot.start.json runs (docs/designs/emulator-design.md, 11.4).
 on:
   push:
     branches: [main]
@@ -61,19 +62,21 @@ jobs:
       - name: Install dependencies
         if: steps.roms.outputs.present == 'true'
         run: pnpm install --frozen-lockfile
-      # Lorenz's programs that test/data.lock.json pins, cached by the lock's hash under this job's own key, since
-      # ci.yml caches every set under test-data-, and checked file by file against the lock's SHA-256 hashes.
-      - name: Restore Lorenz's suite
+      # Lorenz's programs and VICE's that test/data.lock.json pins, cached by the lock's hash under this job's own key,
+      # since ci.yml caches every set under test-data-, and checked file by file against the lock's SHA-256 hashes.
+      - name: Restore the test programs
         if: steps.roms.outputs.present == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/test-data
-          key: test-data-lorenz-${{ hashFiles('test/data.lock.json') }}
-          restore-keys: test-data-lorenz-
-      - name: Fetch Lorenz's suite
+          key: test-data-roms-${{ hashFiles('test/data.lock.json') }}
+          restore-keys: test-data-roms-
+      - name: Fetch the test programs
         if: steps.roms.outputs.present == 'true'
         run: |
           node tools/fetch-test-data.mjs lorenz
+          if ($LASTEXITCODE) { exit 1 }
+          node tools/fetch-test-data.mjs vice-testprogs
           if ($LASTEXITCODE) { exit 1 }
       # VirtualC64's runner, under the cache key of ci.yml's Oracle job, so a runner built there is reused here.
       - name: Restore the oracle

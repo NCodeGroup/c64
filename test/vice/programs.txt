@@ -1,0 +1,348 @@
+# VICE's CPU, CIA and interrupt programs that test/vice/ runs: every line of type exitcode with a program in
+# testbench/c64-testlist.in of the set vice-testprogs, in its order (docs/references/vice-testprogs.md, "The CPU,
+# CIA and interrupt programs"). Fields: the path in the set, the CIA (old: the 6526; new: the 8521 without the
+# timer B bug, VICE's cia-new), the cycle limit from power-on (VICE's timeout), and what the harness expects:
+# pass ($00 at $D7FF), fail (another byte, as VICE expects with expect:error), timeout (no write, as VICE expects
+# with expect:timeout), bug <n> (fails, as the open Bug <n> records), or needs <ntsc|drive|sprites> (not run).
+CPU/64doc/dadc.prg,old,29000000,pass
+CPU/64doc/dincsbc-deccmp.prg,old,26000000,pass
+CPU/64doc/dincsbc.prg,old,26000000,pass
+CPU/64doc/droradc.prg,old,30000000,pass
+CPU/64doc/dsbc-cmp-flags.prg,old,22000000,pass
+CPU/64doc/dsbc.prg,old,26000000,pass
+CPU/64doc/sbx-c100.prg,old,14000000,pass
+CPU/Acid800/cpu_decimal.prg,old,22000000,pass
+CPU/Acid800/cpu_flags.prg,old,22000000,pass
+CPU/Acid800/cpu_illegal.prg,old,41000000,pass
+CPU/Acid800/cpu_insn.prg,old,35000000,pass
+CPU/Acid800/cpu_timing.prg,old,22000000,pass
+CPU/Acid800/cpu_timing_ntsc.prg,old,23000000,needs ntsc
+CPU/Acid800/cpu_bugs.prg,old,25000000,pass
+CPU/Acid800/cpu_clisei.prg,old,23000000,pass
+CPU/ane/ane.prg,old,70000000,pass
+CPU/ane/ane-none.prg,old,70000000,pass
+CPU/ane/ane-border.prg,old,70000000,pass
+CPU/asap/cpu_ane.prg,old,18000000,pass
+CPU/asap/cpu_anx.prg,old,18000000,pass
+CPU/asap/cpu_decimal.prg,old,160000000,pass
+CPU/asap/cpu_las.prg,old,10000000,pass
+CPU/asap/cpu_shx.prg,old,40000000,pass
+CPU/bclark/decimalmode.prg,old,65000000,pass
+CPU/cpujam/cpujam02.prg,old,5500000,timeout
+CPU/cpujam/cpujam12.prg,old,5500000,timeout
+CPU/cpujam/cpujam22.prg,old,5500000,timeout
+CPU/cpujam/cpujam32.prg,old,5500000,timeout
+CPU/cpujam/cpujam42.prg,old,5500000,timeout
+CPU/cpujam/cpujam52.prg,old,5500000,timeout
+CPU/cpujam/cpujam62.prg,old,5500000,timeout
+CPU/cpujam/cpujam72.prg,old,5500000,timeout
+CPU/cpujam/cpujam92.prg,old,5500000,timeout
+CPU/cpujam/cpujamb2.prg,old,5500000,timeout
+CPU/cpujam/cpujamd2.prg,old,5500000,timeout
+CPU/cpujam/cpujamf2.prg,old,5500000,timeout
+CPU/cpujam/nojam.prg,old,5500000,timeout
+CPU/cpujam/jamirq.prg,old,5500000,timeout
+CPU/cpujam/jamnmi.prg,old,5500000,timeout
+CPU/cpujam/unjam.prg,old,5500000,timeout
+CPU/cpuport/test1.prg,old,5500000,pass
+CPU/decimalmode/scanner.prg,old,750000000,pass
+CPU/decimalmode/adc00.prg,old,550000000,pass
+CPU/decimalmode/adc01.prg,old,550000000,pass
+CPU/decimalmode/adc02.prg,old,550000000,pass
+CPU/decimalmode/adc10.prg,old,550000000,pass
+CPU/decimalmode/adc11.prg,old,550000000,pass
+CPU/decimalmode/adc12.prg,old,550000000,pass
+CPU/decimalmode/sbc00.prg,old,550000000,pass
+CPU/decimalmode/sbc01.prg,old,550000000,pass
+CPU/decimalmode/sbc02.prg,old,550000000,pass
+CPU/decimalmode/sbc10.prg,old,550000000,pass
+CPU/decimalmode/sbc11.prg,old,550000000,pass
+CPU/decimalmode/sbc12.prg,old,550000000,pass
+CPU/decimalmode/arr00.prg,old,550000000,pass
+CPU/decimalmode/arr01.prg,old,550000000,pass
+CPU/decimalmode/arr02.prg,old,550000000,pass
+CPU/decimalmode/arr10.prg,old,550000000,pass
+CPU/decimalmode/arr11.prg,old,550000000,pass
+CPU/decimalmode/arr12.prg,old,550000000,pass
+CPU/decimalmode/sbcEB00.prg,old,550000000,pass
+CPU/decimalmode/sbcEB01.prg,old,550000000,pass
+CPU/decimalmode/sbcEB02.prg,old,550000000,pass
+CPU/decimalmode/sbcEB10.prg,old,550000000,pass
+CPU/decimalmode/sbcEB11.prg,old,550000000,pass
+CPU/decimalmode/sbcEB12.prg,old,550000000,pass
+CPU/decimalmode/isc00.prg,old,550000000,pass
+CPU/decimalmode/isc01.prg,old,550000000,pass
+CPU/decimalmode/isc02.prg,old,550000000,pass
+CPU/decimalmode/isc03.prg,old,550000000,pass
+CPU/decimalmode/isc10.prg,old,550000000,pass
+CPU/decimalmode/isc11.prg,old,550000000,pass
+CPU/decimalmode/isc12.prg,old,550000000,pass
+CPU/decimalmode/isc13.prg,old,550000000,pass
+CPU/decimalmode/rra00.prg,old,550000000,pass
+CPU/decimalmode/rra01.prg,old,550000000,pass
+CPU/decimalmode/rra02.prg,old,550000000,pass
+CPU/decimalmode/rra03.prg,old,550000000,pass
+CPU/decimalmode/rra10.prg,old,550000000,pass
+CPU/decimalmode/rra11.prg,old,550000000,pass
+CPU/decimalmode/rra12.prg,old,550000000,pass
+CPU/decimalmode/rra13.prg,old,550000000,pass
+CPU/hmc6502/AllSuiteA.prg,old,45000000,pass
+CPU/kdormann/6502_functional_test.prg,old,180000000,pass
+CPU/lax/lax.prg,old,70000000,bug 93
+CPU/lax/lax-none.prg,old,70000000,bug 93
+CPU/lax/lax-border.prg,old,70000000,bug 93
+CPU/sha/shaabsy1.prg,old,6000000,pass
+CPU/sha/shaabsy2.prg,old,7000000,needs sprites
+CPU/sha/shaabsy3.prg,old,18000000,needs sprites
+CPU/sha/shaabsy4.prg,old,7000000,needs sprites
+CPU/sha/shaabsy5.prg,old,7000000,needs sprites
+CPU/sha/shazpy1.prg,old,5500000,pass
+CPU/sha/shazpy2.prg,old,6600000,needs sprites
+CPU/sha/shazpy3.prg,old,20000000,needs sprites
+CPU/sha/shazpy4.prg,old,7000000,needs sprites
+CPU/sha/shazpy5.prg,old,7000000,needs sprites
+CPU/shs/shsabsy1.prg,old,5500000,pass
+CPU/shs/shsabsy2.prg,old,7000000,needs sprites
+CPU/shs/shsabsy3.prg,old,20000000,needs sprites
+CPU/shs/shsabsy4.prg,old,7300000,needs sprites
+CPU/shs/shsabsy5.prg,old,7200000,needs sprites
+CPU/shxy/shx-test.prg,old,170000000,pass
+CPU/shxy/shxy1.prg,old,8000000,pass
+CPU/shxy/shxy2.prg,old,20000000,needs sprites
+CPU/shxy/shxy3.prg,old,20000000,needs sprites
+CPU/shxy/shxy4.prg,old,20000000,needs sprites
+CPU/shxy/shxy5.prg,old,7000000,needs sprites
+CPU/shxy/shyx1.prg,old,9000000,pass
+CPU/shxy/shyx2.prg,old,20000000,needs sprites
+CPU/shxy/shyx3.prg,old,20000000,needs sprites
+CPU/shxy/shyx4.prg,old,20000000,needs sprites
+CPU/shxy/shyx5.prg,old,7000000,needs sprites
+CPU/jsrselfmod/jsr.prg,old,7000000,pass
+interrupts/branchquirk/branchquirk-new.prg,new,15000000,pass
+interrupts/branchquirk/branchquirk-old.prg,old,15000000,pass
+interrupts/branchquirk/branchquirk-nminew.prg,new,15000000,pass
+interrupts/branchquirk/branchquirk-nmiold.prg,old,15000000,pass
+interrupts/cia-int/cia-int-irq-new.prg,new,10000000,pass
+interrupts/cia-int/cia-int-irq.prg,old,10000000,pass
+interrupts/cia-int/cia-int-nmi-new.prg,new,10000000,pass
+interrupts/cia-int/cia-int-nmi.prg,old,10000000,pass
+interrupts/irq-ackn-bug/cia1new.prg,new,10000000,pass
+interrupts/irq-ackn-bug/cia1.prg,old,10000000,pass
+interrupts/irq-ackn-bug/cia2new.prg,new,10000000,pass
+interrupts/irq-ackn-bug/cia2.prg,old,10000000,pass
+interrupts/irq-ackn-bug/irq-ack-vicii.prg,old,10000000,bug 94
+interrupts/irqdma/nmitest6b.prg,old,450000000,needs sprites
+interrupts/irqdma/nmitest6b.prg,new,450000000,needs sprites
+interrupts/irqdma/nmitest6.prg,old,450000000,needs sprites
+interrupts/irqdma/nmitest6.prg,new,450000000,needs sprites
+interrupts/irqdma/test1b.prg,old,450000000,needs sprites
+interrupts/irqdma/test1.prg,old,450000000,needs sprites
+interrupts/irqdma/test2b.prg,old,450000000,needs sprites
+interrupts/irqdma/test2.prg,old,450000000,needs sprites
+interrupts/irqdma/test3b.prg,old,450000000,needs sprites
+interrupts/irqdma/test3.prg,old,450000000,needs sprites
+interrupts/irqdma/test4b.prg,old,450000000,needs sprites
+interrupts/irqdma/test4.prg,old,450000000,needs sprites
+interrupts/irqdma/test5b.prg,old,450000000,needs sprites
+interrupts/irqdma/test5.prg,old,450000000,needs sprites
+interrupts/irqdma/test6b.prg,old,450000000,needs sprites
+interrupts/irqdma/test6b.prg,new,450000000,needs sprites
+interrupts/irqdma/test6.prg,old,450000000,needs sprites
+interrupts/irqdma/test7b.prg,old,450000000,needs sprites
+interrupts/irqdma/test7.prg,old,450000000,needs sprites
+interrupts/irqdummy/irqdummy.prg,old,9000000,pass
+interrupts/irqnmi/irqnmi-new.prg,new,20000000,pass
+interrupts/irqnmi/irqnmi-old.prg,old,20000000,pass
+interrupts/irqnoack/ackcia.prg,old,7000000,pass
+interrupts/irqnoack/ackcia2.prg,old,7000000,pass
+interrupts/irqnoack/ackcia3.prg,old,7000000,pass
+interrupts/irqnoack/ackraster.prg,old,7000000,timeout
+CIA/1581/ciaflag.prg,old,175000000,needs drive
+CIA/CIA-AcountsB/cia-b-counts-a.prg,old,100000000,pass
+CIA/CIA-AcountsB/cmp-b-counts-a-old.prg,old,100000000,pass
+CIA/CIA-AcountsB/cmp-b-counts-a-new.prg,new,100000000,pass
+CIA/CIA-AcountsB/cia-b-counts-a_ntsc.prg,old,100000000,needs ntsc
+CIA/CIA-AcountsB/cmp-b-counts-a-old_ntsc.prg,old,100000000,needs ntsc
+CIA/CIA-AcountsB/cmp-b-counts-a-new_ntsc.prg,new,100000000,needs ntsc
+CIA/cia-timer/cia-timer-oldcias.prg,old,200000000,pass
+CIA/cia-timer/cia-timer-newcias.prg,new,200000000,pass
+CIA/ciavarious/cia1.prg,old,10000000,pass
+CIA/ciavarious/cia2.prg,old,20000000,pass
+CIA/ciavarious/cia3.prg,old,10000000,pass
+CIA/ciavarious/cia3a.prg,old,10000000,pass
+CIA/ciavarious/cia4.prg,old,20000000,pass
+CIA/ciavarious/cia5.prg,old,20000000,pass
+CIA/ciavarious/cia6.prg,old,20000000,pass
+CIA/ciavarious/cia7.prg,old,10000000,pass
+CIA/ciavarious/cia8.prg,old,10000000,pass
+CIA/ciavarious/cia9.prg,old,10000000,pass
+CIA/ciavarious/cia10.prg,old,10000000,pass
+CIA/ciavarious/cia11.prg,old,10000000,pass
+CIA/ciavarious/cia12.prg,old,10000000,pass
+CIA/ciavarious/cia13.prg,old,10000000,pass
+CIA/ciavarious/cia14.prg,old,10000000,pass
+CIA/ciavarious/cia15.prg,old,160000000,pass
+CIA/ciavarious/cia3new.prg,new,10000000,pass
+CIA/ciavarious/cia3anew.prg,new,10000000,pass
+CIA/ciavarious/cia4new.prg,new,20000000,pass
+CIA/ciavarious/cia8new.prg,new,10000000,pass
+CIA/dd0drw/dd0drw.prg,old,6000000,pass
+CIA/dd0dtest/dd0dtest.prg,old,100000000,pass
+CIA/dd0dtest/dd0dtest.prg,new,100000000,pass
+CIA/mirrors/ciamirrors.prg,old,9000000,pass
+CIA/irqdelay/irqdelay.prg,old,7000000,pass
+CIA/irqdelay/irqdelay-new.prg,new,7000000,pass
+CIA/irqdelay/irqdelay-oneshot.prg,old,7000000,pass
+CIA/irqdelay/irqdelay-oneshot-new.prg,new,7000000,pass
+CIA/irqdelay/irqdelay2.prg,old,9000000,pass
+CIA/irqdelay/irqdelay2-new.prg,new,9000000,pass
+CIA/irqdelay/irqdelay-cia1-4-new.prg,new,10000000,pass
+CIA/irqdelay/irqdelay-cia1-4-old.prg,old,10000000,pass
+CIA/irqdelay/irqdelay-cia1-oneshot-4-new.prg,new,10000000,pass
+CIA/irqdelay/irqdelay-cia1-oneshot-4-old.prg,old,10000000,pass
+CIA/irqdelay/irqdelay-cia1-oneshot.prg,old,10000000,pass
+CIA/irqdelay/irqdelay-cia1.prg,old,10000000,pass
+CIA/irqdelay/irqdelay-cia2-4.prg,old,10000000,pass
+CIA/irqdelay/irqdelay-cia2-oneshot-4.prg,old,10000000,pass
+CIA/irqdelay/irqdelay-cia2-oneshot.prg,old,10000000,pass
+CIA/irqdelay/irqdelay-cia2.prg,old,10000000,pass
+CIA/pb6pb7/main.prg,old,7000000,pass
+CIA/reload0/reload0a.prg,old,20000000,pass
+CIA/reload0/reload0b.prg,old,20000000,pass
+CIA/shiftregister/cia-icr-test2-continues.prg,old,10000000,pass
+CIA/shiftregister/cia-icr-test2-oneshot.prg,old,10000000,pass
+CIA/shiftregister/cia-icr-test-continues-new.prg,new,10000000,pass
+CIA/shiftregister/cia-icr-test-continues-old.prg,old,10000000,pass
+CIA/shiftregister/cia-icr-test-oneshot-new.prg,new,10000000,pass
+CIA/shiftregister/cia-icr-test-oneshot-old.prg,old,10000000,pass
+CIA/shiftregister/cia-sdr-load.prg,old,7000000,pass
+CIA/shiftregister/cia-sdr-init.prg,old,7000000,pass
+CIA/shiftregister/cia-sdr-delay.prg,old,7000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-0_7f.prg,old,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-0.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-1_7f.prg,old,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-19.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-39.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-3.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4_7f.prg,old,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-0_7f.prg,old,121000000,fail
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-0.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-1_7f.prg,old,121000000,fail
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-19.prg,old,16000000,fail
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-39.prg,old,16000000,fail
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-3.prg,old,16000000,fail
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-4_7f.prg,old,121000000,fail
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-0.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-0_7f.prg,old,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-19.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-1_7f.prg,old,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-3.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-39.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-4_7f.prg,old,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-0_7f.prg,old,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-0.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-1_7f.prg,old,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-19.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-39.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-3.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4_7f.prg,old,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-0_7f.prg,old,121000000,fail
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-0.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-1_7f.prg,old,121000000,fail
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-19.prg,old,16000000,fail
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-39.prg,old,16000000,fail
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-3.prg,old,16000000,fail
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-4_7f.prg,old,121000000,fail
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-0.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-0_7f.prg,old,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-19.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-1_7f.prg,old,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-3.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-39.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-4_7f.prg,old,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-test2-0_7f.prg,old,130000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-test2-0_7f.prg,old,130000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-0_7f.prg,new,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-0.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-1_7f.prg,new,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-19.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-39.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-3.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4_7f.prg,new,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-0_7f.prg,new,121000000,fail
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-0.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-1_7f.prg,new,121000000,fail
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-19.prg,new,16000000,fail
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-39.prg,new,16000000,fail
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-3.prg,new,16000000,fail
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-4_7f.prg,new,121000000,fail
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-0.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-0_7f.prg,new,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-19.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-1_7f.prg,new,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-3.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-39.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-4_7f.prg,new,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-0_7f.prg,new,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-0.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-1_7f.prg,new,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-19.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-39.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-3.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4_7f.prg,new,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-0_7f.prg,new,121000000,fail
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-0.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-1_7f.prg,new,121000000,fail
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-19.prg,new,16000000,fail
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-39.prg,new,16000000,fail
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-3.prg,new,16000000,fail
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-4_7f.prg,new,121000000,fail
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-0.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-0_7f.prg,new,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-19.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-1_7f.prg,new,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-3.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-39.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-4_7f.prg,new,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-test2-0_7f.prg,new,130000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-test2-0_7f.prg,new,130000000,bug 91
+CIA/shiftregister/cia-sp-test-continues-new.prg,new,50000000,pass
+CIA/shiftregister/cia-sp-test-continues-old.prg,old,50000000,pass
+CIA/shiftregister/cia-sp-test-oneshot-new.prg,new,50000000,pass
+CIA/shiftregister/cia-sp-test-oneshot-old.prg,old,50000000,pass
+CIA/timerbasics/test_new.prg,new,100000000,pass
+CIA/timerbasics/test.prg,old,100000000,pass
+CIA/timerbasics/timer_new.prg,new,100000000,pass
+CIA/timerbasics/timer.prg,old,100000000,pass
+CIA/timerbasics/timer_test1_new.prg,new,100000000,pass
+CIA/timerbasics/timer_test1.prg,old,100000000,pass
+CIA/tod/0alarm.prg,old,100000000,pass
+CIA/tod/1alarm.prg,old,100000000,pass
+CIA/tod/4todcia1.prg,old,100000000,pass
+CIA/tod/4tod.prg,old,100000000,pass
+CIA/tod/5tod.prg,old,100000000,pass
+CIA/tod/6tod.prg,old,100000000,pass
+CIA/tod/alarm-cond2.prg,old,10000000,pass
+CIA/tod/alarm-cond.prg,old,10000000,pass
+CIA/tod/alarm.prg,old,10000000,pass
+CIA/tod/fix-hour.prg,old,100000000,pass
+CIA/tod/fix-min.prg,old,100000000,pass
+CIA/tod/fix-sec.prg,old,100000000,pass
+CIA/tod/fix-tsec.prg,old,100000000,pass
+CIA/tod/frogger.prg,old,100000000,pass
+CIA/tod/hammerfist0.prg,old,10000000,pass
+CIA/tod/hammerfist1.prg,old,10000000,pass
+CIA/tod/hour-test.prg,old,100000000,pass
+CIA/tod/hzsync0.prg,old,100000000,pass
+CIA/tod/hzsync1.prg,old,100000000,bug 92
+CIA/tod/hzsync2.prg,old,100000000,pass
+CIA/tod/hzsync3.prg,old,100000000,bug 92
+CIA/tod/hzsync4.prg,old,100000000,pass
+CIA/tod/hzsync5.prg,old,100000000,pass
+CIA/tod/hzsync6.prg,old,100000000,bug 92
+CIA/tod/powerup.prg,old,100000000,pass
+CIA/tod/read-latch.prg,old,100000000,pass
+CIA/tod/stability.prg,old,40000000,pass
+CIA/tod/stability-ntsc.prg,old,41000000,needs ntsc
+CIA/tod/write-stop.prg,old,100000000,pass
+CIA/tod/ampmtest.prg,old,10000000,pass

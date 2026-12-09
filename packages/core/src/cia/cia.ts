@@ -125,7 +125,7 @@ const TOD_HOUR_12 = 0x12;
 const TOD_HOUR_9 = 0x09;
 const TOD_HOUR_10 = 0x10;
 const BCD_TENS = 0x10;
-const BCD_60 = 0x60;
+const BCD_59 = 0x59; // the last second of a minute and the last minute of an hour
 const BCD_LOW = 0x0f;
 const BCD_NINE = 0x09; // the digit nine of a BCD byte
 const BCD_HIGH = 0xf0;
@@ -610,23 +610,23 @@ export class Cia {
     }
   }
 
-  /** One tenth passes: the time counts in BCD and the alarm is compared, as TOD::increment() does past its test. */
+  /**
+   * One tenth passes: the time counts in BCD and the alarm is compared, as TOD::increment() does past its test. A
+   * field carries only from 9 tenths or from 59: any other value, BCD or not, counts on (TOD.cpp).
+   */
   todTick(): void {
     if (this.todStopped) return;
     const tod = this.tod;
-    const tenth = incBcd(tod[TOD_TENTH]!);
-    if (tenth < BCD_TENS) {
-      tod[TOD_TENTH] = tenth;
+    if (tod[TOD_TENTH] !== BCD_NINE) {
+      tod[TOD_TENTH] = incBcd(tod[TOD_TENTH]!);
     } else {
       tod[TOD_TENTH] = 0;
-      const sec = incBcd(tod[TOD_SEC]!);
-      if (sec < BCD_60) {
-        tod[TOD_SEC] = sec;
+      if (tod[TOD_SEC] !== BCD_59) {
+        tod[TOD_SEC] = incBcd(tod[TOD_SEC]!) & TOD_BCD_MASK;
       } else {
         tod[TOD_SEC] = 0;
-        const min = incBcd(tod[TOD_MIN]!);
-        if (min < BCD_60) {
-          tod[TOD_MIN] = min;
+        if (tod[TOD_MIN] !== BCD_59) {
+          tod[TOD_MIN] = incBcd(tod[TOD_MIN]!) & TOD_BCD_MASK;
         } else {
           tod[TOD_MIN] = 0;
           tod[TOD_HOUR] = this.nextHour(tod[TOD_HOUR]!);

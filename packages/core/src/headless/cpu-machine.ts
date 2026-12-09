@@ -20,6 +20,12 @@ import type { TraceSink } from './trace-writer.ts';
 /** The program counter stayed on one address (`"pcLoop": true`); `STOP_BUDGET` is 1 and the other `STOP_*` bits are 2 to 32. */
 export const STOP_PC_LOOP = 64;
 
+/**
+ * The ANE and LXA constant of every trace comparison, in both scopes: MAGIC.oracle of docs/lookups/opcodes.ts, the
+ * oracle's (ADR-1021 item 3).
+ */
+export const ORACLE_MAGIC = 0xee;
+
 // The cycle of the first opcode fetch: in cycles 0 and 1, reset's vector reads, pc0 is still 0.
 const FIRST_FETCH_CYCLE = 2;
 
@@ -53,8 +59,7 @@ export class CpuMachine implements EventHandler {
     this.clock.powerOn();
     this.nextInjection = 0;
     this.nextLineEvent = 0;
-    // MAGIC.oracle of docs/lookups/opcodes.ts: the trace compares against the oracle (ADR-1021 item 3).
-    this.cpu.aneMagic = this.cpu.lxaMagic = 0xee;
+    this.cpu.aneMagic = this.cpu.lxaMagic = ORACLE_MAGIC;
     this.cpu.powerOn();
     for (let i = 0; i < 5; i++) this.cpu.cycle();
     this.scheduleNext();

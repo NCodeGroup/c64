@@ -84,6 +84,30 @@ describe('the time of day', () => {
     expect(readTime(rig.cia)).toEqual(to);
   });
 
+  it.each([
+    [
+      [0x08, 0x30, 0x69, 0x09],
+      [0x08, 0x30, 0x70, 0x00],
+    ],
+    [
+      [0x08, 0x30, 0x79, 0x09],
+      [0x08, 0x30, 0x00, 0x00],
+    ],
+    [
+      [0x08, 0x69, 0x59, 0x09],
+      [0x08, 0x70, 0x00, 0x00],
+    ],
+    [
+      [0x08, 0x79, 0x59, 0x09],
+      [0x08, 0x00, 0x00, 0x00],
+    ],
+  ])('carries from 59 only, as TOD::increment() does: %j to %j', (from, to) => {
+    const rig = createCia();
+    setTime(rig.cia, from[0]!, from[1]!, from[2]!, from[3]!);
+    todTick(rig);
+    expect(readTime(rig.cia)).toEqual(to);
+  });
+
   it('flips AM and PM when the hours leave 11', () => {
     const rig = createCia();
     setTime(rig.cia, 0x11, 0x59, 0x59, 0x09);

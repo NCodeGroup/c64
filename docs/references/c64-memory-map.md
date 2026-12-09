@@ -104,6 +104,21 @@ Reads of open areas: "Reading from open addresses fetches the last byte read by 
 
 Quoted/paraphrased (copyright, short): "$0 D6510 6510 On-Chip I/O DATA Direction Register ... On the 64, only Bits 0-5 are significant. On power-up, this register is set to 239 ($EF), which indicates that all bits, except for Bit 4 (which senses the cassette switch), are set up for Output." and "$1 R6510 ... Bit 5: Cassette Motor Control. A 1 turns the motor on, a 0 turns it off ... Bits 6-7: Not connected - no function presently defined." These conflict with 64doc ("The default value of the DDR register is $2F ... P5 Cassette motor control (0 = motor spins)"). 64doc's values ($2F, motor on = 0) agree with the 6510 datasheet's role of bit 4 as input and with the C64 service manual per c64os ("motor on when P5 goes low"); treat Leemon's `$EF` and "1 turns the motor on" as errors in the book (the Kernal sets `$2F`; the "$EF" would also set bits 6,7 as outputs): UNCONFIRMED for the power-up DDR before the Kernal runs. Leemon's description of CHAREN: "Selects character ROM or I/O devices. 1=I/O, 0=ROM" agrees with the PLA.
 
+## BASIC's pointers and the keyboard buffer
+
+Read on 2026-12-08: C64-Wiki, "Memory (BASIC)", https://www.c64-wiki.com/wiki/Memory_(BASIC), and "631-640",
+https://www.c64-wiki.com/wiki/631-640.
+
+- `$2B`/`$2C`, TXTTAB, is the BASIC program's start, normally `$0801`. `$2D`/`$2E`, VARTAB, is the start of the
+  variables: it "is set automatically one byte after the end of program code each time a program is LOADed or a
+  line of code entered". `$2F`/`$30`, ARYTAB, and `$31`/`$32`, STREND, bound the arrays, and "RUN also starts with
+  releasing variable (and array) values".
+- `$0277` to `$0280`, KEYD, is the KERNAL's keyboard buffer: "When a key is pressed, the new character is placed
+  in memory at position 631+PEEK(198), then the content of address 198 is incremented", and the KERNAL takes the
+  character at 631 first. The page's example puts 13, RETURN, into it.
+- A run on 2026-12-08 put a program at `$0801`, VARTAB one past it, `$52 $55 $4E $0D` (R, U, N and RETURN) at
+  `$0277` and 4 at `$C6` after READY, on Commodore's ROMs and on the Open ROMs: BASIC ran the program.
+
 ## Open items
 
 - Cartridge-port DMA (`#DMA`) and the effect of expansion `#IO1/#IO2` selects: not in these sources.
