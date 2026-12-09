@@ -936,12 +936,12 @@ them on every push, on Linux and on Windows, on the Open ROMs; each is equal to 
 - `c64-port-fade`: the processor port's input bits and the fade of their charge.
 - `c64-jam`: a JAM opcode, with `j` lines from cycle 112 and the `ram` pattern.
 
-`test/trace/commodore-boot.start.json` boots Commodore's ROMs (`"roms": "env"`) for 2,060,000 cycles, through the
-KERNAL's RAM test. The ROM tests job, `.github/workflows/roms.yml`, builds the oracle and compares it where the ROM
-secrets are set, and `pnpm run test` compares it where `C64_ROMS` is set and the oracle is built. Its stop comes before
-cycle 2,060,416, where the KERNAL reads `$DD00` and bit 6, the serial bus's CLK line, differs: the core's CIA 2 reads
-it as a plain port bit until the serial bus is wired (`packages/core/src/cia/cia2.ts`), while VirtualC64's reads the
-line its own PA4 pulls low ([virtualc64-cia.md](../references/virtualc64-cia.md)).
+`test/trace/commodore-boot.start.json` boots Commodore's ROMs (`"roms": "env"`) for 5,000,000 cycles, through the
+KERNAL's RAM test and its two reads of `$DD00`, at cycles 168 and 2,060,416, whose bits 6 and 7 are the serial bus's
+CLK and DATA lines: with no device on the bus, the core's CIA 2 and VirtualC64's read each line low only while their
+own PA4 or PA5 pulls it (`packages/core/src/cia/cia2.ts`, [virtualc64-cia.md](../references/virtualc64-cia.md)). The
+ROM tests job, `.github/workflows/roms.yml`, builds the oracle and compares it where the ROM secrets are set, and
+`pnpm run test` compares it where `C64_ROMS` is set and the oracle is built.
 
 All test data is fetched, never committed: `tools/fetch-test-data.mjs <set>` reads `test/data.lock.json`, which names
 each set's repository, commit and the SHA-256 of every file used, downloads into `.cache/test-data/<set>/`, and fails

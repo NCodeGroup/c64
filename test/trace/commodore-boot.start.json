@@ -6,5 +6,5 @@
   "sid": "6581",
   "roms": "env",
   "columns": ["bus", "cpu", "vic", "cia1", "cia2", "port"],
-  "stop": { "cycles": 2060000 }
+  "stop": { "cycles": 5000000 }
 }

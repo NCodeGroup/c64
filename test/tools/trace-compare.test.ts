@@ -495,7 +495,7 @@ describe('tools/trace-compare.mjs', () => {
       maxBuffer: 64 * 1024 * 1024,
     });
 
-    expect(result.stdout).toContain('trace-compare: equal, 2060000 cycles');
+    expect(result.stdout).toContain('trace-compare: equal, 5000000 cycles');
     expect(result.status).toBe(0);
   });
 });
