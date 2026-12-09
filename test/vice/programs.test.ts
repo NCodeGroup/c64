@@ -4,6 +4,7 @@
 // The list of VICE's programs against VICE's own list (docs/references/vice-testprogs.md, "The CPU, CIA and interrupt
 // programs"), and the refusals of its parser.
 
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseVicePrograms, VICE_PROGRAMS, type ViceProgram } from './programs.ts';
 
@@ -53,6 +54,24 @@ describe("the list of VICE's programs", () => {
       ['CPU/cpuport/test1.prg', 'old'],
     ];
     for (const [path, cia] of passes) expect(find(path, cia)?.expect, `${path} on ${cia}`).toBe('pass');
+  });
+
+  it('has each program it runs in the set vice-testprogs of the lock, at the pin', () => {
+    const lock = JSON.parse(readFileSync(new URL('../data.lock.json', import.meta.url), 'utf8'));
+    const set = lock.sets['vice-testprogs'];
+    expect([set.repository, set.commit, set.path]).toEqual([
+      'libsidplayfp/VICE-testprogs',
+      'e7aa2aab2e5ac4208fcd53acd4bb237902149e4f',
+      '',
+    ]);
+    const runs = new Set(VICE_PROGRAMS.filter((p) => !written(p).startsWith('needs ')).map((p) => p.path));
+    const files = Object.keys(set.files);
+    expect(runs.size).toBe(252);
+    expect(files.filter((f) => runs.has(f)).length).toBe(252);
+    const others = files.filter((f) => !runs.has(f));
+    expect(others.every((f) => f.startsWith('interrupts/irqdma/') || f === 'VICII/rasterirq/rasterirq_hold.prg')).toBe(
+      true,
+    );
   });
 
   it('runs no program that needs a picture or a key, as VICII/rasterirq and interrupts/nmitest do', () => {
