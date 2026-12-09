@@ -910,9 +910,11 @@ All of it is E1; [ROADMAP.md](../../ROADMAP.md) links the epic, whose issue list
 | The undocumented opcodes | Sections 9.2 to 9.5 | The other 105 files; `test/cpu/magic.test.ts` |
 | The reference oracle | Section 11 | `pnpm trace:compare` in scope `cpu` on Dormann's image and on an interrupt start state |
 
-The interrupt questions Q1 to Q5 and Q10 are settled in E2 by Lorenz's suite and VICE's interrupt tests on the whole
-machine ([#63](https://github.com/NCodeGroup/c64/issues/63), [#64](https://github.com/NCodeGroup/c64/issues/64)); none
-of them changes a case of the `switch`.
+The interrupt questions Q1 to Q3, Q5 and Q10 are settled in E2 by Lorenz's suite and VICE's programs on the whole
+machine ([#63](https://github.com/NCodeGroup/c64/issues/63), [#64](https://github.com/NCodeGroup/c64/issues/64)), and
+Q4 by the oracle's `c64-vic-raster-irq`, since VICE's `interrupts/irqdma` needs sprite DMA
+([#6](https://github.com/NCodeGroup/c64/issues/6), [#78](https://github.com/NCodeGroup/c64/issues/78)); none of them
+changes a case of the `switch`.
 
 ## References
 
