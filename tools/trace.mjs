@@ -19,6 +19,28 @@ import { STOP_PC_LOOP, traceStart } from '../packages/core/src/headless/cpu-mach
 import { parseStartState } from '../packages/core/src/headless/start-state.ts';
 import { readOpenRoms } from './roms.mjs';
 
+// The milliseconds a write waits before it tries again after a call that wrote nothing.
+const RETRY_WAIT_MS = 1;
+const retryWait = new Int32Array(new SharedArrayBuffer(4));
+
+// Writes every byte of `text` to `fd`. On a pipe, writeSync can write fewer bytes than it is given, or none, and return
+// that count, or fail with EAGAIN (issue #76), so it writes the rest until none is left, waiting RETRY_WAIT_MS after a
+// call that wrote nothing.
+function writeAll(fd, text) {
+  const bytes = Buffer.from(text, 'utf8');
+  let offset = 0;
+  while (offset < bytes.length) {
+    let written = 0;
+    try {
+      written = writeSync(fd, bytes, offset, bytes.length - offset);
+    } catch (error) {
+      if (error?.code !== 'EAGAIN') throw error;
+    }
+    if (written === 0) Atomics.wait(retryWait, 0, 0, RETRY_WAIT_MS);
+    offset += written;
+  }
+}
+
 function fail(message) {
   console.error(`trace: ${message}`);
   return 2;
@@ -79,7 +101,7 @@ function main(args) {
     }
     const sink = {
       write(text) {
-        writeSync(fd, text);
+        writeAll(fd, text);
       },
     };
     stop = roms === null ? traceStart(start, hash, sink) : traceC64Start(start, roms, hash, sink);
