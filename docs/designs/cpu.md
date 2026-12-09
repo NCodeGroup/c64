@@ -873,19 +873,19 @@ in [vice-testprogs.md](../references/vice-testprogs.md).
 
 | # | Question | Choice | Settled by |
 | --- | --- | --- | --- |
-| Q1 | Does an NMI set I? 64doc says no; the NESdev table says yes | Yes (6.4) | The oracle's trace: `p` on the handler's first `s` line. VICE `interrupts/irqnmi`, `interrupts/nmitest`; Lorenz `nmi` |
-| Q2 | Where does a page-crossing taken branch poll? | Cycles 2 and 4 (6.3) | VICE `interrupts/branchquirk`; Lorenz `branchwrap` |
-| Q3 | Is an NMI that falls during an IRQ's vector fetch lost? The Visual6502 wiki says it "needs to be studied" | Not lost: it stays in `nmiSeen` (6.4) | VICE `interrupts/irqnmi` |
-| Q4 | Do the interrupt samples and the poll run while RDY holds the CPU? | Yes (7) | Settled for the oracle: `c64-vic-raster-irq`, whose bad lines hold the CPU while the raster interrupt is pending. VICE `interrupts/irqdma` is left for [#6](https://github.com/NCodeGroup/c64/issues/6) |
-| Q5 | The exact cycle a chip's line change reaches the detector | The loop's order, which is VirtualC64's ([virtualc64-c64-loop.md](../references/virtualc64-c64-loop.md), [virtualc64-c64-interrupts.md](../references/virtualc64-c64-interrupts.md)): the CIAs and the VIC-II step before the CPU, the expansion port after it, and the CPU samples at the end of its cycle (6.2) | Settled for the oracle: `c64-vic-raster-irq`, `c64-cia1-timer-irq` and `c64-cia2-timer-nmi` |
+| Q1 | Does an NMI set I? 64doc says no; the NESdev table says yes | Yes (6.4) | Settled: the oracle's trace, `p` on the handler's first `s` line; on the whole machine VICE `interrupts/irqnmi` on both CIAs and Lorenz `nmi` pass ([#63](https://github.com/NCodeGroup/c64/issues/63), [#64](https://github.com/NCodeGroup/c64/issues/64)). VICE `interrupts/nmitest` waits for presses of RESTORE and gives no exit code |
+| Q2 | Where does a page-crossing taken branch poll? | Cycles 2 and 4 (6.3) | Settled: VICE `interrupts/branchquirk`, its IRQ and NMI programs on both CIAs, and Lorenz `branchwrap` pass ([#63](https://github.com/NCodeGroup/c64/issues/63), [#64](https://github.com/NCodeGroup/c64/issues/64)) |
+| Q3 | Is an NMI that falls during an IRQ's vector fetch lost? The Visual6502 wiki says it "needs to be studied" | Not lost: it stays in `nmiSeen` (6.4) | Settled: VICE `interrupts/irqnmi` passes on both CIAs ([#64](https://github.com/NCodeGroup/c64/issues/64)) |
+| Q4 | Do the interrupt samples and the poll run while RDY holds the CPU? | Yes (7) | Settled: the oracle's `c64-vic-raster-irq`, whose bad lines hold the CPU while the raster interrupt is pending. VICE `interrupts/irqdma` holds it with sprite DMA, which comes with [#6](https://github.com/NCodeGroup/c64/issues/6); [#78](https://github.com/NCodeGroup/c64/issues/78) runs it |
+| Q5 | The exact cycle a chip's line change reaches the detector | The loop's order, which is VirtualC64's ([virtualc64-c64-loop.md](../references/virtualc64-c64-loop.md), [virtualc64-c64-interrupts.md](../references/virtualc64-c64-interrupts.md)): the CIAs and the VIC-II step before the CPU, the expansion port after it, and the CPU samples at the end of its cycle (6.2) | Settled: the oracle's `c64-vic-raster-irq`, `c64-cia1-timer-irq` and `c64-cia2-timer-nmi`; on the whole machine VICE `interrupts/cia-int` and `CIA/irqdelay` pass on both CIAs ([#64](https://github.com/NCodeGroup/c64/issues/64)) |
 | Q6 | Do bits 0 and 4 of the magic constant drop when RDY falls in ANE's or LXA's second cycle? | Not emulated (9.4) | VICE `CPU/ane`, `CPU/lax`, in E9 |
 | Q7 | Are ANE's N and Z from the result or from A before? | The result (9.4) | Settled: all 10,000 tests of `8b.json` have N and Z of the result. Lorenz `aneb` confirms on the whole machine |
 | Q8 | The summary's table of SHA, SHX, SHY and TAS against the document's page 48 | Section 9.3 | Settled for RDY high by SingleStepTests. The held case: VICE `CPU/sha`, `CPU/shs`, `CPU/shxy` |
 | Q9 | The cycle counts of SAX, LAS, SHX, SHY, TAS, ANC, ALR, ARR, SBX and the NOPs, garbled in the summary's extract | 64doc's tables by mode | Settled: SingleStepTests agrees on every opcode ([the lookups' README](../lookups/README.md)) |
-| Q10 | BRK polls only the IRQ in its last cycle: Peddle alone says so | As Peddle (6.3) | VICE `interrupts/irqnmi`; Lorenz `irq`, `nmi` |
+| Q10 | BRK polls only the IRQ in its last cycle: Peddle alone says so | As Peddle (6.3) | Settled: VICE `interrupts/irqnmi` passes on both CIAs, and Lorenz `irq` and `nmi` pass ([#63](https://github.com/NCodeGroup/c64/issues/63), [#64](https://github.com/NCodeGroup/c64/issues/64)) |
 | Q11 | The bus after a JAM: No More Secrets says address and data are `$FF`; SingleStepTests reads `$FFFF`, `$FFFE`, `$FFFE`, `$FFFF` first | As SingleStepTests (9.5) | Settled for G1; nothing on the C64 observes the difference |
 | Q12 | Does Peddle pass all of SingleStepTests? No summary says | No: PLA's cycle 3 makes no access (section 11); Dormann's image shows no other difference on the documented opcodes | Each failure is an entry of `tools/oracle/skips.json` (ADR-1018) |
-| Q13 | The value of `$01` right after reset | `$17`, with every line an input, after power-on and after reset: the oracle's (section 8) | Settled for the oracle by its source ([virtualc64-memory.md](../references/virtualc64-memory.md)); Lorenz `cpuport` and VICE `CPU/cpuport` check it on the whole machine in E2 |
+| Q13 | The value of `$01` right after reset | `$17`, with every line an input, after power-on and after reset: the oracle's (section 8) | Settled: by the oracle's source ([virtualc64-memory.md](../references/virtualc64-memory.md)), and on the whole machine Lorenz `cpuport` and VICE `CPU/cpuport/test1.prg` pass ([#63](https://github.com/NCodeGroup/c64/issues/63), [#64](https://github.com/NCodeGroup/c64/issues/64)) |
 | Q14 | How many cycles pass between the reset line and the vector fetch: "six clock cycles" in the datasheet, a seven-cycle sequence in the NESdev wiki | Seven, the vector in cycles 6 and 7 (6.5) | Settled: cycle 0 is the vector's first read, which nothing in the suites sees, and the other chips' phase is [D8](#d8-reset-is-the-seven-cycle-sequence)'s |
 
 ### Requests to other documents
@@ -910,8 +910,9 @@ All of it is E1; [ROADMAP.md](../../ROADMAP.md) links the epic, whose issue list
 | The undocumented opcodes | Sections 9.2 to 9.5 | The other 105 files; `test/cpu/magic.test.ts` |
 | The reference oracle | Section 11 | `pnpm trace:compare` in scope `cpu` on Dormann's image and on an interrupt start state |
 
-The interrupt questions Q1 to Q5 and Q10 close in E2, when the whole machine runs Lorenz's suite and VICE's interrupt
-tests; a change they force is a change to one case of the `switch` and to this document.
+The interrupt questions Q1 to Q5 and Q10 are settled in E2 by Lorenz's suite and VICE's interrupt tests on the whole
+machine ([#63](https://github.com/NCodeGroup/c64/issues/63), [#64](https://github.com/NCodeGroup/c64/issues/64)); none
+of them changes a case of the `switch`.
 
 ## References
 
