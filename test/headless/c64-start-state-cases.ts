@@ -30,8 +30,8 @@ export const C64_REJECTS: readonly C64Reject[] = [
   { overrides: { model: undefined }, message: 'model: must be "6569"' },
   { overrides: { cia: '8521' }, message: 'cia: must be "6526"' },
   { overrides: { sid: '8580' }, message: 'sid: must be "6581"' },
-  { overrides: { roms: 'env' }, message: 'roms: must be "open-roms"' },
-  { overrides: { roms: undefined }, message: 'roms: must be "open-roms"' },
+  { overrides: { roms: 'kernal' }, message: 'roms: must be "open-roms" or "env"' },
+  { overrides: { roms: undefined }, message: 'roms: must be "open-roms" or "env"' },
   {
     overrides: { columns: ['bus', 'cpu'] },
     message: 'columns: must be ["bus", "cpu", "vic", "cia1", "cia2", "port"]',
