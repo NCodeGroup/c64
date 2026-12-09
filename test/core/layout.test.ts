@@ -99,6 +99,7 @@ const ciaFields: readonly Field[] = [
   ['CIA_TOD_FROZEN', L.CIA_TOD_FROZEN, 72, 1],
   ['CIA_TOD_STOPPED', L.CIA_TOD_STOPPED, 73, 1],
   ['CIA_TOD_MATCHING', L.CIA_TOD_MATCHING, 74, 1],
+  ['CIA_TOD_LATE', L.CIA_TOD_LATE, 75, 1],
 ];
 
 const clkFields: readonly Field[] = [
