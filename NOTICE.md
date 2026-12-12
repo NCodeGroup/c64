@@ -240,7 +240,9 @@ re-expressed. [docs/references.md](docs/references.md) lists each with its versi
 - Wolfgang Lorenz, "A Software Model of the CIA6526".
 - Sheldon Leemon, *Mapping the Commodore 64*.
 - The NESdev wiki and the Visual6502 wiki, on the 6502's interrupts.
-- perfect6502 by Michael Steil, MIT, and the visual6502 simulator by Brian and Barry Silverman: read, not run.
+- perfect6502 by Michael Steil, MIT: read, and run once outside the repository to show RDY during reset; no file of it
+  is in the repository.
+- The visual6502 simulator by Brian and Barry Silverman: read, not run.
 - The VICE manual's chapter on file formats, after Peter Schepers' format documents, and the High Voltage SID
   Collection's "SID file format description".
 - Commodore's datasheets of the 6510, the 6526 and the 6581.
