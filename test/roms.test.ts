@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { LORENZ_PROGRAMS } from './lorenz/programs.ts';
 import { DEFAULT_ROM_SECONDS, lorenzRomKey, ROM_SECONDS, viceRomKey } from './rom-seconds.ts';
-import { assignRomShards, inRomShard, parseRomShard, romSeconds } from './roms.ts';
+import { assignRomShards, parseRomShard, romSeconds } from './roms.ts';
 import { VICE_PROGRAMS } from './vice/programs.ts';
 
 describe('ROMS_SHARD', () => {
@@ -23,13 +23,6 @@ describe('ROMS_SHARD', () => {
 
   it.each(['0/2', '3/2', '1/0', '2', '1/2/3', 'a/b', ' 1/2', '01/2'])('refuses %s', (text) => {
     expect(() => parseRomShard(text)).toThrow(`ROMS_SHARD is ${text}, not <index>/<count>`);
-  });
-
-  it('gives each position to one part, the parts taking turns', () => {
-    const positions = [0, 1, 2, 3, 4, 5, 6];
-    expect(positions.filter((p) => inRomShard(p, { index: 1, count: 2 }))).toEqual([0, 2, 4, 6]);
-    expect(positions.filter((p) => inRomShard(p, { index: 2, count: 2 }))).toEqual([1, 3, 5]);
-    expect(positions.filter((p) => inRomShard(p, { index: 1, count: 1 }))).toEqual(positions);
   });
 });
 

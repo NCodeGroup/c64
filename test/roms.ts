@@ -35,8 +35,8 @@ const SHARD = /^([1-9][0-9]*)\/([1-9][0-9]*)$/;
 
 /**
  * Parses ROMS_SHARD: unset or empty is the whole of each suite, part 1 of 1; otherwise `<index>/<count>`, with the
- * index from 1 to the count. CI's ROM tests workflow, .github/workflows/roms.yml, runs the parts 1/2 and 2/2 side by
- * side.
+ * index from 1 to the count. CI's ROM tests workflow, .github/workflows/roms.yml, runs the parts 1/3, 2/3 and 3/3 side
+ * by side.
  */
 export function parseRomShard(text: string | undefined): RomShard {
   if (text === undefined || text === '') return { index: 1, count: 1 };
@@ -54,14 +54,6 @@ export const ROMS_SHARD: RomShard = parseRomShard(process.env.ROMS_SHARD);
 
 /** The end of the name of a suite's test that another part of ROMS_SHARD runs. */
 export const OTHER_SHARD = 'runs in another part of ROMS_SHARD';
-
-/**
- * True where a suite's test at `position`, counted from 0 among the tests of its `describe` that run, is in `shard`.
- * The parts take turns, so each takes every count-th test and a folder's slow programs spread over the parts.
- */
-export function inRomShard(position: number, shard: RomShard = ROMS_SHARD): boolean {
-  return position % shard.count === shard.index - 1;
-}
 
 /** The seconds the program of `key` is expected to take in CI: its entry of ROM_SECONDS, or DEFAULT_ROM_SECONDS. */
 export function romSeconds(key: string): number {
