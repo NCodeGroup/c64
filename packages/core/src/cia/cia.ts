@@ -3,16 +3,38 @@
 //
 // The 6526 CIA, as docs/references/virtualc64-cia.md quotes the oracle. Its logic is ported from
 // VCCore/Components/CIA/CIA.cpp, CIARegs.cpp and TOD.cpp of VirtualC64 v6.2, commit
-// 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a.
+// 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a. Its serial register's logic is ported from vice/src/core/ciacore.c of
+// VICE, tag r46514, commit f29db75f4810308875cfe4b37351b03ac30c949d, as docs/references/cia-6526.md quotes it.
 //
 // VirtualC64: Copyright (C) Dirk W. Hoffmann. www.dirkwhoffmann.de
 // Those files are dual-licensed, GPL-3.0-or-later OR MPL-2.0, and are used under GPL-3.0-or-later (ADR-1009).
+//
+// ciacore.c:
+//  Written by
+//   Andre Fachat <fachat@physik.tu-chemnitz.de>
+//
+//  Patches and improvements by
+//   Ettore Perazzoli <ettore@comm2000.it>
+//   Andreas Boose <viceteam@t-online.de>
+//   Alexander Bluhm <mam96ehy@studserv.uni-leipzig.de>
+//   Olaf Seibert <rhialto@falu.nl>
+//
+//  This file is part of VICE, the Versatile Commodore Emulator.
+//  See README for copyright notice.
+//
+//  This program is free software; you can redistribute it and/or modify
+//  it under the terms of the GNU General Public License as published by
+//  the Free Software Foundation; either version 2 of the License, or
+//  (at your option) any later version.
+//
+// It is used under GPL-3.0-or-later (ADR-1009, ADR-1019).
 
 import type { Clock } from '../clock/clock.ts';
 import type { LineState } from '../clock/lines.ts';
 import { checkBlock, fourccName } from '../state/block.ts';
 import {
   CIA_CNT,
+  CIA_CNT_OUT,
   CIA_COUNTER_A,
   CIA_COUNTER_B,
   CIA_CRA,
@@ -37,10 +59,11 @@ import {
   CIA_PRA,
   CIA_PRB,
   CIA_SDR,
-  CIA_SER_COUNTER,
-  CIA_SER_LOADED,
-  CIA_SER_PENDING,
+  CIA_SDR_DELAY,
+  CIA_SDR_FORCE_FINISH,
+  CIA_SDR_VALID,
   CIA_SIZE,
+  CIA_SR_BITS,
   CIA_TOD,
   CIA_TOD_FROZEN,
   CIA_TOD_LATE,
@@ -73,7 +96,6 @@ export const BYTE_MASK = 0xff; // one byte
 export const PORT_IDLE = 0xff; // all pins read high with nothing driving them
 export const HIGH_BYTE_MASK = 0xff00; // the high byte of a 16-bit register
 export const BYTE_BITS = 8; // the width of a register's half
-export const SER_BITS = 8; // the shift register's width
 export const FLAG_MASK = 1; // the bit a stored flag keeps
 
 // The bits of control registers A and B.
@@ -165,15 +187,7 @@ export const ACK_ICR1 = 1 << 29;
 export const SET_ICR0 = 1 << 30;
 export const SET_ICR1 = 1 << 31;
 export const TOD_INT0 = 1 << (32 - 32);
-export const SER_INT0 = 1 << (33 - 32);
-export const SER_INT1 = 1 << (34 - 32);
-export const SER_INT2 = 1 << (35 - 32);
-export const SER_LOAD0 = 1 << (36 - 32);
-export const SER_LOAD1 = 1 << (37 - 32);
-export const SER_CLK0 = 1 << (38 - 32);
-export const SER_CLK1 = 1 << (39 - 32);
-export const SER_CLK2 = 1 << (40 - 32);
-export const SER_CLK3 = 1 << (41 - 32);
+// The oracle's bits 33 to 41 are its serial register's, which follows VICE's instead (below): they stay 0.
 export const PIPE_LAST = 1 << (42 - 32);
 
 // A first stage holds only what `feed` or a register write put there in this cycle, so the shift clears it.
@@ -194,7 +208,58 @@ export const DELAY_MASK_LO = ~(
   SET_ICR0
 );
 // Bit 31 shifts into the oracle's bit 32, `TOD_INT0`, which the mask clears: `delayLo` needs no carry into `delayHi`.
-export const DELAY_MASK_HI = ~(PIPE_LAST | TOD_INT0 | SER_INT0 | SER_LOAD0 | SER_CLK0);
+export const DELAY_MASK_HI = ~(PIPE_LAST | TOD_INT0);
+
+// The serial register's delay line, VICE's `sdr_delay` (docs/references/cia-6526.md, "Serial port (SDR)"): every bit
+// moves one place up in each cycle the line is active. TOGGLE_CNT counts down to a toggle of the CNT output, NOGGLE_CNT
+// to an underflow of timer A too close to the last to toggle it, SET_SDR_IRQ to the serial port's flag in the ICR and
+// SET to a load of the shifter from the SDR; CNT holds the CNT output of the last four cycles.
+export const SDR_TOGGLE_CNT2 = 0x00001;
+export const SDR_TOGGLE_CNT1 = 0x00002;
+export const SDR_TOGGLE_CNT0 = 0x00004;
+export const SDR_TOGGLE_CNT_1 = 0x00008;
+export const SDR_NOGGLE_CNT2 = 0x00010;
+export const SDR_NOGGLE_CNT1 = 0x00020;
+export const SDR_NOGGLE_CNT0 = 0x00040;
+export const SDR_NOGGLE_CNT_1 = 0x00080;
+export const SDR_SET_SDR_IRQ3 = 0x00100;
+export const SDR_SET_SDR_IRQ2 = 0x00200;
+export const SDR_SET_SDR_IRQ1 = 0x00400;
+export const SDR_SET_SDR_IRQ0 = 0x00800;
+export const SDR_CNT0 = 0x01000;
+export const SDR_CNT1 = 0x02000;
+export const SDR_CNT2 = 0x04000;
+export const SDR_CNT3 = 0x08000;
+export const SDR_SET3 = 0x10000;
+export const SDR_SET2 = 0x20000;
+export const SDR_SET1 = 0x40000;
+export const SDR_SET0 = 0x80000;
+export const SDR_LEFTMOST = 0x100000;
+export const SDR_MASK = SDR_LEFTMOST - 1; // the bits a stored delay line keeps
+// A first stage holds only what this cycle put there, so the shift clears it, and the leftmost bit falls off.
+export const SDR_CLEAR = SDR_NOGGLE_CNT2 | SDR_SET_SDR_IRQ3 | SDR_CNT0 | SDR_SET3 | SDR_LEFTMOST;
+export const SDR_ALL_TOGGLE = SDR_TOGGLE_CNT2 | SDR_TOGGLE_CNT1 | SDR_TOGGLE_CNT0 | SDR_TOGGLE_CNT_1;
+export const SDR_ALL_NOGGLE = SDR_NOGGLE_CNT2 | SDR_NOGGLE_CNT1 | SDR_NOGGLE_CNT0 | SDR_NOGGLE_CNT_1;
+export const SDR_ALL_SET_SDR_IRQ = SDR_SET_SDR_IRQ3 | SDR_SET_SDR_IRQ2 | SDR_SET_SDR_IRQ1 | SDR_SET_SDR_IRQ0;
+export const SDR_ALL_SET = SDR_SET3 | SDR_SET2 | SDR_SET1 | SDR_SET0;
+export const SDR_ACTIVE = SDR_ALL_TOGGLE | SDR_ALL_NOGGLE | SDR_ALL_SET_SDR_IRQ | SDR_ALL_SET;
+export const SDR_ALL_CNT = SDR_CNT0 | SDR_CNT1 | SDR_CNT2 | SDR_CNT3;
+// A switch of the serial port to input finishes the byte unless CNT was high in both of the two cycles before.
+export const SDR_CNT_WANTED = SDR_CNT1 | SDR_CNT2;
+// The serial register's count of half-bits: a byte is 16, a falling CNT edge leaves an odd count, 1 is the last bit
+// out, and 17 is a byte loaded as the last one goes out.
+export const SR_BITS = 16;
+export const SR_DONE = 1;
+export const SR_LAST_BIT = 2;
+export const SR_FIRST_FALL = SR_BITS - 1;
+export const SR_RELOAD = SR_BITS + 1;
+export const SR_ODD = 1; // the bit that is set in an odd half-bit count
+
+/** Whether the serial register's delay line still moves: a countdown is under way, or CNT changed in its history. */
+export function sdrMoves(delay: number): number {
+  const cnt = delay & SDR_ALL_CNT;
+  return (delay & SDR_ACTIVE) !== 0 || (cnt !== 0 && cnt !== SDR_ALL_CNT) ? 1 : 0;
+}
 
 /** The CIA chip: the 6526, or the 8521 of the C64C. */
 export type CiaModel = '6526' | '8521';
@@ -233,9 +298,18 @@ export class Cia {
   ddra = 0;
   ddrb = 0;
   sdr = 0;
-  serCounter = 0;
-  serLoaded = 0;
-  serPending = 0;
+  /** The half-bits the serial register has left to shift out, 0 to SR_RELOAD; VICE's `sr_bits`. */
+  srBits = 0;
+  /** 1 while a byte written to the SDR waits for the shifter. */
+  sdrValid = 0;
+  /** 1 when a switch to input cut a byte short, so the switch back to output raises the serial port's flag. */
+  sdrForceFinish = 0;
+  /** The CNT pin's output while the serial register shifts out. */
+  cntOut = 1;
+  /** The serial register's delay line, the SDR_ bits. */
+  sdrDelay = SDR_ALL_CNT;
+  /** Not state: sdrMoves(sdrDelay), which cycle() keeps, so an idle serial register costs one test. */
+  sdrActive = 0;
   todFrozen = 0;
   todMatching = 0;
   pa = PORT_IDLE;
@@ -299,9 +373,12 @@ export class Cia {
     this.ddra = 0;
     this.ddrb = 0;
     this.sdr = 0;
-    this.serCounter = 0;
-    this.serLoaded = 0;
-    this.serPending = 0;
+    this.srBits = 0;
+    this.sdrValid = 0;
+    this.sdrForceFinish = 0;
+    this.cntOut = 1;
+    this.sdrDelay = SDR_ALL_CNT;
+    this.sdrActive = 0;
     this.todFrozen = 0;
     this.todMatching = 0;
     this.cnt = 1;
@@ -328,10 +405,12 @@ export class Cia {
    * `feedHi`. The numbers are the oracle's own.
    */
   cycle(): void {
+    // (0) The serial register's step for the last cycle, VICE's intsdr, which follows timer A's underflow in (6a).
+    if (this.sdrActive !== 0) this.serialStep();
     let lo = this.delayLo;
-    let hi = this.delayHi;
+    const hi = this.delayHi;
     let feedLo = this.feedLo;
-    let feedHi = this.feedHi;
+    const feedHi = this.feedHi;
 
     // (1) Timer A counts down when its pipeline says so.
     if ((lo & COUNT_A3) !== 0) this.counterA = (this.counterA - 1) & COUNTER_MAX;
@@ -374,35 +453,11 @@ export class Cia {
       lo &= ~COUNT_B2;
     }
 
-    // (6a) The serial register shifts at half of timer A's underflow rate, and its interrupt follows the last bit.
-    if (outA && (this.cra & CRA_SP_OUT) !== 0) {
-      if (this.serCounter !== 0) {
-        feedHi ^= SER_CLK0;
-      } else if ((hi & SER_LOAD1) !== 0) {
-        hi &= ~(SER_LOAD1 | SER_LOAD0);
-        feedHi &= ~SER_LOAD0;
-        this.serCounter = SER_BITS;
-        feedHi ^= SER_CLK0;
-      }
-    }
-    if (this.serCounter !== 0) {
-      const edge = hi & (SER_CLK2 | SER_CLK1);
-      if (edge === SER_CLK1) {
-        // The positive edge.
-        if (this.serCounter === 1) {
-          hi |= SER_INT0;
-          if (this.serPending !== 0) {
-            this.serPending = 0;
-            hi |= SER_LOAD0;
-            feedHi |= SER_LOAD0;
-          } else {
-            this.serLoaded = 0;
-          }
-        }
-      } else if (edge === SER_CLK2) {
-        // The negative edge.
-        this.serCounter--;
-      }
+    // (6a) Timer A's underflow toggles CNT for the serial register a cycle and a half later, VICE's intta; one too
+    // close to the last toggles nothing.
+    if (outA && (this.cra & CRA_SP_OUT) !== 0 && (this.srBits !== 0 || this.sdrValid !== 0)) {
+      this.sdrDelay |= (this.sdrDelay & (SDR_TOGGLE_CNT0 | SDR_NOGGLE_CNT0)) !== 0 ? SDR_NOGGLE_CNT1 : SDR_TOGGLE_CNT1;
+      this.sdrActive = 1;
     }
 
     // (7) Timer A's output on PB6: toggled, or a pulse of one cycle.
@@ -445,14 +500,10 @@ export class Cia {
       else lo |= SET_INT0 | SET_ICR0;
     }
 
-    // (12) The time of day's alarm and the serial port's interrupt.
+    // (12) The time of day's alarm; serialStep() sets the serial port's bit.
     if ((hi & TOD_INT0) !== 0) {
       this.icr |= ICR_ALARM;
       if ((this.imr & ICR_ALARM) !== 0) lo |= SET_INT0 | SET_ICR0;
-    }
-    if ((hi & SER_INT2) !== 0) {
-      this.icr |= ICR_SP;
-      if ((this.imr & ICR_SP) !== 0) lo |= SET_INT0 | SET_ICR0;
     }
 
     // (13) The interrupt register's bit 7 and the line follow the pipeline.
@@ -589,14 +640,12 @@ export class Cia {
         }
         break;
       case REG_SDR:
-        this.sdr = v;
-        if (this.serLoaded) {
-          this.serPending = 1;
-        } else {
-          this.serLoaded = 1;
-          this.delayHi |= SER_LOAD0;
-          this.feedHi |= SER_LOAD0;
+        // In output mode the byte reaches the shifter two cycles later, VICE's SET1.
+        if ((this.cra & CRA_SP_OUT) !== 0) {
+          this.sdrDelay |= SDR_SET1;
+          this.sdrActive = 1;
         }
+        this.sdr = v;
         break;
       case REG_ICR:
         this.writeIcr(v);
@@ -680,9 +729,11 @@ export class Cia {
     this.u8[CIA_PA] = this.pa;
     this.u8[CIA_PB] = this.pb;
     this.u8[CIA_SDR] = this.sdr;
-    this.u8[CIA_SER_COUNTER] = this.serCounter;
-    this.u8[CIA_SER_LOADED] = this.serLoaded;
-    this.u8[CIA_SER_PENDING] = this.serPending;
+    this.i32[CIA_SDR_DELAY / 4] = this.sdrDelay;
+    this.u8[CIA_SR_BITS] = this.srBits;
+    this.u8[CIA_SDR_VALID] = this.sdrValid;
+    this.u8[CIA_SDR_FORCE_FINISH] = this.sdrForceFinish;
+    this.u8[CIA_CNT_OUT] = this.cntOut;
     this.u8[CIA_CNT] = this.cnt;
     this.u8[CIA_INT] = this.int;
     this.u8[CIA_TOD_FROZEN] = this.todFrozen;
@@ -694,8 +745,8 @@ export class Cia {
   /** Reads the block back, at a cycle boundary; refuses a bad block and then changes no field. */
   adopt(): void {
     checkBlock(this.block, this.fourcc, CIA_VERSION, CIA_SIZE);
-    const serCounter = this.u8[CIA_SER_COUNTER]!;
-    if (serCounter > SER_BITS) throw new Error(`'${fourccName(this.fourcc)}' block holds serial counter ${serCounter}`);
+    const srBits = this.u8[CIA_SR_BITS]!;
+    if (srBits > SR_RELOAD) throw new Error(`'${fourccName(this.fourcc)}' block holds serial bit count ${srBits}`);
     this.delayLo = this.i32[CIA_DELAY_LO / 4]!;
     this.delayHi = this.i32[CIA_DELAY_HI / 4]!;
     this.feedLo = this.i32[CIA_FEED_LO / 4]!;
@@ -706,8 +757,8 @@ export class Cia {
     this.latchB = this.u16[CIA_LATCH_B / 2]!;
     this.cra = this.u8[CIA_CRA]!;
     this.crb = this.u8[CIA_CRB]!;
-    // A field narrower than its byte keeps only its own bits, as flush() wrote them; the serial counter, a count, is
-    // refused instead.
+    // A field narrower than its byte or word keeps only its own bits, as flush() wrote them; the serial bit count, a
+    // count, is refused instead.
     this.icr = this.u8[CIA_ICR]! & (ICR_IR | ICR_SOURCES);
     this.icrAck = this.u8[CIA_ICR_ACK]! & (ICR_IR | ICR_SOURCES);
     this.imr = this.u8[CIA_IMR]! & ICR_SOURCES;
@@ -721,9 +772,12 @@ export class Cia {
     this.pa = this.u8[CIA_PA]!;
     this.pb = this.u8[CIA_PB]!;
     this.sdr = this.u8[CIA_SDR]!;
-    this.serCounter = serCounter;
-    this.serLoaded = this.u8[CIA_SER_LOADED]! & FLAG_MASK;
-    this.serPending = this.u8[CIA_SER_PENDING]! & FLAG_MASK;
+    this.sdrDelay = this.i32[CIA_SDR_DELAY / 4]! & SDR_MASK;
+    this.sdrActive = sdrMoves(this.sdrDelay);
+    this.srBits = srBits;
+    this.sdrValid = this.u8[CIA_SDR_VALID]! & FLAG_MASK;
+    this.sdrForceFinish = this.u8[CIA_SDR_FORCE_FINISH]! & FLAG_MASK;
+    this.cntOut = this.u8[CIA_CNT_OUT]! & FLAG_MASK;
     this.cnt = this.u8[CIA_CNT]! & FLAG_MASK;
     this.int = this.u8[CIA_INT]! & FLAG_MASK;
     this.todFrozen = this.u8[CIA_TOD_FROZEN]! & FLAG_MASK;
@@ -817,11 +871,11 @@ export class Cia {
       this.feedLo &= ~COUNT_A0;
     }
     if ((v ^ this.cra) & CRA_SP_OUT) {
-      this.delayHi &= ~(SER_LOAD0 | SER_LOAD1 | SER_CLK0 | SER_CLK1 | SER_CLK2);
-      this.feedHi &= ~(SER_LOAD0 | SER_CLK0);
-      this.serCounter = 0;
-      this.serLoaded = 0;
-      this.serPending = 0;
+      this.switchSerial(v);
+      this.srBits = 0;
+      this.sdrValid = 0;
+      this.sdrDelay &= ~(SDR_ALL_TOGGLE | SDR_ALL_NOGGLE);
+      this.cntOut = 1;
     }
     this.updatePB();
     this.cra = v;
@@ -854,6 +908,70 @@ export class Cia {
     }
     this.updatePB();
     this.crb = v;
+  }
+
+  /**
+   * A write of CRA turns the serial port around, VICE's strange_extra_sdr_flags: a byte cut short raises the flag in
+   * three cycles; a switch to input notes whether the byte must finish, and the switch back to output finishes it.
+   */
+  private switchSerial(v: number): void {
+    const d = this.sdrDelay;
+    if (
+      (this.srBits > SR_DONE && this.srBits < SR_FIRST_FALL) ||
+      (this.srBits === SR_FIRST_FALL && (d & SDR_CNT2) === 0)
+    ) {
+      this.sdrDelay |= SDR_SET_SDR_IRQ2;
+      this.sdrActive = 1;
+    }
+    if ((v & CRA_SP_OUT) === 0) {
+      const toggleNow =
+        this.srBits !== SR_LAST_BIT && (d & (SDR_TOGGLE_CNT2 | SDR_TOGGLE_CNT1)) === 0 && (d & SDR_TOGGLE_CNT0) !== 0;
+      this.sdrForceFinish = (d & SDR_CNT_WANTED) !== SDR_CNT_WANTED || toggleNow ? 1 : 0;
+    } else if (this.sdrForceFinish !== 0) {
+      this.sdrDelay |= SDR_SET_SDR_IRQ2;
+      this.sdrActive = 1;
+      this.sdrForceFinish = 0;
+    }
+  }
+
+  /**
+   * One cycle of the serial register's delay line, VICE's intsdr: SET0 loads the SDR, TOGGLE_CNT0 shifts half a bit
+   * and turns CNT, and SET_SDR_IRQ0 sets the serial port's flag, with the interrupt where the mask lets it through.
+   */
+  private serialStep(): void {
+    const d = this.sdrDelay;
+    let feed = 0;
+    if ((d & SDR_SET0) !== 0) {
+      if (this.srBits === 0) {
+        this.srBits = SR_BITS;
+      } else if (this.srBits === SR_DONE) {
+        this.srBits = SR_RELOAD;
+      } else {
+        this.sdrValid = 1;
+      }
+    }
+    if ((d & SDR_TOGGLE_CNT0) !== 0) {
+      if (this.srBits !== 0 && (--this.srBits & SR_ODD) !== 0) {
+        this.cntOut = 0;
+        if (this.srBits === SR_DONE) {
+          feed |= SDR_SET_SDR_IRQ2;
+          if (this.sdrValid !== 0) {
+            this.sdrValid = 0;
+            this.srBits = SR_RELOAD;
+          }
+        }
+      } else {
+        this.cntOut = 1;
+      }
+    }
+    if ((d & SDR_SET_SDR_IRQ0) !== 0) {
+      this.icr |= ICR_SP;
+      if ((this.imr & ICR_SP) !== 0) this.delayLo |= SET_INT0 | SET_ICR0;
+    }
+    let next = ((d | feed) << 1) & ~SDR_CLEAR;
+    if (this.cntOut !== 0) next |= SDR_CNT0;
+    this.sdrDelay = next;
+    this.sdrActive = sdrMoves(next);
   }
 
   /** A byte of the time, from the latch while a read of the hours holds it. */

@@ -11,6 +11,7 @@
 - Release tag `3.10.0` in the mirror -> commit `4d283a2e7dd59b7e378524878e81ecc7826b700c`. It is SVN trunk r45923, committed 2025-12-24 ("if nothing goes wrong, this is the 3.10.0 release"). The `vice/README` header reads "VICE 3.10 Dez 2025".
 - The source paths below were first read at mirror commit `f29db75f4810308875cfe4b37351b03ac30c949d` (tag `r46514`, SVN r46514, 2026-12-06), which is newer than 3.10.0; the mirror's `main` HEAD then was `72b2ec50a890083ab94f228015bf18904d01298d`. On 2026-12-08 every path in "Source file map" and every file "Command line used for headless testing" quotes was re-checked in the tree of the `3.10.0` tag: all are there except `sid/residfp.cc`, which SVN r46094 added on 2026-05-07, after the tag. The `testprogs/` listing below stays at r46514: `testprogs` is a separate SVN module, and the mirror's tag holds only `vice/`, `.github/` and `svn-instructions.txt`.
 - The mirror has no GitHub Releases; its tags are `3.x.0` release tags plus one `rNNNNN` tag per SVN revision.
+- `core/ciacore.c`, which the CIA's serial register follows, is pinned at tag `r46514`, commit `f29db75f4810308875cfe4b37351b03ac30c949d`, as [cia-6526.md](cia-6526.md) says under "Serial port (SDR)". On 2026-12-12 the file had the same SHA-256, `54964dc36e72fc893a778edae4e39b9a4e9271e992cc60230a4090d0488b9c29`, at tag `r46522` and on the mirror's `main` at commit `24875d3bab6a6d610ccc38d82214e2718cd29ede` (2026-12-09); at `3.10.0` it differs in its serial port.
 
 ## Licence
 
@@ -230,8 +231,43 @@ Result: all 526 files carry the same GNU GPL clause, "either version 2 of the Li
 | `resid/*` (reSID) | 21 | OR_LATER | Copyright (C) 2010 Dag Lem (`voice.cc`: 2004) |
 | `resid-dtv/*` (reSID-DTV) | 15 | OR_LATER | Copyright (C) 2004 Dag Lem |
 | `c64/cart/*` | 221 | OR_LATER | one clause text throughout (OR_LATER, 59 Temple Place); authors mostly Marco van den Heuvel, groepaz/Groepaz/Groepaz-Hitmen, Andreas Boose, Andre Fachat, Roberto Muscedere, Thomas Winkler; all have "See README for copyright notice" |
+| `core/ciacore.c` at tag `r46514`, commit `f29db75f4810308875cfe4b37351b03ac30c949d` (read 2026-12-12, outside the audit) | 1 | OR_LATER | Andre Fachat; patches by Ettore Perazzoli, Andreas Boose, Alexander Bluhm, Olaf Seibert |
 
 Note on the `resid/*` row: all 36 reSID and reSID-DTV files read have the Dag Lem copyright line and the OR_LATER clause.
+
+Note on the `r46514` row: the CIA's serial register follows `core/ciacore.c` at another tag than the audit's, so its header was read first, as rule 4 of [ADR-1019](../decisions/1019-the-audit-of-vices-source-headers-meets-the-per-file-licence-check.md) says. Its lines 1 to 29, read on 2026-12-12 from `https://raw.githubusercontent.com/VICE-Team/svn-mirror/f29db75f4810308875cfe4b37351b03ac30c949d/vice/src/core/ciacore.c`:
+
+```text
+/*
+ * ciacore.c - Template file for MOS6526 (CIA) emulation.
+ *
+ * Written by
+ *  Andre Fachat <fachat@physik.tu-chemnitz.de>
+ *
+ * Patches and improvements by
+ *  Ettore Perazzoli <ettore@comm2000.it>
+ *  Andreas Boose <viceteam@t-online.de>
+ *  Alexander Bluhm <mam96ehy@studserv.uni-leipzig.de>
+ *  Olaf Seibert <rhialto@falu.nl>
+ *
+ * This file is part of VICE, the Versatile Commodore Emulator.
+ * See README for copyright notice.
+ *
+ *  This program is free software; you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation; either version 2 of the License, or
+ *  (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program; if not, write to the Free Software
+ *  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA
+ *  02111-1307  USA.
+```
 
 Note on the counts: the rows add up to 533 files, 7 more than the 526 read, and the VICE-authored rows (every row but `resid/*` and `resid-dtv/*`) to 497, 7 more than the 490 stated. `drive/*` names `rotation.*` among its files, so the `drive/rotation.c` row may count one of them a second time, which leaves 532 and 496. The rest of the difference is not traced: which group counts are high is UNCONFIRMED, and the 526, 490 and 36 totals are the audit's own. The `resid/*` and `resid-dtv/*` rows, 21 and 15, add up to the 36 stated.
 
