@@ -14,6 +14,12 @@ import { JAM, LOOP, workload as makeWorkload } from './workload.ts';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const SCRIPT = fileURLToPath(new URL('../../tools/bench.mjs', import.meta.url));
 
+/**
+ * Room for each test's child process, node running tools/bench.mjs, while a full run loads the machine. A
+ * conservative bound, not a measurement: the 30 s that GIT_TIMEOUT gives git in test/tools/oracle-fetch.test.ts.
+ */
+const NODE_TIMEOUT = 30_000;
+
 const dir = mkdtempSync(join(tmpdir(), 'c64-bench-'));
 
 afterAll(() => {
@@ -26,7 +32,7 @@ function run(args: string[]) {
 
 const workload = (name: string, code: number[]) => makeWorkload(dir, name, code);
 
-describe('tools/bench.mjs', () => {
+describe('tools/bench.mjs', { timeout: NODE_TIMEOUT }, () => {
   it.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)(
     'measures two frames of each standard on the Open ROMs, prints the result and writes it to --out',
     () => {

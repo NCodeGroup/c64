@@ -11,6 +11,12 @@ import { afterAll, describe, expect, it } from 'vitest';
 const SCRIPT = fileURLToPath(new URL('../../tools/ci-timing.mjs', import.meta.url));
 const FAKE_GH = fileURLToPath(new URL('./fake-gh.mjs', import.meta.url));
 
+/**
+ * Room for each test's child process, node running tools/ci-timing.mjs, while a full run loads the machine. A
+ * conservative bound, not a measurement: the 30 s that GIT_TIMEOUT gives git in test/tools/oracle-fetch.test.ts.
+ */
+const NODE_TIMEOUT = 30_000;
+
 const dir = mkdtempSync(join(tmpdir(), 'c64-ci-timing-'));
 
 afterAll(() => {
@@ -64,7 +70,7 @@ const RUNS = {
   ],
 };
 
-describe('tools/ci-timing.mjs', () => {
+describe('tools/ci-timing.mjs', { timeout: NODE_TIMEOUT }, () => {
   it('prints each run, its jobs and their steps of 30 seconds or more', () => {
     const result = run(['--input', write(RUNS)]);
 
