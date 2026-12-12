@@ -130,7 +130,7 @@ interrupts/irq-ackn-bug/cia1new.prg,new,10000000,pass
 interrupts/irq-ackn-bug/cia1.prg,old,10000000,pass
 interrupts/irq-ackn-bug/cia2new.prg,new,10000000,pass
 interrupts/irq-ackn-bug/cia2.prg,old,10000000,pass
-interrupts/irq-ackn-bug/irq-ack-vicii.prg,old,10000000,bug 94
+interrupts/irq-ackn-bug/irq-ack-vicii.prg,old,10000000,needs sprites
 interrupts/irqdma/nmitest6b.prg,old,450000000,needs sprites
 interrupts/irqdma/nmitest6b.prg,new,450000000,needs sprites
 interrupts/irqdma/nmitest6.prg,old,450000000,needs sprites
@@ -218,94 +218,94 @@ CIA/shiftregister/cia-icr-test-oneshot-old.prg,old,10000000,pass
 CIA/shiftregister/cia-sdr-load.prg,old,7000000,pass
 CIA/shiftregister/cia-sdr-init.prg,old,7000000,pass
 CIA/shiftregister/cia-sdr-delay.prg,old,7000000,pass
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-0_7f.prg,old,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-0.prg,old,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-1_7f.prg,old,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-19.prg,old,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-39.prg,old,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-3.prg,old,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4_7f.prg,old,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-0_7f.prg,old,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-0.prg,old,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-1_7f.prg,old,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-19.prg,old,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-39.prg,old,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-3.prg,old,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4_7f.prg,old,121000000,pass
 CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-0_7f.prg,old,121000000,fail
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-0.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-0.prg,old,16000000,pass
 CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-1_7f.prg,old,121000000,fail
 CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-19.prg,old,16000000,fail
 CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-39.prg,old,16000000,fail
 CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-3.prg,old,16000000,fail
 CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-4_7f.prg,old,121000000,fail
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-0.prg,old,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-0_7f.prg,old,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-19.prg,old,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-1_7f.prg,old,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-3.prg,old,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-39.prg,old,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-4_7f.prg,old,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-0_7f.prg,old,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-0.prg,old,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-1_7f.prg,old,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-19.prg,old,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-39.prg,old,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-3.prg,old,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4_7f.prg,old,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-0.prg,old,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-0_7f.prg,old,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-19.prg,old,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-1_7f.prg,old,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-3.prg,old,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-39.prg,old,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-4_7f.prg,old,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-0_7f.prg,old,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-0.prg,old,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-1_7f.prg,old,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-19.prg,old,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-39.prg,old,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-3.prg,old,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4_7f.prg,old,121000000,pass
 CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-0_7f.prg,old,121000000,fail
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-0.prg,old,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-0.prg,old,16000000,pass
 CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-1_7f.prg,old,121000000,fail
 CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-19.prg,old,16000000,fail
 CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-39.prg,old,16000000,fail
 CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-3.prg,old,16000000,fail
 CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-4_7f.prg,old,121000000,fail
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-0.prg,old,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-0_7f.prg,old,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-19.prg,old,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-1_7f.prg,old,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-3.prg,old,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-39.prg,old,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-4_7f.prg,old,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-test2-0_7f.prg,old,130000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-test2-0_7f.prg,old,130000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-0_7f.prg,new,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-0.prg,new,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-1_7f.prg,new,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-19.prg,new,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-39.prg,new,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-3.prg,new,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4_7f.prg,new,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-0.prg,old,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-0_7f.prg,old,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-19.prg,old,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-1_7f.prg,old,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-3.prg,old,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-39.prg,old,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-4_7f.prg,old,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-test2-0_7f.prg,old,130000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-test2-0_7f.prg,old,130000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-0_7f.prg,new,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-0.prg,new,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-1_7f.prg,new,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-19.prg,new,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-39.prg,new,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-3.prg,new,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4_7f.prg,new,121000000,pass
 CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-0_7f.prg,new,121000000,fail
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-0.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-0.prg,new,16000000,pass
 CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-1_7f.prg,new,121000000,fail
 CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-19.prg,new,16000000,fail
 CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-39.prg,new,16000000,fail
 CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-3.prg,new,16000000,fail
 CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-4485-4_7f.prg,new,121000000,fail
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-0.prg,new,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-0_7f.prg,new,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-19.prg,new,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-1_7f.prg,new,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-3.prg,new,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-39.prg,new,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-4_7f.prg,new,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-0_7f.prg,new,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-0.prg,new,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-1_7f.prg,new,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-19.prg,new,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-39.prg,new,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-3.prg,new,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4_7f.prg,new,121000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-0.prg,new,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-0_7f.prg,new,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-19.prg,new,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-1_7f.prg,new,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-3.prg,new,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-39.prg,new,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-generic-4_7f.prg,new,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-0_7f.prg,new,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-0.prg,new,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-1_7f.prg,new,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-19.prg,new,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-39.prg,new,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-3.prg,new,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4_7f.prg,new,121000000,pass
 CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-0_7f.prg,new,121000000,fail
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-0.prg,new,16000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-0.prg,new,16000000,pass
 CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-1_7f.prg,new,121000000,fail
 CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-19.prg,new,16000000,fail
 CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-39.prg,new,16000000,fail
 CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-3.prg,new,16000000,fail
 CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-4485-4_7f.prg,new,121000000,fail
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-0.prg,new,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-0_7f.prg,new,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-19.prg,new,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-1_7f.prg,new,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-3.prg,new,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-39.prg,new,16000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-4_7f.prg,new,121000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-test2-0_7f.prg,new,130000000,bug 91
-CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-test2-0_7f.prg,new,130000000,bug 91
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-0.prg,new,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-0_7f.prg,new,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-19.prg,new,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-1_7f.prg,new,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-3.prg,new,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-39.prg,new,16000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-generic-4_7f.prg,new,121000000,pass
+CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-test2-0_7f.prg,new,130000000,pass
+CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-test2-0_7f.prg,new,130000000,pass
 CIA/shiftregister/cia-sp-test-continues-new.prg,new,50000000,pass
 CIA/shiftregister/cia-sp-test-continues-old.prg,old,50000000,pass
 CIA/shiftregister/cia-sp-test-oneshot-new.prg,new,50000000,pass

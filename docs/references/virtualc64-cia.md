@@ -258,6 +258,9 @@ The pulse case of `0xE` tests `CIAPB7Low1`, timer B's pulse, where `0xF` tests t
 
 ## What the port leaves out
 
-The sleep logic and `spypeek`; the FLAG pin (`triggerFallingEdgeOnFlagPin`, the Datasette's and the user port's
-input); `pulsePC`; the keyboard, the control ports, the NeosMouse and the light pen on the ports; the NTSC clock and
-the unstable power grids of `todTickDelay`.
+The sleep logic and `spypeek`; the FLAG pin (`triggerFallingEdgeOnFlagPin`, the Datasette's and the user port's input);
+`pulsePC`; the keyboard, the control ports, the NeosMouse and the light pen on the ports; the NTSC clock and the
+unstable power grids of `todTickDelay`. The serial register, `serCounter`, `serLoaded`, `serPending` and the pipeline's
+`SerInt`, `SerLoad` and `SerClk` bits, is not ported either: the core's follows VICE's `ciacore.c`, as
+[cia-6526.md](cia-6526.md) says under "Serial port (SDR)", and the skip `vice-sdr-switch-flag` of
+`tools/oracle/skips.json` masks where a comparison meets the difference.

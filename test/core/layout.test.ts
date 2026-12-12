@@ -71,35 +71,37 @@ const ciaFields: readonly Field[] = [
   ['CIA_DELAY_HI', L.CIA_DELAY_HI, 20, 4],
   ['CIA_FEED_LO', L.CIA_FEED_LO, 24, 4],
   ['CIA_FEED_HI', L.CIA_FEED_HI, 28, 4],
-  ['CIA_COUNTER_A', L.CIA_COUNTER_A, 32, 2],
-  ['CIA_COUNTER_B', L.CIA_COUNTER_B, 34, 2],
-  ['CIA_LATCH_A', L.CIA_LATCH_A, 36, 2],
-  ['CIA_LATCH_B', L.CIA_LATCH_B, 38, 2],
-  ['CIA_TOD', L.CIA_TOD, 40, L.CIA_TOD_SIZE, 1],
-  ['CIA_CRA', L.CIA_CRA, 52, 1],
-  ['CIA_CRB', L.CIA_CRB, 53, 1],
-  ['CIA_ICR', L.CIA_ICR, 54, 1],
-  ['CIA_ICR_ACK', L.CIA_ICR_ACK, 55, 1],
-  ['CIA_IMR', L.CIA_IMR, 56, 1],
-  ['CIA_PB67_MODE', L.CIA_PB67_MODE, 57, 1],
-  ['CIA_PB67_OUT', L.CIA_PB67_OUT, 58, 1],
-  ['CIA_PB67_TOGGLE', L.CIA_PB67_TOGGLE, 59, 1],
-  ['CIA_PRA', L.CIA_PRA, 60, 1],
-  ['CIA_PRB', L.CIA_PRB, 61, 1],
-  ['CIA_DDRA', L.CIA_DDRA, 62, 1],
-  ['CIA_DDRB', L.CIA_DDRB, 63, 1],
-  ['CIA_PA', L.CIA_PA, 64, 1],
-  ['CIA_PB', L.CIA_PB, 65, 1],
-  ['CIA_SDR', L.CIA_SDR, 66, 1],
-  ['CIA_SER_COUNTER', L.CIA_SER_COUNTER, 67, 1],
-  ['CIA_SER_LOADED', L.CIA_SER_LOADED, 68, 1],
-  ['CIA_SER_PENDING', L.CIA_SER_PENDING, 69, 1],
-  ['CIA_CNT', L.CIA_CNT, 70, 1],
-  ['CIA_INT', L.CIA_INT, 71, 1],
-  ['CIA_TOD_FROZEN', L.CIA_TOD_FROZEN, 72, 1],
-  ['CIA_TOD_STOPPED', L.CIA_TOD_STOPPED, 73, 1],
-  ['CIA_TOD_MATCHING', L.CIA_TOD_MATCHING, 74, 1],
-  ['CIA_TOD_LATE', L.CIA_TOD_LATE, 75, 1],
+  ['CIA_SDR_DELAY', L.CIA_SDR_DELAY, 32, 4],
+  ['CIA_COUNTER_A', L.CIA_COUNTER_A, 36, 2],
+  ['CIA_COUNTER_B', L.CIA_COUNTER_B, 38, 2],
+  ['CIA_LATCH_A', L.CIA_LATCH_A, 40, 2],
+  ['CIA_LATCH_B', L.CIA_LATCH_B, 42, 2],
+  ['CIA_TOD', L.CIA_TOD, 44, L.CIA_TOD_SIZE, 1],
+  ['CIA_CRA', L.CIA_CRA, 56, 1],
+  ['CIA_CRB', L.CIA_CRB, 57, 1],
+  ['CIA_ICR', L.CIA_ICR, 58, 1],
+  ['CIA_ICR_ACK', L.CIA_ICR_ACK, 59, 1],
+  ['CIA_IMR', L.CIA_IMR, 60, 1],
+  ['CIA_PB67_MODE', L.CIA_PB67_MODE, 61, 1],
+  ['CIA_PB67_OUT', L.CIA_PB67_OUT, 62, 1],
+  ['CIA_PB67_TOGGLE', L.CIA_PB67_TOGGLE, 63, 1],
+  ['CIA_PRA', L.CIA_PRA, 64, 1],
+  ['CIA_PRB', L.CIA_PRB, 65, 1],
+  ['CIA_DDRA', L.CIA_DDRA, 66, 1],
+  ['CIA_DDRB', L.CIA_DDRB, 67, 1],
+  ['CIA_PA', L.CIA_PA, 68, 1],
+  ['CIA_PB', L.CIA_PB, 69, 1],
+  ['CIA_SDR', L.CIA_SDR, 70, 1],
+  ['CIA_SR_BITS', L.CIA_SR_BITS, 71, 1],
+  ['CIA_SDR_VALID', L.CIA_SDR_VALID, 72, 1],
+  ['CIA_SDR_FORCE_FINISH', L.CIA_SDR_FORCE_FINISH, 73, 1],
+  ['CIA_CNT_OUT', L.CIA_CNT_OUT, 74, 1],
+  ['CIA_CNT', L.CIA_CNT, 75, 1],
+  ['CIA_INT', L.CIA_INT, 76, 1],
+  ['CIA_TOD_FROZEN', L.CIA_TOD_FROZEN, 77, 1],
+  ['CIA_TOD_STOPPED', L.CIA_TOD_STOPPED, 78, 1],
+  ['CIA_TOD_MATCHING', L.CIA_TOD_MATCHING, 79, 1],
+  ['CIA_TOD_LATE', L.CIA_TOD_LATE, 80, 1],
 ];
 
 const clkFields: readonly Field[] = [
@@ -220,10 +222,10 @@ describe('the state layout', () => {
     checkTable(memFields, L.MEM_SIZE);
   });
 
-  it('lays out the CIA1 and CIA2 blocks as virtualc64-cia.md does', () => {
-    expect(L.CIA_SIZE).toBe(80);
+  it('lays out the CIA1 and CIA2 blocks as virtualc64-cia.md and cia-6526.md do', () => {
+    expect(L.CIA_SIZE).toBe(88);
     expect(L.CIA_SIZE % 8).toBe(0);
-    expect(L.CIA_VERSION).toBe(2);
+    expect(L.CIA_VERSION).toBe(3);
     expect(L.CIA_TOD_SIZE).toBe(12);
     expect(L.CIA_TOD + L.CIA_TOD_SIZE).toBe(L.CIA_CRA);
     checkTable(ciaFields, L.CIA_SIZE);
