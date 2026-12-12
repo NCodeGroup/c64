@@ -31,6 +31,11 @@ export interface ViceProgram {
   readonly expect: ViceExpect;
 }
 
+/** Whether `expect` lists a program as one that needs what the machine can't yet do, which no test runs. */
+export function viceNeeds(expect: ViceExpect): expect is { readonly needs: ViceNeed } {
+  return typeof expect === 'object' && 'needs' in expect;
+}
+
 const FIELDS = 4;
 const PATH = /^(CPU|CIA|interrupts)\/[A-Za-z0-9._/-]+\.prg$/;
 const LIMIT = /^[1-9][0-9]*$/;

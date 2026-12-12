@@ -6,7 +6,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseVicePrograms, VICE_PROGRAMS, type ViceProgram } from './programs.ts';
+import { parseVicePrograms, VICE_PROGRAMS, type ViceProgram, viceNeeds } from './programs.ts';
 
 function written(p: ViceProgram): string {
   if (typeof p.expect === 'string') return p.expect;
@@ -102,5 +102,14 @@ describe("the parser of the list of VICE's programs", () => {
     ['CPU/a.prg,old,1,pass\nCPU/a.prg,old,2,pass', /line 2: CPU\/a\.prg on the old CIA is listed twice/],
   ])('refuses %j', (text, message) => {
     expect(() => parseVicePrograms(text)).toThrow(message);
+  });
+});
+
+describe('viceNeeds', () => {
+  it('tells a program that needs what the machine lacks from one that runs', () => {
+    expect(viceNeeds({ needs: 'drive' })).toBe(true);
+    expect(viceNeeds({ bug: 7 })).toBe(false);
+    expect(viceNeeds('pass')).toBe(false);
+    expect(viceNeeds('timeout')).toBe(false);
   });
 });
