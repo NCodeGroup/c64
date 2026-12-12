@@ -70,8 +70,8 @@ export const REG_IRR = 0x19; // $D019
 export const REG_IMR = 0x1a; // $D01A
 export const REG_SPRITE_COLLISION = 0x1e; // $D01E: sprite-sprite collisions
 export const REG_DATA_COLLISION = 0x1f; // $D01F: sprite-data collisions
-export const REG_COLOR_FIRST = 0x20; // $D020: the first colour register
 export const REG_BORDER = 0x20; // $D020: the border colour EC
+export const REG_COLOR_FIRST = REG_BORDER; // $D020: the first colour register
 export const REG_BACKGROUND0 = 0x21; // $D021: background colour 0, B0C
 export const REG_UNUSED_FIRST = 0x2f; // $D02F: the first unused register
 

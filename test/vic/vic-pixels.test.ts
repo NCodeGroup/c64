@@ -23,6 +23,7 @@ const BITMAP = 0x3b; // the same with BMM
 // The cycle the timing tests write in, and the first column of the cycle after it.
 const WRITE_CYCLE = 30;
 const NEXT_COLUMN = WRITE_CYCLE * 8;
+const CYCLE_WIDTH = 8;
 
 type Pixel = (row: number, x: number) => number;
 
@@ -119,6 +120,31 @@ describe('Vic pixels', () => {
     const { vic } = drawn(TEXT, 0x14, 0x0b);
     const shifted: Pixel = (row, x) => (x < 3 ? BACKGROUND : textScreen(row, x - 3));
     expect(windowLines(vic.frame)).toEqual(expectedLines(shifted));
+  });
+
+  it('delays the characters by seven pixels at XSCROLL 7, where the load is at the last pixel of a cycle', () => {
+    const { vic } = drawn(TEXT, 0x14, 0x0f);
+    const shifted: Pixel = (row, x) => (x < 7 ? BACKGROUND : textScreen(row, x - 7));
+    expect(windowLines(vic.frame)).toEqual(expectedLines(shifted));
+  });
+
+  it('applies a write of XSCROLL one cycle late, and in every line after it', () => {
+    const { vic } = drawn(TEXT, 0x14);
+    const line = 100;
+    runTo(vic, line, WRITE_CYCLE);
+    vic.write(0x16, 0x0b);
+    runTo(vic, line + 1, 63);
+    const row = line - FIRST_LINE;
+    // The cycle after the write still loads at pixel 0; the next one has XSCROLL 3, and its first three pixels are
+    // the emptied shift register's, so the characters after it are three pixels late.
+    const firstShifted = NEXT_COLUMN + CYCLE_WIDTH - FIRST_COLUMN;
+    const mid: Pixel = (r, x) =>
+      x < firstShifted ? textScreen(r, x) : x < firstShifted + 3 ? BACKGROUND : textScreen(r, x - 3);
+    const shifted: Pixel = (r, x) => (x < 3 ? BACKGROUND : textScreen(r, x - 3));
+    expect(windowLines(vic.frame, row, row + 1)).toEqual([
+      ...expectedLines(mid, row, row),
+      ...expectedLines(shifted, row + 1, row + 1),
+    ]);
   });
 
   it('draws the byte at $3FFF in black on the background in idle state (Bauer 3.7.3.9)', () => {

@@ -524,8 +524,8 @@ Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
   draws with the value before the write in the delayed registers and the written value in the registers, and the
   oracle's `drawCanvasSlowPath` and `drawBorder` say which of its eight pixels take which: the border colour and
   background colour 0 show from the second pixel; a mode bit the write set in `$D011` shows from the fifth and one it
-  cleared from the seventh; XSCROLL is the delayed register's for all eight. The mode bits of `$D016` change at the
-  fifth pixel in the oracle; the multicolour story builds that with MCM.
+  cleared from the seventh; XSCROLL is the delayed register's for all eight. The oracle times a change of MCM in `$D016`
+  at the fifth pixel too; the drawing reads no mode bit of `$D016` yet, so the multicolour story builds that.
 - **The sequencer.** "The heart of the sequencer is an 8-bit shift register that is shifted by 1 bit for every pixel,
   and reloaded with new graphics data after each g-access. With XSCROLL from register $d016 the reloading can be delayed
   by 0-7 pixels" (Bauer 3.7.3). `VIC_G1` holds what the newest g-access read, the byte with the video matrix byte and
