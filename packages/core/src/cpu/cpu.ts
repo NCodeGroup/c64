@@ -86,7 +86,7 @@ export const ANE_MAGIC_DEFAULT = 0xef;
  * The product's default of LXA's constant: MAGIC.lxaDefault of docs/lookups/opcodes.ts (ADR-1028;
  * docs/designs/cpu.md, section 9.4).
  */
-export const LXA_MAGIC_DEFAULT = 0xef;
+export const LXA_MAGIC_DEFAULT = 0xee;
 
 export class Cpu6510 {
   readonly block: ArrayBuffer;

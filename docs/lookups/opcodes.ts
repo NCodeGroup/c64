@@ -346,12 +346,13 @@ export const OPCODES: readonly Opcode[] = [
 /**
  * The value ANE ($8B) and LXA ($AB) OR into the accumulator. `harte` is the one value that satisfies all 10,000
  * tests of 8b.json and of ab.json in SingleStepTests 6502/v1; `oracle` is the constant in VirtualC64's Peddle at
- * v6.2. `aneDefault` and `lxaDefault` are the product's defaults (ADR-1021); `aneDefault` meets both programs
- * 6510-unintended-opcodes.md names.
+ * v6.2. `aneDefault` and `lxaDefault` are the product's defaults (ADR-1021, ADR-1028): `aneDefault` meets both
+ * programs 6510-unintended-opcodes.md names, and `lxaDefault` is none of the nine constants Wizball crashes with
+ * (vice-testprogs.md, "The magic constants of ANE and LXA").
  */
 export const MAGIC = {
   aneDefault: 0xef,
-  lxaDefault: 0xef,
+  lxaDefault: 0xee,
   harte: 0xee,
   oracle: 0xee,
 } as const;

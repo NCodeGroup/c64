@@ -119,11 +119,15 @@ describe('MAGIC', () => {
     expect(MAGIC.oracle).toBe(0xee);
   });
 
-  it('has 0xef as the default of ANE and LXA, with bit 0 set and a high nibble of 4, 5, 14 or 15', () => {
+  it('has 0xef as the default of ANE, with bit 0 set and a high nibble of 4, 5, 14 or 15', () => {
     expect(MAGIC.aneDefault).toBe(0xef);
-    expect(MAGIC.lxaDefault).toBe(0xef);
     expect(MAGIC.aneDefault & 1).toBe(1);
     expect([4, 5, 14, 15]).toContain(MAGIC.aneDefault >> 4);
+  });
+
+  it('has 0xee as the default of LXA, the constant of Harte and the oracle', () => {
+    expect(MAGIC.lxaDefault).toBe(0xee);
+    expect(MAGIC.lxaDefault).toBe(MAGIC.harte);
   });
 
   it('gives LXA a default that is none of the constants Wizball crashes with', () => {
