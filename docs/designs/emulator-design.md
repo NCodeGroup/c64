@@ -738,6 +738,13 @@ needs synchronous stepping: every public way to step VirtualC64 runs on its emul
 `reset()` and `execute()` step synchronously with no thread, which is what the runner calls
 ([virtualc64.md](../references/virtualc64.md)).
 
+In CI the Oracle jobs and the ROM tests cache `.cache/oracle` whole, the patched checkout and CMake's build tree with
+it, under a key of the runner's OS and image version, a hash of the lock file and the patches, which the `VCCore`
+libraries depend on, and a hash of every input of the runner's build. A run whose key differs only in that last hash
+restores the newest tree with the same libraries, so CMake recompiles only the runner; a new runner image, lock or
+patch builds everything again. Under MSVC, `tools/oracle/src/CMakeLists.txt` adds `/MP`, so each project's files
+compile in parallel, one compiler per processor.
+
 Two scopes, selected by the start state:
 
 - **`cpu`** (E1): Peddle alone over 64 KB of flat RAM, through its `read` and `write` hooks and its per-cycle
