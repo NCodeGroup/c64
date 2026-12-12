@@ -118,8 +118,8 @@ https://github.com/VICE-Team/svn-mirror/blob/3.10.0/vice/src/autostart.c.
 ## Reset and RDY
 
 Read on 2026-12-12 at the pin, for [#109](https://github.com/NCodeGroup/c64/issues/109): the path of each of the
-tree's 11,513 files, and the `.txt`, `.s` and `.asm` files of `CPU/`, `interrupts/`, `C64/`, `general/` and
-`testbench/`.
+tree's 11,513 files, and a search of the `.txt`, `.s` and `.asm` files of `CPU/`, `interrupts/`, `C64/`, `general/` and
+`testbench/` for `rdy` and `reset`, and a read of the matching files.
 
 - No path names RDY. The paths that name a reset are SID programs (`SID/exp_counter_reset/`,
   `SID/noise-reset_new.asm` and `SID/noise-reset_old.asm`) and `C64/autostart/defaults/refioreset.s` and
@@ -131,5 +131,7 @@ tree's 11,513 files, and the `.txt`, `.s` and `.asm` files of `CPU/`, `interrupt
   `C64/autostart/defaults/readme.txt` says "in cpu status, bit 5 (-) and bit 3 (I) must be set after reset" and has
   its `.crt` version "press reset two times"; `CPU/cpuport/readme.txt` says "DDR and DATA are both initialized to 0
   on powerup/reset"; and `CPU/cpujam/readme.txt` says "the only way to recover from a JAM is reset".
-- So no program in these folders pulls the reset line while BA is low or reads a cycle of the reset sequence, and
-  none shows what RDY does to it. The text of `VICII/` and the other folders was not read beyond their paths.
+- So no file read holds a program that pulls the reset line while BA is low or reads a cycle of the reset sequence,
+  and none shows what RDY does to it; the `.prg` files, which hold no text, and
+  the files of other kinds were not searched. The text of `VICII/` and the other folders was not read beyond their
+  paths.
