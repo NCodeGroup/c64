@@ -108,8 +108,23 @@ The first `sync` on this project's machine with Commodore's ROMs (`kernal.bin` 9
 
 - hzsync0, hzsync1 and hzsync6 start their first pass in frame 114. hzsync2 to hzsync5 wait for the first tenth before theirs, so it starts 4 to 6 frames later. The clock is stopped until a program starts it: the readme says "the C64 kernal does not initialize or touch the TOD clock".
 - `MEASURED_SYNC` in `test/cia/hzsync.ts` holds the `r` of each program in this table. `test/vice/hzsync-first-sync.test.ts` runs each program on Commodore's ROMs in CI's ROM tests, takes the cycle before the opcode fetch at the address after its first `jsr sync`, and fails where that cycle differs from `MEASURED_SYNC`, as after a change to the boot's length.
-- The replay in `test/cia/cia-tod-hzsync.test.ts` starts hzsync0, hzsync1 and hzsync6 at their measured `r`. The cycle in which hzsync2 to hzsync5 start the clock is not measured: the replay starts it 9,000 cycles before machine cycle 114 x 19,656 + 256 x 63 + 10 = 2,256,922 and takes each one's first pass from the first `sync` after the first tenth, at 10 as the last column counts.
+- The replay in `test/cia/cia-tod-hzsync.test.ts` starts hzsync0, hzsync1 and hzsync6 at their measured `r`, and hzsync2 to hzsync5 at the measured write of `$DD08` that starts their clock, which the table below gives. From that write it reads the tenths as the programs do, 4 cycles after it and then every 7 cycles from 10 cycles after it, and takes as the `r` of the first pass the first cycle, at or after the read that sees the first tenth, that lies where the measured `r` lies in its frame. The test requires that cycle to be the measured `r` of each of the four, so the measured start, the pulses of the mains and the measured first `sync` agree. On the machine some turns of the wait take 50 cycles, not 7, which the replay leaves out: the read that sees the first tenth comes more than 11,800 cycles before `r` in each of the four, so the first `sync` after it is the same (the trace of 2026-12-12 at commit `5107791`, in [the plan of #136](https://github.com/NCodeGroup/c64/issues/136)).
 - The margin of hzsync6, with the first pulse due 18,070 cycles after power-on (`TOD_POWER_PHASE`, [ADR-1029](../decisions/1029-the-time-of-day-counts-the-mains-pulses-through-vices-divider.md) decision 2), from that replay on 2026-12-12 with only the first `sync` moved: at the measured 2,256,923 it counts 6 frames in 250 passes, 7 in 4 and 1 in 2. It counts no more than five results outside 6 and 7 for a first `sync` 143 cycles earlier to 153 later than measured, and for one 7 frames earlier to 3 later. It counts seven at 144 cycles earlier, and six at 154 cycles later, at 8 frames earlier and at 4 frames later. Farther out the count falls and rises again, so the margin is the unbroken run around the measured cycle. The test asserts these figures and is their source ([ADR-1030](../decisions/1030-a-test-holds-hzsync6s-margin-around-its-measured-first-sync.md)).
+
+The cycles in which the programs set the 50 Hz input and start the clock before their first pass, on the same machine and ROMs, measured on 2026-12-12 at commit `5107791` by running the machine one cycle at a time: the cycle of the bus access of each program's first write of `$DD0E`, which writes `$80`, and of the write of `$DD08` after it with which hzsync2 to hzsync5 start the clock, each counted from power-on as `r` is. `MEASURED_CRA` and `MEASURED_START` in `test/cia/hzsync.ts` hold them. `test/vice/hzsync-first-sync.test.ts` is their source: it measures both again on Commodore's ROMs in CI's ROM tests and fails where one differs, as after a change to the boot's length.
+
+| Program | First write of `$DD0E` | Write of `$DD08` that starts the clock | `r` of the first pass less that write | In frames of 19,656 cycles |
+| --- | --- | --- | --- | --- |
+| hzsync0 | 2,247,949 | in its first pass, r+20 | | |
+| hzsync1 | 2,250,850 | in its first pass, r+8 | | |
+| hzsync2 | 2,243,821 | 2,243,841 | 91,709 | 4.67 |
+| hzsync3 | 2,255,089 | 2,255,152 | 100,048 | 5.09 |
+| hzsync4 | 2,249,121 | 2,249,141 | 106,065 | 5.40 |
+| hzsync5 | 2,280,746 | 2,280,766 | 94,096 | 4.79 |
+| hzsync6 | none before its first pass | in its first pass, r+24 | | |
+
+- The clock starts 20 cycles after the write of `$DD0E` in hzsync2, hzsync4 and hzsync5, and 63 cycles after it in hzsync3.
+- The first tenth comes with the fifth pulse after the start, as "Pre-divider (tenths) and compare value" above says for 50 Hz, and the first pass starts with the first `sync` after the read that sees it: 4.67 to 5.40 frames after the start.
 
 ## UNCONFIRMED
 
