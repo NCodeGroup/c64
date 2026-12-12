@@ -37,27 +37,31 @@ entry here, in the same pull request. The site's build writes `licenses.txt` fro
   `VICIIMemory.cpp` of `VCCore/Components/VICII/`, used under GPL-3.0-or-later; `packages/core/src/memory/bank-map.ts`
   and `packages/core/src/memory/c64-bus.ts`, whose logic is ported from `Components/Memory/Memory.cpp`,
   `Components/CPU/CPU.cpp` and `Components/VICII/VICIIMemory.cpp` of `VCCore/`, used under GPL-3.0-or-later;
-  `packages/core/src/cia/cia.ts`, `packages/core/src/cia/cia1.ts` and `packages/core/src/cia/cia2.ts`, whose logic
-  is ported from `Components/CIA/CIA.cpp`, `Components/CIA/CIARegs.cpp` and `Components/CIA/TOD.cpp` of `VCCore/`,
-  `cia2.ts` also following the wiring in `Components/VICII/VICIIMemory.cpp`, `Ports/SerialPort.cpp` and
-  `Components/C64.cpp` of `VCCore/`, used under GPL-3.0-or-later;
-  `tools/oracle/patches/` holds the lines its one patch changes in two of the core's CMake files, used under
-  GPL-3.0-or-later ([ADR-1009](docs/decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md), item 2).
+  `packages/core/src/cia/cia.ts`, but for its serial register, which follows VICE, `packages/core/src/cia/cia1.ts` and
+  `packages/core/src/cia/cia2.ts`, whose logic is ported from `Components/CIA/CIA.cpp`, `Components/CIA/CIARegs.cpp` and
+  `Components/CIA/TOD.cpp` of `VCCore/`, `cia2.ts` also following the wiring in `Components/VICII/VICIIMemory.cpp`,
+  `Ports/SerialPort.cpp` and `Components/C64.cpp` of `VCCore/`, used under GPL-3.0-or-later; `tools/oracle/patches/`
+  holds the lines its one patch changes in two of the core's CMake files, used under GPL-3.0-or-later
+  ([ADR-1009](docs/decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md), item 2).
 
 ### VICE
 
 - **What:** the Versatile Commodore Emulator, by the VICE team. <https://github.com/VICE-Team/svn-mirror>, a mirror
   of <https://svn.code.sf.net/p/vice-emu/code/>
-- **Version:** tag 3.10.0, commit `4d283a2e7dd59b7e378524878e81ecc7826b700c`.
+- **Version:** tag 3.10.0, commit `4d283a2e7dd59b7e378524878e81ecc7826b700c`; `vice/src/core/ciacore.c` at tag r46514,
+  commit `f29db75f4810308875cfe4b37351b03ac30c949d`.
 - **Licence:** GPL-2.0-or-later for the source files the project may port: each of the 526 files audited at that tag
   says "either version 2 of the License, or (at your option) any later version"
-  ([ADR-1019](docs/decisions/1019-the-audit-of-vices-source-headers-meets-the-per-file-licence-check.md)). Its
-  `COPYING` is the GPL's version 2. Its files name their authors in "Written by" lines and point to `vice/README`
-  for the copyright notice, which gives VICE as a whole the same clause and is quoted in full below, as
+  ([ADR-1019](docs/decisions/1019-the-audit-of-vices-source-headers-meets-the-per-file-licence-check.md)), and so does
+  `vice/src/core/ciacore.c` at tag r46514, whose header [docs/references/vice.md](docs/references/vice.md) quotes. Its
+  `COPYING` is the GPL's version 2. Its files name their authors in "Written by" lines and point to `vice/README` for
+  the copyright notice, which gives VICE as a whole the same clause and is quoted in full below, as
   [docs/references/vice.md](docs/references/vice.md) also quotes it.
 - **Use:** the second source for a chip's behaviour; its `x64sc` as a second opinion by screenshot; the debug
   cartridge's contract; the tables its files and manual publish, re-expressed in `docs/lookups/`.
-- **Files from it:** none ported. `packages/core/src/lookups/vic-cycles.ts`, `docs/lookups/roms.ts`,
+- **Files from it:** the serial register of `packages/core/src/cia/cia.ts`, ported from `vice/src/core/ciacore.c`
+  (written by Andre Fachat, with patches by Ettore Perazzoli, Andreas Boose, Alexander Bluhm and Olaf Seibert), used
+  under GPL-3.0-or-later. `packages/core/src/lookups/vic-cycles.ts`, `docs/lookups/roms.ts`,
   `docs/lookups/cartridge-types.ts` and `docs/lookups/file-formats.ts` hold facts read from its sources and manual.
 
 The copyright notice in `vice/README` at that tag, in full:
