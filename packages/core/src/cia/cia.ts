@@ -129,7 +129,7 @@ export const PB7 = 0x80;
 export const PB67 = 0xc0;
 
 // The time of day: the bytes of the block's twelve, the PM bit, the mains' pulses on the PAL clock and the divider that
-// turns them into tenths (docs/references/vice-cia-tod.md, ADR-1028).
+// turns them into tenths (docs/references/vice-cia-tod.md, ADR-1029).
 export const TOD_TENTH = 0; // the time: tenths, seconds, minutes, hours
 export const TOD_SEC = 1;
 export const TOD_MIN = 2;
@@ -140,7 +140,7 @@ export const TOD_PM = 0x80; // the hours' PM bit
 export const TOD_CLOCK = 985249; // PAL::CLOCK_FREQUENCY
 export const TOD_MAINS = 50; // the pulses a second on the TOD pin: the PAL machine's mains
 export const TOD_PULSE = Math.round(TOD_CLOCK / TOD_MAINS); // the cycles from one pulse to the next
-export const TOD_POWER_PHASE = 18070; // the cycles from power-on to the first pulse (ADR-1028, decision 2)
+export const TOD_POWER_PHASE = 18070; // the cycles from power-on to the first pulse (ADR-1029, decision 2)
 export const TOD_DIV_50 = 4; // the divider's count at which a pulse passes a tenth while CRA's bit 7 is set
 export const TOD_DIV_60 = 5; // the same while CRA's bit 7 is clear
 export const TOD_DIV_MAX = 5; // the divider's last count: a pulse that finds it and passes no tenth sets it to 0
@@ -715,7 +715,7 @@ export class Cia {
    * The mains' event, in two firings a pulse, whether the clock runs or not. The first is in the cycle the pulse is
    * due: the pulse waits for `toNextLine` more cycles, to the first cycle of the next raster line. The second is in
    * that cycle, before any chip steps: the divider takes the pulse, and the next is due TOD_PULSE cycles after this
-   * one was, whatever the wait, so the pulses do not drift (ADR-1025 decision 1, ADR-1028).
+   * one was, whatever the wait, so the pulses do not drift (ADR-1025 decision 1, ADR-1029).
    */
   todEvent(cycle: number, toNextLine: number): void {
     if (this.todLate === 0) {

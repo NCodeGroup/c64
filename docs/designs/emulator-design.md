@@ -206,7 +206,7 @@ The loop keeps four forms of its own:
   the 6569 and the pulses do not drift. The divider is VICE's and no write or reset moves the pulses, where the oracle
   times a tenth from the write that starts the clock: VICE's `CIA/tod/hzsync1.prg`, `hzsync3.prg` and `hzsync6.prg`
   overrule it ([ADR-1025](../decisions/1025-the-time-of-day-ticks-in-the-first-cycle-of-a-raster-line.md),
-  [ADR-1028](../decisions/1028-the-time-of-day-counts-the-mains-pulses-through-vices-divider.md),
+  [ADR-1029](../decisions/1029-the-time-of-day-counts-the-mains-pulses-through-vices-divider.md),
   [vice-cia-tod.md](../references/vice-cia-tod.md)).
 
 The order is read from the oracle's source, and the seventeen scope `c64` comparisons of section 11.4 hold it and forms

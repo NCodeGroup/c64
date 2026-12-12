@@ -117,7 +117,7 @@ export const MEM_VIC_BANK = 66581;
 // The `CIA1` and `CIA2` blocks, layout version 4: the oracle's CIA and TOD fields (docs/references/virtualc64-cia.md,
 // "State"), its 64-bit pipeline as two Int32 words, and the time of day as twelve BCD bytes; the scheduler's slot and
 // CIA_TOD_LATE hold the mains' next pulse, and CIA_TOD_DIV is the divider that turns pulses into tenths, VICE's
-// (docs/references/vice-cia-tod.md, ADR-1025, ADR-1028). The serial register's fields are VICE's
+// (docs/references/vice-cia-tod.md, ADR-1025, ADR-1029). The serial register's fields are VICE's
 // (docs/references/cia-6526.md, "Serial port (SDR)").
 export const CIA1_FOURCC = 0x43494131;
 export const CIA2_FOURCC = 0x43494132;
