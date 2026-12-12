@@ -108,6 +108,10 @@ describe('OPCODES', () => {
   });
 });
 
+// The LXA constants Wizball crashes with, each of which VICE's CPU/lax programs fail on
+// (docs/references/vice-testprogs.md, "The magic constants of ANE and LXA").
+const WIZBALL_CRASHES: readonly number[] = [0x63, 0x64, 0x67, 0x68, 0x69, 0x6a, 0xd1, 0xd2, 0xef];
+
 describe('MAGIC', () => {
   it('has the same constant for Harte and the oracle, 0xee', () => {
     expect(MAGIC.harte).toBe(MAGIC.oracle);
@@ -120,5 +124,9 @@ describe('MAGIC', () => {
     expect(MAGIC.lxaDefault).toBe(0xef);
     expect(MAGIC.aneDefault & 1).toBe(1);
     expect([4, 5, 14, 15]).toContain(MAGIC.aneDefault >> 4);
+  });
+
+  it('gives LXA a default that is none of the constants Wizball crashes with', () => {
+    expect(WIZBALL_CRASHES, 'MAGIC.lxaDefault is a constant Wizball crashes with').not.toContain(MAGIC.lxaDefault);
   });
 });
