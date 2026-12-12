@@ -2283,6 +2283,19 @@ export class Cpu6510 {
     this.irqSeen = lines.irqLine !== 0 ? 1 : 0;
   }
 
+  /**
+   * Samples the IRQ and NMI lines again, as the end of `cycle()` does. The loop calls it after a step that follows
+   * the CPU's in a cycle and can change a line, the expansion port's, so a poll in the next cycle sees the change
+   * (ADR-1027).
+   */
+  sampleLines(): void {
+    const lines = this.lines;
+    const nmi = lines.nmiLine !== 0 ? 1 : 0;
+    if (nmi > this.nmiLevel) this.nmiSeen = 1;
+    this.nmiLevel = nmi;
+    this.irqSeen = lines.irqLine !== 0 ? 1 : 0;
+  }
+
   /** Writes every field into the block, at a cycle boundary. */
   flush(): void {
     this.u16[CPU_PC / 2] = this.pc;
