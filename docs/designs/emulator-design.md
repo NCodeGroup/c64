@@ -168,7 +168,7 @@ The loop, for master cycle `c`:
 | 2 | `vic.cycle()` | Phase 1: raster counter and compare, bad line condition, the phi1 access (p, s, r, g or idle), BA for this cycle, the IRQ line. Then its own phase-2 access (c or s) when it holds the bus, and the cycle's 8 pixels. The byte of the phi1 access is latched as the bus's last VIC byte. |
 | 3 | `cpu.cycle()` | One bus access through the PLA. With RDY low, a read cycle does nothing and repeats; a write proceeds. At its end the CPU samples the IRQ and NMI lines. |
 | 4 | drive clocks | Drive 8, then drive 9. Section 2.1. |
-| 5 | `expansion.cycle()` | Only while a cartridge or the REU asks for a per-cycle step. It sees the CPU's access of this cycle; a line it changes is sampled by the CPU at the end of cycle `c + 1`. |
+| 5 | `expansion.cycle()`, then `cpu.sampleLines()` | Only while a cartridge or the REU asks for a per-cycle step. It sees the CPU's access of this cycle. The CPU then samples the IRQ and NMI lines again, so a line the expansion port changes in cycle `c` is seen by a poll in `c + 1`. |
 | 6 | `clock.cycle = c + 1` | The counter holds the number of cycles completed. |
 
 The order is that of VirtualC64's `C64::executeCycle` at the oracle's pinned commit
@@ -178,7 +178,11 @@ The order is that of VirtualC64's `C64::executeCycle` at the oracle's pinned com
 The CIAs and the VIC-II step before the CPU within the cycle, so a register the CPU reads in cycle `c` shows the chip
 after its step of `c`, and a register the CPU writes in cycle `c` is first seen by the chip's step of `c + 1`. The
 ported delay pipelines are calibrated to that convention. The expansion port steps after the CPU, so it sees a write
-of cycle `c` in its step of `c`.
+of cycle `c` in its step of `c`. The CPU's IRQ and NMI latches hold the lines as they are after the last step of the
+cycle that can change them: the CPU samples them at the end of `cpu.cycle()`, and again in `cpu.sampleLines()` after
+the expansion port's step. The drives hold no bit of either line. So a line any source pulls in cycle `c` is seen by
+a poll in `c + 1`
+([ADR-1027](../decisions/1027-the-cpu-samples-its-interrupt-lines-after-the-cycles-last-step.md)).
 
 The loop keeps four forms of its own:
 
@@ -209,6 +213,11 @@ ADR-1014 says: VICE's `CIA/tod` and `CIA/irqdelay` programs run in the harness o
 [#64](https://github.com/NCodeGroup/c64/issues/64), and `VICII/rasterirq` holds one program, a screenshot test that
 needs pixels ([#78](https://github.com/NCodeGroup/c64/issues/78);
 [vice-testprogs.md](../references/vice-testprogs.md)).
+
+No comparison holds the expansion port's step or the sample after it: neither runner steps the expansion port in
+scope `c64` (section 11.1), and no start state plugs a cartridge. The cycle of ADR-1027 is read from the oracle's
+source ([virtualc64-c64-interrupts.md](../references/virtualc64-c64-interrupts.md), "The expansion port") until the
+story that gives the expansion port its step compares an REU's interrupt in a start state.
 
 The VIC-II is called once per cycle and has no hook after the CPU's access. A register write reaches it through
 `write()`, inside the CPU's step, which changes the register state at once; the VIC-II's next step acts on it

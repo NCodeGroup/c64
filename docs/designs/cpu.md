@@ -241,8 +241,10 @@ cycle(): void {
 
 - The loop calls `cycle()` after both CIAs and the VIC-II have stepped
   ([the whole design](emulator-design.md#2-order-of-events-within-a-cycle)), so `lines` holds what those chips drive in
-  this cycle. The expansion port steps after the CPU, so a line it changes in cycle `c` is first sampled at the end of
-  `c + 1`.
+  this cycle. The expansion port steps after the CPU, so the loop calls `sampleLines()` right after that step. It
+  holds the four statements of the sample above and nothing else, so a line the expansion port changes in cycle `c`
+  is in the latches at the end of `c`, as a CIA's is
+  ([ADR-1027](../decisions/1027-the-cpu-samples-its-interrupt-lines-after-the-cycles-last-step.md)).
 - `WRITE_STEP` is a `Uint8Array` indexed by `state`, 1 for the steps that write: the last cycle of a write instruction,
   the last two of a read-modify-write instruction, cycle 3 of PHA and PHP, cycles 4 and 5 of JSR, and cycles 3 to 5 of
   BRK and of the IRQ and NMI sequences ([6510-cpu.md](../references/6510-cpu.md)). It is built once, when the module
@@ -420,8 +422,12 @@ level, is found again by a later poll.
 
 With the loop's order, a line a CIA or the VIC-II pulls in its step of cycle `c` is sampled at the end of `c` and seen
 by a poll in `c + 1`. When `c + 1` is an instruction's final cycle, the interrupt sequence runs in cycles `c + 2` to
-`c + 8` and the handler's first opcode is fetched in `c + 9`. A line the expansion port pulls in its step of cycle `c`
-is sampled at the end of `c + 1`.
+`c + 8` and the handler's first opcode is fetched in `c + 9`. A line the expansion port pulls in its step of cycle
+`c`, after the CPU's, is sampled by `sampleLines()` in `c` and has the same timing, as in the oracle
+([virtualc64-c64-interrupts.md](../references/virtualc64-c64-interrupts.md), "The expansion port"). The hijack test
+of section 6.4 reads `nmiSeen` too, so an NMI edge that sample finds in a sequence's fourth cycle takes the NMI
+vector, where the oracle leaves it to the next poll; no cartridge read pulls NMI from its per-cycle step
+([ADR-1027](../decisions/1027-the-cpu-samples-its-interrupt-lines-after-the-cycles-last-step.md), decision 4).
 
 #### 6.3 Where the poll differs
 
@@ -891,7 +897,7 @@ in [vice-testprogs.md](../references/vice-testprogs.md).
 | Q2 | Where does a page-crossing taken branch poll? | Cycles 2 and 4 (6.3) | Settled: VICE `interrupts/branchquirk`, its IRQ and NMI programs on both CIAs, and Lorenz `branchwrap` pass ([#63](https://github.com/NCodeGroup/c64/issues/63), [#64](https://github.com/NCodeGroup/c64/issues/64)) |
 | Q3 | Is an NMI that falls during an IRQ's vector fetch lost? The Visual6502 wiki says it "needs to be studied" | Not lost: it stays in `nmiSeen` (6.4) | Settled: VICE `interrupts/irqnmi` passes on both CIAs ([#64](https://github.com/NCodeGroup/c64/issues/64)) |
 | Q4 | Do the interrupt samples and the poll run while RDY holds the CPU? | Yes (7) | Settled: the oracle's `c64-vic-raster-irq`, whose bad lines hold the CPU while the raster interrupt is pending. VICE `interrupts/irqdma` holds it with sprite DMA, which comes with [#6](https://github.com/NCodeGroup/c64/issues/6); [#78](https://github.com/NCodeGroup/c64/issues/78) runs it |
-| Q5 | The exact cycle a chip's line change reaches the detector | The loop's order, which is VirtualC64's ([virtualc64-c64-loop.md](../references/virtualc64-c64-loop.md), [virtualc64-c64-interrupts.md](../references/virtualc64-c64-interrupts.md)): the CIAs and the VIC-II step before the CPU, the expansion port after it, and the CPU samples at the end of its cycle (6.2) | Settled: the oracle's `c64-vic-raster-irq`, `c64-cia1-timer-irq` and `c64-cia2-timer-nmi`; on the whole machine VICE `interrupts/cia-int` and `CIA/irqdelay` pass on both CIAs ([#64](https://github.com/NCodeGroup/c64/issues/64)) |
+| Q5 | The exact cycle a chip's line change reaches the detector | The loop's order, which is VirtualC64's ([virtualc64-c64-loop.md](../references/virtualc64-c64-loop.md), [virtualc64-c64-interrupts.md](../references/virtualc64-c64-interrupts.md)): the CIAs and the VIC-II step before the CPU, the expansion port after it; the CPU samples at the end of its cycle (6.2) and again after the expansion port's step ([ADR-1027](../decisions/1027-the-cpu-samples-its-interrupt-lines-after-the-cycles-last-step.md)) | Settled for the CIAs and the VIC-II; the expansion port's cycle is read from the oracle's source, and no comparison holds it while neither runner steps the expansion port in scope `c64`: the oracle's `c64-vic-raster-irq`, `c64-cia1-timer-irq` and `c64-cia2-timer-nmi`; on the whole machine VICE `interrupts/cia-int` and `CIA/irqdelay` pass on both CIAs ([#64](https://github.com/NCodeGroup/c64/issues/64)) |
 | Q6 | Do bits 0 and 4 of the magic constant drop when RDY falls in ANE's or LXA's second cycle? | Not emulated (9.4) | VICE `CPU/ane`, `CPU/lax`, in E9 |
 | Q7 | Are ANE's N and Z from the result or from A before? | The result (9.4) | Settled: all 10,000 tests of `8b.json` have N and Z of the result. Lorenz `aneb` confirms on the whole machine |
 | Q8 | The summary's table of SHA, SHX, SHY and TAS against the document's page 48 | Section 9.3 | Settled for RDY high by SingleStepTests. The held case: VICE `CPU/sha`, `CPU/shs`, `CPU/shxy` |

@@ -124,11 +124,17 @@
 
 From the delay above, a pull or release made in cycle `c` is visible to the CPU's poll in cycle `c + 1` and not to
 its poll in cycle `c`, whichever step of `c` makes it: a CIA's event, the VIC-II, a drive or the expansion port all
-run with the same clock value. The design ([cpu.md](../designs/cpu.md) section 6.2) and
-[ADR-1022](../decisions/1022-the-loop-steps-the-chips-in-the-oracles-order.md) decision 2 give this for the CIAs and
-the VIC-II. For a line the expansion port pulls in cycle `c`, they give the CPU's sample at the end of `c + 1`, so a
-poll in `c + 2`; the oracle's poll in `c + 1` already sees it. The difference is read from source and no trace
-confirms it.
+run with the same clock value. The design gives the same cycle for every source ([cpu.md](../designs/cpu.md)
+section 6.2, [ADR-1022](../decisions/1022-the-loop-steps-the-chips-in-the-oracles-order.md) decision 2 and
+[ADR-1027](../decisions/1027-the-cpu-samples-its-interrupt-lines-after-the-cycles-last-step.md)), in a form of its
+own: the CPU samples the lines into two latches at the end of its step, where the oracle delays its detectors by
+one cycle, and samples them again after the expansion port's step. The expansion port's cycle is read from source
+and no trace confirms it, since neither runner steps the expansion port in scope `c64`.
+
+One difference stays. The design's hijack test reads the latch the second sample writes, so an NMI edge the
+expansion port's step makes in the fourth cycle of an IRQ sequence or of BRK takes the NMI vector; the oracle's
+test ran in the CPU's step of that cycle and leaves the edge to the next poll. No cartridge read pulls the NMI line
+from `execute()`, so no comparison reaches it (ADR-1027 decision 4).
 
 ## Not read
 
