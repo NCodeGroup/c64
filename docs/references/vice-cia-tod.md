@@ -93,7 +93,22 @@ Read line by line from `hzsync0.asm` to `hzsync6.asm` at the pin. Each program r
 - hzsync0 and hzsync1 set CRA to `$80` once, before the first pass. hzsync2 to hzsync5 also start the clock there and wait for the first tenth in a loop of 7 cycles.
 - hzsync0 to hzsync5 turn the border red at the first result outside their two values, and write `$FF` to `$D7FF` at the end when the border is not green. hzsync6 has `failcnt .byte 6 ; allow this many - 1 failures`: five results outside 6 and 7 pass, the sixth fails. Its text says "expected: most 6s, maybe some 7s. a few 1s (fails) are tolerated."
 - The pulses of a free-running 50 Hz input are 19,705 cycles apart, 49 more than a frame, so their phase against `sync` moves from pass to pass; hzsync6 counts 1 in a pass whose start leaves fewer than five pulses before its write of CRA, so how many passes count 1 depends on the phase of the input.
-- The first `sync` on this project's machine with Commodore's ROMs: worked out on 2026-12-12, not measured, from the cycles at which hzsync1 and hzsync6 wrote `$D7FF` in [#92](https://github.com/NCodeGroup/c64/issues/92) (52,556,914 and 42,493,050) and the frames each pass took with the timing of ADR-1025 (10 and 8). It returns in raster line `$100` of frame 114, 4 to 16 cycles into the line: machine cycle 114 x 19,656 + 256 x 63 + 10 = 2,256,922, give or take 6. The clock is stopped then: the readme says "the C64 kernal does not initialize or touch the TOD clock".
+
+The first `sync` on this project's machine with Commodore's ROMs (`kernal.bin` 901227-03), measured on 2026-12-12 at commit `871b2ce` from the trace that `C64Machine.runTraced` writes, each program started as `startVice` in `test/vice/runner.ts` starts it: the boot reaches READY in cycle 2,142,504, then RUN ([the measurement](https://github.com/NCodeGroup/c64/issues/131#issuecomment-7646904061)). `r` of the first pass is the cycle before the opcode fetch of the instruction after the first `jsr sync`, so that hzsync1 writes `$DD08` at r+8 and hzsync6 writes `$DD0E` at r+8, as the table above counts. The last column is `r` less the frame's 19,656 cycles times its number and less 256 x 63, the cycles of the lines before `$100`.
+
+| Program | `r` of the first pass | Frame | Line and cycle of the fetch after `r`, as the trace counts them | `r` less frame x 19,656 + 256 x 63 |
+| --- | --- | --- | --- | --- |
+| hzsync0 | 2,256,921 | 114 | `$100`, 11 | 9 |
+| hzsync1 | 2,256,925 | 114 | `$100`, 15 | 13 |
+| hzsync2 | 2,335,550 | 118 | `$100`, 16 | 14 |
+| hzsync3 | 2,355,200 | 119 | `$100`, 10 | 8 |
+| hzsync4 | 2,355,206 | 119 | `$100`, 16 | 14 |
+| hzsync5 | 2,374,862 | 120 | `$100`, 16 | 14 |
+| hzsync6 | 2,256,923 | 114 | `$100`, 13 | 11 |
+
+- hzsync0, hzsync1 and hzsync6 start their first pass in frame 114. hzsync2 to hzsync5 wait for the first tenth before theirs, so it starts 4 to 6 frames later. The clock is stopped until a program starts it: the readme says "the C64 kernal does not initialize or touch the TOD clock".
+- The replay in `test/cia/cia-tod-hzsync.test.ts` starts hzsync0, hzsync1 and hzsync6 at their measured `r`. The cycle in which hzsync2 to hzsync5 start the clock is not measured: the replay starts it 9,000 cycles before machine cycle 114 x 19,656 + 256 x 63 + 10 = 2,256,922 and takes each one's first pass from the first `sync` after the first tenth, at 10 as the last column counts.
+- The margin of hzsync6, with the first pulse due 18,070 cycles after power-on (`TOD_POWER_PHASE`, [ADR-1029](../decisions/1029-the-time-of-day-counts-the-mains-pulses-through-vices-divider.md) decision 2), from that replay on 2026-12-12 with only the first `sync` moved: at the measured 2,256,923 it counts 6 frames in 250 passes, 7 in 4 and 1 in 2. It counts no more than five results outside 6 and 7 for a first `sync` 143 cycles earlier to 153 later than measured, and for one 7 frames earlier to 3 later. It counts seven at 144 cycles earlier, and six at 154 cycles later, at 8 frames earlier and at 4 frames later. Farther out the count falls and rises again, so the margin is the unbroken run around the measured cycle. The test asserts these figures and is their source ([ADR-1030](../decisions/1030-a-test-holds-hzsync6s-margin-around-its-measured-first-sync.md)).
 
 ## UNCONFIRMED
 
