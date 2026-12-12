@@ -27,6 +27,7 @@ const DORMANN_GOLDEN = fileURLToPath(new URL('../trace/dormann.golden.txt', impo
 // (test/tools/trace.test.ts).
 const C64_START = fileURLToPath(new URL('../trace/c64-golden.start.json', import.meta.url));
 const C64_GOLDEN = fileURLToPath(new URL('../trace/c64-golden.golden.txt', import.meta.url));
+const PLA_HELD_START = fileURLToPath(new URL('../trace/c64-pla-held.start.json', import.meta.url));
 const IMAGE = join(TEST_DATA, 'dormann', '6502_functional_test.bin');
 const TRACE = fileURLToPath(new URL('../../tools/trace.mjs', import.meta.url));
 
@@ -139,6 +140,23 @@ describe.skipIf(!existsSync(EXE) && !REQUIRED)('the oracle runner', () => {
     expect(result.stdout).not.toContain('\r');
     const lines = result.stdout.slice(result.stdout.indexOf('\n') + 1);
     expect(lines).toBe(golden(C64_GOLDEN));
+  });
+
+  it('holds the CPU from a PLA whose third cycle falls under BA low until the cycle of its dummy read', () => {
+    const result = run(['--start', PLA_HELD_START]);
+
+    expect(result.status).toBe(0);
+    const lines = result.stdout.split('\n').slice(1);
+    const chips = '1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17';
+    expect(lines[6246]).toBe(`6246 b s 800f 68 00 c 800f 00 00 00 ff 37 v 063 0a 71 ${chips}`);
+    expect(lines[6247]).toBe(`6247 b r 8010 48 00 v 063 0b 71 ${chips}`);
+    expect(lines[6248]).toBe(`6248 b h ---- -- 04 v 063 0c 71 ${chips}`);
+    expect(lines[6290]).toBe(`6290 b h ---- -- 0c v 063 36 71 ${chips}`);
+    expect(lines[6291]).toBe(`6291 b n ---- -- 00 v 063 37 71 ${chips}`);
+    expect(lines[6292]).toBe(`6292 b r 0100 00 00 v 063 38 71 ${chips}`);
+    expect(lines[6293]).toBe(`6293 b s 8010 48 00 c 8010 00 00 00 00 37 v 063 39 71 ${chips}`);
+    // 15 PLAs meet BA's fall in their third cycle, each held for 43 cycles.
+    expect(lines.filter((line) => line.includes(' b h ---- ')).length).toBe(645);
   });
 
   it('exits 1 on a start state of scope c64 whose model is not 6569', () => {
