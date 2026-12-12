@@ -248,6 +248,23 @@ describe('tools/oracle/fetch.mjs', () => {
     expect(result.stderr).toContain('applying 0001-test.patch failed');
   });
 
+  it('exits 4 and names the configure step when CMake cannot configure the runner', () => {
+    const lock = writeLock(join(dir, 'configure-lock'), JSON.parse(readFileSync(goodLock, 'utf8')));
+    mkdirSync(join(dir, 'configure-lock', 'src'));
+    writeFileSync(
+      join(dir, 'configure-lock', 'src', 'CMakeLists.txt'),
+      'cmake_minimum_required(VERSION 3.20)\nproject(unconfigurable NONE)\nmessage(FATAL_ERROR "no configure")\n',
+    );
+    const result = spawnSync(
+      process.execPath,
+      [SCRIPT, '--lock', lock, '--cache', join(dir, 'configure-cache'), '--remote', upstream],
+      { encoding: 'utf8' },
+    );
+    expect(result.status, result.stderr).toBe(4);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('cmake configure failed with exit');
+  });
+
   it('exits 3 when git is missing', () => {
     const result = spawnSync(process.execPath, [SCRIPT, '--lock', goodLock, '--cache', join(dir, 'no-git-cache')], {
       encoding: 'utf8',

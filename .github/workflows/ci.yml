@@ -193,11 +193,13 @@ jobs:
           path: .cache/oracle
           key: oracle-${{ runner.os }}-${{ steps.image.outputs.name }}-${{ hashFiles('tools/oracle/oracle.lock.json', 'tools/oracle/patches/**') }}-${{ hashFiles('tools/oracle/oracle.lock.json', 'tools/oracle/fetch.mjs', 'tools/oracle/commands.mjs', 'tools/oracle/patches/**', 'tools/oracle/src/**') }}
           restore-keys: oracle-${{ runner.os }}-${{ steps.image.outputs.name }}-${{ hashFiles('tools/oracle/oracle.lock.json', 'tools/oracle/patches/**') }}-
-      # A restored tree that CMake cannot build on is deleted, and the oracle is built once more from nothing.
+      # Exit code 4 of fetch.mjs is a failed CMake configure, which is what a restored build tree that cannot be reused
+      # does: it is deleted, and the oracle is built once more from nothing. Any other failure ends the job. The ROM tests
+      # job of roms.yml keeps a copy of this cache key, this step and the one before it; edit them together.
       - name: Build the oracle
         run: |
           node tools/oracle/fetch.mjs
-          if ($LASTEXITCODE -eq 1) {
+          if ($LASTEXITCODE -eq 4) {
             '::warning title=Oracle rebuilt::The restored build tree did not build; building the oracle from nothing.'
             if (Test-Path .cache/oracle/build) { Remove-Item -Recurse -Force .cache/oracle/build }
             node tools/oracle/fetch.mjs
