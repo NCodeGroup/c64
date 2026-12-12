@@ -1,6 +1,6 @@
 # 1029. The time of day counts the mains' pulses through VICE's divider
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1030)
 - **Date:** 2026-12-12
 - **Deciders:** Marcin Polewski
 - **Amends:** 1025
