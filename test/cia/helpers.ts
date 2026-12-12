@@ -50,11 +50,27 @@ export function todEvent(rig: CiaRig): number {
   return at;
 }
 
-/** Runs both of a tenth's events, the due cycle's and the next raster line's, and returns the due cycle. */
-export function todTick(rig: CiaRig): number {
+/** Runs both events of one pulse of the mains, the due cycle's and the next raster line's, and returns the due cycle. */
+export function todPulse(rig: CiaRig): number {
   const due = todEvent(rig);
   todEvent(rig);
   return due;
+}
+
+const TOD_TIME_BYTES = 4; // the time's bytes at the start of `cia.tod`: tenths, seconds, minutes, hours
+const TOD_PULSE_LIMIT = 8; // more pulses than the longest tenth takes, which is six
+
+/**
+ * Runs pulses of the mains until a tenth has passed, and returns the cycle the pulse that passed it was due. Throws
+ * when no tenth passes within TOD_PULSE_LIMIT pulses, as on a stopped clock.
+ */
+export function todTick(rig: CiaRig): number {
+  const before = rig.cia.tod.slice(0, TOD_TIME_BYTES).join();
+  for (let i = 0; i < TOD_PULSE_LIMIT; i++) {
+    const due = todPulse(rig);
+    if (rig.cia.tod.slice(0, TOD_TIME_BYTES).join() !== before) return due;
+  }
+  throw new Error(`no tenth passed in ${TOD_PULSE_LIMIT} pulses of the time of day`);
 }
 
 /** One cycle as the loop runs it: the due events, the CIA's cycle, then `access` in the CPU's place. */

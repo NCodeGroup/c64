@@ -17,7 +17,6 @@ import {
   REG_TOD_MIN,
   REG_TOD_SEC,
   REG_TOD_TENTH,
-  TOD_TENTH_60,
 } from '../../packages/core/src/cia/cia.ts';
 import { IRQ_CIA1 } from '../../packages/core/src/clock/lines.ts';
 import { type CiaRig, createCia, record, step } from './helpers.ts';
@@ -248,7 +247,7 @@ describe('the CIA timers', () => {
 
   it('raises the alarm interrupt one cycle after the alarm matches', () => {
     const rig = createCia();
-    const { cia, clock } = rig;
+    const { cia } = rig;
     cia.write(REG_ICR, 0x84);
     cia.write(REG_CRB, 0x80);
     cia.write(REG_TOD_HOUR, 1);
@@ -257,7 +256,6 @@ describe('the CIA timers', () => {
     cia.write(REG_TOD_TENTH, 1);
     cia.write(REG_CRB, 0);
     cia.write(REG_TOD_TENTH, 0);
-    clock.cycle = TOD_TENTH_60;
     expect(record(rig, 2, () => icrAndLine(rig))).toEqual([
       [0x04, 0],
       [0x84, IRQ_CIA1],
@@ -269,7 +267,6 @@ describe('the CIA timers', () => {
     masked.cia.write(REG_TOD_TENTH, 1);
     masked.cia.write(REG_CRB, 0);
     masked.cia.write(REG_TOD_TENTH, 0);
-    masked.clock.cycle = TOD_TENTH_60;
     expect(record(masked, 2, () => icrAndLine(masked))).toEqual([
       [0x04, 0],
       [0x04, 0],
