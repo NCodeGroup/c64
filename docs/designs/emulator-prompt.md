@@ -142,8 +142,8 @@ Every story carries one of three labels, set when its epic's stories are written
   choice is expensive to undo: the clock, bus and state layout; the reference oracle; the VIC-II's raster and
   bus timing, sprites and border; the Worker and shared-memory protocol; the SID's catch-up; the audio pacing
   and drift control; the 1541's GCR, rotation and serial bus timing; each Fable epic's kickoff story. A change
-  to a decision record is no criterion of its own, as ADR-1031 says. Fable plans it, through
-  `docs/runbooks/fable-story.md`.
+  to a decision record is no criterion of its own, as ADR-1031 says. Marcin plans it on Fable with
+  `/plan-fable #<n>`.
 - **`plan:opus`:** new work whose design a port, the oracle or an earlier design document mostly settles:
   tooling and CI, the CPU port, the PLA, the CIA, the ROM manager, the presenter and React pages, the deploy,
   the input model, the first NTSC VIC-II, the drive's CPU and VIA, the Datasette, the cartridge framework,
@@ -159,34 +159,32 @@ When a planner plans the first story of a family, it also writes the finished pl
 of that story's steps commits it, which is the plan's first step unless the plan covers several stories. A
 tier is never lowered. It is raised instead of improvising: when a `plan:pattern` story doesn't fit its
 example, the session relabels it `plan:opus` and plans it fully; when a `plan:opus` story needs a
-timing-critical design, the session relabels it `plan:fable` and stops, and Marcin runs the Fable runbook on
-it. A week's spare Fable runs may plan a `plan:opus` story through the Fable runbook without relabelling it.
+timing-critical design, the session relabels it `plan:fable` and stops, and Marcin runs `/plan-fable` on it. A
+week's spare Fable runs may plan a `plan:opus` story with `/plan-fable` without relabelling it.
 
 ### Keeping each Fable run small
 
-- **A context pack first:** before every Fable run, the coordinator has a Sonnet subagent write
-  `PLAN-CONTEXT.md` next to `PLAN.md` in the plan's worktree (both are gitignored): the story's acceptance,
-  the files and interfaces involved, the failing tests or oracle differences, and the relevant passages of the
-  sources, each cited. The Fable planner reads the pack and opens other files only when the pack isn't
-  enough.
-- **Sonnet does the research legwork:** it fetches datasheets, articles and reference source files and
-  summarizes each into `docs/references/<topic>.md`, with links and quotes. Fable judges and decides; it
-  doesn't browse for what Sonnet can fetch.
+- **A context pack first:** `/plan-fable` and `/replan-fable` hand the reading that only gathers facts to
+  Sonnet subagents, which write `PLAN-CONTEXT.md` next to `PLAN.md` in the plan's worktree (both are
+  gitignored): the story's acceptance, the files and interfaces involved, the failing tests or oracle
+  differences, and the relevant passages of the sources, each cited. Fable reads the pack and opens other
+  files only when the pack isn't enough.
+- **Sonnet does the research legwork:** it fetches datasheets, articles and reference source files. A summary
+  in `docs/references/<topic>.md`, with links and quotes, is written ahead of time by a Sonnet session, or by
+  a step of the plan from the facts and sources the plan gives. Fable judges and decides; it doesn't browse
+  for what Sonnet can fetch.
 - **Design documents carry the knowledge:** each chip has one short design document, written by its epic's
   kickoff story (the CPU's in E0). Later plans for the chip cite it instead of re-deriving it.
-- **One Fable run, one purpose:** a run plans one story, writes one kickoff's design, or re-plans one step.
-  A batch is several runs, each for its own story and worktree.
+- **One Fable run, one purpose:** a run plans one story or re-plans one step. A kickoff story's plan writes
+  the epic's design documents in its steps. A batch is several runs, each for its own story and worktree.
 
 ### The escalation ladder
 
-- **`plan:opus` and `plan:pattern` stories,** executed by `/orchestrate-plan` or inside `/run-issues`: Opus
-  re-plans a step marked `[?]` or `[!]` itself, as the built-in command does, up to twice. When the command
-  stops after two re-plans of a step, or when a re-plan would need a timing-critical design, Marcin runs
-  `docs/runbooks/fable-replan.md` on that step, then continues with `/orchestrate-plan <worktree name>`.
-- **`plan:fable` stories,** executed by `docs/runbooks/fable-story.md`: when a step fails its Done-when
-  command, the coordinator retries the executor up to twice, each time with the failing output and the
-  reference oracle's first difference, and only then marks the step `[!]`. Fable re-plans every `[?]` or `[!]`
-  step. After two Fable re-plans of one step that still fails, the coordinator stops and asks Marcin.
+- **Every tier,** executed by `/orchestrate-plan` or inside `/run-issues`: Opus re-plans a step marked `[?]`
+  or `[!]` itself, as the built-in command does, up to twice. When the command stops after two re-plans of a
+  step, or when a re-plan would need a timing-critical design, Marcin runs `/replan-fable <N>` on that step,
+  then continues with `/orchestrate-plan <worktree name>`. `/replan-fable` re-plans a step on Fable up to
+  twice; after two Fable re-plans of one step that still fails, the session stops and asks Marcin.
 - **Evidence:** every escalation carries the failing output, the oracle's first difference, and what the
   retries and earlier re-plans tried. That keeps each re-plan short.
 
@@ -203,8 +201,8 @@ it. A week's spare Fable runs may plan a `plan:opus` story through the Fable run
   hardest bugs; a `plan:opus` story, without relabelling it.
 - **Running out:** when the week's Fable budget is spent, Fable's stories and re-plans wait for the next
   week. Nothing moves down to Opus or Sonnet to get around the limit.
-- **Staying ahead:** the coordinator prepares the source summaries and context packs for the next stories
-  ahead of time, never their plans, which would put them in progress.
+- **Staying ahead:** a Sonnet session writes the source summaries the next stories need ahead of time, never
+  their plans, which would put them in progress.
 - **Measuring:** see "The ledger" under "Execution plan".
 
 ## Goal
