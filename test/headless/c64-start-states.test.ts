@@ -174,7 +174,26 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[4_439]).toBe(`4439 b w d019 f2 00 v 046 1e 70 ${cias} p 2f 35`);
   });
 
-  it('the folder holds exactly the sixteen start states of scope c64', () => {
+  it('c64-reset-cia releases the interrupt of CIA 1 and the NMI of CIA 2, and drops an NMI not yet taken', () => {
+    const lines = linesOf('c64-reset-cia', 12_504);
+    const reset = '1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17';
+    const both = '1 0400 ffff 81 08 00 2 0c00 ffff 81 08 00 p 2f 35';
+    // The first reset falls while CIA 1 holds IRQ, with the I flag set, and CIA 2's timer still counts.
+    expect(lines[1_999]).toBe('1999 b r 8039 35 01 v 01f 2f 71 1 0400 ffff 81 08 00 2 04d8 ffff 00 09 00 p 2f 35');
+    expect(lines[2_000]).toBe(`2000 b x ---- -- 00 v 01f 30 71 ${reset}`);
+    // The second falls while both lines are low: the CPU took the NMI, and its handler returned without reading $DD0D.
+    expect(lines[5_253]).toBe(`5253 b r fffa 3b 03 v 053 19 71 ${both}`);
+    expect(lines[5_999]).toBe(`5999 b s 8035 ee 03 c 8035 19 00 00 ff 35 v 05f 0f 71 ${both}`);
+    expect(lines[6_000]).toBe(`6000 b x ---- -- 00 v 05f 10 71 ${reset}`);
+    // The third falls in the cycle the NMI sequence would start in, the poll having found the NMI in the cycle before.
+    expect(lines[9_247]).toBe(`9247 b r 803a 80 03 v 092 32 71 ${both}`);
+    expect(lines[9_248]).toBe(`9248 b x ---- -- 00 v 092 33 71 ${reset}`);
+    expect(lines[9_255]).toBe(`9255 b s fce2 78 00 c fce2 19 00 00 fc b5 v 092 3a 71 ${reset}`);
+    // The next boot's timer pulls NMI again, and the CPU takes it.
+    expect(lines[12_501]).toBe(`12501 b r fffa 3b 03 v 0c6 1c 71 ${both}`);
+  });
+
+  it('the folder holds exactly the seventeen start states of scope c64', () => {
     const names = readdirSync(TRACE)
       .filter((name) => /^c64-.*\.start\.json$/.test(name))
       .sort();
@@ -192,6 +211,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
         'c64-pla-held',
         'c64-port-fade',
         'c64-reset-ba',
+        'c64-reset-cia',
         'c64-reset-irq',
         'c64-reset',
         'c64-vic-compare-312',
