@@ -137,20 +137,19 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[112]!.startsWith('112 b j ffff -- 00 ')).toBe(true);
   });
 
-  it('c64-cia1-tod counts a tenth at the start of the raster line after it is due', { timeout: 60_000 }, () => {
-    const lines = linesOf('c64-cia1-tod', 197_270);
-    expect(lines[98_730]).toBe('98730 b r dc08 00 00 v 007 0a 71 1 ffff ffff 00 80 00 2 ffff ffff 00 00 00 p 2f 35');
-    expect(lines[98_775]).toBe('98775 b r dc08 00 00 v 007 37 71 1 ffff ffff 00 80 00 2 ffff ffff 00 00 00 p 2f 35');
-    expect(lines[98_790]).toBe('98790 b r dc08 01 00 v 008 07 71 1 ffff ffff 00 80 00 2 ffff ffff 00 00 00 p 2f 35');
-    expect(lines[197_268]).toBe('197268 b r dc0d 84 01 v 00b 10 71 1 ffff ffff 80 80 00 2 ffff ffff 00 00 00 p 2f 35');
+  it('c64-cia1-tod reads the running time of day through its latch, before the first tenth', {
+    timeout: 60_000,
+  }, () => {
+    const lines = linesOf('c64-cia1-tod', 90_000);
+    expect(lines[200]).toBe('200 b w dc08 00 00 v 003 0c 71 1 ffff ffff 00 80 00 2 ffff ffff 00 00 00 p 2f 35');
+    expect(lines[89_988]).toBe('89988 b r dc08 00 00 v 0b4 19 71 1 ffff ffff 00 80 00 2 ffff ffff 00 00 00 p 2f 35');
+    expect(lines[89_999]).toBe('89999 b r dc0b 01 00 v 0b4 24 71 1 ffff ffff 00 80 00 2 ffff ffff 00 00 00 p 2f 35');
   });
 
-  it('c64-cia2-tod raises the alarm from the first cycle of a raster line', { timeout: 60_000 }, () => {
-    const lines = linesOf('c64-cia2-tod', 118_462);
-    expect(lines[118_439]).toBe('118439 b r 8051 4d 00 v 007 3f 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
-    expect(lines[118_440]).toBe('118440 b r 8052 80 00 v 008 01 71 1 ffff ffff 00 00 00 2 ffff ffff 04 00 00 p 2f 35');
-    expect(lines[118_457]).toBe('118457 b r dd0d 84 02 v 008 12 71 1 ffff ffff 00 00 00 2 ffff ffff 80 00 00 p 2f 35');
-    expect(lines[118_461]).toBe('118461 b r dd08 01 00 v 008 16 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
+  it('c64-cia2-tod starts the time of day and raises no alarm before the first tenth', { timeout: 60_000 }, () => {
+    const lines = linesOf('c64-cia2-tod', 90_000);
+    expect(lines[194]).toBe('194 b w dd08 00 00 v 003 06 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
+    expect(lines[89_999]).toBe('89999 b w 0400 cf 00 v 0b4 24 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
   });
 
   it('c64-cia1-sdr-switch raises the serial port’s flag three cycles after a switch to input cuts a byte short', () => {
