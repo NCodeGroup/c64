@@ -17,6 +17,11 @@ const TRACE = fileURLToPath(new URL('../trace/', import.meta.url));
 const CI = fileURLToPath(new URL('../../.github/workflows/ci.yml', import.meta.url));
 const C64_START = /^c64-.*\.start\.json$/; // a start state of scope c64 in TRACE
 
+/** The bytes of `test/trace/<path>`, a file a start state there names: the loader `parseC64StartState` takes. */
+function loadTrace(path: string): Uint8Array {
+  return new Uint8Array(readFileSync(resolve(TRACE, path)));
+}
+
 // The words the oracle comment in CI spells a count with: ONES[n] for n below 20, else TENS[n / 10], a hyphen and ONES.
 const ONES = [
   'zero',
@@ -53,7 +58,7 @@ function countWord(count: number): string {
 function linesOf(name: string, cycles: number): string[] {
   const bytes = readFileSync(resolve(TRACE, `${name}.start.json`));
   const hash = createHash('sha256').update(bytes).digest('hex');
-  const start = parseC64StartState(bytes.toString('utf8'), (p) => new Uint8Array(readFileSync(resolve(TRACE, p))));
+  const start = parseC64StartState(bytes.toString('utf8'), loadTrace);
   const texts: string[] = [];
   traceC64Start(start, readOpenRoms(), hash, { write: (text) => texts.push(text) }, cycles);
   const pieces = texts.join('').split('\n');
@@ -259,9 +264,8 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
 // start states of scope c64 both oracle jobs compare and the sum of their stop.cycles.
 it('the oracle comment in ci.yml names the count of the c64 start states and the sum of their stop.cycles', () => {
   const names = readdirSync(TRACE).filter((name) => C64_START.test(name));
-  const load = (path: string) => new Uint8Array(readFileSync(resolve(TRACE, path)));
   const cycles = names
-    .map((name) => parseC64StartState(readFileSync(resolve(TRACE, name), 'utf8'), load).stopCycles)
+    .map((name) => parseC64StartState(readFileSync(resolve(TRACE, name), 'utf8'), loadTrace).stopCycles)
     .reduce((sum, stop) => sum + stop, 0);
   const comment = readFileSync(CI, 'utf8').replace(/\r?\n *# ?/g, ' ');
   const phrase = /compare the \S+ c64-\*\.start\.json on the Open ROMs, whose stop\.cycles sum to [\d,]+/.exec(comment);
