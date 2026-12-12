@@ -82,19 +82,30 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           node tools/fetch-test-data.mjs vice-testprogs
           if ($LASTEXITCODE) { exit 1 }
-      # VirtualC64's runner, under the cache key of ci.yml's Oracle job, so a runner built there is reused here.
+      # VirtualC64's build tree, under the path and keys of ci.yml's Oracle job, so a tree either job saves is reused.
+      # CMake's build tree records the compiler's path, which holds its version, so the image is part of the key.
+      - name: Name the runner image
+        if: steps.roms.outputs.present == 'true'
+        id: image
+        run: |
+          "name=${env:ImageOS}-${env:ImageVersion}" >> $env:GITHUB_OUTPUT
       - name: Restore the oracle
         if: steps.roms.outputs.present == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            .cache/oracle/build/bin
-            .cache/oracle/stamp.json
-          key: oracle-${{ runner.os }}-${{ hashFiles('tools/oracle/oracle.lock.json', 'tools/oracle/fetch.mjs', 'tools/oracle/patches/**', 'tools/oracle/src/**') }}
+          path: .cache/oracle
+          key: oracle-${{ runner.os }}-${{ steps.image.outputs.name }}-${{ hashFiles('tools/oracle/oracle.lock.json', 'tools/oracle/patches/**') }}-${{ hashFiles('tools/oracle/oracle.lock.json', 'tools/oracle/fetch.mjs', 'tools/oracle/commands.mjs', 'tools/oracle/patches/**', 'tools/oracle/src/**') }}
+          restore-keys: oracle-${{ runner.os }}-${{ steps.image.outputs.name }}-${{ hashFiles('tools/oracle/oracle.lock.json', 'tools/oracle/patches/**') }}-
+      # A restored tree that CMake cannot build on is deleted, and the oracle is built once more from nothing.
       - name: Build the oracle
         if: steps.roms.outputs.present == 'true'
         run: |
           node tools/oracle/fetch.mjs
+          if ($LASTEXITCODE -eq 1) {
+            '::warning title=Oracle rebuilt::The restored build tree did not build; building the oracle from nothing.'
+            if (Test-Path .cache/oracle/build) { Remove-Item -Recurse -Force .cache/oracle/build }
+            node tools/oracle/fetch.mjs
+          }
           if ($LASTEXITCODE) { exit 1 }
       # ROMS_REQUIRED fails a ROM test that finds C64_ROMS unset instead of skipping it, and ORACLE_REQUIRED one that
       # finds the oracle unbuilt. The verbose reporter, with console output on, prints each image's part number, or its
