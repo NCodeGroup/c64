@@ -33,9 +33,11 @@ builds it. Work bigger than one plan starts as a design document in `docs/design
 - `Superseded by NNNN`: a later record replaces it whole.
 
 Never rewrite the decision of an accepted record; fixing a typo or a broken link is fine. A changed decision is a new
-record, and the old record's status and index row say so. When the new record changes only part of the old one, the
-old one stays `Accepted` with a note, "Accepted (amended by NNNN)", and the new one's index row says "(amends NNNN)".
-The old record's text is not edited beyond its status line.
+record, and the old record's status and index row say so. When the new record changes only part of the old one, it has a
+line `- **Amends:** NNNN`, the old one stays `Accepted` with a note, "Accepted (amended by NNNN)", in its status line
+and its index row, naming every record that amends it, and the new one's index row says "(amends NNNN)". The old
+record's text is not edited beyond its status line. `node tools/check-adr-amendments.mjs`, which CI runs, fails when the
+Amends lines, the status lines and the index rows disagree.
 
 ## What a Record Is
 
