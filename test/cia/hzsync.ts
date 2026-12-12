@@ -1,8 +1,9 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The cycles in which the first `sync` of VICE's CIA/tod/hzsync0.prg to hzsync6.prg returns on the whole machine with
-// Commodore's ROMs, each program started as `startVice` in test/vice/runner.ts starts it: the replay of
+// The cycles VICE's CIA/tod/hzsync0.prg to hzsync6.prg reach on the whole machine with Commodore's ROMs, each program
+// started as `startVice` in test/vice/runner.ts starts it: the return of its first `sync`, its first write of CIA 2's
+// control register A, and the write of the tenths that starts the clock of hzsync2 to hzsync5. The replay of
 // test/cia/cia-tod-hzsync.test.ts starts from them, and test/vice/hzsync-first-sync.test.ts measures them again in CI's
 // ROM tests (docs/references/vice-cia-tod.md, "The hzsync programs").
 
@@ -38,4 +39,28 @@ export const MEASURED_SYNC = {
   hzsync4: inSyncLine(SYNC_FRAME + 5, 14),
   hzsync5: inSyncLine(SYNC_FRAME + 6, 14),
   hzsync6: inSyncLine(SYNC_FRAME, 11),
+} as const;
+
+/**
+ * The cycle of the bus access of each program's first write of CIA 2's control register A, `$DD0E`, which sets the
+ * 50 Hz input before its first pass. hzsync6 makes none before its first `sync`.
+ */
+export const MEASURED_CRA = {
+  hzsync0: 2247949,
+  hzsync1: 2250850,
+  hzsync2: 2243821,
+  hzsync3: 2255089,
+  hzsync4: 2249121,
+  hzsync5: 2280746,
+} as const;
+
+/**
+ * The cycle of the bus access of the write of CIA 2's tenths, `$DD08`, with which hzsync2 to hzsync5 start the clock
+ * before they wait for the first tenth and make their first pass.
+ */
+export const MEASURED_START = {
+  hzsync2: 2243841,
+  hzsync3: 2255152,
+  hzsync4: 2249141,
+  hzsync5: 2280766,
 } as const;
