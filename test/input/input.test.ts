@@ -8,7 +8,6 @@ import { INPUT_KEYS_LO, INPUT_SPECIAL, Input, SPECIAL_RESTORE } from '../../pack
 import { createBlock } from '../../packages/core/src/state/block.ts';
 import {
   CIA1_FOURCC,
-  CIA_SIZE,
   CIA_VERSION,
   CLK_FOURCC,
   CLK_SIZE,
@@ -47,7 +46,7 @@ function wordsWith(index: number, value: number): Int32Array {
 describe('Input', () => {
   it('rejects a block of another chip', () => {
     const { clock } = createInput();
-    expect(() => new Input(createBlock(CIA1_FOURCC, CIA_VERSION, CIA_SIZE), clock)).toThrow(/'CIA1', expected 'INP '/);
+    expect(() => new Input(createBlock(CIA1_FOURCC, CIA_VERSION, INP_SIZE), clock)).toThrow(/'CIA1', expected 'INP '/);
   });
 
   it('refuses an input block that is not sixteen words', () => {
