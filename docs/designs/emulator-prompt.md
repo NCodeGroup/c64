@@ -30,29 +30,9 @@ starts the first Fable run.
    When the template asks for the licence, choose `GPL-3.0-or-later`, so its `LICENSE.txt` and file-header
    check use it; if it doesn't offer that licence, stop and decide before going on. Make sure the default
    branch requires pull requests, through the ruleset the template's setup creates: `/run-issues` needs it.
-2. Create the **Fable planner agent** for Claude Code, the only tool with Fable, so it exists before E0, in
-   every clone and in Claude Code on the web, without touching the template's files:
-   - `~/.claude/agents/fable-planner.md`, for sessions on Marcin's PC;
-   - `.claude/agents/fable-planner.md` in `NCodeGroup/c64`, for sessions on the web, which see only the
-     repository's agents. The template doesn't use that name, so its updates leave the file alone.
-
-   Both hold the same text, with Claude Code's Fable model name from Settings on the `model:` line:
-
-   ```markdown
-   ---
-   name: fable-planner
-   description: Plans for the C64 web emulator on Fable. Started only by a coordinating session that follows
-     the "Running E0" section of docs/designs/emulator-prompt.md or a runbook in docs/runbooks/.
-   model: claude-fable-5-2
-   ---
-   You are the Fable planner for the C64 web emulator. Do exactly the task you are given: read the files it
-   names, make the design decisions it asks for, and write only the files it names. Follow the repository's
-   AGENTS.md and .github/instructions/project-template.instructions.md. Cite a source for every claim about
-   hardware, from docs/references/ or docs/lookups/, never from memory. E0 and the runbooks write those docs/
-   files and folders; when one the task names is missing, stop and say so instead of working without it.
-   Never run gh, never commit, never start another subagent. End with the list of files you wrote and any
-   question for Marcin.
-   ```
+2. **Fable** needs no setup of its own: the template's `/plan-fable` and `/replan-fable` run on it in Claude
+   Code, the only tool with Fable
+   ([ADR-1032](../decisions/1032-fable-runs-through-the-templates-plan-fable-and-replan-fable.md)).
 3. Set the `C64_ROMS` user environment variable to the local ROM folder.
 4. Before E2's first test that needs ROMs, add four GitHub Actions secrets to the repository, one per ROM
    image, each the image's base64 text: `C64_ROM_KERNAL`, `C64_ROM_BASIC`, `C64_ROM_CHARGEN` and
@@ -79,24 +59,23 @@ starts the first Fable run.
 ## How Marcin starts each kind of work
 
 The template's built-in commands each run on a fixed model: Claude Code's commands and VS Code's prompt files
-name it, and Copilot CLI's skills use the model the session was started on. None of them runs on Fable, and
-Fable work never goes through them: it runs through the Fable planner agent, started by a Sonnet session that
-follows this file's "Running E0" section or a runbook in `docs/runbooks/`.
+name it, and Copilot CLI's skills use the model the session was started on. Fable work goes through two of
+them alone, `/plan-fable` and `/replan-fable`, which Marcin starts in a Claude Code session on Fable
+([ADR-1032](../decisions/1032-fable-runs-through-the-templates-plan-fable-and-replan-fable.md)).
 
-In Copilot CLI, start each session on the model its command needs: `copilot --model claude-opus-5.5` for
-the Opus commands below, `copilot --model claude-sonnet-5.5` for the Sonnet commands and every runbook. In
-Claude Code and VS Code the commands pick their model themselves; start a runbook session on Sonnet
-(`claude --model sonnet`, or Sonnet in VS Code's model picker). Never start a session on Fable. A session
-that starts the Fable planner agent, for E0 or a Fable runbook, runs in Claude Code, on the web or on
-Marcin's PC, since no other tool has Fable.
+In Copilot CLI, start each session on the model its command needs: `copilot --model claude-opus-5.5` for the
+Opus commands below, `copilot --model claude-sonnet-5.5` for the Sonnet commands. In Claude Code and VS Code
+the commands pick their model themselves. A Fable command runs only in Claude Code, on the web or on Marcin's
+PC, since no other tool has Fable, and stops in a session that isn't on Fable: run `/model fable` there first,
+and execute the plan from a session on Sonnet.
 
 | Work | Session | What Marcin runs |
 |---|---|---|
 | E0: the whole design and E1's first plan | Sonnet | "Run E0 as `<path to this file>` says in its Running E0 section." |
 | Execute a plan of a `plan:opus` or `plan:pattern` story | Opus (built-in) | `/orchestrate-plan <worktree name>` |
 | Plan and run `plan:opus` and `plan:pattern` stories to a pull request | Opus (built-in) | `/run-issues #<a> #<b>`, or `/plan-issue #<n>` then `/orchestrate-plan` |
-| Plan and run a `plan:fable` story, including an epic's kickoff story | Sonnet | "Follow docs/runbooks/fable-story.md for #<n>." |
-| Re-plan a step on Fable | Sonnet | "Follow docs/runbooks/fable-replan.md for step <N> in <worktree name>." |
+| Plan a `plan:fable` story, including an epic's kickoff story | Fable (built-in) | `/plan-fable #<n>`, then `/orchestrate-plan <worktree name>` on Sonnet |
+| Re-plan a step on Fable | Fable (built-in) | `/replan-fable <N> <worktree name>`, then `/orchestrate-plan <worktree name>` on Sonnet |
 | File an epic's stories | Opus (built-in) | `/decompose-issue #<epic>` |
 | Review a plan's work | Sonnet (built-in) | `/review-plan-diff <worktree name>` |
 | Open the pull request | Sonnet (built-in) | `/ship-plan` |
@@ -109,15 +88,14 @@ Marcin's PC, since no other tool has Fable.
 
 ## Who does what
 
-- **The coordinator** is a session on Sonnet that follows "Running E0" or a runbook. It does the mechanical
-  work: worktrees, source summaries, context packs, filing issues, commits, executing steps through the
-  `plan-executor` agent, Done-when commands and the ledger. It starts the Fable planner agent for every
-  decision, and never makes a design decision itself.
+- **The coordinator** is a session on Sonnet, such as `/orchestrate-plan` or `/run-issues`. It does the
+  mechanical work: worktrees, source summaries, filing issues, commits, executing steps through the
+  `plan-executor` agent and Done-when commands. It never makes a design decision itself.
 - **The planners** make the design decisions and write the plans, each on its tier, as "Which model runs
   what" says:
-  - **Fable**, through the Fable planner agent, plans E0, the kickoff stories of E2, E3, E4 and E6, every
-    `plan:fable` story, and the re-plans the escalation ladder sends to it. In "Running E0", "the planner"
-    means the Fable planner agent.
+  - **Fable**, through `/plan-fable` and `/replan-fable`, which Marcin starts, plans the kickoff stories of
+    E2, E3, E4 and E6, every `plan:fable` story, and the re-plans the escalation ladder sends to it. E0 ran on
+    Fable through an agent of its own: in "Running E0", "the planner" means that agent.
   - **Opus**, through the built-in `/plan-issue`, `/decompose-issue`, `/orchestrate-plan` and
     `/replan-step`, plans `plan:opus` and `plan:pattern` stories, files stories, and re-plans their steps.
 - **The executor** is the `plan-executor` agent on Sonnet. It carries out one `PLAN.md` step at a time,
@@ -128,23 +106,25 @@ Marcin's PC, since no other tool has Fable.
 
 ## Which model runs what
 
-Marcin's rule: plan on Fable through a Fable subagent; run everything else (plan steps, reviews, ship-plan,
-finish-plan, feedback passes, gates) on Sonnet. Fable's weekly usage is finite, so planning that doesn't need
-Fable is demoted to Opus. The template's built-in commands keep the model they are fixed to, so a few of the
-"everything else" commands run on Opus instead of Sonnet; none of them uses Fable.
+Marcin's rule: plan on Fable with the template's Fable commands; run everything else (plan steps, reviews,
+ship-plan, finish-plan, feedback passes, gates) on Sonnet. Fable's weekly usage is finite, so planning that
+doesn't need Fable is demoted to Opus. The template's built-in commands keep the model they are fixed to, so a
+few of the "everything else" commands run on Opus instead of Sonnet; only `/plan-fable` and `/replan-fable`
+use Fable.
 
-- **Fable, only through the Fable planner agent, never through a `/` command:**
-  - E0: the design, the decision records, the lookups, the roadmap and issue texts, E1's first plan;
+- **Fable, through `/plan-fable` and `/replan-fable`, which Marcin starts:**
+  - E0, which ran on Fable through an agent of its own: the design, the decision records, the lookups, the
+    roadmap and issue texts, E1's first plan;
   - the kickoff stories of E2, E3, E4 and E6, which write each epic's design documents;
-  - planning every `plan:fable` story, and every re-plan of a step in one;
-  - the re-plans the escalation ladder sends to Fable from a `plan:opus` or `plan:pattern` story.
+  - planning every `plan:fable` story;
+  - the re-plans the escalation ladder sends to Fable, on every tier.
 - **Opus, through the built-in commands fixed to it:** `/plan-issue` for `plan:opus` and `plan:pattern`
   stories; `/decompose-issue`; `/orchestrate-plan` and `/replan-step` for those stories' plans;
   `/run-issues`, `/run-issues-all-in` and `/run-epic` within the limits below; `/address-feedback` and
   `/run-feedback`; `/triage-issues`.
 - **Sonnet:** the built-in `/review-plan-diff`, `/ship-plan`, `/finish-plan`, `/continue-plan` and
-  `/execute-step`; the `plan-executor` agent, which executes every step under every coordinator; and every
-  coordinator session that follows "Running E0" or a runbook.
+  `/execute-step`; the `plan-executor` agent, which executes every step under every coordinator; the subagents
+  a Fable run hands its reading to; and every coordinator session.
 - **A model that isn't available:** the session stops and tells Marcin which model is missing. It never
   falls back to another model, and never plans a `plan:fable` story on Opus or Sonnet to get around a limit.
 
