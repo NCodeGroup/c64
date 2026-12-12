@@ -159,6 +159,20 @@ Address formulas (14-bit VIC address; D7..D0 = c-access data low byte):
 Data interpretation per mode (colour of "1" pixels from c-data bits 8-11 in standard text, etc.) is in sections 3.7.3.1-3.7.3.9; the three invalid modes output black ("the color black").
 "The sequencer outputs the graphics data ... as long as the vertical border flip-flop is reset"; there is a "delay of 12 pixels" between g-access and display (3.6.1).
 
+## 3.7.3 Graphics data sequencer, and the modes of 3.7.3.1, 3.7.3.3 and 3.7.3.9
+
+Read 2026-12-12 from the URL under Source: 2,729 lines, SHA-256 `ed558b2480638b153d0ead4726b8b675e4a0b945f2ab4d37c17a3d892cf00828`. Line numbers are that file's.
+
+- The delay between a g-access and its pixels (3.6.3, lines 909 and 910): "the read graphics data is not immediately displayed on the screen (there is in fact a delay of 12 pixels)". The article names no reference point for the 12 pixels beyond that sentence (UNCONFIRMED which edge of the access they count from).
+- The modes (3.7.3, lines 1255 to 1259): the mode is "selected by the bits ECM (Extended Color Mode), BMM (Bit Map Mode) and MCM (Multi Color Mode) in the registers $d011 and $d016. Of the eight possible bit combinations, three are "invalid" and generate the same output: the color black. The idle state is a bit special in that no c-accesses occur in it and the sequencer uses "0" bits for the video matrix data."
+- Where the sequencer outputs (lines 1261 to 1265): "The sequencer outputs the graphics data in every raster line in the area of the display column as long as the vertical border flip-flop is reset (see section 3.9.). Outside of the display column and if the flip-flop is set, the last current background color is displayed (this area is normally covered by the border)."
+- The shift register and XSCROLL (lines 1265 to 1272): "The heart of the sequencer is an 8-bit shift register that is shifted by 1 bit for every pixel, and reloaded with new graphics data after each g-access. With XSCROLL from register $d016 the reloading can be delayed by 0-7 pixels, thus shifting the display up to 7 pixels to the right. If XSCROLL is increased in the middle of a line, the sequencer produces additional background color pixels. If it is decreased, the display of the next set of 8 pixels starts early, aborting the currently displayed character."
+- Standard text mode, ECM/BMM/MCM=0/0/0 (3.7.3.1, lines 1301 to 1304): "each bit in the character generator directly corresponds to one pixel on the screen. The foreground color is given by the color nybble from the video matrix for each character, the background color is set globally with register $d021." The c-access data table gives bits 8 to 11 as "Color of "1" pixels" and bits 7 to 0 as the character pointer D7 to D0.
+- Standard bitmap mode, ECM/BMM/MCM=0/1/0 (3.7.3.3, lines 1408 to 1426): "the VIC forms an 8×8 pixel block on the screen from 8 successive bytes of the bitmap", and "each bit in the bitmap directly corresponds to one pixel on the screen. Foreground and background color can be arbitrarily set for each 8×8 pixel block." The c-access data table gives bits 8 to 11 as unused, bits 7 to 4 as "Color of "1" pixels" and bits 3 to 0 as "Color of "0" pixels".
+- Idle state (3.7.3.9, lines 1739 to 1742): "In idle state, the VIC reads the graphics data from address $3fff ($39ff if the ECM bit is set) and displays it in the selected graphics mode, but with the video matrix data, normally read in the c-accesses, being all "0" bits. So the byte at address $3fff/$39ff is output repeatedly." With all 12 bits of the c-data 0, a "1" pixel of standard text mode is colour 0, black, and both colours of standard bitmap mode are black.
+
+Not read: the multicolour and extended colour modes (3.7.3.2, 3.7.3.4 and 3.7.3.5) and the invalid modes (3.7.3.6 to 3.7.3.8), which their stories read.
+
 ## 3.8 Sprites (rules, verbatim essentials; cycle numbers valid for 6569)
 
 Sprite pointer: p-access address `VM13..VM10 1 1 1 1 1 1 1 [sprite number 3 bits]` (i.e. video matrix base + $3F8 + n); s-access address `MP7..MP0 MC5..MC0`.

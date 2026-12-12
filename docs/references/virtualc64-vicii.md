@@ -20,6 +20,9 @@
 - The loop that calls these functions, and how the CPU reads the lines they drive, are in
   [virtualc64-c64-loop.md](virtualc64-c64-loop.md) and [virtualc64-c64-interrupts.md](virtualc64-c64-interrupts.md); this
   summary reads the same files at the same pin and adds the cycle functions those two did not read.
+- `VICIIDraw.cpp`, 378 lines, SHA-256 `75e81f3cf17b9d64783b922711ecaae68900c5ec6dd4d80a58727eb4aadd00d1`, was read
+  2026-12-12 from the same address at the same pin, with the calls into it of `VICIICycles.cpp`, `VICII.h`, `VICII.cpp`
+  and `VICIIMemory.cpp`, for the section on the drawing functions below.
 
 ## Licence and headers
 
@@ -161,14 +164,59 @@ checkForRasterIrq();` all immediately, in the CPU's cycle.
   frame. So after power-on the counter holds 312 on the 6569, until `cycle2` of the first line sets it to 0.
 - Where `c64.rasterCycle` and `c64.scanline` start is the `C64` class's, not read here.
 
+## The drawing functions, `VICIIDraw.cpp`
+
+- **When a cycle draws.** A cycle function runs its first-phase parts in the order "Phi1.1 Frame logic", "Phi1.2 Draw",
+  "Phi1.3 Fetch". The draw part is the macro `DRAW`, `drawCanvas(); drawBorder();` unless the line is a vertical
+  blanking line, in the functions of cycles 14 to 60 (`VICIICycles.cpp` lines 383 to 706); the other cycles draw no
+  canvas. On the 6569 a vertical blanking line is one below 16 or from 300 on (`VICII.cpp` lines 259 to 273).
+- **Which pixels a cycle draws.** Eight, at the X coordinates `8 * (n - 15)` to `8 * (n - 15) + 7` for the function of
+  cycle `n`: the function of cycle 17 compares the left border at X 24 and that of cycle 18 at X 31, and `sr.canLoad =
+  true` in the function of cycle 18 (line 486) lets the first character load at X 24, the left edge of the 40-column
+  window. The lookup gives the X coordinate at the start of cycle 16 as `$014`, so a cycle function draws the pixels 12
+  behind the X coordinate its cycle starts at. The comments that name a "SpriteX" in those functions are 8 pixels off
+  that reading; the comparisons' arguments are what this summary follows.
+- **The g-access's result.** `gAccessResult` is a `TimeDelayed<u32,2>` (`VICII.h` line 715). `gAccess` writes it in
+  display state with the byte read, the colour nibble `colorLine[vmli]` and the character `videoMatrix[vmli]` packed
+  into one word (`VICIICycles.cpp` line 983), and in idle state with the byte alone (line 1006). The draw part runs
+  before the fetch part, so the function of cycle `n` loads what the g-access of cycle `n - 2` read.
+- **The load.** `loadShiftRegister` (`VICIIDraw.cpp` lines 364 to 376) copies the delayed result into the shift register
+  and the latched character and colour at the pixel whose number, 0 to 7, equals `reg.delayed.xscroll`, and only when
+  `!flipflops.delayed.vertical && sr.canLoad`. `sr.canLoad` is set in the function of cycle 18 (`VICIICycles.cpp` line
+  486) and cleared after the draw of cycle 57 (line 582), so 40 characters load, in cycles 18 to 57.
+- **The register pipeline.** `poke` sets `delay |= VICUpdateRegisters` for every register but `$D012` to `$D014`,
+  `$D018` to `$D01A`, `$D01E` and `$D01F` (`VICIIMemory.cpp` line 615), and `processDelayedActions` (`VICII.cpp` lines
+  745 to 784) then copies `reg.delayed = reg.current` at the end of the cycle function after the write. That function's
+  draw part therefore has the value before the write in `reg.delayed` and the value written in `reg.current`.
+- **The eight pixels after a write,** `drawCanvasSlowPath` (lines 199 to 273), on the 656x: pixel 0 is drawn with the
+  delayed colour registers and pixels 1 to 7 with the current ones; from pixel 4 the mode bits of `$D011` are
+  `reg.delayed.ctrl1 | reg.current.ctrl1` and those of `$D016` are the current ones; from pixel 6 the mode bits of
+  `$D011` are the current ones; the multicolour flip-flop is reset at pixel 7 on a rising MCM. XSCROLL is
+  `reg.delayed.xscroll` for all eight.
+- **The border,** `drawBorder` (lines 19 to 30): where `flipflops.delayed.main` is set, pixel 0 is the delayed border
+  colour and pixels 1 to 7 the current one.
+- **The colours** of the two standard modes in `drawCanvasPixel`: in standard text a set bit is the latched colour
+  nibble and a clear bit background colour 0; in standard bitmap a set bit is the high nibble of the latched character
+  and a clear bit its low nibble.
+- **BMM in the g-access's address,** `gAccessAddr65x` (`VICIICycles.cpp` lines 1024 to 1047): the address is
+  `gAccessAddr(oldBmm | newBmm, newEcm)`, with the delayed and the current `$D011`; and when BMM differs between the
+  two, the new address is in the character ROM and the old one is not, it is `(newAddr & 0x3F00) | (oldAddr & 0x00FF)`,
+  which a comment says was seen in VICE and names `VICII/split-tests/modesplit`. `isCharRomAddr` is `VICIIMemory.cpp`
+  lines 684 to 688.
+- **The expansion flip-flop.** `toggleExpansionFlipflop() { expansionFF ^= reg.current.sprExpandY; }` (`VICII.h` line
+  1446) is called in the function of cycle 56 in its part "Phi2.2" (`VICIICycles.cpp` line 563), which runs before the
+  CPU's access of that cycle, so a write to `$D017` in cycle 56 is not seen by it.
+
+Not read: `drawCanvasFastPath`, the multicolour and extended colour branches of `drawCanvasPixel`, and the sprites'
+drawing, which their stories read.
+
 ## What this summary did not read
 
-- The cycle functions' bodies for the sprite cycles 59 to 65 and `VICIISprites.cpp`'s bodies (E3's), the drawing functions,
-  `Memory.cpp`'s use of `dataBusPhi1` for an open-bus read, and `TimeDelayed.h`'s `delayed()` for a depth of 3 (the depth-1
-  case is in [virtualc64-c64-interrupts.md](virtualc64-c64-interrupts.md)).
+- The cycle functions' bodies for the sprite cycles 59 to 65 and `VICIISprites.cpp`'s bodies (E3's), `Memory.cpp`'s use
+  of `dataBusPhi1` for an open-bus read, and `TimeDelayed.h`'s `delayed()` for a depth of 3 (the depth-1 case is in
+  [virtualc64-c64-interrupts.md](virtualc64-c64-interrupts.md)).
 - Whether `VICII::cycle1` runs at the first or the last cycle of a line relative to the C64's `rasterCycle` counter beyond
   the loop of [virtualc64-c64-loop.md](virtualc64-c64-loop.md): `endScanline()` sets `rasterCycle = 1`, and `cycle1` is the
   function at index 1.
-- The drawing functions: whether the pixels a cycle function draws ("Phi1.2 Draw") are that cycle's or the cycle before's.
 
 [#6]: https://github.com/NCodeGroup/c64/issues/6
