@@ -20,7 +20,17 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildJobs, FETCH_TIMEOUT_MS, fetchArgs, gitEnv } from './commands.mjs';
@@ -71,6 +81,16 @@ function validate(lock) {
   if (typeof lock.sha256 !== 'string' || !HASH.test(lock.sha256))
     return 'sha256 is not 64 lowercase hexadecimal digits';
   return '';
+}
+
+// Whether a file opens for reading: it is opened and closed again, so that no check of its metadata comes first.
+function opensAsFile(path) {
+  try {
+    closeSync(openSync(path, 'r'));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function listFiles(folder) {
@@ -175,14 +195,14 @@ function main(args) {
   const runner = runnerPath(cache);
   const current = fingerprint(lockPath, patchesDir, srcDir);
 
-  if (build && !force && existsSync(runner) && existsSync(stampPath)) {
+  if (build && !force && opensAsFile(runner)) {
     try {
       if (JSON.parse(readFileSync(stampPath, 'utf8')).fingerprint === current) {
         say('up to date');
         return 0;
       }
     } catch {
-      // an unreadable stamp: build again
+      // a missing or unreadable stamp: build again
     }
   }
 
@@ -319,7 +339,7 @@ function main(args) {
     say(`cmake build failed with exit ${built.status}`);
     return 1;
   }
-  if (!existsSync(runner)) {
+  if (!opensAsFile(runner)) {
     say(`the build did not produce ${runner}`);
     return 1;
   }

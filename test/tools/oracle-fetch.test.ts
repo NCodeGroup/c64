@@ -117,6 +117,22 @@ function noPath(): NodeJS.ProcessEnv {
 let goodLock = '';
 let sha = '';
 
+// A cache folder named `name` with the runner fetch.mjs builds, unless `runner` is false, and the stamp that matches
+// goodLock, unless `stamp` is false.
+function stampedCache(name: string, { runner = true, stamp = true } = {}): string {
+  const folder = join(dir, name);
+  mkdirSync(join(folder, 'build', 'bin'), { recursive: true });
+  if (runner) writeFileSync(join(folder, 'build', 'bin', process.platform === 'win32' ? 'oracle.exe' : 'oracle'), '');
+  if (stamp) {
+    // fetch.mjs's fingerprint: the lock, then each patch's name, a NUL and its bytes; the lock's folder has no src/.
+    const hash = createHash('sha256').update(readFileSync(goodLock));
+    hash.update('0001-test.patch\0');
+    hash.update(readFileSync(join(lockDir, 'patches', '0001-test.patch')));
+    writeFileSync(join(folder, 'stamp.json'), JSON.stringify({ fingerprint: hash.digest('hex'), commit }));
+  }
+  return folder;
+}
+
 beforeAll(() => {
   mkdirSync(join(upstream, 'VCCore'), { recursive: true });
   for (const [name, text] of Object.entries(FILES)) writeFileSync(join(upstream, name), text);
@@ -284,14 +300,7 @@ describe('tools/oracle/fetch.mjs', { timeout: GIT_TIMEOUT }, () => {
   });
 
   it('exits 0 without starting git when the stamp matches a built runner', () => {
-    const stamped = join(dir, 'stamped-cache');
-    mkdirSync(join(stamped, 'build', 'bin'), { recursive: true });
-    writeFileSync(join(stamped, 'build', 'bin', process.platform === 'win32' ? 'oracle.exe' : 'oracle'), '');
-    // fetch.mjs's fingerprint: the lock, then each patch's name, a NUL and its bytes; the lock's folder has no src/.
-    const hash = createHash('sha256').update(readFileSync(goodLock));
-    hash.update('0001-test.patch\0');
-    hash.update(readFileSync(join(lockDir, 'patches', '0001-test.patch')));
-    writeFileSync(join(stamped, 'stamp.json'), JSON.stringify({ fingerprint: hash.digest('hex'), commit }));
+    const stamped = stampedCache('stamped-cache');
     const result = spawnSync(process.execPath, [SCRIPT, '--lock', goodLock, '--cache', stamped], {
       encoding: 'utf8',
       env: noPath(),
@@ -299,5 +308,39 @@ describe('tools/oracle/fetch.mjs', { timeout: GIT_TIMEOUT }, () => {
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toBe('');
     expect(result.stderr).toContain('oracle: up to date');
+  });
+
+  it('goes on to build when the stamp matches but the runner is missing', () => {
+    const own = stampedCache('stamp-only-cache', { runner: false });
+    const result = spawnSync(process.execPath, [SCRIPT, '--lock', goodLock, '--cache', own], {
+      encoding: 'utf8',
+      env: noPath(),
+    });
+    expect(result.status, result.stderr).toBe(3);
+  });
+
+  it('goes on to build when the runner has no stamp', () => {
+    const own = stampedCache('runner-only-cache', { stamp: false });
+    const result = spawnSync(process.execPath, [SCRIPT, '--lock', goodLock, '--cache', own], {
+      encoding: 'utf8',
+      env: noPath(),
+    });
+    expect(result.status, result.stderr).toBe(3);
+  });
+
+  it('exits 1 and names the runner when the build does not produce it', () => {
+    const lock = writeLock(join(dir, 'no-runner-lock'), JSON.parse(readFileSync(goodLock, 'utf8')));
+    mkdirSync(join(dir, 'no-runner-lock', 'src'));
+    writeFileSync(
+      join(dir, 'no-runner-lock', 'src', 'CMakeLists.txt'),
+      'cmake_minimum_required(VERSION 3.20)\nproject(no_runner NONE)\nadd_custom_target(oracle)\n',
+    );
+    const result = spawnSync(
+      process.execPath,
+      [SCRIPT, '--lock', lock, '--cache', join(dir, 'no-runner-cache'), '--remote', upstream],
+      { encoding: 'utf8' },
+    );
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).toContain('the build did not produce');
   });
 });
