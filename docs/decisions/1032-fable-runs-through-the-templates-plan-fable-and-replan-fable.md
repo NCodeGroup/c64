@@ -7,16 +7,16 @@
 
 ## Context
 
-[ADR-1016](1016-fable-plans-the-timing-critical-stories-through-the-fable-planner-agent.md) has Fable plan each
-`plan:fable` story and the re-plans the escalation ladder sends to it, through a `fable-planner` agent that a Sonnet
-session starts while it follows a runbook in `docs/runbooks/`, and it rejects a `/` command on Fable because no template
-command runs on it. The template ships two Claude Code commands that run on Fable
+[ADR-1016](1016-fable-plans-the-timing-critical-stories-through-the-fable-planner-agent.md) sets the planning tiers, the
+Fable allowance and the ledger, and has Fable plan each `plan:fable` story and the re-plans the escalation ladder sends
+to it. The template ships two Claude Code commands that run on Fable
 ([ADR-0908](project-template/0908-a-person-starts-plan-fable-and-replan-fable-to-plan-on-fable.md)): `/plan-fable` plans
 any work, an issue included, and writes the usual `PLAN.md`, and `/replan-fable` re-plans one step that two re-plans on
 Opus left failing, or that needs a design Opus can't settle. A person starts each. Each stops when its session isn't on
 Fable, hands the reading that only gathers facts to Sonnet subagents, which write `PLAN-CONTEXT.md`, and leaves
-executing, reviewing and landing to the commands that run on Sonnet. The agent and the runbooks do the same work by
-hand, with their own copy of the plan format and the re-plan rules, which the template's commands keep current.
+executing, reviewing and landing to the commands that run on Sonnet. The template keeps the plan format and the re-plan
+rules these commands follow current with each of its releases, so a project that plans through them keeps no copy of
+those rules.
 
 ## Decision
 
