@@ -7,6 +7,8 @@
 // the others: vice-cia.test.ts started 29 to 38 s after the test step in each part of run 48930105459 on 2026-12-12
 // (https://github.com/NCodeGroup/c64/actions/runs/48930105459). vitest.config.ts names RomFilesFirst as its sequencer.
 
+import { BaseSequencer, type TestSpecification } from 'vitest/node';
+
 /**
  * The seconds the tests of each file of the suites took in the slowest part of CI's ROM tests on 2026-12-12, part 2/3
  * of run 48930105459 (https://github.com/NCodeGroup/c64/actions/runs/48930105459/job/150490005421): the sum of the
@@ -39,4 +41,11 @@ export function romFilesFirst<T>(files: readonly T[], path: (file: T) => string)
     })
     .sort((a, b) => b.time - a.time || a.index - b.index)
     .map(({ file }) => file);
+}
+
+/** Vitest's own order, by its cache of earlier runs or else by size, with the suites' files moved first. */
+export class RomFilesFirst extends BaseSequencer {
+  override async sort(files: TestSpecification[]): Promise<TestSpecification[]> {
+    return romFilesFirst(await super.sort(files), (file) => file.moduleId);
+  }
 }

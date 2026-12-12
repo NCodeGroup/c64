@@ -6,7 +6,9 @@
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ROM_FILE_SECONDS, romFilesFirst } from './rom-sequencer.ts';
+import type { TestSpecification, Vitest } from 'vitest/node';
+import config from '../vitest.config.ts';
+import { ROM_FILE_SECONDS, RomFilesFirst, romFilesFirst } from './rom-sequencer.ts';
 
 const LONGEST_FIRST = [
   'test/vice/vice-cia.test.ts',
@@ -60,5 +62,34 @@ describe('romFilesFirst', () => {
       'C:\\repo\\test\\vice\\vice-cia.test.ts',
       'C:/repo/test/vice/old-vice-cia.test.ts',
     ]);
+  });
+});
+
+describe('RomFilesFirst', () => {
+  it("moves the suites' files ahead of vitest's own order, which starts the longest cached file first", async () => {
+    const durations: Record<string, number> = {
+      '/repo/test/cpu/harte.test.ts': 9_000,
+      '/repo/test/vice/vice-cpu.test.ts': 40,
+      '/repo/test/core/boot.test.ts': 3_000,
+      '/repo/test/vice/vice-cia.test.ts': 20,
+    };
+    const project = { name: '', config: { sequence: { groupOrder: 0 }, isolate: true } };
+    const files = Object.keys(durations).map((moduleId) => ({ moduleId, project }) as unknown as TestSpecification);
+    const cache = {
+      getTestSpecificationResult: (file: TestSpecification) => ({ failed: false, duration: durations[file.moduleId] }),
+    };
+    const sorted = await new RomFilesFirst({ cache } as unknown as Vitest).sort(files);
+    expect(sorted.map((file) => file.moduleId)).toEqual([
+      '/repo/test/vice/vice-cia.test.ts',
+      '/repo/test/vice/vice-cpu.test.ts',
+      '/repo/test/cpu/harte.test.ts',
+      '/repo/test/core/boot.test.ts',
+    ]);
+  });
+});
+
+describe('vitest.config.ts', () => {
+  it('sorts the test files with RomFilesFirst', () => {
+    expect(config.test?.sequence?.sequencer).toBe(RomFilesFirst);
   });
 });
