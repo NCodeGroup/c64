@@ -45,8 +45,9 @@ commands do: the checks, the worktree, the context pack, the plan, the snapshot 
 
 ## Consequences
 
-- `AGENTS.md` names the two commands where its rules name Fable, and lists no override of ADR-0097, since ADR-0908
-  amends that record itself.
+- `AGENTS.md` names the two commands where its rules name Fable, and lists no override of ADR-0097: ADR-0908 amends
+  that record itself and holds the commands, so ADR-1016's line `Supersedes: project-template ADR-0097, in part` has no
+  part of ADR-0097 left to override.
 - `/run-issues`, `/run-issues-all-in` and `/run-epic` plan on Opus and take no `plan:fable` story, as ADR-1016's
   consequences say; ADR-0908 has none of them hand a stage to Fable.
 - A session that doesn't run on Fable, such as a Copilot session or a cloud session, plans no `plan:fable` story:
