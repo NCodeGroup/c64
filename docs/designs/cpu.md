@@ -498,8 +498,9 @@ holds NMI and the last in the cycle the NMI sequence that the poll has found wou
 its line, and `reset()` drops that NMI.
 
 That RDY holds these steps follows from the rule for reads, and perfect6502 shows the 6502's netlist doing so: with
-RDY first low in each of cycles 0 to 7 after the reset line rises, that cycle's read repeats while RDY stays low,
-nothing is written, the stack pointer steps down three times in all, and the sequence goes on where it stopped
+RDY first low in each of cycles 0 to 7 after the reset line rises (numbered as the run numbers them, with the read of
+`$FFFC` in cycle 6, not as the trace does), that cycle's read repeats while RDY stays low, nothing is written, the
+stack pointer steps down three times in all, and the sequence goes on where it stopped
 ([visual6502.md](../references/visual6502.md#a-perfect6502-run-with-rdy-low-during-reset), [Q15](#open-questions)).
 
 ### 7. RDY and BA
