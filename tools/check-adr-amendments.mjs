@@ -32,6 +32,7 @@ const ROW = /^\| \[(\d{4})\]\([^)]*\) \| (.*) \| ([^|]*) \|$/;
 const NUMBER = /\b\d{4}\b/g;
 const EXIT_MISMATCH = 1;
 const EXIT_USAGE = 2;
+const PREFIX = 'check-adr-amendments:';
 
 /** The four-digit numbers from FIRST_RECORD in a text, as a set: a lower one names a template record. */
 function numbers(text) {
@@ -136,7 +137,7 @@ function check(records, rows) {
 
 function main(args) {
   if (args.length > 1 || args[0]?.startsWith('-')) {
-    console.error('check-adr-amendments: usage: node tools/check-adr-amendments.mjs [<folder>]');
+    console.error(`${PREFIX} usage: node tools/check-adr-amendments.mjs [<folder>]`);
     return EXIT_USAGE;
   }
   const folder = resolve(ROOT, args[0] ?? DEFAULT_FOLDER);
@@ -146,19 +147,19 @@ function main(args) {
     records = readRecords(folder);
     rows = readIndex(folder);
   } catch (error) {
-    console.error(`check-adr-amendments: ${error.message}`);
+    console.error(`${PREFIX} ${error.message}`);
     return EXIT_MISMATCH;
   }
   if (records.size === 0) {
-    console.error(`check-adr-amendments: ${folder} holds no record numbered from ${FIRST_RECORD}`);
+    console.error(`${PREFIX} ${folder} holds no record numbered from ${FIRST_RECORD}`);
     return EXIT_MISMATCH;
   }
   const messages = check(records, rows);
-  for (const message of messages) console.error(`check-adr-amendments: ${message}`);
+  for (const message of messages) console.error(`${PREFIX} ${message}`);
   if (messages.length > 0) return EXIT_MISMATCH;
   let count = 0;
   for (const record of records.values()) count += record.amends.size;
-  console.log(`check-adr-amendments: ${count} amendments among ${records.size} records agree`);
+  console.log(`${PREFIX} ${count} amendments among ${records.size} records agree`);
   return 0;
 }
 
