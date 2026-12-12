@@ -6,15 +6,16 @@
 // expects to time out no byte, and one with a Bug must not write $00; a program that needs what the machine lacks is
 // listed as skipped and never runs (docs/references/vice-testprogs.md, "The CPU, CIA and interrupt programs"). The
 // programs come from the set vice-testprogs of test/data.lock.json, which tools/fetch-test-data.mjs fetches. Where
-// ROMS_SHARD names a part, as in CI's ROM tests, a folder's tests that run take turns between the parts, and each part
-// skips the others' (test/roms.ts).
+// ROMS_SHARD names a part, as in CI's ROM tests, a folder's tests that run are split between the parts by the seconds
+// test/rom-seconds.ts expects each to take, and each part skips the others' (test/roms.ts).
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, type TestContext } from 'vitest';
 import type { RomSet } from '../../packages/core/src/index.ts';
 import { REQUIRE_TEST_DATA, TEST_DATA } from '../cpu/harte-runner.ts';
-import { inRomShard, NEEDS_ROMS, OTHER_SHARD, requireRoms } from '../roms.ts';
+import { viceRomKey } from '../rom-seconds.ts';
+import { assignRomShards, NEEDS_ROMS, OTHER_SHARD, ROMS_SHARD, requireRoms } from '../roms.ts';
 import { VICE_PROGRAMS, type ViceNeed, type ViceProgram } from './programs.ts';
 import { runVice, type ViceRun } from './runner.ts';
 
@@ -63,14 +64,21 @@ function report(program: ViceProgram, result: ViceRun): string {
 /** Registers the tests of the programs in `folder`. */
 export function describeVice(folder: 'CPU' | 'CIA' | 'interrupts'): void {
   describe(`VICE's ${folder} programs`, () => {
+    const programs = VICE_PROGRAMS.filter((p) => p.path.startsWith(`${folder}/`));
+    const parts = assignRomShards(
+      programs
+        .filter((p) => !(typeof p.expect === 'object' && 'needs' in p.expect))
+        .map((p) => viceRomKey(p.path, p.cia)),
+      ROMS_SHARD.count,
+    );
     let position = 0;
-    for (const program of VICE_PROGRAMS.filter((p) => p.path.startsWith(`${folder}/`))) {
+    for (const program of programs) {
       const expected = program.expect;
       const name = `${program.path} on the ${program.cia} CIA`;
       const timeout = Math.max(MIN_TIMEOUT, Math.ceil(program.limit / CYCLES_PER_MS));
       if (typeof expected === 'object' && 'needs' in expected) {
         it.skip(`${name} needs ${NEEDED[expected.needs]}`, () => {});
-      } else if (!inRomShard(position++)) {
+      } else if (parts[position++] !== ROMS_SHARD.index) {
         it.skip(`${name} ${OTHER_SHARD}`, () => {});
       } else if (typeof expected === 'object') {
         it(`${name} fails as #${expected.bug} records ${NEEDS_ROMS}`, { timeout }, (context) => {
