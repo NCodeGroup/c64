@@ -16,6 +16,7 @@ import {
   REG_TA_HI,
   REG_TA_LO,
   SR_BITS,
+  SR_LAST_BIT,
 } from '../../packages/core/src/cia/cia.ts';
 import { IRQ_CIA1 } from '../../packages/core/src/clock/lines.ts';
 import { type CiaRig, createCia, record, step } from './helpers.ts';
@@ -28,6 +29,10 @@ const BYTE = 0xa5;
 const NEXT_BYTE = 0x5a;
 const CUT = 23; // a cycle in the middle of the byte, with 10 half-bits left
 const BACK = 29; // six cycles after CUT
+const FLAG_DELAY = 3; // the cycles from a write of the CRA that turns the serial port to the serial port's flag
+const BEFORE_FALL = CUT + 1; // the cycle before CNT falls, with CNT high in the two cycles before it
+const LAST_FALL = 48; // the cycle before CNT falls for the last bit, with SR_LAST_BIT half-bits left
+const BACK_AFTER_LAST = LAST_FALL + 6; // six cycles after LAST_FALL
 
 /** Cycle 0 writes timer A's latch and the ICR's mask, cycle 1 the CRA and cycle 2 the byte to the SDR. */
 function startSerial(rig: CiaRig, latch: number, cra: number): void {
@@ -134,7 +139,7 @@ describe('the CIA serial register', () => {
       [CUT, IN],
       [BACK, OUT],
     ]);
-    expect(serialCycles(rig, 40, cras)).toEqual([CUT + 3, BACK + 3]);
+    expect(serialCycles(rig, 40, cras)).toEqual([CUT + FLAG_DELAY, BACK + FLAG_DELAY]);
     expect(rig.cia.sdrForceFinish).toBe(0);
   });
 
@@ -145,7 +150,35 @@ describe('the CIA serial register', () => {
       [CUT + 2, IN],
       [BACK + 2, OUT],
     ]);
-    expect(serialCycles(rig, 40, cras)).toEqual([CUT + 5]);
+    expect(serialCycles(rig, 40, cras)).toEqual([CUT + 2 + FLAG_DELAY]);
+  });
+
+  it('raises it again after the switch back, when the switch to input comes in the cycle before CNT falls', () => {
+    const rig = createCia();
+    startSerial(rig, LATCH, OUT);
+    const cras = new Map([
+      [BEFORE_FALL, IN],
+      [BACK + 1, OUT],
+    ]);
+    expect(serialCycles(rig, 40, cras), 'CNT would turn in the next cycle, so the byte must finish').toEqual([
+      BEFORE_FALL + FLAG_DELAY,
+      BACK + 1 + FLAG_DELAY,
+    ]);
+    expect(rig.cia.sdrForceFinish).toBe(0);
+  });
+
+  it('raises it once when the switch to input comes in the cycle before CNT falls for the last bit', () => {
+    const rig = createCia();
+    startSerial(rig, LATCH, OUT);
+    record(rig, LAST_FALL - rig.clock.cycle, () => 0);
+    expect(rig.cia.srBits).toBe(SR_LAST_BIT);
+    const cras = new Map([
+      [LAST_FALL, IN],
+      [BACK_AFTER_LAST, OUT],
+    ]);
+    expect(serialCycles(rig, 20, cras), 'the last bit needs no finish after the switch back').toEqual([
+      LAST_FALL + FLAG_DELAY,
+    ]);
   });
 
   it('shifts no further when timer A underflows in every cycle, too close to turn CNT', () => {
