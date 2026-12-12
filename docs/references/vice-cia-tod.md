@@ -113,7 +113,7 @@ The first `sync` on this project's machine with Commodore's ROMs (`kernal.bin` 9
 
 The cycles in which the programs set the 50 Hz input and start the clock before their first pass, on the same machine and ROMs, measured on 2026-12-12 at commit `5107791` by running the machine one cycle at a time: the cycle of the bus access of each program's first write of `$DD0E`, which writes `$80`, and of the write of `$DD08` after it with which hzsync2 to hzsync5 start the clock, each counted from power-on as `r` is. `MEASURED_CRA` and `MEASURED_START` in `test/cia/hzsync.ts` hold them. `test/vice/hzsync-first-sync.test.ts` is their source: it measures both again on Commodore's ROMs in CI's ROM tests and fails where one differs, as after a change to the boot's length.
 
-| Program | First write of `$DD0E` | Write of `$DD08` that starts the clock | `r` of the first pass less that write | In frames of 19,656 cycles |
+| Program | First write of `$DD0E` | Write of `$DD08` that starts the clock | `r` of the first pass minus that write | In frames of 19,656 cycles |
 | --- | --- | --- | --- | --- |
 | hzsync0 | 2,247,949 | in its first pass, r+20 | | |
 | hzsync1 | 2,250,850 | in its first pass, r+8 | | |
