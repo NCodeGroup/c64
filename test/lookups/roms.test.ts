@@ -3,7 +3,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,6 +74,8 @@ const ASSETS_LOCK = JSON.parse(readFileSync(join(ROOT, 'packages', 'web', 'asset
   assets: { sha256: string }[];
 };
 const ASSET_SHA256S = new Set(ASSETS_LOCK.assets.map((asset) => asset.sha256));
+/** Room for git ls-files and a stat of every tracked file while a full run loads the machine. */
+const SCAN_TIMEOUT = 30_000;
 
 /**
  * The paths among `paths`, relative to `root`, that hold a ROM image: a file named as one of ROM_FILES or ending in
@@ -89,13 +91,10 @@ function romImages(root: string, paths: readonly string[], read = (full: string)
       found.push(path);
       continue;
     }
-    let bytes: Uint8Array;
-    try {
-      bytes = read(full);
-    } catch {
-      continue; // deleted in the working tree, or a directory such as a submodule
-    }
-    if (!IMAGE_SIZES.has(bytes.length)) continue;
+    // A path the working tree has deleted, a directory such as a submodule, or a file of another size holds no image.
+    const stats = statSync(full, { throwIfNoEntry: false });
+    if (stats === undefined || !stats.isFile() || !IMAGE_SIZES.has(stats.size)) continue;
+    const bytes = read(full);
     const { sha1 } = identifyRom(bytes) as { sha1: string };
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     if (DUMP_SHA1S.has(sha1) || ASSET_SHA256S.has(sha256)) found.push(path);
@@ -138,7 +137,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('romImages', () => {
 });
 
 describe('the repository', () => {
-  it('tracks no ROM image', () => {
+  it('tracks no ROM image', { timeout: SCAN_TIMEOUT }, () => {
     const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' }).split('\0');
     expect(romImages(ROOT, tracked)).toEqual([]);
   });
