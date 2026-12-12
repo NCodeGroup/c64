@@ -22,6 +22,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const SCRIPT = fileURLToPath(new URL('../../tools/oracle/fetch.mjs', import.meta.url));
 
+/**
+ * Room for fetch.mjs to start git against a patched checkout while a full run loads the machine. On 2026-12-12 the
+ * CI workflow's build-and-test job took 5,446 ms and 11,212 ms for the two tests that use it, past vitest's 5,000 ms
+ * default (https://github.com/NCodeGroup/c64/actions/runs/48920668787).
+ */
+const GIT_TIMEOUT = 30_000;
+
 const dir = mkdtempSync(join(tmpdir(), 'c64-oracle-'));
 const upstream = join(dir, 'upstream');
 const lockDir = join(dir, 'lock');
@@ -162,7 +169,7 @@ describe('tools/oracle/fetch.mjs', () => {
     expect(text).toBe('flags -Wall\n');
   });
 
-  it('resets and applies the patches again after a patch file changes', () => {
+  it('resets and applies the patches again after a patch file changes', { timeout: GIT_TIMEOUT }, () => {
     const own = join(dir, 'changed-cache');
     const patched = join(own, 'vc64', 'VCCore', 'CMakeLists.txt');
     expect(runIn(own, goodLock).status).toBe(0);
@@ -240,7 +247,7 @@ describe('tools/oracle/fetch.mjs', () => {
     expect(result.stdout).toBe('');
   });
 
-  it('exits 1 and names the patch when a patch does not apply', () => {
+  it('exits 1 and names the patch when a patch does not apply', { timeout: GIT_TIMEOUT }, () => {
     const lock = writeLock(join(dir, 'stale-lock'), JSON.parse(readFileSync(goodLock, 'utf8')), STALE_PATCH);
     const result = run(lock);
     expect(result.status).toBe(1);
