@@ -23,10 +23,9 @@ describe("the list of VICE's programs", () => {
     const counts: Record<string, number> = {};
     for (const p of VICE_PROGRAMS) counts[written(p)] = (counts[written(p)] ?? 0) + 1;
     expect(counts).toEqual({
-      pass: 252,
+      pass: 255,
       fail: 24,
       timeout: 17,
-      'bug 92': 3,
       'needs ntsc': 5,
       'needs drive': 1,
       'needs sprites': 40,

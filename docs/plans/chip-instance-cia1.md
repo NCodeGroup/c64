@@ -49,7 +49,7 @@ copied before they ran, and a plan that follows them starts its own steps open t
     - A `CIA2` block throws `/'CIA2', expected 'CIA1'/`.
     - `irqLine = IRQ_VIC`, `nmiLine = NMI_RESTORE`; TA 1, 0, ICR 0x81, CRA 0x01; six `cycle()`s: `irqLine` `IRQ_VIC |
       IRQ_CIA1`, `nmiLine` `NMI_RESTORE`; the ICR reads 0x81; one `cycle()`: `IRQ_VIC` and `NMI_RESTORE`.
-    - `clock.cycle = 7`, tenths 0: `due[SLOT_TOD1]` is `7 + TOD_TENTH_60` and the first slot whose due is not `Infinity`.
+    - `clock.cycle = 7`, tenths 0: `due[SLOT_TOD1]` is `TOD_POWER_PHASE` and the first slot whose due is not `Infinity`.
 - Pattern: `packages/core/src/vic/vic.ts`'s header; `test/cia/cia-registers.test.ts`.
 - Done when: `pnpm run build; if (-not $? -or $LASTEXITCODE) { exit 1 }; pnpm exec biome ci --error-on-warnings packages/core/src/cia test/cia; if (-not $? -or $LASTEXITCODE) { exit 1 }; pnpm exec vitest run test/cia/cia1.test.ts; if (-not $? -or $LASTEXITCODE) { exit 1 } else { exit 0 }`
 

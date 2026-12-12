@@ -10,7 +10,7 @@ import {
   REG_TA_HI,
   REG_TA_LO,
   REG_TOD_TENTH,
-  TOD_TENTH_60,
+  TOD_POWER_PHASE,
 } from '../../packages/core/src/cia/cia.ts';
 import { Cia2, type VicBankSelect } from '../../packages/core/src/cia/cia2.ts';
 import { Clock, type EventHandler } from '../../packages/core/src/clock/clock.ts';
@@ -79,7 +79,7 @@ describe('CIA 2', () => {
     const cia = createCia2(clock);
     clock.cycle = 7;
     cia.write(REG_TOD_TENTH, 0);
-    expect(clock.due[SLOT_TOD2]).toBe(7 + TOD_TENTH_60);
+    expect(clock.due[SLOT_TOD2]).toBe(TOD_POWER_PHASE);
     const first = clock.due.findIndex((due) => due !== Number.POSITIVE_INFINITY);
     expect(first).toBe(SLOT_TOD2);
   });

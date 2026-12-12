@@ -334,12 +334,12 @@ CIA/tod/hammerfist0.prg,old,10000000,pass
 CIA/tod/hammerfist1.prg,old,10000000,pass
 CIA/tod/hour-test.prg,old,100000000,pass
 CIA/tod/hzsync0.prg,old,100000000,pass
-CIA/tod/hzsync1.prg,old,100000000,bug 92
+CIA/tod/hzsync1.prg,old,100000000,pass
 CIA/tod/hzsync2.prg,old,100000000,pass
-CIA/tod/hzsync3.prg,old,100000000,bug 92
+CIA/tod/hzsync3.prg,old,100000000,pass
 CIA/tod/hzsync4.prg,old,100000000,pass
 CIA/tod/hzsync5.prg,old,100000000,pass
-CIA/tod/hzsync6.prg,old,100000000,bug 92
+CIA/tod/hzsync6.prg,old,100000000,pass
 CIA/tod/powerup.prg,old,100000000,pass
 CIA/tod/read-latch.prg,old,100000000,pass
 CIA/tod/stability.prg,old,40000000,pass

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
+import { TOD_POWER_PHASE } from '../../packages/core/src/cia/cia.ts';
 import { C64TraceWriter } from '../../packages/core/src/headless/c64-trace-writer.ts';
 import type { Bus, EventHandler, Machine, RomSet } from '../../packages/core/src/index.ts';
 import {
@@ -27,6 +28,8 @@ import {
   SLOT_COUNT,
   SLOT_INJECT,
   SLOT_INPUT_LATCH,
+  SLOT_TOD1,
+  SLOT_TOD2,
   SPECIAL_RESTORE,
   STOP_AUDIO,
   STOP_BREAKPOINT,
@@ -169,13 +172,15 @@ describe('C64Machine', () => {
     expect(() => m.runTraced(-1, new C64TraceWriter({ write: () => {} }))).toThrow(RangeError);
   });
 
-  it('powers on to cycle 0 with nothing scheduled', () => {
+  it("powers on to cycle 0 with nothing scheduled but both CIAs' first pulse of the mains", () => {
     const m = started(new C64Machine());
     m.run(7);
-    m.clock.schedule(2, 50);
+    m.clock.schedule(SLOT_INJECT, 50);
     m.powerOn();
     expect(m.cycle).toBe(0);
-    expect(m.clock.nextDue).toBe(Number.POSITIVE_INFINITY);
+    const due = [...m.clock.due].map((cycle, slot) => (cycle === Number.POSITIVE_INFINITY ? -1 : slot));
+    expect(due.filter((slot) => slot >= 0)).toEqual([SLOT_TOD1, SLOT_TOD2]);
+    expect(m.clock.nextDue).toBe(TOD_POWER_PHASE);
   });
 
   it('keeps the counter, the scheduled events and the VIC-II through a reset, and restarts the CPU', () => {

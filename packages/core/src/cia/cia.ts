@@ -3,8 +3,9 @@
 //
 // The 6526 CIA, as docs/references/virtualc64-cia.md quotes the oracle. Its logic is ported from
 // VCCore/Components/CIA/CIA.cpp, CIARegs.cpp and TOD.cpp of VirtualC64 v6.2, commit
-// 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a. Its serial register's logic is ported from vice/src/core/ciacore.c of
-// VICE, tag r46514, commit f29db75f4810308875cfe4b37351b03ac30c949d, as docs/references/cia-6526.md quotes it.
+// 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a. Its serial register's logic and the time of day's divider are ported from
+// vice/src/core/ciacore.c of VICE, tag r46514, commit f29db75f4810308875cfe4b37351b03ac30c949d, as
+// docs/references/cia-6526.md and docs/references/vice-cia-tod.md quote it.
 //
 // VirtualC64: Copyright (C) Dirk W. Hoffmann. www.dirkwhoffmann.de
 // Those files are dual-licensed, GPL-3.0-or-later OR MPL-2.0, and are used under GPL-3.0-or-later (ADR-1009).
@@ -65,6 +66,7 @@ import {
   CIA_SIZE,
   CIA_SR_BITS,
   CIA_TOD,
+  CIA_TOD_DIV,
   CIA_TOD_FROZEN,
   CIA_TOD_LATE,
   CIA_TOD_MATCHING,
@@ -126,7 +128,8 @@ export const PB6 = 0x40;
 export const PB7 = 0x80;
 export const PB67 = 0xc0;
 
-// The time of day: the bytes of the block's twelve, the PM bit, and the cycles of a tenth on the PAL clock.
+// The time of day: the bytes of the block's twelve, the PM bit, the mains' pulses on the PAL clock and the divider that
+// turns them into tenths (docs/references/vice-cia-tod.md, ADR-1029).
 export const TOD_TENTH = 0; // the time: tenths, seconds, minutes, hours
 export const TOD_SEC = 1;
 export const TOD_MIN = 2;
@@ -135,8 +138,12 @@ export const TOD_LATCH = 4; // the latch, filled by a read of the hours
 export const TOD_ALARM = 8; // the alarm
 export const TOD_PM = 0x80; // the hours' PM bit
 export const TOD_CLOCK = 985249; // PAL::CLOCK_FREQUENCY
-export const TOD_TENTH_50 = Math.floor(TOD_CLOCK / 10); // a tenth on a 50 Hz mains
-export const TOD_TENTH_60 = Math.floor((TOD_CLOCK * 6) / 50); // a tenth on a 60 Hz mains
+export const TOD_MAINS = 50; // the pulses a second on the TOD pin: the PAL machine's mains
+export const TOD_PULSE = Math.round(TOD_CLOCK / TOD_MAINS); // the cycles from one pulse to the next
+export const TOD_POWER_PHASE = 18070; // the cycles from power-on to the first pulse (ADR-1029, decision 2)
+export const TOD_DIV_50 = 4; // the divider's count at which a pulse passes a tenth while CRA's bit 7 is set
+export const TOD_DIV_60 = 5; // the same while CRA's bit 7 is clear
+export const TOD_DIV_MAX = 5; // the divider's last count: a pulse that finds it and passes no tenth sets it to 0
 
 const TOD_HOUR_MASK = 0x9f; // the hours' PM bit and the BCD of 1 to 12
 const TOD_BCD_MASK = 0x7f; // seconds and minutes
@@ -317,7 +324,9 @@ export class Cia {
   cnt = 1;
   int = 1;
   todStopped = 1;
-  /** The cycles a due tick waits for its raster line to end, 1 to the line's length; 0 while none waits. */
+  /** The divider: the pulses counted since it last stood at 0, 0 to TOD_DIV_MAX; VICE's `todtickcounter`. */
+  todDiv = 0;
+  /** The cycles a due pulse waits for its raster line to end, 1 to the line's length; 0 while none waits. */
   todLate = 0;
   /** The time of day: the time, its latch and the alarm, four BCD bytes each; a view on the block. */
   readonly tod: Uint8Array;
@@ -350,8 +359,18 @@ export class Cia {
     this.powerOn();
   }
 
-  /** Writes the reset image of the oracle's `_didReset` and flushes it into the block. */
+  /** Power-on: the mains' first pulse is due TOD_POWER_PHASE cycles from now, and the chip takes its reset image. */
   powerOn(): void {
+    this.todLate = 0;
+    this.clock.schedule(this.todSlot, this.clock.cycle + TOD_POWER_PHASE);
+    this.reset();
+  }
+
+  /**
+   * The reset line reaches the /RES pin: writes the reset image of the oracle's `_didReset` and flushes it into the
+   * block. The mains pulses on: the scheduled pulse and a pulse that waits for its line stay as they are.
+   */
+  reset(): void {
     this.counterA = COUNTER_MAX;
     this.counterB = COUNTER_MAX;
     this.latchA = COUNTER_MAX;
@@ -386,17 +405,11 @@ export class Cia {
     this.tod.fill(0);
     this.tod[TOD_HOUR] = 1;
     this.todStopped = 1;
-    this.todLate = 0;
-    this.clock.cancel(this.todSlot);
+    this.todDiv = 0;
     this.releaseInterrupt();
     this.updatePA();
     this.updatePB();
     this.flush();
-  }
-
-  /** The reset line reaches the /RES pin: the CIA takes the same image as at power-on. */
-  reset(): void {
-    this.powerOn();
   }
 
   /**
@@ -616,9 +629,10 @@ export class Cia {
           this.todSet(TOD_ALARM + TOD_TENTH, v & TOD_TENTH_MASK);
         } else {
           this.todSet(TOD_TENTH, v & TOD_TENTH_MASK);
-          this.todStopped = 0;
-          this.todLate = 0;
-          this.clock.schedule(this.todSlot, this.clock.cycle + this.todTenth());
+          if (this.todStopped) {
+            this.todStopped = 0;
+            this.todDiv = 0;
+          }
         }
         break;
       case REG_TOD_SEC:
@@ -635,8 +649,6 @@ export class Cia {
           const hours = (v & TOD_HOUR_BCD) === TOD_HOUR_12 ? v ^ TOD_PM : v;
           this.todSet(TOD_HOUR, hours & TOD_HOUR_MASK);
           this.todStopped = 1;
-          this.todLate = 0;
-          this.clock.cancel(this.todSlot);
         }
         break;
       case REG_SDR:
@@ -664,7 +676,6 @@ export class Cia {
    * field carries only from 9 tenths or from 59: any other value, BCD or not, counts on (TOD.cpp).
    */
   todTick(): void {
-    if (this.todStopped) return;
     const tod = this.tod;
     if (tod[TOD_TENTH] !== BCD_NINE) {
       tod[TOD_TENTH] = incBcd(tod[TOD_TENTH]!);
@@ -686,11 +697,25 @@ export class Cia {
   }
 
   /**
-   * The time of day's event, in two firings a tenth. The first is in the cycle the tenth is due, the oracle's
-   * `nextTodTrigger`: the tick waits for `toNextLine` more cycles, to the first cycle of the next raster line, which
-   * is where the increment that C64::endScanline() makes after a line's last cycle is first seen. The second is in
-   * that cycle, before any chip steps: the tenth passes and the next is due one tenth after this one was, whatever the
-   * wait, as `nextTodTrigger += todTickDelay(CRA)` has it (docs/references/virtualc64-cia.md, ADR-1025).
+   * One pulse of the mains reaches the divider, as VICE's ciacore_inttod() has it. A stopped clock counts nothing. A
+   * pulse that finds the divider at the count CRA's bit 7 selects, as the bit is in this cycle, sets it to 0 and passes
+   * a tenth; any other pulse counts, from TOD_DIV_MAX back to 0 (docs/references/vice-cia-tod.md, "Pre-divider").
+   */
+  todPulse(): void {
+    if (this.todStopped) return;
+    if (this.todDiv === (this.cra & CRA_TOD_50 ? TOD_DIV_50 : TOD_DIV_60)) {
+      this.todDiv = 0;
+      this.todTick();
+    } else {
+      this.todDiv = this.todDiv === TOD_DIV_MAX ? 0 : this.todDiv + 1;
+    }
+  }
+
+  /**
+   * The mains' event, in two firings a pulse, whether the clock runs or not. The first is in the cycle the pulse is
+   * due: the pulse waits for `toNextLine` more cycles, to the first cycle of the next raster line. The second is in
+   * that cycle, before any chip steps: the divider takes the pulse, and the next is due TOD_PULSE cycles after this
+   * one was, whatever the wait, so the pulses do not drift (ADR-1025 decision 1, ADR-1029).
    */
   todEvent(cycle: number, toNextLine: number): void {
     if (this.todLate === 0) {
@@ -700,8 +725,8 @@ export class Cia {
     }
     const due = cycle - this.todLate;
     this.todLate = 0;
-    this.todTick();
-    this.clock.schedule(this.todSlot, due + this.todTenth());
+    this.todPulse();
+    this.clock.schedule(this.todSlot, due + TOD_PULSE);
   }
 
   /** Writes the numeric fields into the block, at a cycle boundary. */
@@ -739,6 +764,7 @@ export class Cia {
     this.u8[CIA_TOD_FROZEN] = this.todFrozen;
     this.u8[CIA_TOD_STOPPED] = this.todStopped;
     this.u8[CIA_TOD_LATE] = this.todLate;
+    this.u8[CIA_TOD_DIV] = this.todDiv;
     this.u8[CIA_TOD_MATCHING] = this.todMatching;
   }
 
@@ -747,6 +773,8 @@ export class Cia {
     checkBlock(this.block, this.fourcc, CIA_VERSION, CIA_SIZE);
     const srBits = this.u8[CIA_SR_BITS]!;
     if (srBits > SR_RELOAD) throw new Error(`'${fourccName(this.fourcc)}' block holds serial bit count ${srBits}`);
+    const todDiv = this.u8[CIA_TOD_DIV]!;
+    if (todDiv > TOD_DIV_MAX) throw new Error(`'${fourccName(this.fourcc)}' block holds time-of-day divider ${todDiv}`);
     this.delayLo = this.i32[CIA_DELAY_LO / 4]!;
     this.delayHi = this.i32[CIA_DELAY_HI / 4]!;
     this.feedLo = this.i32[CIA_FEED_LO / 4]!;
@@ -783,6 +811,7 @@ export class Cia {
     this.todFrozen = this.u8[CIA_TOD_FROZEN]! & FLAG_MASK;
     this.todStopped = this.u8[CIA_TOD_STOPPED]! & FLAG_MASK;
     this.todLate = this.u8[CIA_TOD_LATE]!;
+    this.todDiv = todDiv;
     this.todMatching = this.u8[CIA_TOD_MATCHING]! & FLAG_MASK;
   }
 
@@ -995,11 +1024,6 @@ export class Cia {
       tod[TOD_HOUR] === tod[TOD_ALARM + TOD_HOUR];
     if (!this.todMatching && equal) this.delayHi |= TOD_INT0;
     this.todMatching = equal ? 1 : 0;
-  }
-
-  /** The cycles of a tenth on the mains the CRA selects. */
-  private todTenth(): number {
-    return this.cra & CRA_TOD_50 ? TOD_TENTH_50 : TOD_TENTH_60;
   }
 
   /** The hours after one more hour, keeping the PM bit, which flips when they leave 11. */
