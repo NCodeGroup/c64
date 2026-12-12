@@ -13,6 +13,7 @@ import {
   COUNT_B0,
   COUNT_B1,
   CR_START,
+  CRA_SP_OUT,
   LOAD_A0,
   LOAD_A2,
   LOAD_B0,
@@ -39,12 +40,19 @@ import {
   REG_TOD_MIN,
   REG_TOD_SEC,
   REG_TOD_TENTH,
-  SER_LOAD0,
-  SER_LOAD1,
+  SDR_ALL_CNT,
+  SDR_ALL_TOGGLE,
+  SDR_CNT0,
+  SDR_CNT2,
+  SDR_MASK,
+  SDR_SET_SDR_IRQ2,
+  SDR_SET1,
+  SDR_TOGGLE_CNT1,
   SET_ICR0,
   SET_ICR1,
   SET_INT0,
   SET_INT1,
+  SR_RELOAD,
 } from '../../packages/core/src/cia/cia.ts';
 import { IRQ_CIA1, IRQ_VIC } from '../../packages/core/src/clock/lines.ts';
 import { createBlock } from '../../packages/core/src/state/block.ts';
@@ -54,8 +62,9 @@ import {
   CIA2_FOURCC,
   CIA_COUNTER_A,
   CIA_IMR,
-  CIA_SER_COUNTER,
+  CIA_SDR_DELAY,
   CIA_SIZE,
+  CIA_SR_BITS,
   CIA_VERSION,
   SLOT_TOD1,
 } from '../../packages/core/src/state/layout.ts';
@@ -247,25 +256,27 @@ describe('the CIA registers', () => {
     expect(eight.delayLo).toBe(ACK_ICR0 | CLEAR_ICR0 | READ_ICR0);
   });
 
-  it('loads and clears the serial register', () => {
+  it('loads the serial register and clears it when the CRA turns the port around', () => {
     const { cia } = createCia();
     cia.write(REG_SDR, 0xa5);
     expect(cia.sdr).toBe(0xa5);
-    expect(cia.serLoaded).toBe(1);
-    expect(cia.serPending).toBe(0);
-    expect(cia.delayHi & SER_LOAD0).toBe(SER_LOAD0);
-    expect(cia.feedHi & SER_LOAD0).toBe(SER_LOAD0);
+    expect(cia.sdrDelay).toBe(SDR_ALL_CNT);
+    expect(cia.sdrActive).toBe(0);
+    cia.write(REG_CRA, CRA_SP_OUT);
     cia.write(REG_SDR, 0x5a);
     expect(cia.read(REG_SDR)).toBe(0x5a);
-    expect(cia.serPending).toBe(1);
-    cia.delayHi |= SER_LOAD1;
-    cia.serCounter = 5;
-    cia.write(REG_CRA, 0x40);
-    expect(cia.serCounter).toBe(0);
-    expect(cia.serLoaded).toBe(0);
-    expect(cia.serPending).toBe(0);
-    expect(cia.delayHi).toBe(0);
-    expect(cia.feedHi).toBe(0);
+    expect(cia.sdrDelay).toBe(SDR_ALL_CNT | SDR_SET1);
+    expect(cia.sdrActive).toBe(1);
+    cia.srBits = 5;
+    cia.sdrValid = 1;
+    cia.cntOut = 0;
+    cia.sdrDelay |= SDR_TOGGLE_CNT1;
+    cia.write(REG_CRA, 0);
+    expect(cia.srBits).toBe(0);
+    expect(cia.sdrValid).toBe(0);
+    expect(cia.sdrForceFinish).toBe(0);
+    expect(cia.cntOut).toBe(1);
+    expect(cia.sdrDelay & (SDR_ALL_TOGGLE | SDR_SET1 | SDR_SET_SDR_IRQ2)).toBe(SDR_SET1 | SDR_SET_SDR_IRQ2);
   });
 
   it('decodes the low four bits of the address', () => {
@@ -295,22 +306,41 @@ describe('the CIA registers', () => {
     expect(cia.delayLo).toBe(COUNT_A0 | COUNT_A1);
   });
 
-  it('adopts a block whose serial counter is 8', () => {
+  it('flushes the serial register into the block and adopts it back', () => {
     const { cia } = createCia();
-    cia.serCounter = 8;
+    cia.srBits = SR_RELOAD;
+    cia.sdrValid = 1;
+    cia.sdrForceFinish = 1;
+    cia.cntOut = 0;
+    cia.sdrDelay = SDR_TOGGLE_CNT1 | SDR_CNT2;
     cia.flush();
-    new Uint8Array(cia.block)[CIA_SER_COUNTER] = 8;
-    expect(() => cia.adopt()).not.toThrow();
-    expect(cia.serCounter).toBe(8);
+    cia.srBits = 0;
+    cia.sdrValid = 0;
+    cia.sdrForceFinish = 0;
+    cia.cntOut = 1;
+    cia.sdrDelay = 0;
+    new Int32Array(cia.block)[CIA_SDR_DELAY / 4] = SDR_TOGGLE_CNT1 | SDR_CNT2 | ~SDR_MASK;
+    cia.adopt();
+    expect([cia.srBits, cia.sdrValid, cia.sdrForceFinish, cia.cntOut]).toEqual([SR_RELOAD, 1, 1, 0]);
+    expect(cia.sdrDelay).toBe(SDR_TOGGLE_CNT1 | SDR_CNT2);
+    expect(cia.sdrActive).toBe(1);
+    cia.sdrDelay = SDR_ALL_CNT;
+    cia.flush();
+    cia.adopt();
+    expect(cia.sdrActive).toBe(0);
+    cia.sdrDelay = SDR_CNT0;
+    cia.flush();
+    cia.adopt();
+    expect(cia.sdrActive).toBe(1);
   });
 
   it('refuses a bad block and keeps its fields', () => {
     const { cia, clock } = createCia();
     cia.latchA = 0x1234;
-    new Uint8Array(cia.block)[CIA_SER_COUNTER] = 9;
-    expect(() => cia.adopt()).toThrow("'CIA1' block holds serial counter 9");
+    new Uint8Array(cia.block)[CIA_SR_BITS] = SR_RELOAD + 1;
+    expect(() => cia.adopt()).toThrow("'CIA1' block holds serial bit count 18");
     expect(cia.latchA).toBe(0x1234);
-    new Uint8Array(cia.block)[CIA_SER_COUNTER] = 0;
+    new Uint8Array(cia.block)[CIA_SR_BITS] = 0;
     new Uint16Array(cia.block)[BLOCK_VERSION / 2] = CIA_VERSION + 1;
     expect(() => cia.adopt()).toThrow(/layout version/);
     expect(

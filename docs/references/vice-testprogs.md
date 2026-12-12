@@ -89,6 +89,26 @@ https://github.com/VICE-Team/svn-mirror/blob/3.10.0/vice/src/autostart.c.
   and `shaabsy2` to `shaabsy5` and `shazpy2` to `shazpy5` of `CPU/sha/`, `shsabsy2` to `shsabsy5` of `CPU/shs/`, and
   `shxy2` to `shxy5` and `shyx2` to `shyx5` of `CPU/shxy/`. Each wrote `$FF`, and a comparison with the oracle from
   the same start first differs where the oracle's VIC-II holds the CPU with BA and ours doesn't.
+- `interrupts/irq-ackn-bug/irq-ack-vicii.prg` needs sprites too, which makes 40 lines of `needs sprites`. Its source,
+  `interrupts/irq-ackn-bug/irq-ack-vicii.asm` at the pin (354 lines, SHA-256
+  `4665225be9e5fac3bd7eab2101ec3189c6461094c0d7224e6e4f2d6161b4e222`), acknowledges an interrupt four ways, a `sta`, an
+  `inc`, an `asl` and a `lda` of `$D019` (lines 193 to 211), first for the raster interrupt and then for the
+  sprite-sprite collision interrupt, whose reference row is labelled `ss-col` (lines 308 to 320), and `end_of_tests`
+  compares each row it wrote with its reference (lines 267 to 295). On the Open ROMs on 2026-12-12 the raster row
+  matched; the collision row read `------ ------ ------ @@@@@@` where its reference reads `***-** ****** ****** DDDD@@`,
+  since no collision interrupt came: the core's VIC-II has no sprites yet
+  ([#6](https://github.com/NCodeGroup/c64/issues/6)). The trace comparison of
+  [#94](https://github.com/NCodeGroup/c64/issues/94), from a start state that boots Commodore's ROMs, first differs at
+  cycle 2,215,093, where the dummy read of `STA $D7FF,X` at `$D7EE`, in the SID's page, reads `$FF` in ours and `$00`
+  in the oracle; the program throws that value away, so its own rows, not that difference, show its first failing check.
+- The 64 lines of `cia-sdr-icr/` that VICE expects to pass do pass, with the serial register following VICE's
+  `ciacore.c` at tag `r46514` ([cia-6526.md](cia-6526.md), "Serial port (SDR)"), and its 24 `expect:error` lines write
+  `$FF`: a run of every line of `CIA/` and `interrupts/` on the Open ROMs on 2026-12-12, in the planning session's
+  Linux container, ended every other line as `test/vice/programs.txt` lists it. The 48 lines whose limit is 16,000,000
+  cycles end in under a second each, so `test/vice/open-roms-sdr-icr.test.ts` runs them on the Open ROMs on every push;
+  the 40 lines of the `_7f` programs run 113 to 119 million cycles, about 8 s each and over a minute each under
+  coverage, so only the ROM tests run them. The four lines of `cia1-sdr-icr-test2-0_7f.prg` and
+  `cia2-sdr-icr-test2-0_7f.prg` pass only with VICE's rule for a byte that a switch to input cuts short.
 - Typing RUN through the keyboard matrix instead failed `CPU/Acid800/cpu_timing.prg` and
   `CIA/shiftregister/cia-sp-test-oneshot-old.prg`, which pass from the keyboard buffer. Leaving BASIC's VARTAB as
   the boot left it failed `CIA/tod/hour-test.prg` and `ampmtest.prg` with "?OUT OF DATA ERROR IN 50". With the

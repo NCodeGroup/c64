@@ -202,7 +202,7 @@ The loop keeps four forms of its own:
   ([ADR-1025](../decisions/1025-the-time-of-day-ticks-in-the-first-cycle-of-a-raster-line.md),
   [virtualc64-cia.md](../references/virtualc64-cia.md)).
 
-The order is read from the oracle's source, and the thirteen scope `c64` comparisons of section 11.4 hold it and forms
+The order is read from the oracle's source, and the fourteen scope `c64` comparisons of section 11.4 hold it and forms
 (a), (b) and (d) over every chip's columns; `c64-cia1-tod` and `c64-cia2-tod` hold (d), and (c) holds for the events
 the machine has. Scope `cpu` runs no chip but the CPU. A VICE test program the order fails overrules the oracle, as
 ADR-1014 says: VICE's `CIA/tod` and `CIA/irqdelay` programs run in the harness of
@@ -954,9 +954,10 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
 | Oracle comparisons | Trace equality | section 11.1 | Open ROMs or `C64_ROMS` |
 | VICE `x64sc` screenshots | A second opinion where the oracle skips a behaviour | [vice.md](../references/vice.md) | `C64_ROMS`, a VICE install |
 
-The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, thirteen files. CI runs all
+The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, fourteen files. CI runs all
 of them on every push, on Linux and on Windows, on the Open ROMs; each is equal to the oracle up to the skip
-`peddle-pla-stack-read`, which the boot meets in cycle 3 of `PLA`:
+`peddle-pla-stack-read`, which the boot meets in cycle 3 of `PLA`, and `c64-cia1-sdr-switch` also up to the skip
+`vice-sdr-switch-flag`:
 
 - `c64-boot`: the boot to the start screen, 1,000,000 cycles, with the KERNAL's idle loop and its CIA 1 interrupts.
 - `c64-keys`: two keys pressed and released through `keys` events, one in each word of the matrix (`lo`: PA1, PB2;
@@ -970,6 +971,8 @@ of them on every push, on Linux and on Windows, on the Open ROMs; each is equal 
 - `c64-cia1-tod`: CIA 1's time of day on a 50 Hz input, read through its latch in a loop, with the alarm's IRQ
   and a change of CRA's bit 7 between two ticks.
 - `c64-cia2-tod`: CIA 2's time of day while nothing else reads the chip, with the alarm's NMI.
+- `c64-cia1-sdr-switch`: CIA 1's serial port sending a byte that a switch to input cuts short, whose flag VICE's
+  `cia1-sdr-icr-test2-0_7f.prg` expects three cycles after the write of CRA and VirtualC64 never sets.
 - `c64-port-fade`: the processor port's input bits and the fade of their charge.
 - `c64-jam`: a JAM opcode, with `j` lines from cycle 112 and the `ram` pattern.
 - `c64-pla-held`: a loop of `PLA` and `PHA` over the bad lines, with a `PLA` whose third cycle is the first cycle of BA
