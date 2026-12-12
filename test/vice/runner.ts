@@ -8,7 +8,7 @@
 // interrupt programs"; docs/references/c64-memory-map.md, "BASIC's pointers and the keyboard buffer").
 
 import { OPCODES } from '../../docs/lookups/opcodes.ts';
-import { KIND_FETCH } from '../../packages/core/src/cpu/cpu-states.ts';
+import { KIND_FETCH, KIND_WRITE } from '../../packages/core/src/cpu/cpu-states.ts';
 import { C64Machine, NO_DEBUG_EXIT, type RomSet, STOP_DEBUG_CART, STOP_JAM } from '../../packages/core/src/index.ts';
 import { bootToReady, EARLY_STOPS, screen } from '../machine-helpers.ts';
 
@@ -109,4 +109,19 @@ export function firstReturn(m: C64Machine, limit: number): number {
     }
   }
   throw new Error(`no subroutine of the program returned before cycle ${limit}`);
+}
+
+/**
+ * Runs `m`, as `startVice` leaves it, one cycle at a time until the CPU writes `address`. Returns the cycle of that
+ * write's bus access, counted from power-on as `firstReturn` counts; throws where the master counter reaches `limit`
+ * first.
+ */
+export function firstWrite(m: C64Machine, address: number, limit: number): number {
+  const cpu = m.cpu;
+  while (m.cycle < limit) {
+    m.run(1);
+    // run(1) ends after the write's cycle, m.cycle - 1.
+    if (cpu.kind === KIND_WRITE && cpu.addr === address) return m.cycle - 1;
+  }
+  throw new Error(`no write of $${address.toString(16)} before cycle ${limit}`);
 }

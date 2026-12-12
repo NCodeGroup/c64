@@ -9,14 +9,12 @@ import { describe, expect, it } from 'vitest';
 import { CRA_TOD_50, REG_CRA, REG_TOD_HOUR, REG_TOD_TENTH, TOD_PULSE } from '../../packages/core/src/cia/cia.ts';
 import { SLOT_TOD1 } from '../../packages/core/src/state/layout.ts';
 import { type CiaRig, createCia } from './helpers.ts';
-import { FRAME, LINE, MEASURED_SYNC, SYNC_BASE } from './hzsync.ts';
+import { FRAME, LINE, MEASURED_CRA, MEASURED_START, MEASURED_SYNC } from './hzsync.ts';
 
 const PASSES = 256; // each program runs this many passes
-// The first `sync` the replay gives hzsync2 to hzsync5, which wait for the first tenth before their first pass, and
-// the sweeps of the mains' phase: within the 8 to 14 cycles after SYNC_BASE of the seven measured returns.
-const FIRST_SYNC = SYNC_BASE + 10;
-const PROLOGUE = 9000; // hzsync2 to hzsync5 start the clock this many cycles before FIRST_SYNC
-const POLL = 7; // the cycles of one turn of the loop that waits for the first tenth
+const FIRST_POLL = 4; // hzsync2 to hzsync5 first read the tenths this many cycles after the write that starts the clock
+const POLL_LOOP = 10; // and from this many cycles after it in a loop
+const POLL = 7; // of this many cycles a turn, until the tenths are not 0
 const HZSYNC6_TOLERATED = 5; // the results outside its range that hzsync6 lets pass
 // hzsync6's margin: how far its first `sync` moves from the measured cycle, by cycles and by whole frames, and still
 // leaves no more than HZSYNC6_TOLERATED results outside its range (ADR-1030 in docs/decisions/, decision 1).
@@ -56,22 +54,35 @@ function framesToChange(rig: CiaRig, sync: number): number {
   return frames;
 }
 
-/** hzsync2 to hzsync5 before their first pass: 50 Hz, a start, a wait for the first tenth; the first `sync` after. */
-function prologue(rig: CiaRig, firstSync: number): number {
-  const start = firstSync - PROLOGUE;
-  write(rig, start - 6, REG_CRA, CRA_TOD_50);
+type Waiting = keyof typeof MEASURED_START;
+type Program = keyof typeof MEASURED_SYNC;
+
+/** Whether `program` starts the clock and waits for the first tenth before its first pass. */
+function waits(program: Program): program is Waiting {
+  return program in MEASURED_START;
+}
+
+/**
+ * hzsync2 to hzsync5 before their first pass, each moved `shift` cycles against the mains: 50 Hz and the start in
+ * their measured cycles, then the wait for the first tenth. Returns the first `sync` after it, the first cycle at
+ * or after the read that sees the tenth that lies where the measured first `sync` lies in its frame.
+ */
+function prologue(rig: CiaRig, program: Waiting, shift: number): number {
+  const start = MEASURED_START[program] + shift;
+  write(rig, MEASURED_CRA[program] + shift, REG_CRA, CRA_TOD_50);
   write(rig, start, REG_TOD_TENTH, 0);
-  let cycle = start + 4;
-  while (tenths(rig, cycle) === 0) cycle += POLL;
-  let sync = firstSync;
-  while (sync < cycle) sync += FRAME;
-  return sync;
+  let cycle = start + FIRST_POLL;
+  if (tenths(rig, cycle) === 0) {
+    cycle = start + POLL_LOOP;
+    while (tenths(rig, cycle) === 0) cycle += POLL;
+  }
+  return cycle + ((((MEASURED_SYNC[program] + shift - cycle) % FRAME) + FRAME) % FRAME);
 }
 
 type Pass = (rig: CiaRig, sync: number) => number;
 
 /** One pass of each program from the `sync` it starts with: its writes, then the `sync` that `wait4change` counts from. */
-const PASS: Record<string, Pass> = {
+const PASS: Record<Program, Pass> = {
   hzsync0(rig, sync) {
     write(rig, sync + 8, REG_TOD_HOUR, 0);
     write(rig, sync + 20, REG_TOD_TENTH, 0);
@@ -119,14 +130,15 @@ const PASS: Record<string, Pass> = {
   },
 };
 
-const WITH_PROLOGUE = ['hzsync2', 'hzsync3', 'hzsync4', 'hzsync5'];
-
-/** The frames each of the PASSES passes of `program` counts, its first `sync` returning in `firstSync`. */
-function replay(program: string, firstSync: number): number[] {
+/**
+ * The frames each of the PASSES passes of `program` counts, the program moved `shift` cycles against the mains from
+ * the cycles measured on the machine.
+ */
+function replay(program: Program, shift = 0): number[] {
   const rig = createCia();
-  let sync = firstSync;
-  if (WITH_PROLOGUE.includes(program)) sync = prologue(rig, firstSync);
-  else if (program !== 'hzsync6') write(rig, firstSync - PROLOGUE, REG_CRA, CRA_TOD_50);
+  let sync = MEASURED_SYNC[program] + shift;
+  if (waits(program)) sync = prologue(rig, program, shift);
+  else if (program !== 'hzsync6') write(rig, MEASURED_CRA[program] + shift, REG_CRA, CRA_TOD_50);
   const counts: number[] = [];
   for (let pass = 0; pass < PASSES; pass++) {
     const from = PASS[program]!(rig, sync);
@@ -144,9 +156,9 @@ function tally(counts: number[]): Record<number, number> {
   return passes;
 }
 
-/** The passes of hzsync6 that count neither 6 nor 7 frames, its first `sync` returning in `firstSync`. */
-function hzsync6Failures(firstSync: number): number {
-  const passes = tally(replay('hzsync6', firstSync));
+/** The passes of hzsync6 that count neither 6 nor 7 frames, its first `sync` `shift` cycles from the measured one. */
+function hzsync6Failures(shift: number): number {
+  const passes = tally(replay('hzsync6', shift));
   return PASSES - (passes[6] ?? 0) - (passes[7] ?? 0);
 }
 
@@ -163,58 +175,68 @@ describe("VICE's hzsync programs, replayed on the time of day", () => {
     });
   });
 
-  it.each([
-    ['hzsync0', MEASURED_SYNC.hzsync0, { 5: 252, 6: 4 }],
-    ['hzsync1', MEASURED_SYNC.hzsync1, { 1: 252, 2: 4 }],
-    ['hzsync2', FIRST_SYNC, { 5: 254, 6: 2 }],
-    ['hzsync3', FIRST_SYNC, { 1: 252, 2: 4 }],
-    ['hzsync4', FIRST_SYNC, { 3: 252, 4: 4 }],
-    ['hzsync5', FIRST_SYNC, { 5: 254, 6: 2 }],
-  ])("%s counts only the frames it accepts at the machine's phase", (program, firstSync, passes) => {
-    expect(tally(replay(program, firstSync))).toEqual(passes);
+  it.each<Waiting>(['hzsync2', 'hzsync3', 'hzsync4', 'hzsync5'])(
+    '%s reaches its measured first sync from its measured start and the wait for the first tenth',
+    (program) => {
+      expect(prologue(createCia(), program, 0)).toBe(MEASURED_SYNC[program]);
+    },
+  );
+
+  it.each<[Program, Record<number, number>]>([
+    ['hzsync0', { 5: 252, 6: 4 }],
+    ['hzsync1', { 1: 252, 2: 4 }],
+    ['hzsync2', { 5: 253, 6: 3 }],
+    ['hzsync3', { 1: 252, 2: 4 }],
+    ['hzsync4', { 3: 252, 4: 4 }],
+    ['hzsync5', { 5: 253, 6: 3 }],
+  ])("%s counts only the frames it accepts at the machine's phase", (program, passes) => {
+    expect(tally(replay(program))).toEqual(passes);
   });
 
   it("hzsync6 counts 6 or 7 frames in all but two passes at the machine's phase, and lets five pass", () => {
-    expect(tally(replay('hzsync6', MEASURED_SYNC.hzsync6))).toEqual({ 1: 2, 6: 250, 7: 4 });
-    expect(hzsync6Failures(MEASURED_SYNC.hzsync6)).toBeLessThanOrEqual(HZSYNC6_TOLERATED);
+    expect(tally(replay('hzsync6'))).toEqual({ 1: 2, 6: 250, 7: 4 });
+    expect(hzsync6Failures(0)).toBeLessThanOrEqual(HZSYNC6_TOLERATED);
   });
 
   it('hzsync6 passes with its first sync 143 cycles earlier to 153 later than measured, and fails next to them', () => {
     const failures: number[] = [];
     for (let shift = -HZSYNC6_CYCLES_EARLIER; shift <= HZSYNC6_CYCLES_LATER; shift++) {
-      failures.push(hzsync6Failures(MEASURED_SYNC.hzsync6 + shift));
+      failures.push(hzsync6Failures(shift));
     }
     expect(Math.max(...failures)).toBe(HZSYNC6_TOLERATED);
-    expect(hzsync6Failures(MEASURED_SYNC.hzsync6 - HZSYNC6_CYCLES_EARLIER - 1)).toBe(7);
-    expect(hzsync6Failures(MEASURED_SYNC.hzsync6 + HZSYNC6_CYCLES_LATER + 1)).toBe(6);
+    expect(hzsync6Failures(-HZSYNC6_CYCLES_EARLIER - 1)).toBe(7);
+    expect(hzsync6Failures(HZSYNC6_CYCLES_LATER + 1)).toBe(6);
   });
 
   it('hzsync6 passes with its first sync 7 frames earlier to 3 later than measured, and fails next to them', () => {
     const failures: number[] = [];
     for (let frames = -HZSYNC6_FRAMES_EARLIER; frames <= HZSYNC6_FRAMES_LATER; frames++) {
-      failures.push(hzsync6Failures(MEASURED_SYNC.hzsync6 + frames * FRAME));
+      failures.push(hzsync6Failures(frames * FRAME));
     }
     expect(Math.max(...failures)).toBe(HZSYNC6_TOLERATED);
-    expect(hzsync6Failures(MEASURED_SYNC.hzsync6 - (HZSYNC6_FRAMES_EARLIER + 1) * FRAME)).toBe(6);
-    expect(hzsync6Failures(MEASURED_SYNC.hzsync6 + (HZSYNC6_FRAMES_LATER + 1) * FRAME)).toBe(6);
+    expect(hzsync6Failures(-(HZSYNC6_FRAMES_EARLIER + 1) * FRAME)).toBe(6);
+    expect(hzsync6Failures((HZSYNC6_FRAMES_LATER + 1) * FRAME)).toBe(6);
   });
 
-  it.each([
+  it.each<[Program, number[]]>([
     ['hzsync0', [5, 6]],
     ['hzsync2', [5, 6]],
     ['hzsync4', [3, 4]],
     ['hzsync5', [5, 6]],
   ])('%s counts only the frames it accepts at every phase of the mains', (program, accepted) => {
     for (let shift = 0; shift < TOD_PULSE; shift += 199) {
-      const counts = replay(program, FIRST_SYNC + shift);
+      const counts = replay(program, shift);
       expect(counts.filter((count) => !accepted.includes(count))).toEqual([]);
     }
   });
 
-  it.each(['hzsync1', 'hzsync3'])('%s counts 1 or 2 frames in every pass after its first at every phase', (program) => {
-    for (let shift = 0; shift < TOD_PULSE; shift += 199) {
-      const counts = replay(program, FIRST_SYNC + shift).slice(1);
-      expect(counts.filter((count) => count !== 1 && count !== 2)).toEqual([]);
-    }
-  });
+  it.each<Program>(['hzsync1', 'hzsync3'])(
+    '%s counts 1 or 2 frames in every pass after its first at every phase',
+    (program) => {
+      for (let shift = 0; shift < TOD_PULSE; shift += 199) {
+        const counts = replay(program, shift).slice(1);
+        expect(counts.filter((count) => count !== 1 && count !== 2)).toEqual([]);
+      }
+    },
+  );
 });
