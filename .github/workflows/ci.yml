@@ -48,6 +48,10 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check the decision index
         run: ./.template/Test-AdrIndex.ps1
+      # Each record an Amends line names says "(amended by NNNN)" in its status line and its index row, naming every
+      # record that amends it, and each amending record's index row says "(amends NNNN)" (docs/decisions/README.md).
+      - name: Check the amendments of the decision records
+        run: node tools/check-adr-amendments.mjs
       # Each source file starts with the copyright line and the SPDX license line (ADR-0027).
       - name: Check the file headers
         run: ./.template/Test-FileHeaders.ps1
