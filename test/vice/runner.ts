@@ -24,7 +24,12 @@ export const KEYBOARD_COUNT = 0xc6;
 export const RUN_COMMAND: readonly number[] = [0x52, 0x55, 0x4e, 0x0d];
 
 /** JSR, whose operand is the address of the subroutine it calls (docs/lookups/opcodes.ts). */
-const JSR = OPCODES.find((o) => o.mnemonic === 'JSR')!;
+const JSR = ((entry) => {
+  if (!entry) {
+    throw new Error('JSR is missing from the opcode table');
+  }
+  return entry;
+})(OPCODES.find((o) => o.mnemonic === 'JSR'));
 
 /** The CIA of a line of the list: `old`, the 6526, or `new`, the 8521 without the timer B bug (VICE's `cia-new`). */
 export type ViceCia = 'old' | 'new';
