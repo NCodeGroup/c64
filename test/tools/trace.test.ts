@@ -25,7 +25,7 @@ const WRITE_FAILS = fileURLToPath(new URL('./write-fails.mjs', import.meta.url))
 
 /**
  * Room for each test's child process, node running tools/trace.mjs, while a full run loads the machine. A
- * conservative bound, not a measurement: the 30 s that GIT_TIMEOUT gives git in test/tools/oracle-fetch.test.ts.
+ * conservative bound, not a measurement: see the test-timeout convention in AGENTS.md.
  */
 const NODE_TIMEOUT = 30_000;
 

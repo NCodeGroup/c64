@@ -35,8 +35,8 @@ const REQUIRED = process.env.ORACLE_REQUIRED === '1';
 
 /**
  * Room for each test's child process, the oracle runner or node running tools/trace.mjs, while a full run loads the
- * machine. A conservative bound, not a measurement: the 30 s that GIT_TIMEOUT gives git in
- * test/tools/oracle-fetch.test.ts.
+ * machine. A conservative bound, not a measurement: see the test-timeout convention in
+ * AGENTS.md.
  */
 const RUNNER_TIMEOUT = 30_000;
 

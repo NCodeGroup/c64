@@ -14,8 +14,8 @@ const SCRIPT = fileURLToPath(new URL('../../tools/bench-compare.mjs', import.met
 
 /**
  * Room for each test's child process, node running tools/bench-compare.mjs, which measures the checkout and its base,
- * while a full run loads the machine. A conservative bound, not a measurement: twice the 30 s that GIT_TIMEOUT gives
- * git in test/tools/oracle-fetch.test.ts, since a test can run the benchmark twice.
+ * while a full run loads the machine. A conservative bound, not a measurement: twice the 30 s of
+ * the other tools tests, since a test can run the benchmark twice (see the test-timeout convention in AGENTS.md).
  */
 const BENCH_TIMEOUT = 60_000;
 

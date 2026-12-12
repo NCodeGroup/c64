@@ -14,7 +14,7 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 /**
  * Room for git, which readHead and extractTree start, while a full run loads the machine. A conservative bound, not a
- * measurement: the 30 s that GIT_TIMEOUT gives git in test/tools/oracle-fetch.test.ts.
+ * measurement: see the test-timeout convention in AGENTS.md.
  */
 const GIT_TIMEOUT = 30_000;
 

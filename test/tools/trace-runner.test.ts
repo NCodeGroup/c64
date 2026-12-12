@@ -7,7 +7,7 @@ import { startRunner } from '../../tools/trace-runner.mjs';
 
 /**
  * Room for the node child each test starts through startRunner, while a full run loads the machine. A conservative
- * bound, not a measurement: the 30 s that GIT_TIMEOUT gives git in test/tools/oracle-fetch.test.ts.
+ * bound, not a measurement: see the test-timeout convention in AGENTS.md.
  */
 const NODE_TIMEOUT = 30_000;
 

@@ -16,8 +16,8 @@ const SCRIPT = fileURLToPath(new URL('../../tools/fetch-assets.mjs', import.meta
 
 /**
  * Room for the child process a test starts, node running tools/fetch-assets.mjs or git check-ignore, while a full run
- * loads the machine. A conservative bound, not a measurement: the 30 s that GIT_TIMEOUT gives git in
- * test/tools/oracle-fetch.test.ts.
+ * loads the machine. A conservative bound, not a measurement: see the test-timeout convention in
+ * AGENTS.md.
  */
 const CHILD_TIMEOUT = 30_000;
 
