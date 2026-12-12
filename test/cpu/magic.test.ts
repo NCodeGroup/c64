@@ -8,12 +8,10 @@ import { harteFile, REQUIRE_TEST_DATA, runHarteFile } from './harte-runner.ts';
 import { createCpu } from './helpers.ts';
 
 describe('the magic constants of ANE and LXA', () => {
-  it('default to $EF in the CPU', () => {
+  it('default to the product values of MAGIC in the CPU', () => {
     const cpu = createCpu(new FlatBus());
     expect(cpu.aneMagic).toBe(MAGIC.aneDefault);
     expect(cpu.lxaMagic).toBe(MAGIC.lxaDefault);
-    expect(MAGIC.aneDefault).toBe(0xef);
-    expect(MAGIC.lxaDefault).toBe(0xef);
   });
 
   it('gives ANE a default with bit 0 set and a high nibble of $4, $5, $E or $F', () => {
@@ -36,14 +34,27 @@ describe('the magic constants of ANE and LXA', () => {
       120_000,
     );
 
-    it.skipIf(file === undefined && !REQUIRE_TEST_DATA)(
-      `fails ${hh}.json at the product's default`,
-      () => {
-        expect(file, `${hh}.json is not in .cache/test-data/harte or harte-sample`).toBeDefined();
-        const result = runHarteFile(file!, op, 0xef);
-        expect(result.failures.length).toBeGreaterThan(0);
-      },
-      120_000,
-    );
+    if (op === 0x8b) {
+      it.skipIf(file === undefined && !REQUIRE_TEST_DATA)(
+        `fails ${hh}.json at the default of ANE`,
+        () => {
+          expect(file, `${hh}.json is not in .cache/test-data/harte or harte-sample`).toBeDefined();
+          const result = runHarteFile(file!, op, MAGIC.aneDefault);
+          expect(result.failures.length).toBeGreaterThan(0);
+        },
+        120_000,
+      );
+    } else {
+      it.skipIf(file === undefined && !REQUIRE_TEST_DATA)(
+        `passes every test of ${hh}.json at the default of LXA`,
+        () => {
+          expect(file, `${hh}.json is not in .cache/test-data/harte or harte-sample`).toBeDefined();
+          const result = runHarteFile(file!, op, MAGIC.lxaDefault);
+          expect(result.failures).toEqual([]);
+          expect(result.tests).toBe(10_000);
+        },
+        120_000,
+      );
+    }
   }
 });

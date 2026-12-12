@@ -11,6 +11,12 @@ import { ROM_SIZES } from '../../docs/lookups/roms.ts';
 
 const SCRIPT = fileURLToPath(new URL('../../tools/decode-roms.mjs', import.meta.url));
 
+/**
+ * Room for each test's child process, node running tools/decode-roms.mjs, while a full run loads the machine. A
+ * conservative bound, not a measurement: see the test-timeout convention in AGENTS.md.
+ */
+const NODE_TIMEOUT = 30_000;
+
 const dir = mkdtempSync(join(tmpdir(), 'c64-decode-'));
 
 afterAll(() => {
@@ -48,7 +54,7 @@ function run(extra: Record<string, string | undefined>, args?: string[]) {
   return { ...result, out };
 }
 
-describe('tools/decode-roms.mjs', () => {
+describe('tools/decode-roms.mjs', { timeout: NODE_TIMEOUT }, () => {
   it('writes the four images from their secrets', () => {
     const result = run(secrets());
 

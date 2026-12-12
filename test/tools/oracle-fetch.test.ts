@@ -22,6 +22,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const SCRIPT = fileURLToPath(new URL('../../tools/oracle/fetch.mjs', import.meta.url));
 
+/**
+ * Room for each test's child process, fetch.mjs and the git it starts against a patched checkout, and for the setup's
+ * git, while a full run loads the machine. On 2026-12-12 the CI workflow's build-and-test job took 5,446 ms and
+ * 11,212 ms for two of the tests, past vitest's 5,000 ms default
+ * (https://github.com/NCodeGroup/c64/actions/runs/48920668787).
+ */
+const GIT_TIMEOUT = 30_000;
+
 const dir = mkdtempSync(join(tmpdir(), 'c64-oracle-'));
 const upstream = join(dir, 'upstream');
 const lockDir = join(dir, 'lock');
@@ -127,13 +135,13 @@ beforeAll(() => {
     files: Object.keys(FILES).length,
     sha256: sha,
   });
-});
+}, GIT_TIMEOUT);
 
 afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-describe('tools/oracle/fetch.mjs', () => {
+describe('tools/oracle/fetch.mjs', { timeout: GIT_TIMEOUT }, () => {
   it('fetches the pinned commit, checks it and applies the patches', () => {
     const result = run(goodLock);
     expect(result.stderr).toContain('oracle:');

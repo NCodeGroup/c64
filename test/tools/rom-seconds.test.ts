@@ -10,6 +10,12 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 const SCRIPT = fileURLToPath(new URL('../../tools/rom-seconds.mjs', import.meta.url));
 
+/**
+ * Room for each test's child process, node running tools/rom-seconds.mjs, while a full run loads the machine. A
+ * conservative bound, not a measurement: see the test-timeout convention in AGENTS.md.
+ */
+const NODE_TIMEOUT = 30_000;
+
 const dir = mkdtempSync(join(tmpdir(), 'c64-rom-seconds-'));
 
 afterAll(() => {
@@ -37,7 +43,7 @@ function line(mark: string, file: string, name: string, ms: number): string {
 const CPU = 'test/vice/vice-cpu.test.ts';
 const DISK = 'test/lorenz/lorenz-1.test.ts';
 
-describe('tools/rom-seconds.mjs', () => {
+describe('tools/rom-seconds.mjs', { timeout: NODE_TIMEOUT }, () => {
   it('prints the median of each program scaled to the first log, and the mean of the short ones', () => {
     const first = write([
       line('✓', CPU, "VICE's CPU programs > CPU/a/slow.prg on the old CIA writes $00 to $D7FF", 4000),

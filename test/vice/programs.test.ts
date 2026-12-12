@@ -23,10 +23,9 @@ describe("the list of VICE's programs", () => {
     const counts: Record<string, number> = {};
     for (const p of VICE_PROGRAMS) counts[written(p)] = (counts[written(p)] ?? 0) + 1;
     expect(counts).toEqual({
-      pass: 252,
+      pass: 255,
       fail: 24,
       timeout: 17,
-      'bug 93': 3,
       'needs ntsc': 5,
       'needs drive': 1,
       'needs sprites': 40,
@@ -51,6 +50,12 @@ describe("the list of VICE's programs", () => {
       ['CPU/cpuport/test1.prg', 'old'],
     ];
     for (const [path, cia] of passes) expect(find(path, cia)?.expect, `${path} on ${cia}`).toBe('pass');
+  });
+
+  it('expects a pass from the six programs of the magic constants of ANE and LXA', () => {
+    for (const name of ['ane/ane', 'ane/ane-none', 'ane/ane-border', 'lax/lax', 'lax/lax-none', 'lax/lax-border']) {
+      expect(find(`CPU/${name}.prg`, 'old')?.expect, name).toBe('pass');
+    }
   });
 
   it('lists interrupts/irq-ackn-bug/irq-ack-vicii.prg as needing sprites, as its ss-col row shows', () => {
