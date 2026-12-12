@@ -28,10 +28,9 @@ describe("the list of VICE's programs", () => {
       timeout: 17,
       'bug 92': 3,
       'bug 93': 3,
-      'bug 94': 1,
       'needs ntsc': 5,
       'needs drive': 1,
-      'needs sprites': 39,
+      'needs sprites': 40,
     });
     expect(VICE_PROGRAMS.filter((p) => p.cia === 'new').length).toBe(74);
     expect(new Set(VICE_PROGRAMS.map((p) => p.path)).size).toBe(294);
@@ -70,12 +69,12 @@ describe("the list of VICE's programs", () => {
     ]);
     const runs = new Set(VICE_PROGRAMS.filter((p) => !written(p).startsWith('needs ')).map((p) => p.path));
     const files = Object.keys(set.files);
-    expect(runs.size).toBe(252);
-    expect(files.filter((f) => runs.has(f)).length).toBe(252);
+    expect(runs.size).toBe(251);
+    expect(files.filter((f) => runs.has(f)).length).toBe(251);
     const others = files.filter((f) => !runs.has(f));
-    expect(others.every((f) => f.startsWith('interrupts/irqdma/') || f === 'VICII/rasterirq/rasterirq_hold.prg')).toBe(
-      true,
-    );
+    const unrun = ['VICII/rasterirq/rasterirq_hold.prg', 'interrupts/irq-ackn-bug/irq-ack-vicii.prg'];
+    expect(others.filter((f) => !f.startsWith('interrupts/irqdma/') && !unrun.includes(f))).toEqual([]);
+    expect(others).toContain('interrupts/irq-ackn-bug/irq-ack-vicii.prg');
   });
 
   it('runs no program that needs a picture or a key, as VICII/rasterirq and interrupts/nmitest do', () => {

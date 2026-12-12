@@ -130,7 +130,7 @@ interrupts/irq-ackn-bug/cia1new.prg,new,10000000,pass
 interrupts/irq-ackn-bug/cia1.prg,old,10000000,pass
 interrupts/irq-ackn-bug/cia2new.prg,new,10000000,pass
 interrupts/irq-ackn-bug/cia2.prg,old,10000000,pass
-interrupts/irq-ackn-bug/irq-ack-vicii.prg,old,10000000,bug 94
+interrupts/irq-ackn-bug/irq-ack-vicii.prg,old,10000000,needs sprites
 interrupts/irqdma/nmitest6b.prg,old,450000000,needs sprites
 interrupts/irqdma/nmitest6b.prg,new,450000000,needs sprites
 interrupts/irqdma/nmitest6.prg,old,450000000,needs sprites
