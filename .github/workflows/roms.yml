@@ -1,13 +1,16 @@
 name: ROM tests
 
 # The tests that need Commodore's ROMs, in a workflow of the project's own so the template's ci.yml stays as the
-# template merges it (ADR-1011, decisions 4 to 6). The job decodes the four C64_ROM_* secrets, each one image as base64,
-# into a folder under the runner's temporary folder with tools/decode-roms.mjs, points C64_ROMS at it, and runs every
-# test whose name holds "(needs C64_ROMS)". Where a secret is missing, as in a fork's or Dependabot's pull request, it
-# skips the tests with a notice and passes. No ROM image is committed or cached. It fetches the programs of Lorenz's
-# suite and VICE's, the sets lorenz and vice-testprogs of test/data.lock.json, which its tests run
+# template merges it (ADR-1011, decisions 4 to 6). It runs them in two parts side by side, the jobs ROM tests (1/2)
+# and ROM tests (2/2). Each part decodes the four C64_ROM_* secrets, each one image as base64, into a folder under the
+# runner's temporary folder with tools/decode-roms.mjs, points C64_ROMS at it, and runs every test whose name holds
+# "(needs C64_ROMS)", with ROMS_SHARD naming its part, so that Lorenz's suite and VICE's programs run every other
+# program in each part (test/roms.ts). Where a secret is missing, as in a fork's or Dependabot's pull request, each part
+# skips the tests with a notice and passes. No ROM image is committed or cached. Each part fetches the programs of
+# Lorenz's suite and VICE's, the sets lorenz and vice-testprogs of test/data.lock.json, which its tests run
 # (docs/references/lorenz-suite.md, docs/references/vice-testprogs.md), and builds the oracle, which the comparison of
-# test/trace/commodore-boot.start.json runs (docs/designs/emulator-design.md, 11.4).
+# test/trace/commodore-boot.start.json runs (docs/designs/emulator-design.md, 11.4). The job ROM tests, the check the
+# ruleset requires, passes only when both parts pass.
 on:
   push:
     branches: [main]
@@ -29,8 +32,16 @@ concurrency:
   cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name != 'merge_group' }}
 
 jobs:
-  roms:
-    name: ROM tests
+  # vitest's --shard splits by test file, and the tests of test/vice/vice-cia.test.ts alone took 257 to 498 s of a test
+  # step of 298 to 571 s on 2026-12-12 (https://github.com/NCodeGroup/c64/actions/runs/48922113184/job/150463589332,
+  # https://github.com/NCodeGroup/c64/actions/runs/48921064914/job/150460207821), so ROMS_SHARD splits each suite's
+  # programs between the parts instead, turn about.
+  part:
+    name: ROM tests (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['1/2', '2/2']
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -111,10 +122,33 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
       # ROMS_REQUIRED fails a ROM test that finds C64_ROMS unset instead of skipping it, and ORACLE_REQUIRED one that
       # finds the oracle unbuilt. The verbose reporter, with console output on, prints each image's part number, or its
-      # SHA-1 when the table of known dumps lacks it.
+      # SHA-1 when the table of known dumps lacks it. ROMS_SHARD names this job's part of the suites' programs.
       - name: Test on Commodore's ROMs
         if: steps.roms.outputs.present == 'true'
         env:
           ROMS_REQUIRED: "1"
           ORACLE_REQUIRED: "1"
+          ROMS_SHARD: ${{ matrix.part }}
         run: pnpm exec vitest run -t "needs C64_ROMS" --reporter=verbose --silent=false
+
+  # The check the ruleset requires: it passes only when both parts passed, and fails when a part failed, was cancelled
+  # or timed out. always() runs it however the parts ended, because a required check whose job is skipped counts as
+  # passed.
+  roms:
+    name: ROM tests
+    needs: part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check both parts
+        env:
+          RESULT: ${{ needs.part.result }}
+        run: |
+          if ($env:RESULT -ne 'success') {
+            "::error title=ROM tests::A part of the ROM tests ended as $env:RESULT."
+            exit 1
+          }
