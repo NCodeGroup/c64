@@ -2276,7 +2276,21 @@ export class Cpu6510 {
       }
       this.held = 0;
     }
-    // Sample the lines, held or not.
+    // Sample the lines, held or not. sampleLines() holds a copy of these four statements, for the sample after the
+    // expansion port's step (ADR-1027): a change to one changes the other. A copy keeps a call out of every cycle.
+    const nmi = lines.nmiLine !== 0 ? 1 : 0;
+    if (nmi > this.nmiLevel) this.nmiSeen = 1;
+    this.nmiLevel = nmi;
+    this.irqSeen = lines.irqLine !== 0 ? 1 : 0;
+  }
+
+  /**
+   * Samples the IRQ and NMI lines again, as the end of `cycle()` does. The loop calls it after a step that follows
+   * the CPU's in a cycle and can change a line, the expansion port's, so a poll in the next cycle sees the change
+   * (ADR-1027).
+   */
+  sampleLines(): void {
+    const lines = this.lines;
     const nmi = lines.nmiLine !== 0 ? 1 : 0;
     if (nmi > this.nmiLevel) this.nmiSeen = 1;
     this.nmiLevel = nmi;

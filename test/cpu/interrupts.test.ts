@@ -2,9 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { IRQ_CIA1, LineState, NMI_CIA2, NMI_RESTORE } from '../../packages/core/src/clock/lines.ts';
+import {
+  BA_EXPANSION,
+  IRQ_CIA1,
+  IRQ_EXPANSION,
+  LineState,
+  NMI_CIA2,
+  NMI_EXPANSION,
+  NMI_RESTORE,
+} from '../../packages/core/src/clock/lines.ts';
 import type { Cpu6510 } from '../../packages/core/src/cpu/cpu.ts';
-import { FETCH, KIND_FETCH, KIND_READ } from '../../packages/core/src/cpu/cpu-states.ts';
+import { FETCH, KIND_FETCH, KIND_HELD, KIND_READ } from '../../packages/core/src/cpu/cpu-states.ts';
 import { createCpu, RecordingBus } from './helpers.ts';
 
 /** A CPU at `at` over a `RecordingBus` whose handlers are NOPs: the IRQ vector is `$0300`, the NMI vector `$0400`. */
@@ -255,5 +263,120 @@ describe('where the poll differs', () => {
     expect(cpu.kind).toBe(KIND_READ);
     expect(cpu.addr).toBe(0x0500);
     expect(cpu.state).toBe(0x1012);
+  });
+});
+
+describe('the sample after a later step of the cycle', () => {
+  it('lets a poll see an IRQ pulled after the CPU step of the cycle before', () => {
+    const { bus, lines, cpu } = boot([0xad, 0x00, 0x10, 0xea, 0xea]);
+    bus.ram[0x1000] = 0x01;
+    run(cpu, 3);
+    lines.irqLine = IRQ_EXPANSION;
+    cpu.sampleLines();
+    expect(cpu.irqSeen).toBe(1);
+    run(cpu, 1);
+    expect(cpu.state).toBe(FETCH);
+    expect(cpu.doIrq).toBe(1);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_READ);
+    expect(cpu.addr).toBe(0x0203);
+    expect(cpu.state).toBe(0x1012);
+    run(cpu, 6);
+    expect(cpu.pc).toBe(0x0300);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_FETCH);
+    expect(cpu.addr).toBe(0x0300);
+  });
+
+  it('hides an IRQ released after the CPU step of the cycle before from the poll', () => {
+    const { bus, lines, cpu } = boot([0xad, 0x00, 0x10, 0xea, 0xea]);
+    bus.ram[0x1000] = 0x01;
+    lines.irqLine = IRQ_EXPANSION;
+    run(cpu, 3);
+    expect(cpu.irqSeen).toBe(1);
+    lines.irqLine = 0;
+    cpu.sampleLines();
+    expect(cpu.irqSeen).toBe(0);
+    run(cpu, 1);
+    expect(cpu.state).toBe(FETCH);
+    expect(cpu.doIrq).toBe(0);
+    run(cpu, 1);
+    expect(cpu.kind).toBe(KIND_FETCH);
+    expect(cpu.addr).toBe(0x0203);
+  });
+
+  it('latches an NMI edge once and lets the next poll see it', () => {
+    const { bus, lines, cpu } = boot([0xad, 0x00, 0x10, 0xea, 0xea]);
+    bus.ram[0x1000] = 0x01;
+    run(cpu, 3);
+    lines.nmiLine = NMI_EXPANSION;
+    cpu.sampleLines();
+    expect(cpu.nmiSeen).toBe(1);
+    expect(cpu.nmiLevel).toBe(1);
+    run(cpu, 1);
+    expect(cpu.doNmi).toBe(1);
+    run(cpu, 7);
+    expect(cpu.pc).toBe(0x0400);
+    expect(cpu.nmiSeen).toBe(0);
+    cpu.sampleLines();
+    expect(cpu.nmiSeen).toBe(0);
+    expect(cpu.nmiLevel).toBe(1);
+  });
+
+  it('makes a new NMI edge after a release it sampled', () => {
+    const { lines, cpu } = boot([0xea, 0xea, 0xea]);
+    lines.nmiLine = NMI_EXPANSION;
+    run(cpu, 1);
+    cpu.nmiSeen = 0;
+    lines.nmiLine = 0;
+    cpu.sampleLines();
+    expect(cpu.nmiLevel).toBe(0);
+    expect(cpu.nmiSeen).toBe(0);
+    lines.nmiLine = NMI_EXPANSION;
+    cpu.sampleLines();
+    expect(cpu.nmiSeen).toBe(1);
+  });
+
+  it("lets an NMI it finds in an IRQ's fourth cycle hijack the IRQ", () => {
+    const { bus, lines, cpu } = boot([0xea, 0xea]);
+    lines.irqLine = IRQ_CIA1;
+    run(cpu, 3);
+    expect(cpu.state).toBe(0x1012);
+    run(cpu, 3);
+    lines.nmiLine = NMI_EXPANSION;
+    cpu.sampleLines();
+    run(cpu, 3);
+    expect(cpu.pc).toBe(0x0400);
+    expect(cpu.addr).toBe(0xfffb);
+    expect(cpu.nmiSeen).toBe(0);
+    expect(bus.ram[0x01fb]).toBe(0x20);
+  });
+
+  it('takes the sample the end of a cycle takes', () => {
+    for (const nmiLevel of [0, 1]) {
+      for (const nmiSeen of [0, 1]) {
+        for (const nmiLine of [0, NMI_EXPANSION]) {
+          for (const irqLine of [0, IRQ_EXPANSION]) {
+            const cycled = boot([0xea]);
+            const sampled = boot([0xea]);
+            for (const { lines, cpu } of [cycled, sampled]) {
+              lines.baLow = BA_EXPANSION;
+              lines.nmiLine = nmiLine;
+              lines.irqLine = irqLine;
+              cpu.nmiLevel = nmiLevel;
+              cpu.nmiSeen = nmiSeen;
+            }
+            cycled.cpu.cycle();
+            sampled.cpu.sampleLines();
+            expect(cycled.cpu.kind).toBe(KIND_HELD);
+            expect([sampled.cpu.nmiSeen, sampled.cpu.nmiLevel, sampled.cpu.irqSeen]).toEqual([
+              cycled.cpu.nmiSeen,
+              cycled.cpu.nmiLevel,
+              cycled.cpu.irqSeen,
+            ]);
+          }
+        }
+      }
+    }
   });
 });

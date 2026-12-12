@@ -13,6 +13,14 @@
   under the terms of the MIT License" (lines 4 and 5). `TimeDelayed.h`, `VICII.cpp`, `VICII.h` and `CIA.cpp` carry the
   same copyright, "This FILE is dual-licensed" with the GNU General Public License v3 (or any later version) or the
   Mozilla Public License v2, and `SPDX-License-Identifier: GPL-3.0-or-later OR MPL-2.0` (line 10).
+- For the expansion port: `VCCore/Components/C64.cpp`, `VCCore/Components/CPU/CPU.cpp`,
+  `VCCore/Ports/ExpansionPort.cpp` and `ExpansionPort.h`, `VCCore/Media/Cartridges/Cartridge.cpp`, `Cartridge.h`
+  and `CartridgeTypes.h`, and in `VCCore/Media/Cartridges/CustomCartridges/` the `.cpp` and `.h` files of
+  `ActionReplay`, `Comal80`, `Dinamic`, `EasyFlash`, `Epyx`, `Expert`, `FinalIII`, `FreezeFrame`, `Funplay`,
+  `GameKiller`, `GeoRam`, `Isepic`, `Kcs`, `Kingsoft`, `Mach5`, `MagicDesk`, `Ocean`, `PageFox`, `Reu`, `Rex`,
+  `SimonsBasic`, `StarDos`, `StructuredBasic`, `Westermann` and `Zaxxon`, at the same commit and from the same
+  address, read 2026-12-12. Each of the 57 files carries the dual-licence header and
+  `SPDX-License-Identifier: GPL-3.0-or-later OR MPL-2.0` (line 10).
 
 ## The lines, `Peddle.h` lines 104 to 131, `Peddle.cpp` lines 94 to 127
 
@@ -79,15 +87,54 @@
   `cpu.releaseIrqLine(INTSRC_CIA)` (lines 588 to 596). CIA 2: they are `cpu.pullDownNmiLine(INTSRC_CIA)` and
   `cpu.releaseNmiLine(INTSRC_CIA)` (lines 716 to 724).
 
+## The expansion port, `C64.cpp` lines 952 to 963 and 1041 to 1044, `ExpansionPort.cpp` lines 321 to 337
+
+- `C64::computeFrame` picks the loop's form for a frame. Its `execExp` is true when
+  `expansionport.needsAccurateEmulation()` is (`C64.cpp` lines 952 to 963), which returns the attached cartridge's
+  trait `needsExecution`, and false without a cartridge (`ExpansionPort.cpp` lines 327 to 331). The trait is "The
+  cartridge needs to be executed every cycle" (`CartridgeTypes.h` line 283).
+- With `execExp`, a cycle ends with `expansionport.execute()` (`C64.cpp` line 1044), after `cpu.execute` (line 1041)
+  and the drives, under the clock value the cycle's other steps ran with (line 1027). It calls the cartridge's
+  `execute()` (`ExpansionPort.cpp` lines 333 to 337), "Called after each cycle if the 'execution' flag is set in
+  the traits" (`Cartridge.h` lines 454 and 455).
+- `ExpansionPort::processEvent` handles nothing: "No events so far" (`ExpansionPort.cpp` lines 321 to 325).
+- Of the 25 cartridges read, the REU alone sets `needsExecution` (`Reu.h` line 45) and overrides `execute()`.
+- The REU, `Reu.cpp`. `Reu::execute()` runs the pending action (lines 454 to 474). The action `EXP_REU_INITIATE`
+  calls `cpu.pullDownRdyLine(INTSRC_EXP)` (line 489); the end of a transfer and `finalizeDma` call
+  `cpu.releaseRdyLine(INTSRC_EXP)` (lines 543 and 713). `triggerEndOfBlockIrq()` and `triggerVerifyErrorIrq()` do
+  `sr |= 0x80; cpu.pullDownIrqLine(INTSRC_EXP);` when the interrupt is enabled (lines 716 to 738). `doDma` calls
+  them (lines 685 and 699), inside `execute()`, so after the CPU's step of the cycle; a write of register `$09`,
+  the interrupt mask, calls them too (`pokeIO2`, lines 318 to 322), inside the CPU's step. A read of register
+  `$00`, the status register, clears its bits 5 to 7 and calls `cpu.releaseIrqLine(INTSRC_EXP)` (`peekIO2`, lines
+  146 to 152), inside the CPU's step. The REU pulls no NMI.
+- The other cartridges pull and release the NMI and IRQ lines with `INTSRC_EXP` from a button's or a switch's
+  handler or a register write, never from `execute()`: `ActionReplay.cpp` lines 76, 77, 103, 104, 226, 227, 247,
+  248, 282 and 283, `Expert.cpp` lines 162 to 164, `FinalIII.cpp` lines 127 and 129, `FreezeFrame.cpp` lines 67
+  and 76, `Isepic.cpp` lines 163 and 164, and `Kcs.cpp` lines 88 and 97. The command `Cmd::CPU_NMI` pulls or
+  releases the NMI line with `INTSRC_EXP` (`CPU.cpp` lines 189 to 195).
+- From "The delay" and "The poll" above: a pull the REU's step makes in cycle `c` is written to the level detector
+  under the clock of `c`, after the CPU's step of `c`, so the poll of `c` does not see it and the poll of `c + 1`
+  does. `rdyLine` has no delay: the CPU's read micro-cycle of `c + 1` tests it.
+- The hijack tests read `edgeDetector.current()` inside the CPU's step, in `irq_4` and in `BRK_3`
+  (`PeddleExec_cpp.h` lines 432 and 1111), so they see an NMI edge written earlier in the same cycle, by an event
+  or the VIC-II, and not one the expansion port's step writes later in it. No cartridge read pulls the NMI line
+  from `execute()`.
+
 ## Differs from the design
 
 From the delay above, a pull or release made in cycle `c` is visible to the CPU's poll in cycle `c + 1` and not to
 its poll in cycle `c`, whichever step of `c` makes it: a CIA's event, the VIC-II, a drive or the expansion port all
-run with the same clock value. The design ([cpu.md](../designs/cpu.md) section 6.2) and
-[ADR-1022](../decisions/1022-the-loop-steps-the-chips-in-the-oracles-order.md) decision 2 give this for the CIAs and
-the VIC-II. For a line the expansion port pulls in cycle `c`, they give the CPU's sample at the end of `c + 1`, so a
-poll in `c + 2`; the oracle's poll in `c + 1` already sees it. The difference is read from source and no trace
-confirms it.
+run with the same clock value. The design gives the same cycle for every source ([cpu.md](../designs/cpu.md)
+section 6.2, [ADR-1022](../decisions/1022-the-loop-steps-the-chips-in-the-oracles-order.md) decision 2 and
+[ADR-1027](../decisions/1027-the-cpu-samples-its-interrupt-lines-after-the-cycles-last-step.md)), in a form of its
+own: the CPU samples the lines into two latches at the end of its step, where the oracle delays its detectors by
+one cycle, and samples them again after the expansion port's step. The expansion port's cycle is read from source
+and no trace confirms it, since neither runner steps the expansion port in scope `c64`.
+
+One difference stays. The design's hijack test reads the latch the second sample writes, so an NMI edge the
+expansion port's step makes in the fourth cycle of an IRQ sequence or of BRK takes the NMI vector; the oracle's
+test ran in the CPU's step of that cycle and leaves the edge to the next poll. No cartridge read pulls the NMI line
+from `execute()`, so no comparison reaches it (ADR-1027 decision 4).
 
 ## Not read
 
@@ -95,3 +142,6 @@ confirms it.
   and which raster cycle each `BA_LINE` belongs to.
 - The register paths that release the VIC-II's and the CIAs' interrupt lines (`$D019`, the CIAs' ICR reads).
 - The instruction bodies of `PeddleExec_cpp.h` between lines 800 and 3180 apart from the macro lines named above.
+- The cartridges of `VCCore/Media/Cartridges/CustomCartridges/` other than the 25 named under Sources.
+- The REU's transfer cycles, its `sniffBA()` and `busIsBlocked()`, and where the loop runs a command such as a
+  button's press.
