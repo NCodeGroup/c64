@@ -10,6 +10,12 @@ set(ORACLE_PRODUCER "virtualc64" CACHE STRING "The producer the trace header nam
 if(NOT EXISTS "${VC64_DIR}/VCCore/CMakeLists.txt")
   message(FATAL_ERROR "VC64_DIR does not hold VirtualC64: run node tools/oracle/fetch.mjs")
 endif()
+# MSVC compiles a project's files one after another unless /MP lets it start one compiler per processor; under the
+# Visual Studio generator it is the only way to compile in parallel within a project. Set before add_subdirectory,
+# it reaches VCCore and every library VCCore builds.
+if(MSVC)
+  add_compile_options(/MP)
+endif()
 add_subdirectory("${VC64_DIR}/VCCore" vccore EXCLUDE_FROM_ALL)
 add_executable(oracle main.cpp)
 target_link_libraries(oracle PRIVATE VCCore)
