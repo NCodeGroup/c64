@@ -14,6 +14,13 @@ import { ROM_SIZES } from '../../docs/lookups/roms.ts';
 
 const SCRIPT = fileURLToPath(new URL('../../tools/fetch-assets.mjs', import.meta.url));
 
+/**
+ * Room for the child process a test starts, node running tools/fetch-assets.mjs or git check-ignore, while a full run
+ * loads the machine. A conservative bound, not a measurement: the 30 s that GIT_TIMEOUT gives git in
+ * test/tools/oracle-fetch.test.ts.
+ */
+const CHILD_TIMEOUT = 30_000;
+
 const dir = mkdtempSync(join(tmpdir(), 'c64-assets-'));
 
 afterAll(() => {
@@ -42,7 +49,7 @@ function runWithLock(caseNumber: number, lock: unknown, extra: string[] = []) {
   return { ...result, out };
 }
 
-describe('tools/fetch-assets.mjs refuses a malformed lock or command line', () => {
+describe('tools/fetch-assets.mjs refuses a malformed lock or command line', { timeout: CHILD_TIMEOUT }, () => {
   it.each([
     ['lock without an assets array', 1, {}, 'has no assets array'],
     ['lock that is not JSON', 2, 'not json', 'cannot read the lock'],
@@ -90,7 +97,7 @@ describe('tools/fetch-assets.mjs refuses a malformed lock or command line', () =
   });
 });
 
-describe('tools/fetch-assets.mjs downloads and checks files', () => {
+describe('tools/fetch-assets.mjs downloads and checks files', { timeout: CHILD_TIMEOUT }, () => {
   const OUT = join(dir, 'download');
   const GOOD = Buffer.from('the good file\n');
   const OTHER = Buffer.from('another file\n');
@@ -307,7 +314,7 @@ describe('packages/web/assets.lock.json', () => {
     ]);
   });
 
-  it('lists only paths that Git ignores', () => {
+  it('lists only paths that Git ignores', { timeout: CHILD_TIMEOUT }, () => {
     for (const asset of lock.assets) {
       const result = spawnSync('git', ['check-ignore', '-q', `packages/web/public/${asset.path}`], { cwd: ROOT });
       expect(result.status, String(asset.path)).toBe(0);
