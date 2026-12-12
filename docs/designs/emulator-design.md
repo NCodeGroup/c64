@@ -202,7 +202,7 @@ The loop keeps four forms of its own:
   ([ADR-1025](../decisions/1025-the-time-of-day-ticks-in-the-first-cycle-of-a-raster-line.md),
   [virtualc64-cia.md](../references/virtualc64-cia.md)).
 
-The order is read from the oracle's source, and the sixteen scope `c64` comparisons of section 11.4 hold it and forms
+The order is read from the oracle's source, and the seventeen scope `c64` comparisons of section 11.4 hold it and forms
 (a), (b) and (d) over every chip's columns; `c64-cia1-tod` and `c64-cia2-tod` hold (d), and (c) holds for the events
 the machine has. Scope `cpu` runs no chip but the CPU. A VICE test program the order fails overrules the oracle, as
 ADR-1014 says: VICE's `CIA/tod` and `CIA/irqdelay` programs run in the harness of
@@ -962,7 +962,7 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
 | Oracle comparisons | Trace equality | section 11.1 | Open ROMs or `C64_ROMS` |
 | VICE `x64sc` screenshots | A second opinion where the oracle skips a behaviour | [vice.md](../references/vice.md) | `C64_ROMS`, a VICE install |
 
-The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, sixteen files. CI runs all
+The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, seventeen files. CI runs all
 of them on every push, on Linux and on Windows, on the Open ROMs; each is equal to the oracle up to the skip
 `peddle-pla-stack-read`, which the boot meets in cycle 3 of `PLA`, and `c64-cia1-sdr-switch` also up to the skip
 `vice-sdr-switch-flag`:
@@ -975,6 +975,12 @@ of them on every push, on Linux and on Windows, on the Open ROMs; each is equal 
   one whose read of `$FFFD` BA holds.
 - `c64-reset-irq`: a `reset` event while the VIC-II asserts its interrupt, and one while it also pulls BA; the line
   stays low until the next boot's handler acknowledges the interrupt.
+- `c64-reset-cia`: three `reset` events while CIA 1 holds IRQ with the I flag set: one before CIA 2's timer pulls NMI,
+  one after the CPU has taken that NMI and its handler has returned without reading `$DD0D`, and one in the cycle the
+  NMI sequence would start in, the poll having found the NMI in the cycle before. Each CIA's reset releases its line,
+  and the reset drops the NMI not yet taken: `reset()` clears `nmiSeen` and `doNmi` ([the CPU design](cpu.md),
+  section 6.5), and VirtualC64's soft reset zeroes Peddle's edge and level detectors, `doNmi` and `doIrq`
+  ([virtualc64.md](../references/virtualc64.md)).
 - `c64-golden`: a short program with a raster interrupt, whose trace is also kept as a golden file.
 - `c64-vic-raster-irq`: a raster interrupt every three lines, bad lines and the held CPU included.
 - `c64-vic-compare-312`: a write to `$D012` in every cycle of the line, among them cycle 63 of line 311.

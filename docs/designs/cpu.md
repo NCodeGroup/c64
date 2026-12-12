@@ -487,7 +487,9 @@ stepping, and takes more than seven cycles where BA is low, since a held step ru
 stack cycles are reads, the three consecutive writes occurring "during interrupts except -RESET"
 ([6510-cpu.md](../references/6510-cpu.md)). The trace writes each cycle before the read of `$FFFC` as an `x` line
 (section 11), and the start states `test/trace/c64-reset-ba.start.json` and `c64-reset-irq.start.json` reset where the
-VIC-II pulls BA.
+VIC-II pulls BA. `c64-reset-cia.start.json` resets three times while CIA 1 holds IRQ, the last two while CIA 2 also
+holds NMI and the last in the cycle the NMI sequence that the poll has found would start in: each CIA's reset releases
+its line, and `reset()` drops that NMI.
 
 ### 7. RDY and BA
 
