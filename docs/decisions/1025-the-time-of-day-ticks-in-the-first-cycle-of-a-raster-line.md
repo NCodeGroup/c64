@@ -1,6 +1,6 @@
 # 1025. The time of day ticks in the first cycle of a raster line
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1028)
 - **Date:** 2026-12-09
 - **Deciders:** Marcin Polewski
 - **Amends:** 1022
