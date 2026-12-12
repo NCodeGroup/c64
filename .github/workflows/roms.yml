@@ -36,8 +36,9 @@ jobs:
   # vitest's --shard splits by test file, and the tests of test/vice/vice-cia.test.ts alone took 257 to 498 s of a test
   # step of 298 to 571 s on 2026-12-12 (https://github.com/NCodeGroup/c64/actions/runs/48922113184/job/150463589332,
   # https://github.com/NCodeGroup/c64/actions/runs/48921064914/job/150460207821), so ROMS_SHARD splits each suite's
-  # programs between the parts instead. Two parts that took the programs in turn took 203 s and 323 s on 2026-12-12,
-  # with test steps of 183 s and 297 s (https://github.com/NCodeGroup/c64/actions/runs/48925461851/job/150474759951,
+  # programs between the parts instead. Splitting by count instead, two parts that took the programs in turn took 203 s
+  # and 323 s on 2026-12-12, with test steps of 183 s and 297 s
+  # (https://github.com/NCodeGroup/c64/actions/runs/48925461851/job/150474759951,
   # https://github.com/NCodeGroup/c64/actions/runs/48925461851/job/150474759717), the second on a runner that ran the
   # same programs about 1.7 times as slowly. Three parts that split each describe's expected seconds evenly come to
   # test steps of 102 to 116 s each, simulated from those runs' times at the speed of run 48922113184's runner, and
