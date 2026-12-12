@@ -5,7 +5,7 @@
 // the code after it (docs/references/vice-testprogs.md, "The CPU, CIA and interrupt programs").
 
 import { describe, expect, it } from 'vitest';
-import { KIND_FETCH } from '../../packages/core/src/cpu/cpu-states.ts';
+import { KIND_FETCH, KIND_WRITE } from '../../packages/core/src/cpu/cpu-states.ts';
 import { BASIC_SIZE, CHARGEN_SIZE, KERNAL_SIZE, NO_DEBUG_EXIT, type RomSet } from '../../packages/core/src/index.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { readOpenRoms } from '../../tools/roms.mjs';
@@ -13,6 +13,7 @@ import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
 import { OPEN_ROMS_FETCHED } from '../roms.ts';
 import {
   firstReturn,
+  firstWrite,
   KEYBOARD_BUFFER,
   KEYBOARD_COUNT,
   RUN_COMMAND,
@@ -44,6 +45,12 @@ const CALLS = prg(0x78, 0x20, 0x15, 0x08, 0x4c, 0x12, 0x08, 0x60);
 // SEI; LDA #$60; STA $C000; JSR $C000; JSR $081D; JMP $081A; RTS at $081D: calls the RTS it wrote at $C000, outside
 // the program, then its own, which returns to the JMP at $081A.
 const OUTSIDE = prg(0x78, 0xa9, 0x60, 0x8d, 0x00, 0xc0, 0x20, 0x00, 0xc0, 0x20, 0x1d, 0x08, 0x4c, 0x1a, 0x08, 0x60);
+// SEI; LDA #$80; STA $DD0E; STA $DD08; JMP $0817: writes CIA 2's control register A, then its tenths.
+const WRITES = prg(0x78, 0xa9, 0x80, 0x8d, 0x0e, 0xdd, 0x8d, 0x08, 0xdd, 0x4c, 0x17, 0x08);
+const CIA2_CRA = 0xdd0e;
+const CIA2_TENTHS = 0xdd08;
+const WRITTEN = 0x80; // the byte WRITES stores in both
+const STA_ABSOLUTE_CYCLES = 4; // STA absolute writes in the last of its cycles (docs/lookups/opcodes.ts)
 const RUN_PAST_READY = 100_000; // cycles past READY a run of LOOPS looks for a return
 // Images of zeros: a refusal comes before the machine starts.
 const BLANK_ROMS: RomSet = {
@@ -115,6 +122,23 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)("the runner of VICE's 
     const m = startVice(readOpenRoms(), LOOPS, 'old');
     const limit = m.cycle + RUN_PAST_READY;
     expect(() => firstReturn(m, limit)).toThrow(`no subroutine of the program returned before cycle ${limit}`);
+    expect(m.cycle).toBe(limit);
+  });
+
+  it('gives the cycle of the first write of an address, past the writes before it', { timeout: TIMEOUT }, () => {
+    const m = startVice(readOpenRoms(), WRITES, 'old');
+    const cra = firstWrite(m, CIA2_CRA, LIMIT);
+    expect([m.cpu.kind, m.cpu.addr, m.cpu.data, cra]).toEqual([KIND_WRITE, CIA2_CRA, WRITTEN, m.cycle - 1]);
+    const other = startVice(readOpenRoms(), WRITES, 'old');
+    const tenths = firstWrite(other, CIA2_TENTHS, LIMIT);
+    expect([other.cpu.kind, other.cpu.addr, tenths]).toEqual([KIND_WRITE, CIA2_TENTHS, other.cycle - 1]);
+    expect(tenths - cra).toBe(STA_ABSOLUTE_CYCLES);
+  });
+
+  it('throws when the program writes no such address before the limit', { timeout: TIMEOUT }, () => {
+    const m = startVice(readOpenRoms(), LOOPS, 'old');
+    const limit = m.cycle + RUN_PAST_READY;
+    expect(() => firstWrite(m, CIA2_TENTHS, limit)).toThrow(`no write of $dd08 before cycle ${limit}`);
     expect(m.cycle).toBe(limit);
   });
 });
