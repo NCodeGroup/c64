@@ -5,10 +5,11 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 
 const SCRIPT = fileURLToPath(new URL('../../tools/ci-timing.mjs', import.meta.url));
+const FAKE_GH = fileURLToPath(new URL('./fake-gh.mjs', import.meta.url));
 
 const dir = mkdtempSync(join(tmpdir(), 'c64-ci-timing-'));
 
@@ -124,5 +125,69 @@ describe('tools/ci-timing.mjs', () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('ci-timing: gh cannot be started');
+  });
+
+  it('prints "?" for the wall time of a run that has no start time', () => {
+    const result = run(['--input', write({ runs: [{ id: 3, event: 'push', head_branch: 'main', jobs: [] }] })]);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('run 3 push main ?s\njobs over 1 runs:\n');
+  });
+
+  describe('with gh answered by test/tools/fake-gh.mjs', () => {
+    function runGh(mode: string, args: string[] = ['--workflow', 'roms.yml', '--runs', '3']) {
+      return spawnSync(process.execPath, [SCRIPT, ...args], {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          CI_TIMING_GH: process.execPath,
+          NODE_OPTIONS: `--import ${pathToFileURL(FAKE_GH).href}`,
+          FAKE_GH: mode,
+        },
+      });
+    }
+
+    it('reads the runs of the workflow and the jobs of each run through gh', () => {
+      const result = runGh('ok');
+
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe(
+        'run 7 push main 120s\n  ROM tests 110s\n    Build the oracle 50s\n' +
+          'jobs over 1 runs:\n  ROM tests: median 110s, longest 110s\n',
+      );
+    });
+
+    it('fails with the message of a gh that fails', () => {
+      const result = runGh('fail');
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        'ci-timing: gh api repos/{owner}/{repo}/actions/workflows/roms.yml/runs?per_page=3&status=completed failed: boom',
+      );
+    });
+
+    it('fails when gh prints no JSON', () => {
+      const result = runGh('text');
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('ci-timing: gh api repos/{owner}/{repo}/actions/workflows/roms.yml/runs');
+      expect(result.stderr).toContain('printed no JSON');
+    });
+
+    it('fails when the jobs of a run cannot be read', () => {
+      const result = runGh('jobs-fail');
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        'ci-timing: gh api repos/{owner}/{repo}/actions/runs/7/jobs?per_page=100 failed: no jobs',
+      );
+    });
+
+    it('prints no run when the workflow has none', () => {
+      const result = runGh('empty', []);
+
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe('jobs over 0 runs:\n');
+    });
   });
 });

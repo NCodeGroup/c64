@@ -8,6 +8,7 @@
 // "completed_at","steps":[{"name","started_at","completed_at"}]}]}]}. A job or step without both times is left out.
 // Usage: node tools/ci-timing.mjs [--workflow <file>] [--runs <count>] [--input <file>]
 // --workflow names a file in .github/workflows/, ci.yml by default; --runs is 1 to 100, 10 by default.
+// CI_TIMING_GH names the program that stands for gh, which the test of this script points at a fake.
 // Exit code: 0 when the times are printed, 1 when gh fails or the input cannot be read or is malformed, 2 on a usage
 // error.
 
@@ -15,6 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+const GH = process.env.CI_TIMING_GH ?? 'gh';
 const WORKFLOW = /^[A-Za-z0-9._-]+\.ya?ml$/;
 const COUNT = /^[1-9][0-9]?$|^100$/;
 const LONG_STEP_SECONDS = 30;
@@ -26,7 +28,7 @@ function fail(message, code) {
 
 /** Reads one `gh api` path as JSON; returns `{ value }`, or `{ error }` with the message. */
 function ghApi(path) {
-  const result = spawnSync('gh', ['api', path], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const result = spawnSync(GH, ['api', path], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (result.error !== undefined) return { error: `gh cannot be started: ${result.error.message}` };
   if (result.status !== 0) return { error: `gh api ${path} failed: ${(result.stderr ?? '').trim()}` };
   try {
