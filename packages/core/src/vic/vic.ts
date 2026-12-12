@@ -18,6 +18,8 @@ import {
   VIC_DEN_SEEN,
   VIC_DISPLAY_STATE,
   VIC_FOURCC,
+  VIC_G1,
+  VIC_G2,
   VIC_IMR,
   VIC_IRR,
   VIC_LAST_PHI1,
@@ -30,8 +32,13 @@ import {
   VIC_RC,
   VIC_REFRESH,
   VIC_REGS,
+  VIC_REGS_DELAYED,
+  VIC_REGS_PENDING,
   VIC_SIZE,
   VIC_SPRITE_DMA,
+  VIC_SR_CHAR,
+  VIC_SR_COLOR,
+  VIC_SR_DATA,
   VIC_VC,
   VIC_VC_BASE,
   VIC_VERSION,
@@ -63,7 +70,9 @@ export const REG_IRR = 0x19; // $D019
 export const REG_IMR = 0x1a; // $D01A
 export const REG_SPRITE_COLLISION = 0x1e; // $D01E: sprite-sprite collisions
 export const REG_DATA_COLLISION = 0x1f; // $D01F: sprite-data collisions
-export const REG_COLOR_FIRST = 0x20; // $D020: the first colour register
+export const REG_BORDER = 0x20; // $D020: the border colour EC
+export const REG_COLOR_FIRST = REG_BORDER; // $D020: the first colour register
+export const REG_BACKGROUND0 = 0x21; // $D021: background colour 0, B0C
 export const REG_UNUSED_FIRST = 0x2f; // $D02F: the first unused register
 
 // The bits of $D011, $D018, $D019 and $D01A the core reads.
@@ -72,6 +81,7 @@ export const CTRL1_DEN = 0x10;
 export const CTRL1_BMM = 0x20;
 export const CTRL1_ECM = 0x40;
 export const CTRL1_RST8 = 0x80;
+export const CTRL2_XSCROLL = 0x07;
 export const MEMPTR_VM = 0xf0; // the video matrix base, whose sprite pointers the p-access reads
 export const MEMPTR_CB = 0x0e; // the character base CB13 to CB11
 export const MEMPTR_CB13 = 0x08; // the bitmap base CB13
@@ -95,6 +105,33 @@ export const ADDRESS_ECM_MASK = 0x39ff;
 /** What a c-access reads as the character pointer before the VIC-II holds the bus (Q7). */
 export const MATRIX_OPEN_BYTE = 0xff;
 const COLOR_BITS = 0x0f;
+
+// The frame (docs/designs/emulator-design.md, section 4.2; docs/designs/vic-ii.md, section 15): a cycle is eight
+// pixels wide (Bauer 3.4).
+export const PIXELS_PER_CYCLE = 8;
+// The display window's first and last raster line with RSEL set (Bauer 3.4): outside them the border is closed.
+export const WINDOW_FIRST_LINE = 0x33;
+export const WINDOW_LAST_LINE = 0xfa;
+
+// A g-access's result as VIC_G1 and VIC_G2 hold it, three bytes each: its byte, the video matrix byte and the colour
+// nibble of its character, and a bit that is set until the result is one cycle old (gAccessResult of VICII.h).
+export const G_DATA = 0xff;
+export const G_CHAR_SHIFT = 8;
+export const G_COLOR_SHIFT = 16;
+export const G_FRESH = 1 << 20;
+const G_MASK = 0x1fffff;
+
+// Four pixels of one colour as a little-endian word of the frame, and for each four bits of graphics data the bytes
+// of its set bits, the leftmost pixel in the lowest byte.
+const WORD_OF_COLOR = 0x01010101;
+const NIBBLE_MASKS = new Uint32Array(16);
+for (let n = 0; n < 16; n++) {
+  NIBBLE_MASKS[n] =
+    ((n & 8) !== 0 ? 0xff : 0) |
+    ((n & 4) !== 0 ? 0xff00 : 0) |
+    ((n & 2) !== 0 ? 0xff0000 : 0) |
+    ((n & 1) !== 0 ? 0xff000000 : 0);
+}
 
 export interface VicMemory {
   /** The byte at a 14-bit VIC-II address. The implementer adds the bank and maps the character ROM. */
@@ -130,6 +167,20 @@ export class Vic {
   rc = 0; // the row counter RC, 3 bits
   vmli = 0; // the video matrix line index VMLI, 0 to 40
   displayState = 0; // 1 in display state, 0 in idle state
+  regsPending = 0; // 1 from a register write to the end of the next step
+  srData = 0; // the graphics sequencer's shift register
+  srChar = 0; // the video matrix byte of the character being shifted out
+  srColor = 0; // its colour nibble
+  g1 = 0; // the newest g-access's result
+  g2 = 0; // the result one cycle older, which the sequencer loads
+  /**
+   * The frame: one palette index per pixel, `frameWidth` by `frameHeight`, rows by the line of the frame and columns
+   * in cycle order (docs/designs/vic-ii.md, section 15). It is no part of the state block.
+   */
+  readonly frame: Uint8Array;
+  private readonly frame32: Uint32Array;
+  readonly frameWidth: number;
+  readonly frameHeight: number;
   /** The 40 bytes of the video matrix line the c-accesses read, a view on the block. */
   readonly videoMatrix: Uint8Array;
   /** The 40 colour nibbles of the colour line the c-accesses read, a view on the block. */
@@ -141,6 +192,8 @@ export class Vic {
   private readonly cyclesPerLine: number;
   private readonly linesPerFrame: number;
   private readonly regs: Uint8Array;
+  /** The registers one step behind `regs`: what the pixels of a step's first part are drawn from. */
+  private readonly regsDelayed: Uint8Array;
   // Views on the whole block, indexed by a field's offset divided by the view's element size.
   private readonly u16: Uint16Array;
   private readonly u8: Uint8Array;
@@ -155,6 +208,11 @@ export class Vic {
     this.cyclesPerLine = geometry.cyclesPerLine;
     this.linesPerFrame = geometry.lines;
     this.regs = new Uint8Array(block, VIC_REGS, 64);
+    this.regsDelayed = new Uint8Array(block, VIC_REGS_DELAYED, 64);
+    this.frameWidth = geometry.cyclesPerLine * PIXELS_PER_CYCLE;
+    this.frameHeight = geometry.lines;
+    this.frame = new Uint8Array(this.frameWidth * this.frameHeight);
+    this.frame32 = new Uint32Array(this.frame.buffer);
     this.videoMatrix = new Uint8Array(block, VIC_MATRIX, VIC_MATRIX_SIZE);
     this.colorLine = new Uint8Array(block, VIC_COLOR_LINE, VIC_MATRIX_SIZE);
     this.u16 = new Uint16Array(block);
@@ -184,6 +242,14 @@ export class Vic {
     this.displayState = 0;
     this.videoMatrix.fill(0);
     this.colorLine.fill(0);
+    this.regsDelayed.fill(0);
+    this.regsPending = 0;
+    this.srData = 0;
+    this.srChar = 0;
+    this.srColor = 0;
+    this.g1 = 0;
+    this.g2 = 0;
+    this.frame.fill(0);
     this.lines.irqLine &= ~IRQ_VIC;
     this.lines.baLow &= ~BA_VIC;
     this.flush();
@@ -231,21 +297,29 @@ export class Vic {
       this.denSeen !== 0
         ? 1
         : 0;
+    this.draw(k);
+    // The g-access results grow one cycle older: gAccessResult of VICII.h, a TimeDelayed of two cycles.
+    this.g2 = this.g1;
+    this.g1 &= ~G_FRESH;
     const e = this.table[k]!;
     let address = ADDRESS_IDLE; // the idle access, and a sprite's data while its DMA is off
+    let latch = 0; // a g-access's fresh bit, video matrix byte and colour nibble
     switch ((e >> VT_PHI1_SHIFT) & 7) {
       case VT_PHI1_REFRESH:
         address = 0x3f00 | this.refresh;
         this.refresh = (this.refresh - 1) & 0xff;
         break;
       case VT_PHI1_G: {
-        // gAccess of VICIICycles.cpp, with the registers as written (docs/designs/vic-ii.md, section 14; Q11).
+        // gAccess and gAccessAddr65x of VICIICycles.cpp: BMM is set when the register has it or had it a step ago,
+        // and ECM is the register's (docs/designs/vic-ii.md, section 14; Q11).
         const ctrl1 = regs[REG_CTRL1]!;
+        latch = G_FRESH;
         if (this.displayState !== 0) {
           address =
-            (ctrl1 & CTRL1_BMM) !== 0
+            ((ctrl1 | this.regsDelayed[REG_CTRL1]!) & CTRL1_BMM) !== 0
               ? ((regs[REG_MEMPTR]! & MEMPTR_CB13) << 10) | (this.vc << 3) | this.rc
               : ((regs[REG_MEMPTR]! & MEMPTR_CB) << 10) | (this.videoMatrix[this.vmli]! << 3) | this.rc;
+          latch |= (this.videoMatrix[this.vmli]! << G_CHAR_SHIFT) | (this.colorLine[this.vmli]! << G_COLOR_SHIFT);
           this.vc = (this.vc + 1) & VC_MASK;
           this.vmli = (this.vmli + 1) & VMLI_MASK;
         }
@@ -259,6 +333,7 @@ export class Vic {
         break;
     }
     this.lastPhi1 = this.memory.vicRead(address) & 0xff;
+    if (latch !== 0) this.g1 = latch | this.lastPhi1;
     if ((e & VT_MARK_VC) !== 0) {
       // Bauer 3.7 rule 2; cycle14 of VICIICycles.cpp.
       this.vc = this.vcBase;
@@ -295,6 +370,74 @@ export class Vic {
     if (this.badLine !== 0) this.displayState = 1;
     if ((this.irr & this.imr) !== 0) lines.irqLine |= IRQ_VIC;
     else lines.irqLine &= ~IRQ_VIC;
+    if (this.regsPending !== 0) {
+      // processDelayedActions of VICII.cpp: reg.delayed = reg.current, at the end of the step after a write.
+      this.regsDelayed.set(regs);
+      this.regsPending = 0;
+    }
+  }
+
+  /**
+   * Writes the eight pixels of cycle `k` into the frame (docs/designs/vic-ii.md, section 15): the border's, or the
+   * graphics sequencer's in standard text mode and in standard bitmap mode. Ported from drawBorder,
+   * drawCanvasSlowPath, drawCanvasPixel and loadShiftRegister of VICIIDraw.cpp.
+   */
+  private draw(k: number): void {
+    const regs = this.regs;
+    const delayed = this.regsDelayed;
+    const p = this.line * this.frameWidth + (k - 1) * PIXELS_PER_CYCLE;
+    const q = p >> 2;
+    const frame32 = this.frame32;
+    const g = this.g2;
+    if ((g & G_FRESH) === 0 || this.raster < WINDOW_FIRST_LINE || this.raster > WINDOW_LAST_LINE) {
+      // The border is closed. A colour written in the cycle before shows from the second pixel.
+      const border = (regs[REG_BORDER]! & COLOR_BITS) * WORD_OF_COLOR;
+      frame32[q] = (border & 0xffffff00) | (delayed[REG_BORDER]! & COLOR_BITS);
+      frame32[q + 1] = border;
+      this.srData = 0; // eight shifts under the border empty the register
+      return;
+    }
+    const xscroll = delayed[REG_CTRL2]! & CTRL2_XSCROLL;
+    if (xscroll === 0 && this.regsPending === 0) {
+      const data = g & G_DATA;
+      const char = (g >> G_CHAR_SHIFT) & 0xff;
+      const color = (g >> G_COLOR_SHIFT) & COLOR_BITS;
+      this.srChar = char;
+      this.srColor = color;
+      this.srData = 0;
+      let one = color;
+      let zero = regs[REG_BACKGROUND0]! & COLOR_BITS;
+      if ((regs[REG_CTRL1]! & CTRL1_BMM) !== 0) {
+        one = char >> 4;
+        zero = char & COLOR_BITS;
+      }
+      const base = zero * WORD_OF_COLOR;
+      const flip = (one ^ zero) * WORD_OF_COLOR;
+      frame32[q] = base ^ (flip & NIBBLE_MASKS[data >> 4]!);
+      frame32[q + 1] = base ^ (flip & NIBBLE_MASKS[data & 0x0f]!);
+      return;
+    }
+    const frame = this.frame;
+    let ctrl1 = delayed[REG_CTRL1]!;
+    let background = delayed[REG_BACKGROUND0]! & COLOR_BITS;
+    let data = this.srData;
+    for (let i = 0; i < PIXELS_PER_CYCLE; i++) {
+      if (i === xscroll) {
+        data = g & G_DATA;
+        this.srChar = (g >> G_CHAR_SHIFT) & 0xff;
+        this.srColor = (g >> G_COLOR_SHIFT) & COLOR_BITS;
+      }
+      // A write of the cycle before: a colour shows from the second pixel, the bits it set in $D011 from the fifth
+      // and the bits it cleared from the seventh.
+      if (i === 1) background = regs[REG_BACKGROUND0]! & COLOR_BITS;
+      else if (i === 4) ctrl1 |= regs[REG_CTRL1]!;
+      else if (i === 6) ctrl1 = regs[REG_CTRL1]!;
+      const one = (data & 0x80) !== 0;
+      if ((ctrl1 & CTRL1_BMM) !== 0) frame[p + i] = one ? this.srChar >> 4 : this.srChar & COLOR_BITS;
+      else frame[p + i] = one ? this.srColor : background;
+      data = (data << 1) & 0xff;
+    }
+    this.srData = data;
   }
 
   /** True when the VIC-II owns the second phase: from the fourth consecutive cycle of BA low. */
@@ -354,6 +497,7 @@ export class Vic {
     switch (r) {
       case REG_CTRL1:
         this.regs[REG_CTRL1] = v;
+        this.regsPending = 1;
         if (this.line === BAD_LINE_FIRST && (v & CTRL1_DEN) !== 0) this.denSeen = 1;
         this.checkRasterOnWrite();
         break;
@@ -373,7 +517,10 @@ export class Vic {
       case REG_DATA_COLLISION:
         break;
       default:
-        if (r < REG_UNUSED_FIRST) this.regs[r] = v;
+        if (r < REG_UNUSED_FIRST) {
+          this.regs[r] = v;
+          this.regsPending = 1;
+        }
         break;
     }
   }
@@ -397,6 +544,16 @@ export class Vic {
     this.u8[VIC_RC] = this.rc;
     this.u8[VIC_VMLI] = this.vmli;
     this.u8[VIC_DISPLAY_STATE] = this.displayState;
+    this.u8[VIC_REGS_PENDING] = this.regsPending;
+    this.u8[VIC_SR_DATA] = this.srData;
+    this.u8[VIC_SR_CHAR] = this.srChar;
+    this.u8[VIC_SR_COLOR] = this.srColor;
+    this.u8[VIC_G1] = this.g1 & 0xff;
+    this.u8[VIC_G1 + 1] = (this.g1 >> 8) & 0xff;
+    this.u8[VIC_G1 + 2] = this.g1 >> 16;
+    this.u8[VIC_G2] = this.g2 & 0xff;
+    this.u8[VIC_G2 + 1] = (this.g2 >> 8) & 0xff;
+    this.u8[VIC_G2 + 2] = this.g2 >> 16;
   }
 
   /** Reads the block back, at a cycle boundary; refuses a bad block and then changes no field. */
@@ -431,5 +588,11 @@ export class Vic {
     this.rc = this.u8[VIC_RC]! & RC_LAST;
     this.vmli = vmli;
     this.displayState = this.u8[VIC_DISPLAY_STATE]! & DISPLAY_STATE_MASK;
+    this.regsPending = this.u8[VIC_REGS_PENDING]! & 1;
+    this.srData = this.u8[VIC_SR_DATA]!;
+    this.srChar = this.u8[VIC_SR_CHAR]!;
+    this.srColor = this.u8[VIC_SR_COLOR]! & COLOR_BITS;
+    this.g1 = (this.u8[VIC_G1]! | (this.u8[VIC_G1 + 1]! << 8) | (this.u8[VIC_G1 + 2]! << 16)) & G_MASK;
+    this.g2 = (this.u8[VIC_G2]! | (this.u8[VIC_G2 + 1]! << 8) | (this.u8[VIC_G2 + 2]! << 16)) & G_MASK;
   }
 }
