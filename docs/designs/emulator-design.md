@@ -350,8 +350,9 @@ The VIC-II writes one palette index per pixel, borders and blanking included. A 
 
 The pixel of raster line `y`, cycle `n` (1-based, as [vic-ii-bauer.md](../references/vic-ii-bauer.md) numbers them)
 and position `p` (0–7) within the cycle is byte `y * width + (n - 1) * 8 + p`. Columns follow cycle order, not the
-VIC-II's X coordinate; the presenter crops to the visible window with a per-model rectangle from `VIC_GEOMETRY` of the
-cycle lookup.
+VIC-II's X coordinate: the VIC-II's step of cycle `n` writes that cycle's eight bytes, which on the 6569 are the pixels
+at the X coordinates `8 * (n - 15) + p` modulo the width ([the VIC-II's design](vic-ii.md), section 15). The presenter
+crops to the visible window with a per-model rectangle from `VIC_GEOMETRY` of the cycle lookup.
 
 | Bytes | Content |
 | --- | --- |
