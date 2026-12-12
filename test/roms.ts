@@ -23,6 +23,45 @@ export const NEEDS_ROMS = '(needs C64_ROMS)';
 /** True where a test that needs Commodore's ROMs fails instead of skipping when C64_ROMS is unset. */
 export const ROMS_REQUIRED = process.env.ROMS_REQUIRED === '1';
 
+/** The part of the suites' ROM tests a run takes: the `index`th of `count` parts, counted from 1. */
+export interface RomShard {
+  readonly index: number;
+  readonly count: number;
+}
+
+/** `<index>/<count>`, as vitest's --shard writes a part, such as `1/2`. */
+const SHARD = /^([1-9][0-9]*)\/([1-9][0-9]*)$/;
+
+/**
+ * Parses ROMS_SHARD: unset or empty is the whole of each suite, part 1 of 1; otherwise `<index>/<count>`, with the
+ * index from 1 to the count. CI's ROM tests workflow, .github/workflows/roms.yml, runs the parts 1/2 and 2/2 side by
+ * side.
+ */
+export function parseRomShard(text: string | undefined): RomShard {
+  if (text === undefined || text === '') return { index: 1, count: 1 };
+  const match = SHARD.exec(text);
+  const index = Number(match?.[1]);
+  const count = Number(match?.[2]);
+  if (match === null || index > count) {
+    throw new Error(`ROMS_SHARD is ${text}, not <index>/<count> with the index from 1 to the count, such as 1/2`);
+  }
+  return { index, count };
+}
+
+/** The part of the suites this run takes, from ROMS_SHARD. */
+export const ROMS_SHARD: RomShard = parseRomShard(process.env.ROMS_SHARD);
+
+/** The end of the name of a suite's test that another part of ROMS_SHARD runs. */
+export const OTHER_SHARD = 'runs in another part of ROMS_SHARD';
+
+/**
+ * True where a suite's test at `position`, counted from 0 among the tests of its `describe` that run, is in `shard`.
+ * The parts take turns, so each takes every count-th test and a folder's slow programs spread over the parts.
+ */
+export function inRomShard(position: number, shard: RomShard = ROMS_SHARD): boolean {
+  return position % shard.count === shard.index - 1;
+}
+
 export interface RomImage {
   readonly name: string;
   readonly bytes: Uint8Array;
