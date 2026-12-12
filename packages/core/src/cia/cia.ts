@@ -253,6 +253,7 @@ export const SR_DONE = 1;
 export const SR_LAST_BIT = 2;
 export const SR_FIRST_FALL = SR_BITS - 1;
 export const SR_RELOAD = SR_BITS + 1;
+export const SR_ODD = 1; // the bit that is set in an odd half-bit count
 
 /** Whether the serial register's delay line still moves: a countdown is under way, or CNT changed in its history. */
 export function sdrMoves(delay: number): number {
@@ -950,7 +951,7 @@ export class Cia {
       }
     }
     if ((d & SDR_TOGGLE_CNT0) !== 0) {
-      if (this.srBits !== 0 && (--this.srBits & 1) !== 0) {
+      if (this.srBits !== 0 && (--this.srBits & SR_ODD) !== 0) {
         this.cntOut = 0;
         if (this.srBits === SR_DONE) {
           feed |= SDR_SET_SDR_IRQ2;
