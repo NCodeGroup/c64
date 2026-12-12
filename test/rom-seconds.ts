@@ -7,9 +7,15 @@
 // (https://github.com/NCodeGroup/c64/actions/runs/48922113184/job/150463589332), the run that ran them all on a slower
 // runner (https://github.com/NCodeGroup/c64/actions/runs/48921064914/job/150460207821) and the part that ran the
 // program in the two parts of https://github.com/NCodeGroup/c64/actions/runs/48925461851 (jobs 150474759951 and
-// 150474759717). `node tools/rom-seconds.mjs` prints the entries from those jobs' logs, given in that order. A program
-// the table lacks took less than 2 s and is expected to take DEFAULT_ROM_SECONDS, the mean of those programs.
-// test/rom-sequencer.ts holds the seconds of each test file, measured apart, by which the files are ordered.
+// 150474759717). `node tools/rom-seconds.mjs` prints the entries from those jobs' logs, given in that order. VICE's
+// CIA/tod/hzsync1.prg, hzsync3.prg and hzsync6.prg run with the time of day of ADR-1029, so their three times were
+// measured on 2026-12-12 in the parts that ran them in https://github.com/NCodeGroup/c64/actions/runs/48943746325 (jobs
+// 150534581209 and 150534581601), https://github.com/NCodeGroup/c64/actions/runs/48943395069 (jobs 150533447085 and
+// 150533447332) and https://github.com/NCodeGroup/c64/actions/runs/48943049692 (jobs 150532474118 and 150532474349),
+// scaled the same way: the tool prints them from job 150463589332's log without those three programs' lines, then those
+// six logs. hzsync1 and hzsync3 took 1.1 s. A program the table lacks took less than 2 s and is expected to take
+// DEFAULT_ROM_SECONDS, the mean of those programs. test/rom-sequencer.ts holds the seconds of each test file, measured
+// apart, by which the files are ordered.
 
 import type { ViceCia } from './vice/runner.ts';
 
@@ -77,10 +83,9 @@ export const ROM_SECONDS: Readonly<Record<string, number>> = {
   'vice:CIA/shiftregister/cia-sdr-icr/cia2-sdr-icr-test2-0_7f.prg,old': 5.8,
   'vice:CIA/tod/fix-min.prg,old': 2,
   'vice:CIA/tod/hzsync0.prg,old': 2.1,
-  'vice:CIA/tod/hzsync1.prg,old': 2.3,
   'vice:CIA/tod/hzsync2.prg,old': 2.1,
-  'vice:CIA/tod/hzsync3.prg,old': 2.3,
   'vice:CIA/tod/hzsync5.prg,old': 2.3,
+  'vice:CIA/tod/hzsync6.prg,old': 2.4,
   'vice:CPU/64doc/dadc.prg,old': 2.3,
   'vice:CPU/64doc/droradc.prg,old': 2.2,
   'vice:CPU/ane/ane-border.prg,old': 2.7,
