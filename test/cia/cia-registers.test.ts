@@ -53,6 +53,7 @@ import {
   SET_INT0,
   SET_INT1,
   SR_RELOAD,
+  TOD_POWER_PHASE,
 } from '../../packages/core/src/cia/cia.ts';
 import { IRQ_CIA1, IRQ_VIC } from '../../packages/core/src/clock/lines.ts';
 import { createBlock } from '../../packages/core/src/state/block.ts';
@@ -95,7 +96,7 @@ describe('the CIA registers', () => {
     expect(cia.read(REG_TOD_MIN)).toBe(0);
     expect(cia.read(REG_TOD_SEC)).toBe(0);
     expect(cia.read(REG_TOD_TENTH)).toBe(0);
-    expect(clock.due[SLOT_TOD1]).toBe(Number.POSITIVE_INFINITY);
+    expect(clock.due[SLOT_TOD1]).toBe(TOD_POWER_PHASE);
     expect(cia.cnt).toBe(1);
     expect(cia.int).toBe(1);
     expect(cia.todStopped).toBe(1);
@@ -359,6 +360,6 @@ describe('the CIA registers', () => {
     expect(cia.feedLo).toBe(0);
     expect(cia.read(REG_TOD_HOUR)).toBe(0x01);
     expect(clock.lines.irqLine).toBe(IRQ_VIC);
-    expect(clock.due[SLOT_TOD1]).toBe(Number.POSITIVE_INFINITY);
+    expect(clock.due[SLOT_TOD1]).toBe(TOD_POWER_PHASE);
   });
 });
