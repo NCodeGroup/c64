@@ -735,7 +735,14 @@ The trace format is in [the whole design](emulator-design.md#112-the-trace-forma
   ([6510-cpu.md](../references/6510-cpu.md), 64doc's stack table; SingleStepTests `68.json`). The oracle's runner
   writes the line `n ---- --`, and `tools/oracle/skips.json` masks `b.k`, `b.addr` and `b.data` there with
   `6502/v1/68.json` as evidence
-  ([ADR-1018](../decisions/1018-in-scope-cpu-a-singlesteptests-file-is-evidence-for-a-skip.md)).
+  ([ADR-1018](../decisions/1018-in-scope-cpu-a-singlesteptests-file-is-evidence-for-a-skip.md)). RDY does not hold
+  `PLA_2` either, since Peddle tests RDY only in its read macros ([peddle.md](../references/peddle.md)). When RDY is
+  low in that cycle, the oracle's runner holds Peddle through its own RDY bit until the first cycle after which no
+  other source holds RDY, and writes that cycle as the `n` line, the cycle this CPU makes its held read in; the held
+  lines before it carry `----` in the oracle's trace and the read's address in this CPU's, and the same skip entry
+  masks them, because the comparison counts a held line as the cycle it waits for
+  ([ADR-1026](../decisions/1026-the-oracles-runner-holds-its-cpu-where-rdy-holds-plas-stack-read.md)). The start state
+  `test/trace/c64-pla-held.start.json` holds it.
 
 What the oracle's runner does so that Peddle writes the same lines, for E1's oracle story:
 
@@ -884,7 +891,7 @@ in [vice-testprogs.md](../references/vice-testprogs.md).
 | Q9 | The cycle counts of SAX, LAS, SHX, SHY, TAS, ANC, ALR, ARR, SBX and the NOPs, garbled in the summary's extract | 64doc's tables by mode | Settled: SingleStepTests agrees on every opcode ([the lookups' README](../lookups/README.md)) |
 | Q10 | BRK polls only the IRQ in its last cycle: Peddle alone says so | As Peddle (6.3) | Settled: VICE `interrupts/irqnmi` passes on both CIAs, and Lorenz `irq` and `nmi` pass ([#63](https://github.com/NCodeGroup/c64/issues/63), [#64](https://github.com/NCodeGroup/c64/issues/64)) |
 | Q11 | The bus after a JAM: No More Secrets says address and data are `$FF`; SingleStepTests reads `$FFFF`, `$FFFE`, `$FFFE`, `$FFFF` first | As SingleStepTests (9.5) | Settled for G1; nothing on the C64 observes the difference |
-| Q12 | Does Peddle pass all of SingleStepTests? No summary says | No: PLA's cycle 3 makes no access (section 11); Dormann's image shows no other difference on the documented opcodes | Each failure is an entry of `tools/oracle/skips.json` (ADR-1018) |
+| Q12 | Does Peddle pass all of SingleStepTests? No summary says | No: PLA's cycle 3 makes no access (section 11), and RDY does not hold that cycle, which the oracle's runner makes up for (ADR-1026); Dormann's image shows no other difference on the documented opcodes | Each failure is an entry of `tools/oracle/skips.json` (ADR-1018) |
 | Q13 | The value of `$01` right after reset | `$17`, with every line an input, after power-on and after reset: the oracle's (section 8) | Settled: by the oracle's source ([virtualc64-memory.md](../references/virtualc64-memory.md)), and on the whole machine Lorenz `cpuport` and VICE `CPU/cpuport/test1.prg` pass ([#63](https://github.com/NCodeGroup/c64/issues/63), [#64](https://github.com/NCodeGroup/c64/issues/64)) |
 | Q14 | How many cycles pass between the reset line and the vector fetch: "six clock cycles" in the datasheet, a seven-cycle sequence in the NESdev wiki | Seven, the vector in cycles 6 and 7 (6.5) | Settled: cycle 0 is the vector's first read, which nothing in the suites sees, and the other chips' phase is [D8](#d8-reset-is-the-seven-cycle-sequence)'s |
 

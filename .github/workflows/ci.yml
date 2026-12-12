@@ -142,8 +142,8 @@ jobs:
   # cycles 0 and 1, whose lines the runner writes itself (docs/designs/cpu.md, section 11); and pcloop-irq.start.json,
   # whose run ends with an interrupt sequence under pcLoop. Only the Linux job compares the whole image, 96 million
   # cycles: the same sources write the same lines on Windows, and the prefix shows that the Windows build does. In
-  # scope c64 both jobs compare the twelve c64-*.start.json on the Open ROMs, whose stop.cycles sum to 4,680,260 cycles.
-  # The cache holds the built runner, keyed by the inputs of its fingerprint (tools/oracle/fetch.mjs).
+  # scope c64 both jobs compare the thirteen c64-*.start.json on the Open ROMs, whose stop.cycles sum to 4,780,260
+  # cycles. The cache holds the built runner, keyed by the inputs of its fingerprint (tools/oracle/fetch.mjs).
   oracle:
     name: Oracle (${{ matrix.os }})
     strategy:
