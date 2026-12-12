@@ -20,17 +20,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import {
-  closeSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { closeSync, mkdirSync, opendirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildJobs, FETCH_TIMEOUT_MS, fetchArgs, gitEnv } from './commands.mjs';
@@ -43,6 +33,8 @@ const COMMIT = /^[0-9a-f]{40}$/;
 const PATH = /^[A-Za-z0-9._-]+$/;
 const HASH = /^[0-9a-f]{64}$/;
 const PATCH_NAME = /^[A-Za-z0-9._-]+\.patch$/;
+// The error code of a path with nothing at its end, and of a program that cannot be started.
+const NO_ENTRY = 'ENOENT';
 const NO_COMPILER = [
   'No CMAKE_CXX_COMPILER could be found',
   'CMAKE_CXX_COMPILER not set',
@@ -93,12 +85,27 @@ function opensAsFile(path) {
   }
 }
 
+// Whether a folder opens for listing: it is opened and closed again, so that no check of its metadata comes first.
+function opensAsFolder(path) {
+  try {
+    opendirSync(path).closeSync();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// The names of the files directly in a folder, sorted, or none where the folder is missing; any other error is thrown.
 function listFiles(folder) {
-  if (!existsSync(folder)) return [];
-  return readdirSync(folder, { withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => entry.name)
-    .sort();
+  try {
+    return readdirSync(folder, { withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name)
+      .sort();
+  } catch (error) {
+    if (error?.code === NO_ENTRY) return [];
+    throw error;
+  }
 }
 
 // Feeds the lock's bytes, then each patch's name and bytes in name order, into the hash.
@@ -162,7 +169,7 @@ function main(args) {
     } else if (arg === '--remote') {
       const value = args[++i];
       if (value === undefined) return fail('--remote needs a folder');
-      if (!isAbsolute(value) || !existsSync(value) || !statSync(value).isDirectory()) {
+      if (!isAbsolute(value) || !opensAsFolder(value)) {
         return fail('--remote must be an existing absolute local directory');
       }
       remote = value;
@@ -207,13 +214,13 @@ function main(args) {
   }
 
   const checkout = join(cache, 'vc64');
-  if (git(['--version']).error?.code === 'ENOENT') {
+  if (git(['--version']).error?.code === NO_ENTRY) {
     say('git is missing: it cannot be started');
     return 3;
   }
   mkdirSync(cache, { recursive: true });
   const repo = ['-C', checkout];
-  if (!existsSync(join(checkout, '.git'))) {
+  if (!opensAsFolder(join(checkout, '.git'))) {
     mkdirSync(checkout, { recursive: true });
     let result = git(['init', checkout]);
     if (result.status !== 0) return gitFailure('git init', result);
@@ -306,7 +313,7 @@ function main(args) {
     ],
     { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
   );
-  if (configure.error?.code === 'ENOENT') {
+  if (configure.error?.code === NO_ENTRY) {
     say('cmake is missing: it cannot be started');
     return 3;
   }

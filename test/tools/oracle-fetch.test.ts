@@ -258,6 +258,29 @@ describe('tools/oracle/fetch.mjs', { timeout: GIT_TIMEOUT }, () => {
     expect(result.stdout).toBe('');
   });
 
+  it('exits 2 when --remote names a file', () => {
+    const file = join(dir, 'remote-file');
+    writeFileSync(file, '');
+    const result = spawnSync(
+      process.execPath,
+      [SCRIPT, '--lock', goodLock, '--cache', cache, '--remote', file, '--no-build'],
+      { encoding: 'utf8' },
+    );
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('--remote must be an existing absolute local directory');
+  });
+
+  it('stops with the error when the patches path is a file', () => {
+    const folder = join(dir, 'file-patches-lock');
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'patches'), '');
+    const lock = join(folder, 'oracle.lock.json');
+    writeFileSync(lock, readFileSync(goodLock));
+    const result = run(lock);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('ENOTDIR');
+  });
+
   it('exits 2 on an unknown option', () => {
     const result = spawnSync(process.execPath, [SCRIPT, '--bogus'], { encoding: 'utf8' });
     expect(result.status).toBe(2);
