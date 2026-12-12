@@ -46,12 +46,14 @@ reference until a VICE test program overrules it.
    of an IRQ sequence or of BRK takes the NMI vector, as an edge from CIA 2 in that cycle does. The oracle's test
    reads the edge detector inside the CPU's step, before the expansion port's, and leaves such an edge to the next
    poll. No cartridge read pulls the NMI line from its per-cycle step, so no comparison reaches the difference. A
-   story that ports a cartridge that does compares that cycle in a start state of its own.
+   story of E7 ([#10](https://github.com/NCodeGroup/c64/issues/10)) that ports a cartridge that does compares that
+   cycle in a start state of its own.
 5. `baLow` is as ADR-1022 leaves it: the CPU reads it at the start of its step, so a bit the expansion port sets in
    cycle `c` holds a read of `c + 1`, as the oracle's `rdyLine` does.
-6. The cycle is read from the oracle's source. The story that gives the expansion port its step compares it in
-   scope `c64`, in a start state with an REU's end-of-block interrupt, and runs VICE's REU programs. A VICE test
-   program the cycle fails overrules the oracle through a new record, as ADR-1022 decision 4 says.
+6. The cycle is read from the oracle's source. The story of E7 ([#10](https://github.com/NCodeGroup/c64/issues/10))
+   that gives the expansion port its step compares it in scope `c64`, in a start state with an REU's end-of-block
+   interrupt, and runs VICE's REU programs. A VICE test program the cycle fails overrules the oracle through a new
+   record, as ADR-1022 decision 4 says.
 7. The rest of ADR-1022 holds, with ADR-1025.
 
 ## Options considered
@@ -70,7 +72,8 @@ reference until a VICE test program overrules it.
 
 - Section 2 of the design and `docs/designs/cpu.md` sections 4 and 6.2 carry the second sample, and its question Q5
   names what no comparison holds.
-- `Cpu6510.sampleLines()` is tested on a CPU alone. No loop calls it until the expansion port has a step.
+- `Cpu6510.sampleLines()` is tested on a CPU alone. No loop calls it until the expansion port has a step, in E7
+  ([#10](https://github.com/NCodeGroup/c64/issues/10)).
 - A machine without a per-cycle cartridge runs the loop of ADR-1022 with no further call.
 - The cycle is unconfirmed by any trace until the expansion port steps in both runners. A wrong smell: the
   comparison of an REU's interrupt differs by one cycle at the handler's first fetch, or a VICE REU program fails

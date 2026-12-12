@@ -217,7 +217,8 @@ needs pixels ([#78](https://github.com/NCodeGroup/c64/issues/78);
 No comparison holds the expansion port's step or the sample after it: neither runner steps the expansion port in
 scope `c64` (section 11.1), and no start state plugs a cartridge. The cycle of ADR-1027 is read from the oracle's
 source ([virtualc64-c64-interrupts.md](../references/virtualc64-c64-interrupts.md), "The expansion port") until the
-story that gives the expansion port its step compares an REU's interrupt in a start state.
+story of E7 ([#10](https://github.com/NCodeGroup/c64/issues/10)) that gives the expansion port its step compares an
+REU's interrupt in a start state.
 
 The VIC-II is called once per cycle and has no hook after the CPU's access. A register write reaches it through
 `write()`, inside the CPU's step, which changes the register state at once; the VIC-II's next step acts on it
