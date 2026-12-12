@@ -76,6 +76,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           node tools/fetch-test-data.mjs lorenz
           if ($LASTEXITCODE) { exit 1 }
+          node tools/fetch-test-data.mjs vice-testprogs
+          if ($LASTEXITCODE) { exit 1 }
       # The files packages/web/assets.lock.json pins, the Open ROMs and their licence files, cached by the lock's hash,
       # checked against its sizes and SHA-256 hashes and never committed (ADR-1012, ADR-1013).
       - name: Restore the assets
@@ -142,8 +144,8 @@ jobs:
   # cycles 0 and 1, whose lines the runner writes itself (docs/designs/cpu.md, section 11); and pcloop-irq.start.json,
   # whose run ends with an interrupt sequence under pcLoop. Only the Linux job compares the whole image, 96 million
   # cycles: the same sources write the same lines on Windows, and the prefix shows that the Windows build does. In
-  # scope c64 both jobs compare the twelve c64-*.start.json on the Open ROMs, whose stop.cycles sum to 4,680,260 cycles.
-  # The cache holds the built runner, keyed by the inputs of its fingerprint (tools/oracle/fetch.mjs).
+  # scope c64 both jobs compare the thirteen c64-*.start.json on the Open ROMs, whose stop.cycles sum to 4,700,260
+  # cycles. The cache holds the built runner, keyed by the inputs of its fingerprint (tools/oracle/fetch.mjs).
   oracle:
     name: Oracle (${{ matrix.os }})
     strategy:

@@ -89,6 +89,14 @@ https://github.com/VICE-Team/svn-mirror/blob/3.10.0/vice/src/autostart.c.
   and `shaabsy2` to `shaabsy5` and `shazpy2` to `shazpy5` of `CPU/sha/`, `shsabsy2` to `shsabsy5` of `CPU/shs/`, and
   `shxy2` to `shxy5` and `shyx2` to `shyx5` of `CPU/shxy/`. Each wrote `$FF`, and a comparison with the oracle from
   the same start first differs where the oracle's VIC-II holds the CPU with BA and ours doesn't.
+- The 64 lines of `cia-sdr-icr/` that failed in that run pass once the serial register follows VICE's `ciacore.c` at
+  tag `r46514` ([cia-6526.md](cia-6526.md), "Serial port (SDR)"), and its 24 `expect:error` lines still write `$FF`: a
+  run of every line of `CIA/` and `interrupts/` on the Open ROMs on 2026-12-12, in the planning session's Linux
+  container, changed no other line's result. The 48 lines whose limit is 16,000,000 cycles end in under a second each,
+  so `test/vice/open-roms-sdr-icr.test.ts` runs them on the Open ROMs on every push; the 40 lines of the `_7f` programs
+  run 113 to 119 million cycles, about 8 s each and over a minute each under coverage, so only the ROM tests run them.
+  The four lines of `cia1-sdr-icr-test2-0_7f.prg` and `cia2-sdr-icr-test2-0_7f.prg` pass only with VICE's rule for a
+  byte that a switch to input cuts short.
 - Typing RUN through the keyboard matrix instead failed `CPU/Acid800/cpu_timing.prg` and
   `CIA/shiftregister/cia-sp-test-oneshot-old.prg`, which pass from the keyboard buffer. Leaving BASIC's VARTAB as
   the boot left it failed `CIA/tod/hour-test.prg` and `ampmtest.prg` with "?OUT OF DATA ERROR IN 50". With the
