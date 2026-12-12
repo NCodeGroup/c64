@@ -17,9 +17,13 @@ when a `gh` call fails it stops and names the call.
    `docs/references/` any source the story needs that is missing.
 4. **The plan, on Fable:** start the `fable-planner` agent with the story's text, `PLAN-CONTEXT.md`, the
    design documents the story cites, and "Rules for `PLAN.md`" from `docs/designs/emulator-prompt.md`. It writes
-   `PLAN.md` with `Issue: #<n>` under its title, in the template's shape. For an epic's kickoff story, it first
-   writes or updates the epic's design documents and its text under `## Proposed stories`, which the coordinator
-   commits as `Design: <epic>` and puts in the epic's body. For the first story of a family, it writes the
+   `PLAN.md` with `Issue: #<n>` under its title, in the template's shape: the coordinator also gives it the plan
+   format, the one in `.claude/commands/plan-issue.md` under "Output: PLAN.md for the executor model", and tells
+   it that the first line is `# Plan: <title>`, which `.template/Get-PlanState.ps1` reads to find the plan (a
+   plain `# <title>` prints `plan: -` and `next: none no plan in this folder`); the coordinator checks that line
+   before step 5 and adds the prefix itself when it is missing. For an epic's kickoff story, it first writes or
+   updates the epic's design documents and its text under `## Proposed stories`, which the coordinator commits as
+   `Design: <epic>` and puts in the epic's body. For the first story of a family, it writes the
    example plan too, `docs/plans/<family>-<name>.md`, which the plan's first step commits.
 5. **The snapshot:** post the plan snapshot on the story and move it on the board, as the template's
    instructions say for a planning command.
