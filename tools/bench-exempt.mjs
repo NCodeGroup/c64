@@ -14,7 +14,7 @@
 // BENCH_EXEMPT_GH names the program that stands for gh, which the test of this script points at a fake.
 // Usage: node tools/bench-exempt.mjs
 // Exit code: 0 with the verdict printed; 1 when the event can't be read or names no pull request where it must, or
-// when gh fails or answers in an unexpected shape, since a failed read never counts as a pull request without the label.
+// when gh fails or answers in an unexpected shape, since a failed read never counts as a pull request with no label.
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -57,7 +57,9 @@ function readPull(number) {
   return labels === undefined ? { error: `gh api ${path} returned an unexpected shape` } : { number, labels };
 }
 
-/** Reads the pull request whose merge commit is the SHA; returns `{ number, labels }`, `{ none: true }` or `{ error }`. */
+/**
+ * Reads the pull request whose merge commit is the SHA; returns `{ number, labels }`, `{ none: true }` or `{ error }`.
+ */
 function readMergedPull(sha) {
   const path = `repos/{owner}/{repo}/commits/${sha}/pulls`;
   const list = ghApi(path);

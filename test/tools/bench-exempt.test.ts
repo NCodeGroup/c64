@@ -49,7 +49,9 @@ function pull(labels: string[], mergeCommit = SHA) {
   return { number: 156, merge_commit_sha: mergeCommit, labels: labels.map((name) => ({ name })) };
 }
 
-/** Runs the script with GitHub Actions' event variables and gh answered from `answers`; a variable left out is unset. */
+/**
+ * Runs the script with GitHub Actions' event variables and gh answered from `answers`; a variable left out is unset.
+ */
 function run(event: Record<string, string>, answers: Record<string, Answer> = {}, gh = process.execPath) {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {

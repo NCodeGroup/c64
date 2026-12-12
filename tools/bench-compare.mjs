@@ -5,7 +5,8 @@
 // passes the pairs to tools/bench-gate.mjs. The base is HEAD's first parent, the revision --base names or the checkout
 // --base-dir names; both sides run this checkout's tools/bench.mjs and workload (ADR-1023, docs/decisions/1023-the-
 // benchmark-gate-compares-a-commit-with-its-base-on-one-machine.md; docs/designs/emulator-design.md, section 12).
-// Usage: node tools/bench-compare.mjs [--base <rev> | --base-dir <folder>] [--pairs <n>] [--frames <n>] [--workload <folder>] [--exempt]
+// Usage: node tools/bench-compare.mjs [--base <rev> | --base-dir <folder>] [--pairs <n>] [--frames <n>]
+//        [--workload <folder>] [--exempt]
 // --exempt passes on to the gate, for a change whose pull request carries the label benchmark-exempt: the gate prints
 // every ratio, says that the change is exempt and passes a standard above 10% (ADR-1033).
 // Exit code: the gate's after a comparison, 0 or 1, and 0 with --exempt; 0 after measuring the head alone because HEAD
