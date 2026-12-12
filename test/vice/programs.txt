@@ -88,9 +88,9 @@ CPU/decimalmode/rra12.prg,old,550000000,pass
 CPU/decimalmode/rra13.prg,old,550000000,pass
 CPU/hmc6502/AllSuiteA.prg,old,45000000,pass
 CPU/kdormann/6502_functional_test.prg,old,180000000,pass
-CPU/lax/lax.prg,old,70000000,bug 93
-CPU/lax/lax-none.prg,old,70000000,bug 93
-CPU/lax/lax-border.prg,old,70000000,bug 93
+CPU/lax/lax.prg,old,70000000,pass
+CPU/lax/lax-none.prg,old,70000000,pass
+CPU/lax/lax-border.prg,old,70000000,pass
 CPU/sha/shaabsy1.prg,old,6000000,pass
 CPU/sha/shaabsy2.prg,old,7000000,needs sprites
 CPU/sha/shaabsy3.prg,old,18000000,needs sprites
