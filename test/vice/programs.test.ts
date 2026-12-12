@@ -55,6 +55,11 @@ describe("the list of VICE's programs", () => {
     for (const [path, cia] of passes) expect(find(path, cia)?.expect, `${path} on ${cia}`).toBe('pass');
   });
 
+  it('lists interrupts/irq-ackn-bug/irq-ack-vicii.prg as needing sprites, as its ss-col row shows', () => {
+    const line = find('interrupts/irq-ackn-bug/irq-ack-vicii.prg', 'old');
+    expect(line?.expect, "its first failing check needs the VIC-II's sprites").toEqual({ needs: 'sprites' });
+  });
+
   it('has each program it runs in the set vice-testprogs of the lock, at the pin', () => {
     const lock = JSON.parse(readFileSync(new URL('../data.lock.json', import.meta.url), 'utf8'));
     const set = lock.sets['vice-testprogs'];
