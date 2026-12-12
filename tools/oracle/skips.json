@@ -6,7 +6,7 @@
       "tests": ["*"],
       "columns": ["b.k", "b.addr", "b.data"],
       "when": { "opcode": "68", "cycle": 3 },
-      "reason": "Peddle's PLA makes no access in its third cycle, where the 6502 reads the stack at $0100 + S before it increments S",
+      "reason": "Peddle's PLA makes no access in its third cycle, where the 6502 reads the stack at $0100 + S before it increments S; a held line that waits for that cycle has the read's address here and ---- in the oracle's trace",
       "evidence": "6502/v1/68.json"
     },
     {

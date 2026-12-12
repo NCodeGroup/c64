@@ -122,7 +122,21 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[170]).toBe('170 b r dc0d 09 00 v 002 2d 71 1 0002 ffff 00 01 00 2 ffff ffff 00 00 00 p 2f 35');
   });
 
-  it('the folder holds exactly the thirteen start states of scope c64', () => {
+  // The h lines' address and the read of $01FF are this CPU's: the oracle's lines there are `h ----` and
+  // `n ---- --`, which the skip peddle-pla-stack-read masks (ADR-1026).
+  it('c64-pla-held holds the dummy stack read of a PLA while BA is low and makes it in the cycle after', () => {
+    const lines = linesOf('c64-pla-held', 6_294);
+    const chips = '1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17';
+    expect(lines[6_246]).toBe(`6246 b s 800f 68 00 c 800f 00 00 00 ff 37 v 063 0a 71 ${chips}`);
+    expect(lines[6_247]).toBe(`6247 b r 8010 48 00 v 063 0b 71 ${chips}`);
+    expect(lines[6_248]).toBe(`6248 b h 01ff -- 04 v 063 0c 71 ${chips}`);
+    expect(lines[6_290]).toBe(`6290 b h 01ff -- 0c v 063 36 71 ${chips}`);
+    expect(lines[6_291]).toBe(`6291 b r 01ff fc 00 v 063 37 71 ${chips}`);
+    expect(lines[6_292]).toBe(`6292 b r 0100 00 00 v 063 38 71 ${chips}`);
+    expect(lines[6_293]).toBe(`6293 b s 8010 48 00 c 8010 00 00 00 00 37 v 063 39 71 ${chips}`);
+  });
+
+  it('the folder holds exactly the fourteen start states of scope c64', () => {
     const names = readdirSync(TRACE)
       .filter((name) => /^c64-.*\.start\.json$/.test(name))
       .sort();
@@ -137,6 +151,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
         'c64-golden',
         'c64-jam',
         'c64-keys',
+        'c64-pla-held',
         'c64-port-fade',
         'c64-reset',
         'c64-vic-compare-312',
