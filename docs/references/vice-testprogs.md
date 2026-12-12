@@ -97,15 +97,18 @@ https://github.com/VICE-Team/svn-mirror/blob/3.10.0/vice/src/autostart.c.
   compares each row it wrote with its reference (lines 267 to 295). On the Open ROMs on 2026-12-12 the raster row
   matched; the collision row read `------ ------ ------ @@@@@@` where its reference reads `***-** ****** ****** DDDD@@`,
   since no collision interrupt came: the core's VIC-II has no sprites yet
-  ([#6](https://github.com/NCodeGroup/c64/issues/6)).
+  ([#6](https://github.com/NCodeGroup/c64/issues/6)). The trace comparison of
+  [#94](https://github.com/NCodeGroup/c64/issues/94), from a start state that boots Commodore's ROMs, first differs at
+  cycle 2,215,093, where the dummy read of `STA $D7FF,X` at `$D7EE`, in the SID's page, reads `$FF` in ours and `$00`
+  in the oracle; the program throws that value away, so its own rows, not that difference, show its first failing check.
 - The 64 lines of `cia-sdr-icr/` that VICE expects to pass do pass, with the serial register following VICE's
   `ciacore.c` at tag `r46514` ([cia-6526.md](cia-6526.md), "Serial port (SDR)"), and its 24 `expect:error` lines write
   `$FF`: a run of every line of `CIA/` and `interrupts/` on the Open ROMs on 2026-12-12, in the planning session's
   Linux container, ended every other line as `test/vice/programs.txt` lists it. The 48 lines whose limit is 16,000,000
   cycles end in under a second each, so `test/vice/open-roms-sdr-icr.test.ts` runs them on the Open ROMs on every push;
   the 40 lines of the `_7f` programs run 113 to 119 million cycles, about 8 s each and over a minute each under
-  coverage, so only the ROM tests run them. The four lines of `cia1-sdr-icr-test2-0_7f.prg` and `cia2-sdr-icr-test2-0_7f.prg` pass only with VICE's rule for a
-  byte that a switch to input cuts short.
+  coverage, so only the ROM tests run them. The four lines of `cia1-sdr-icr-test2-0_7f.prg` and
+  `cia2-sdr-icr-test2-0_7f.prg` pass only with VICE's rule for a byte that a switch to input cuts short.
 - Typing RUN through the keyboard matrix instead failed `CPU/Acid800/cpu_timing.prg` and
   `CIA/shiftregister/cia-sp-test-oneshot-old.prg`, which pass from the keyboard buffer. Leaving BASIC's VARTAB as
   the boot left it failed `CIA/tod/hour-test.prg` and `ampmtest.prg` with "?OUT OF DATA ERROR IN 50". With the
