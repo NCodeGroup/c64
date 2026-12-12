@@ -23,7 +23,8 @@ const GH_HANG_TIMEOUT = 1_000;
 const SHA = 'a'.repeat(40);
 const QUEUE_REF = `refs/heads/gh-readonly-queue/main/pr-156-${'b'.repeat(40)}`;
 const PULL = 'repos/{owner}/{repo}/pulls/156';
-const MERGED = `repos/{owner}/{repo}/commits/${SHA}/pulls`;
+// The fake gh answers only this exact path, so each push test fails unless the script asks for one page of 100.
+const MERGED = `repos/{owner}/{repo}/commits/${SHA}/pulls?per_page=100`;
 
 /** GitHub Actions' event variables: each test sets its own, so a run in CI never reads the run's own event. */
 const EVENT_VARIABLES = ['GITHUB_EVENT_NAME', 'GITHUB_EVENT_PATH', 'GITHUB_SHA'];

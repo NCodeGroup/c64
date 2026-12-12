@@ -70,7 +70,8 @@ function readPull(number) {
  * Reads the pull request whose merge commit is the SHA; returns `{ number, labels }`, `{ none: true }` or `{ error }`.
  */
 function readMergedPull(sha) {
-  const path = `repos/{owner}/{repo}/commits/${sha}/pulls`;
+  // A merge commit links few pull requests, and 100 is the largest page GitHub answers, so one page holds them all.
+  const path = `repos/{owner}/{repo}/commits/${sha}/pulls?per_page=100`;
   const list = ghApi(path);
   if (list.error !== undefined) return list;
   if (!Array.isArray(list.value)) return { error: `gh api ${path} returned an unexpected shape` };
