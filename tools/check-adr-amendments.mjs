@@ -4,12 +4,13 @@
 // Checks that the decision records agree on their amendments, in three places: each record an `- **Amends:** NNNN`
 // line names says "(amended by NNNN)" in its status line and in its index row's Status cell, naming every record that
 // amends it and no other, and each amending record's index row says "(amends NNNN)" for exactly the records its Amends
-// line names. An Amends line that names a number with no record fails too. That the index lists every record is
-// .template/Test-AdrIndex.ps1's check.
+// line names. An Amends line that names a number with no record fails too, and so do a record with no index row and a
+// folder that holds no record numbered from 1000, so a wrong folder or an index in another layout never passes.
 // Usage: node tools/check-adr-amendments.mjs [<folder>]
 // The folder, docs/decisions by default, is resolved against the repository root and holds the records
 // `NNNN-<title>.md` numbered from 1000 and their index `README.md`.
-// Exit code: 0 when every amendment agrees, 1 when one does not or a file cannot be read, 2 on a usage error.
+// Exit code: 0 when every amendment agrees, 1 when one does not, a record has no index row, the folder holds no record
+// or a file cannot be read, 2 on a usage error.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -103,18 +104,21 @@ function check(records, rows) {
     for (const t of record.amends) {
       if (!records.has(t)) messages.push(`ADR-${n} amends ${t}, which has no record`);
     }
-    messages.push(
-      ...compare(
-        noted(row?.decision, AMENDS_NOTE),
-        record.amends,
-        (m) => `ADR-${n}'s index row does not say it amends ${m}`,
-        (m) => `ADR-${n}'s index row says it amends ${m}, but its Amends line does not name ${m}`,
-      ),
-    );
-    for (const [place, text] of [
-      ['status line', record.status],
-      ['index row', row?.status],
-    ]) {
+    const places = [['status line', record.status]];
+    if (row) {
+      messages.push(
+        ...compare(
+          noted(row.decision, AMENDS_NOTE),
+          record.amends,
+          (m) => `ADR-${n}'s index row does not say it amends ${m}`,
+          (m) => `ADR-${n}'s index row says it amends ${m}, but its Amends line does not name ${m}`,
+        ),
+      );
+      places.push(['index row', row.status]);
+    } else {
+      messages.push(`ADR-${n} has no index row`);
+    }
+    for (const [place, text] of places) {
       messages.push(
         ...compare(
           noted(text, AMENDED_BY),
@@ -133,14 +137,18 @@ function main(args) {
     console.error('check-adr-amendments: usage: node tools/check-adr-amendments.mjs [<folder>]');
     return EXIT_USAGE;
   }
+  const folder = resolve(ROOT, args[0] ?? DEFAULT_FOLDER);
   let records;
   let rows;
   try {
-    const folder = resolve(ROOT, args[0] ?? DEFAULT_FOLDER);
     records = readRecords(folder);
     rows = readIndex(folder);
   } catch (error) {
     console.error(`check-adr-amendments: ${error.message}`);
+    return EXIT_MISMATCH;
+  }
+  if (records.size === 0) {
+    console.error(`check-adr-amendments: ${folder} holds no record numbered from ${FIRST_RECORD}`);
     return EXIT_MISMATCH;
   }
   const messages = check(records, rows);

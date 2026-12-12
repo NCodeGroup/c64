@@ -77,11 +77,11 @@ function expectOnly(change: (folder: ReturnType<typeof agreeing>) => void, messa
 }
 
 describe('tools/check-adr-amendments.mjs', { timeout: NODE_TIMEOUT }, () => {
-  it("passes on the repository's own records", () => {
+  it("passes on the repository's own records, which hold amendments", () => {
     const result = run([]);
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
-    expect(result.stdout).toMatch(/^check-adr-amendments: \d+ amendments among \d+ records agree\n$/);
+    expect(result.stdout).toMatch(/^check-adr-amendments: [1-9]\d* amendments among [1-9]\d* records agree\n$/);
   });
 
   it('counts the amendments of the records numbered from 1000 when they agree', () => {
@@ -144,6 +144,12 @@ describe('tools/check-adr-amendments.mjs', { timeout: NODE_TIMEOUT }, () => {
     }, "ADR-1001's index row says it amends 1002, but its Amends line does not name 1002");
   });
 
+  it('fails when a record has no index row', () => {
+    expectOnly((folder) => {
+      folder.rows.splice(2, 1);
+    }, 'ADR-1002 has no index row');
+  });
+
   it.each<[string[]]>([[['--help']], [['one', 'two']]])('exits 2 on the arguments %j', (args) => {
     const result = run(args);
     expect(result.status).toBe(2);
@@ -155,6 +161,13 @@ describe('tools/check-adr-amendments.mjs', { timeout: NODE_TIMEOUT }, () => {
     const result = run([folder]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`check-adr-amendments: cannot read ${folder}: `);
+  });
+
+  it('exits 1 naming the folder when it holds no record numbered from 1000', () => {
+    const folder = write(new Map([['0000-template.md', record(0, 'Proposed')]]), []);
+    const result = run([folder]);
+    expect(result.stderr).toBe(`check-adr-amendments: ${folder} holds no record numbered from 1000\n`);
+    expect(result.status).toBe(1);
   });
 
   it('exits 1 naming the index when it cannot be read', () => {
