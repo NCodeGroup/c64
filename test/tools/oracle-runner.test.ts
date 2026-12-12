@@ -33,6 +33,13 @@ const TRACE = fileURLToPath(new URL('../../tools/trace.mjs', import.meta.url));
 
 const REQUIRED = process.env.ORACLE_REQUIRED === '1';
 
+/**
+ * Room for each test's child process, the oracle runner or node running tools/trace.mjs, while a full run loads the
+ * machine. A conservative bound, not a measurement: the 30 s that GIT_TIMEOUT gives git in
+ * test/tools/oracle-fetch.test.ts.
+ */
+const RUNNER_TIMEOUT = 30_000;
+
 const dir = mkdtempSync(join(tmpdir(), 'c64-oracle-'));
 
 afterAll(() => {
@@ -74,7 +81,7 @@ function golden(path: string): string {
   return `${readFileSync(path, 'utf8').replaceAll('\r\n', '\n').trimEnd()}\n`;
 }
 
-describe.skipIf(!existsSync(EXE) && !REQUIRED)('the oracle runner', () => {
+describe.skipIf(!existsSync(EXE) && !REQUIRED)('the oracle runner', { timeout: RUNNER_TIMEOUT }, () => {
   it('writes a header with the SHA-256 of the start-state file', () => {
     const result = run(['--start', START]);
 

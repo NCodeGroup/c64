@@ -5,6 +5,12 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { startRunner } from '../../tools/trace-runner.mjs';
 
+/**
+ * Room for the node child each test starts through startRunner, while a full run loads the machine. A conservative
+ * bound, not a measurement: the 30 s that GIT_TIMEOUT gives git in test/tools/oracle-fetch.test.ts.
+ */
+const NODE_TIMEOUT = 30_000;
+
 // Reads a stream to its end as UTF-8 text.
 async function readAll(stream: AsyncIterable<Buffer>): Promise<string> {
   let text = '';
@@ -33,7 +39,7 @@ const CHILD = [
   'more();',
 ].join('\n');
 
-describe('tools/trace-runner.mjs', () => {
+describe('tools/trace-runner.mjs', { timeout: NODE_TIMEOUT }, () => {
   it('keeps the output of a runner that exits before its stream is read', async () => {
     const runner = startRunner(process.execPath, ['-e', "process.stdout.write('line\\n')"]);
     expect(await runner.exit).toBe(0);
