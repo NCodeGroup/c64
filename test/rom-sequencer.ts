@@ -3,9 +3,8 @@
 
 // Starts the test files of Lorenz's suite and VICE's first, longest first, so that test/vice/vice-cia.test.ts, the
 // longest file of every part of CI's ROM tests (.github/workflows/roms.yml), starts as the run starts. Without a cache
-// of earlier runs, as in CI, vitest starts the largest files first, and these files, about 210 bytes each, waited for
-// the others: vice-cia.test.ts started 29 to 38 s after the test step in each part of run 48930105459 on 2026-12-12
-// (https://github.com/NCodeGroup/c64/actions/runs/48930105459). vitest.config.ts names RomFilesFirst as its sequencer.
+// of earlier runs, as in CI, vitest starts the largest files first, and these files, about 210 bytes each, would
+// otherwise start behind the others. vitest.config.ts names RomFilesFirst as its sequencer.
 
 import { BaseSequencer, type TestSpecification } from 'vitest/node';
 
@@ -13,6 +12,9 @@ import { BaseSequencer, type TestSpecification } from 'vitest/node';
  * The seconds the tests of each file of the suites took in the slowest part of CI's ROM tests on 2026-12-12, part 2/3
  * of run 48930105459 (https://github.com/NCodeGroup/c64/actions/runs/48930105459/job/150490005421): the sum of the
  * times the verbose reporter printed for the file's tests, by the file's path from the repository's root.
+ * test/rom-seconds.ts holds the seconds of each program, which split the programs between the parts. The two tables
+ * are measured apart: that one scales medians to one runner and gives a program under 2 s a default, so a file's sum
+ * there differs from its seconds here. Each is refreshed from the logs of a run of the ROM tests.
  */
 export const ROM_FILE_SECONDS: Readonly<Record<string, number>> = {
   'test/vice/vice-cia.test.ts': 171,

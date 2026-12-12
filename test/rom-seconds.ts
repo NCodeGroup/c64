@@ -9,6 +9,7 @@
 // program in the two parts of https://github.com/NCodeGroup/c64/actions/runs/48925461851 (jobs 150474759951 and
 // 150474759717). `node tools/rom-seconds.mjs` prints the entries from those jobs' logs, given in that order. A program
 // the table lacks took less than 2 s and is expected to take DEFAULT_ROM_SECONDS, the mean of those programs.
+// test/rom-sequencer.ts holds the seconds of each test file, measured apart, by which the files are ordered.
 
 import type { ViceCia } from './vice/runner.ts';
 
