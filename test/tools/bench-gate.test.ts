@@ -49,8 +49,8 @@ function pair(base: unknown, head: unknown) {
   return ['--pair', write(base), write(head)];
 }
 
-function run(args: string[]) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+function run(args: string[], env: Record<string, string> = {}) {
+  return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
 }
 
 describe('tools/bench-gate.mjs', { timeout: NODE_TIMEOUT }, () => {
@@ -72,6 +72,49 @@ describe('tools/bench-gate.mjs', { timeout: NODE_TIMEOUT }, () => {
     expect(run1.status).toBe(1);
     expect(run1.stdout).toContain('ntsc: regression above 10%');
     expect(run1.stdout).not.toContain('pal: regression');
+  });
+
+  it('prints the ratio of a standard it fails', () => {
+    const run1 = run(pair(benchResult(0.5, 0.5), benchResult(0.5, 0.56)));
+
+    expect(run1.status).toBe(1);
+    expect(run1.stdout).toContain('ntsc: +12.0% against the base, the median of 1 pair (+12.0%)');
+  });
+
+  it('names no exemption without --exempt', () => {
+    const run1 = run(pair(benchResult(0.5, 0.5), benchResult(0.5, 0.56)), { GITHUB_ACTIONS: 'true' });
+
+    expect(run1.stdout).not.toContain('exempt');
+  });
+
+  it('passes a standard more than 10% above its base when the change is exempt', () => {
+    const run1 = run(['--exempt', ...pair(benchResult(0.5, 0.5), benchResult(0.5, 0.56))]);
+
+    expect(run1.status).toBe(0);
+    expect(run1.stdout).toContain('ntsc: above 10%, not gated: the change is exempt');
+    expect(run1.stdout).not.toContain('regression');
+  });
+
+  it('prints the ratio of an exempt standard above 10%', () => {
+    const run1 = run(['--exempt', ...pair(benchResult(0.5, 0.5), benchResult(0.5, 0.56))]);
+
+    expect(run1.stdout).toContain('ntsc: +12.0% against the base, the median of 1 pair (+12.0%)');
+  });
+
+  it('says that the change is exempt', () => {
+    const run1 = run(['--exempt', ...pair(benchResult(0.5, 0.5), benchResult(0.5, 0.5))]);
+
+    expect(run1.stdout).toContain(
+      'bench-gate: the change is exempt from the 10% gate (benchmark-exempt, ADR-1033): a ratio above 1.10 warns instead of failing',
+    );
+  });
+
+  it('warns in GitHub Actions that the change is exempt', () => {
+    const run1 = run(['--exempt', ...pair(benchResult(0.5, 0.5), benchResult(0.5, 0.56))], { GITHUB_ACTIONS: 'true' });
+
+    expect(run1.stdout).toContain(
+      '::warning title=Benchmark::The change is exempt from the 10% gate (benchmark-exempt, ADR-1033): a ratio above 1.10 warns instead of failing.',
+    );
   });
 
   it('gates the median of the pairs, so one slow pair passes', () => {

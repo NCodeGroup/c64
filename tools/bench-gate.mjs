@@ -5,10 +5,13 @@
 // when a standard's median ratio of the head's average frame time to the base's is more than 10% above 1; the worst
 // frame is reported, never gated (ADR-1015, item 3, and ADR-1023,
 // docs/decisions/1023-the-benchmark-gate-compares-a-commit-with-its-base-on-one-machine.md;
-// docs/designs/emulator-design.md, section 12).
-// Usage: node tools/bench-gate.mjs --pair <base file> <head file> [--pair <base file> <head file>]...
-// Exit code: 0 when no standard regressed, 1 on a regression above 10%, 2 on a usage error, an unreadable or malformed
-// file, or a pair whose files measured different frames.
+// docs/designs/emulator-design.md, section 12). With --exempt, for a change whose pull request carries the label
+// benchmark-exempt, it prints every ratio as before, says that the change is exempt, warns in GitHub Actions and passes
+// a standard above 10% (ADR-1033, docs/decisions/1033-a-story-that-adds-a-chips-output-may-land-above-the-benchmark-
+// gate.md).
+// Usage: node tools/bench-gate.mjs [--exempt] --pair <base file> <head file> [--pair <base file> <head file>]...
+// Exit code: 0 when no standard regressed or the change is exempt, 1 on a regression above 10% without --exempt, 2 on a
+// usage error, an unreadable or malformed file, or a pair whose files measured different frames.
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -16,6 +19,7 @@ import { resolve } from 'node:path';
 const STANDARDS = ['pal', 'ntsc'];
 const FIELDS = ['frames', 'cyclesPerFrame', 'avgMsPerFrame', 'worstMsPerFrame'];
 const LIMIT = 1.1;
+const EXEMPT = 'exempt from the 10% gate (benchmark-exempt, ADR-1033): a ratio above 1.10 warns instead of failing';
 
 function fail(message) {
   console.error(`bench-gate: ${message}`);
@@ -56,9 +60,12 @@ function signed(ratio) {
 
 function main(args) {
   const files = [];
+  let exempt = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--pair') {
+    if (arg === '--exempt') {
+      exempt = true;
+    } else if (arg === '--pair') {
       const baseArg = args[++i];
       const headArg = args[++i];
       if (baseArg === undefined || headArg === undefined) return fail('--pair needs two files');
@@ -87,6 +94,10 @@ function main(args) {
     pairs.push({ base: base.value, head: head.value });
   }
 
+  if (exempt) {
+    console.log(`bench-gate: the change is ${EXEMPT}`);
+    if (process.env.GITHUB_ACTIONS === 'true') console.log(`::warning title=Benchmark::The change is ${EXEMPT}.`);
+  }
   let regressed = false;
   for (const standard of STANDARDS) {
     const ratios = pairs.map((p) => p.head[standard].avgMsPerFrame / p.base[standard].avgMsPerFrame);
@@ -97,7 +108,9 @@ function main(args) {
     console.log(
       `${standard}: ${signed(m)} against the base, the median of ${n} pair${n === 1 ? '' : 's'} (${ratios.map(signed).join(', ')}); the head's average ${avg} ms per frame, worst ${worst} ms (reported, not gated)`,
     );
-    if (m > LIMIT) {
+    if (m > LIMIT && exempt) {
+      console.log(`${standard}: above 10%, not gated: the change is exempt`);
+    } else if (m > LIMIT) {
       console.log(`${standard}: regression above 10%`);
       regressed = true;
     }
