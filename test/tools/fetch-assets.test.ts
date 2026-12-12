@@ -202,6 +202,14 @@ describe('tools/fetch-assets.mjs downloads and checks files', { timeout: CHILD_T
     expect(requests).toBe(0);
   });
 
+  it('requests a cached path it cannot read as a file again', async () => {
+    mkdirSync(join(OUT, 'roms', 'good.bin'), { recursive: true });
+
+    await run(['--lock', lockOf(good())]);
+
+    expect(requests).toBe(1);
+  });
+
   it('replaces a file whose hash differs', async () => {
     mkdirSync(join(OUT, 'roms'), { recursive: true });
     writeFileSync(join(OUT, 'roms', 'good.bin'), 'stale');
