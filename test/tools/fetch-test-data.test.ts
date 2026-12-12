@@ -231,6 +231,14 @@ describe('tools/fetch-test-data.mjs downloads and checks files', { timeout: NODE
     expect(requests).toBe(0);
   });
 
+  it('requests a cached path it cannot read as a file again', async () => {
+    mkdirSync(join(FOLDER, 'good.bin'), { recursive: true });
+
+    await run([SET, '--lock', lockOf({ 'good.bin': sha(GOOD) }), '--base-url', baseUrl]);
+
+    expect(requests).toBe(1);
+  });
+
   it('refuses a download whose hash differs', async () => {
     const result = await run([SET, '--lock', lockOf({ 'good.bin': sha(OTHER) }), '--base-url', baseUrl]);
 
