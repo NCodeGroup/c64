@@ -152,6 +152,34 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[89_999]).toBe('89999 b w 0400 cf 00 v 0b4 24 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
   });
 
+  it('c64-cia1-tod-alarm raises the IRQ of CIA 1 at each write of the time that meets the alarm', () => {
+    const lines = linesOf('c64-cia1-tod-alarm', 400);
+    const cia2 = '2 ffff ffff 00 00 00 p 2f 35';
+    // 5 seconds meet the alarm, 01:00:05.0, on the clock the reset stopped; the handler reads the alarm's bit.
+    expect(lines[178]).toBe(`178 b w dc09 05 00 v 002 35 71 1 ffff ffff 00 00 00 ${cia2}`);
+    expect(lines[193]).toBe(`193 b r dc0d 84 01 v 003 05 71 1 ffff ffff 80 00 00 ${cia2}`);
+    // After the handler: 5 again raises nothing, then 6 and 5 raise it a second time.
+    expect(lines[224]).toBe(`224 b w dc09 05 00 v 003 24 71 1 ffff ffff 00 00 00 ${cia2}`);
+    expect(lines[236]).toBe(`236 b w dc09 05 00 v 003 30 71 1 ffff ffff 00 00 00 ${cia2}`);
+    expect(lines[251]).toBe(`251 b r dc0d 84 01 v 003 3f 71 1 ffff ffff 80 00 00 ${cia2}`);
+    const reads = lines.filter((line) => line.includes(' b r dc0d ')).map((line) => line.split(' ')[0]);
+    expect(reads).toEqual(['193', '251']);
+  });
+
+  it('c64-cia2-tod-alarm raises the NMI of CIA 2 at each write of the alarm that meets the time', () => {
+    const lines = linesOf('c64-cia2-tod-alarm', 400);
+    const cia1 = '1 ffff ffff 00 00 00';
+    // Hours 1 make the alarm 01:00:00.0, the time the reset left; the handler reads the alarm's bit.
+    expect(lines[158]).toBe(`158 b w dd0b 01 00 v 002 21 71 ${cia1} 2 ffff ffff 00 00 80 p 2f 35`);
+    expect(lines[173]).toBe(`173 b r dd0d 84 02 v 002 30 71 ${cia1} 2 ffff ffff 80 00 80 p 2f 35`);
+    // After the handler: hours 1 again raise nothing, then tenths 3 and 0 raise it a second time.
+    expect(lines[204]).toBe(`204 b w dd0b 01 00 v 003 10 71 ${cia1} 2 ffff ffff 00 00 80 p 2f 35`);
+    expect(lines[216]).toBe(`216 b w dd08 00 00 v 003 1c 71 ${cia1} 2 ffff ffff 00 00 80 p 2f 35`);
+    expect(lines[231]).toBe(`231 b r dd0d 84 02 v 003 2b 71 ${cia1} 2 ffff ffff 80 00 80 p 2f 35`);
+    const reads = lines.filter((line) => line.includes(' b r dd0d ')).map((line) => line.split(' ')[0]);
+    expect(reads).toEqual(['173', '231']);
+  });
+
   it('c64-cia1-sdr-switch raises the serial port’s flag three cycles after a switch to input cuts a byte short', () => {
     const lines = linesOf('c64-cia1-sdr-switch', 171);
     expect(lines[166]).toBe('166 b w dc0e 11 00 v 002 29 71 1 0002 ffff 01 01 00 2 ffff ffff 00 00 00 p 2f 35');
@@ -231,7 +259,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[12_501]).toBe(`12501 b r fffa 3b 03 v 0c6 1c 71 ${both}`);
   });
 
-  it('the folder holds exactly the seventeen start states of scope c64', () => {
+  it('the folder holds exactly the nineteen start states of scope c64', () => {
     const names = readdirSync(TRACE)
       .filter((name) => C64_START.test(name))
       .sort();
@@ -240,8 +268,10 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
         'c64-boot',
         'c64-cia1-sdr-switch',
         'c64-cia1-timer-irq',
+        'c64-cia1-tod-alarm',
         'c64-cia1-tod',
         'c64-cia2-timer-nmi',
+        'c64-cia2-tod-alarm',
         'c64-cia2-tod',
         'c64-golden',
         'c64-jam',
