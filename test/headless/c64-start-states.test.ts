@@ -114,13 +114,22 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[118_461]).toBe('118461 b r dd08 01 00 v 008 16 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
   });
 
-  it('the folder holds exactly the twelve start states of scope c64', () => {
+  it('c64-cia1-sdr-switch raises the serial port’s flag three cycles after a switch to input cuts a byte short', () => {
+    const lines = linesOf('c64-cia1-sdr-switch', 171);
+    expect(lines[166]).toBe('166 b w dc0e 11 00 v 002 29 71 1 0002 ffff 01 01 00 2 ffff ffff 00 00 00 p 2f 35');
+    // The oracle's line holds icr 01 here, and the skip vice-sdr-switch-flag of tools/oracle/skips.json masks it.
+    expect(lines[169]).toBe('169 b r 8036 dc 00 v 002 2c 71 1 0003 ffff 09 01 00 2 ffff ffff 00 00 00 p 2f 35');
+    expect(lines[170]).toBe('170 b r dc0d 09 00 v 002 2d 71 1 0002 ffff 00 01 00 2 ffff ffff 00 00 00 p 2f 35');
+  });
+
+  it('the folder holds exactly the thirteen start states of scope c64', () => {
     const names = readdirSync(TRACE)
       .filter((name) => /^c64-.*\.start\.json$/.test(name))
       .sort();
     expect(names).toEqual(
       [
         'c64-boot',
+        'c64-cia1-sdr-switch',
         'c64-cia1-timer-irq',
         'c64-cia1-tod',
         'c64-cia2-timer-nmi',

@@ -8,6 +8,15 @@
       "when": { "opcode": "68", "cycle": 3 },
       "reason": "Peddle's PLA makes no access in its third cycle, where the 6502 reads the stack at $0100 + S before it increments S",
       "evidence": "6502/v1/68.json"
+    },
+    {
+      "id": "vice-sdr-switch-flag",
+      "tests": ["test/trace/c64-cia1-sdr-switch.start.json"],
+      "columns": ["1.icr", "b.data", "c.a"],
+      "from": 169,
+      "to": 171,
+      "reason": "A write of CRA that switches the serial port to input while a byte is going out sets the port's flag in the ICR three cycles later, as VICE's ciacore.c does; VirtualC64 clears its serial state and sets no flag, so its read of $DC0D at cycle 170 and the A it loads differ",
+      "evidence": "CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-test2-0_7f.prg"
     }
   ]
 }
