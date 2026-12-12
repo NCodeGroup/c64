@@ -29,7 +29,7 @@ The central decisions:
    two latches at the end of every cycle, and polled where Peddle polls them.
 5. [D5](#d5-rdy-is-one-test-before-the-dispatch): RDY is one test before the dispatch.
 6. [D6](#d6-the-magic-constants-are-configuration): the magic constants of ANE and LXA are configuration: `$EF` for
-   both in the product, `$EE` for both in the test suites and the oracle.
+   ANE and `$EE` for LXA in the product, `$EE` for both in the test suites and the oracle.
 7. [D7](#d7-a-jam-opcode-keeps-reading-the-bus): a JAM opcode keeps reading the bus as SingleStepTests records it.
 8. [D8](#d8-reset-is-the-seven-cycle-sequence): reset is the seven-cycle sequence, power-on runs its first five cycles
    before the trace, and the trace starts at its sixth cycle.
@@ -660,7 +660,7 @@ The constant "is chip- and/or temperature dependent (common values may be $ee, $
 | Setting | Default | Evidence |
 | --- | --- | --- |
 | `aneMagic` | `$EF` | The summary's two programs: Turrican 3 "expects $EF, works with $EE", and the Mastertronic loader needs a high nibble of `$4`, `$5`, `$E` or `$F` with bit 0 set, which `$EF` meets and `$EE` does not |
-| `lxaMagic` | `$EF` | The same default as ANE's, by [ADR-1021](../decisions/1021-the-ane-and-lxa-magic-constants-are-ef-in-the-product-and-ee-under-test.md). 64doc and Peddle have `$EE`, and no summary names a program that needs either value |
+| `lxaMagic` | `$EE` | By [ADR-1028](../decisions/1028-lxas-magic-constant-is-ee-in-the-product.md): Wizball crashes with `$EF` and eight other constants, and VICE's `CPU/lax` programs fail on each of the nine; VICE's readme, 64doc and Peddle have `$EE` ([vice-testprogs.md](../references/vice-testprogs.md), "The magic constants of ANE and LXA") |
 
 The suites and the oracle need `$EE` for both: `$EE` is the only value of 256 that satisfies all 10,000 tests of
 `8b.json`, and the only one for `ab.json` (measured at the pin), and Peddle has `0xEE` in both cases (read at the pin).
@@ -669,7 +669,12 @@ So the Harte harness and every trace comparison set both constants to `$EE`; the
 
 - `test/cpu/magic.test.ts`: with `aneMagic` and `lxaMagic` at `MAGIC.harte`, every test of `8b.json` and `ab.json`
   passes; `MAGIC.aneDefault` has bit 0 set and a high nibble of `$4`, `$5`, `$E` or `$F`.
-- The lookup's own test: `MAGIC.harte === MAGIC.oracle`, so one setting serves both.
+- The lookup's own test: `MAGIC.harte === MAGIC.oracle`, so one setting serves both; `MAGIC.lxaDefault` is `$EE`
+  and none of the nine constants Wizball crashes with.
+- `test/cpu/cpu.test.ts`: the core's `ANE_MAGIC_DEFAULT` and `LXA_MAGIC_DEFAULT`, the values of a new `Cpu6510`,
+  equal `MAGIC.aneDefault` and `MAGIC.lxaDefault`.
+- On the whole machine, VICE's `CPU/ane` and `CPU/lax` programs pass with the two defaults: their six lines of
+  `test/vice/programs.txt` are `pass`.
 
 The weakening of bits 0 and 4 "in the first cycle of DMA when RDY goes low" is not emulated: both sources describe it
 as occasional, and neither Peddle nor SingleStepTests has it. [Q6](#open-questions).
@@ -866,10 +871,12 @@ Chosen: one test. It keeps every reading case free of a branch, and the table is
 
 Options: one fixed constant; one configurable constant for both opcodes; one per opcode.
 
-Chosen: one per opcode, default `$EF` for both, with `$EE` for both wherever a suite or the oracle is the judge, as
-[ADR-1021](../decisions/1021-the-ane-and-lxa-magic-constants-are-ef-in-the-product-and-ee-under-test.md) records.
-Section 9.4 has the evidence. A fixed `$EE` would pass every suite and fail a loader the summary names; a fixed
-`$EF` would fail 8b.json and ab.json.
+Chosen: one per opcode, default `$EF` for ANE and `$EE` for LXA, with `$EE` for both wherever a suite or the oracle
+is the judge, as
+[ADR-1021](../decisions/1021-the-ane-and-lxa-magic-constants-are-ef-in-the-product-and-ee-under-test.md) and
+[ADR-1028](../decisions/1028-lxas-magic-constant-is-ee-in-the-product.md) record. Section 9.4 has the evidence. A
+fixed `$EE` would pass every suite and fail a loader the summary names; a fixed `$EF` would fail 8b.json, ab.json
+and VICE's `CPU/lax`.
 
 ### D7. A JAM opcode keeps reading the bus
 
@@ -906,7 +913,7 @@ in [vice-testprogs.md](../references/vice-testprogs.md).
 | Q3 | Is an NMI that falls during an IRQ's vector fetch lost? The Visual6502 wiki says it "needs to be studied" | Not lost: it stays in `nmiSeen` (6.4) | Settled: VICE `interrupts/irqnmi` passes on both CIAs ([#64](https://github.com/NCodeGroup/c64/issues/64)) |
 | Q4 | Do the interrupt samples and the poll run while RDY holds the CPU? | Yes (7) | Settled: the oracle's `c64-vic-raster-irq`, whose bad lines hold the CPU while the raster interrupt is pending. VICE `interrupts/irqdma` holds it with sprite DMA, which comes with [#6](https://github.com/NCodeGroup/c64/issues/6); [#78](https://github.com/NCodeGroup/c64/issues/78) runs it |
 | Q5 | The exact cycle a chip's line change reaches the detector | The loop's order, which is VirtualC64's ([virtualc64-c64-loop.md](../references/virtualc64-c64-loop.md), [virtualc64-c64-interrupts.md](../references/virtualc64-c64-interrupts.md)): the CIAs and the VIC-II step before the CPU, the expansion port after it; the CPU samples at the end of its cycle (6.2) and again after the expansion port's step ([ADR-1027](../decisions/1027-the-cpu-samples-its-interrupt-lines-after-the-cycles-last-step.md)) | Settled for the CIAs and the VIC-II; the expansion port's cycle is read from the oracle's source, and no comparison holds it until a story of E7 ([#10](https://github.com/NCodeGroup/c64/issues/10)) steps the expansion port in scope `c64`: the oracle's `c64-vic-raster-irq`, `c64-cia1-timer-irq` and `c64-cia2-timer-nmi`; on the whole machine VICE `interrupts/cia-int` and `CIA/irqdelay` pass on both CIAs ([#64](https://github.com/NCodeGroup/c64/issues/64)) |
-| Q6 | Do bits 0 and 4 of the magic constant drop when RDY falls in ANE's or LXA's second cycle? | Not emulated (9.4) | VICE `CPU/ane`, `CPU/lax`, in E9 |
+| Q6 | Do bits 0 and 4 of the magic constant drop when RDY falls in ANE's or LXA's second cycle? | Not emulated (9.4) | VICE `CPU/ane` and `CPU/lax` pass without it ([#93](https://github.com/NCodeGroup/c64/issues/93)), so no program the suites run needs it |
 | Q7 | Are ANE's N and Z from the result or from A before? | The result (9.4) | Settled: all 10,000 tests of `8b.json` have N and Z of the result. Lorenz `aneb` confirms on the whole machine |
 | Q8 | The summary's table of SHA, SHX, SHY and TAS against the document's page 48 | Section 9.3 | Settled for RDY high by SingleStepTests. The held case: VICE `CPU/sha`, `CPU/shs`, `CPU/shxy` |
 | Q9 | The cycle counts of SAX, LAS, SHX, SHY, TAS, ANC, ALR, ARR, SBX and the NOPs, garbled in the summary's extract | 64doc's tables by mode | Settled: SingleStepTests agrees on every opcode ([the lookups' README](../lookups/README.md)) |

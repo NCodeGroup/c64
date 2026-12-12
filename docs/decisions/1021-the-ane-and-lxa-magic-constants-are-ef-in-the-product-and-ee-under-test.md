@@ -1,6 +1,6 @@
 # 1021. The ANE and LXA magic constants are `$EF` in the product and `$EE` under test
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1028)
 - **Date:** 2026-12-06
 - **Deciders:** Marcin Polewski
 

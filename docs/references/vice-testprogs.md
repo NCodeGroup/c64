@@ -134,3 +134,57 @@ tree's 11,513 files, and a search of the `.txt`, `.s` and `.asm` files of `CPU/`
 - So no file read holds a program that pulls the reset line while BA is low or reads a cycle of the reset sequence,
   and none shows what RDY does to it; the `.prg` files, which hold no text, and the files of other kinds were not
   searched. The text of `VICII/` and the other folders was not read beyond their paths.
+
+## The magic constants of ANE and LXA
+
+Read on 2026-12-12 at the pin, for [#93](https://github.com/NCodeGroup/c64/issues/93): `CPU/ane/readme.txt` (200
+lines, SHA-256 `8690c412522619e231b80102dd082e0e98ffd198bee21c445f313746424bb0da`), `CPU/ane/ane.s` (756 lines,
+SHA-256 `050e3d3e22f69ba66e540d1de55b319392ee4433fa1e99703909c0b68492ba54`), `CPU/lax/readme.txt` (100 lines,
+SHA-256 `a38e57736ba4106e89efbb95cc8fbbea6cd2e45bf5cec37a589383662eba5a08`) and `CPU/lax/lax.s` (732 lines, SHA-256
+`f01ea2614430089961304c170e37568a1549dee7aacf56c29ed253a0c9604426`).
+
+- In each folder the program named after the opcode runs it where a bad line's DMA moves RDY, the `-border` program
+  "in border with sprites", and the `-none` program "in border with no sprites to show there are no more side
+  effects" (both readmes, lines 28 to 47).
+- Both readmes say their programs are "verified on my c64c (gpz)" and that "the magic constant is being checked
+  against the desirable properties outlined below in the code analysis from real world programs. THIS MEANS THE
+  TEST WILL ALSO FAIL ON SOME REAL C64s." (lines 51 to 56). The result is green "when all stable bits match what we
+  expect them to be" (lines 58 to 59).
+- ANE, `CPU/ane/readme.txt`: "For Emulation the best compromise between "proper emulation" and "making things work"
+  seems to be to use a "magic contant" of $EF in regular cycles, and $EE in the RDY cycle." (lines 66 to 68). The
+  Mastertronic "burner" loader of BMX Racer and Spectipede: "the high nybble of the constant must be $4,$5,$e or $f
+  and bit 0 must be 1, bits 3,2,1 are "don't care". -> constant $ef will work" (lines 106 to 107). Turrican 3:
+  "we want a magic constant with at least these 1s: 01000011 ($ef will work)" (line 200).
+- `CPU/ane/ane.s` fails a constant unless its bits 0 and 1 are set and its high nibble is `$4`, `$5`, `$E` or `$F`:
+  its table `constbits` (lines 749 to 757), read by the check at lines 592 to 609.
+- LXA, `CPU/lax/readme.txt`: "For Emulation the best compromise between "proper emulation" and "making things work"
+  seems to be to use a "magic contant" of $EE in regular cycles, and $EE in the RDY cycle. This will "break" the
+  "Blackmail FLI" program, but "Wizball" requires it, which seems to be a much more convincing reason." (lines 66
+  to 69).
+- Blackmail FLI runs `LXA #$00` and `SAX $D021`: "for the displayer to work with all colors, bit 0,1,2 must be 1
+  -> constant $ef will work" (lines 75 to 86).
+- Wizball runs `LDA #$00`, `LXA #$FF`, `DCP $FF97,X` at `$B589`, so the constant becomes A and X. "Some different
+  Wizball binaries have been tested (in Emulation) with all possible “magic constants”, and the following values
+  result in misbehaviour (crash) of the game: $63, $64, $67, $68, $69, $6A, $D1, $D2, $EF" (lines 88 to 100).
+- `CPU/lax/lax.s` fails a constant that is one of those nine: its table `wizballconsts` (lines 724 to 733), read by
+  the check at lines 562 to 577. Its check of Blackmail FLI's three bits is assembled out, inside `!if (0 = 1)`
+  (lines 544 to 561 and 713 to 722).
+- Runs on the Open ROMs on 2026-12-12, in the planning session's Linux container (Node.js 26.15.0), with the harness
+  of `test/vice/` and each pair of constants set on the CPU:
+
+  | `aneMagic` | `lxaMagic` | `CPU/ane/ane.prg`, `ane-none.prg`, `ane-border.prg` | `CPU/lax/lax.prg`, `lax-none.prg`, `lax-border.prg` |
+  | --- | --- | --- | --- |
+  | `$EF` | `$EF` | `$00` | `$FF` |
+  | `$EE` | `$EE` | `$FF` | `$00` |
+  | `$EF` | `$EE` | `$00` | `$00` |
+  | `$EE` | `$EF` | `$FF` | `$FF` |
+
+  Each run ended after 52,091,119 to 52,092,748 cycles. `CPU/asap/cpu_ane.prg` wrote `$00` under all four pairs.
+  With `lxaMagic` at `$FF`, `$FE`, `$00` and `$6E`, `lax.prg` and `lax-border.prg` wrote `$00`.
+- The same day and place, the 36 programs of Lorenz's disk 4 that test the two opcodes, `aneb`, `lxab`, `trap1ane`
+  to `trap17ane` and `trap1lxa` to `trap17lxa`, wrote `$00` under `$EF` and `$EF`, under `$EF` and `$EE`, and under
+  `$EE` and `$EE`.
+- A run of every line `test/vice/programs.txt` runs and every program of `test/lorenz/programs.ts`, the same day and
+  place with `lxaMagic` at `$EE`, counted the executions of LXA: 5,280 in each program of `CPU/lax/`, 1,281 in
+  `CPU/asap/cpu_anx.prg`, 4 in `CPU/Acid800/cpu_illegal.prg`, 65,361 in Lorenz's `lxab`, 2 in each of `trap1lxa` to
+  `trap17lxa`, `irq` and `nmi`, 1 in `cputiming`, and none in any other program. Each of those programs wrote `$00`.
