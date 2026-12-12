@@ -10,6 +10,12 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 const SCRIPT = fileURLToPath(new URL('../../tools/bench-gate.mjs', import.meta.url));
 
+/**
+ * Room for each test's child process, node running tools/bench-gate.mjs, while a full run loads the machine. A
+ * conservative bound, not a measurement: see the test-timeout convention in AGENTS.md.
+ */
+const NODE_TIMEOUT = 30_000;
+
 const dir = mkdtempSync(join(tmpdir(), 'c64-bench-gate-'));
 
 afterAll(() => {
@@ -47,7 +53,7 @@ function run(args: string[]) {
   return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
 }
 
-describe('tools/bench-gate.mjs', () => {
+describe('tools/bench-gate.mjs', { timeout: NODE_TIMEOUT }, () => {
   it('passes equal figures and says the worst frame is not gated', () => {
     const run1 = run(pair(benchResult(0.5, 0.5), benchResult(0.5, 0.5)));
 

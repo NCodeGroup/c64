@@ -14,6 +14,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 const SCRIPT = fileURLToPath(new URL('../../tools/fetch-test-data.mjs', import.meta.url));
 const CACHE = fileURLToPath(new URL('../../.cache/test-data/', import.meta.url));
 
+/**
+ * Room for each test's child process, node running tools/fetch-test-data.mjs, while a full run loads the machine. A
+ * conservative bound, not a measurement: see the test-timeout convention in AGENTS.md.
+ */
+const NODE_TIMEOUT = 30_000;
+
 const dir = mkdtempSync(join(tmpdir(), 'c64-lock-'));
 
 afterAll(() => {
@@ -36,7 +42,7 @@ function runWithLock(caseNumber: number, name: string, set: unknown) {
   return spawnSync(process.execPath, [SCRIPT, name, '--lock', lockFile], { encoding: 'utf8' });
 }
 
-describe('tools/fetch-test-data.mjs refuses a malformed lock', () => {
+describe('tools/fetch-test-data.mjs refuses a malformed lock', { timeout: NODE_TIMEOUT }, () => {
   it.each([
     ['repository with a third segment', 1, 'refusal-check', { ...base(), repository: 'a/b/c' }, 'repository is not'],
     [
@@ -114,7 +120,7 @@ describe('tools/fetch-test-data.mjs refuses a malformed lock', () => {
   );
 });
 
-describe('tools/fetch-test-data.mjs downloads and checks files', () => {
+describe('tools/fetch-test-data.mjs downloads and checks files', { timeout: NODE_TIMEOUT }, () => {
   const SET = 'fetch-check';
   const FOLDER = join(CACHE, SET);
   const COMMIT = 'a'.repeat(40);

@@ -12,6 +12,13 @@ import { JAM, LOOP, workload as makeWorkload } from './workload.ts';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const SCRIPT = fileURLToPath(new URL('../../tools/bench-compare.mjs', import.meta.url));
 
+/**
+ * Room for each test's child process, node running tools/bench-compare.mjs, which measures the checkout and its base,
+ * while a full run loads the machine. A conservative bound, not a measurement: twice the 30 s of
+ * the other tools tests, since a test can run the benchmark twice (see the test-timeout convention in AGENTS.md).
+ */
+const BENCH_TIMEOUT = 60_000;
+
 const dir = mkdtempSync(join(tmpdir(), 'c64-bench-compare-'));
 
 afterAll(() => {
@@ -24,8 +31,8 @@ function run(args: string[]) {
 
 const workload = (name: string, code: number[]) => makeWorkload(dir, name, code);
 
-describe('tools/bench-compare.mjs', () => {
-  it('compares the checkout with a base folder and passes equal code', { timeout: 60000 }, () => {
+describe('tools/bench-compare.mjs', { timeout: BENCH_TIMEOUT }, () => {
+  it('compares the checkout with a base folder and passes equal code', () => {
     const result = run(['--base-dir', ROOT, '--pairs', '2', '--frames', '2', '--workload', workload('equal', LOOP)]);
 
     expect([0, 1]).toContain(result.status);
@@ -34,7 +41,7 @@ describe('tools/bench-compare.mjs', () => {
     expect(result.stdout).toContain('reported, not gated');
   });
 
-  it('extracts the revision --base names and compares with it', { timeout: 60000 }, () => {
+  it('extracts the revision --base names and compares with it', () => {
     const result = run(['--base', 'HEAD', '--pairs', '1', '--frames', '2', '--workload', workload('head', LOOP)]);
 
     expect([0, 1]).toContain(result.status);
@@ -42,7 +49,7 @@ describe('tools/bench-compare.mjs', () => {
     expect(result.stdout).toContain('the median of 1 pair ');
   });
 
-  it("measures the head alone and passes when the base can't run the benchmark", { timeout: 60000 }, () => {
+  it("measures the head alone and passes when the base can't run the benchmark", () => {
     mkdirSync(join(dir, 'empty'));
 
     const result = run([
@@ -62,14 +69,14 @@ describe('tools/bench-compare.mjs', () => {
     expect(result.stdout).not.toContain('the median of');
   });
 
-  it("exits 1 when the head's run fails", { timeout: 60000 }, () => {
+  it("exits 1 when the head's run fails", () => {
     const result = run(['--base-dir', ROOT, '--pairs', '1', '--frames', '2', '--workload', workload('jam', JAM)]);
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("the head's run failed");
   });
 
-  it("exits 2 when git doesn't know the base", { timeout: 60000 }, () => {
+  it("exits 2 when git doesn't know the base", () => {
     const result = run(['--base', 'no-such-revision', '--frames', '2']);
 
     expect(result.status).toBe(2);
