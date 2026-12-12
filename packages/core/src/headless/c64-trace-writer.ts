@@ -4,7 +4,7 @@
 // The trace lines of scope `c64`: docs/designs/emulator-design.md section 11.2 and docs/designs/cpu.md section 11. A
 // line is the bus and CPU columns of scope `cpu`, then the VIC-II's, both CIAs' and the processor port's.
 
-import { KIND_FETCH, KIND_HELD, KIND_WRITE } from '../cpu/cpu-states.ts';
+import { KIND_FETCH, KIND_HELD, KIND_WRITE, STATE_RESET_VECTOR } from '../cpu/cpu-states.ts';
 import { CORE_VERSION } from '../index.ts';
 import type { C64Machine } from '../machine.ts';
 import type { TraceSink } from './trace-writer.ts';
@@ -35,7 +35,7 @@ function hex4(value: number): string {
 export class C64TraceWriter {
   private readonly sink: TraceSink;
   private buffer = '';
-  private vectorCycle = 0;
+  private beforeVector = false;
   private readonly heldCycles: number[] = [];
   private readonly heldRests: string[] = [];
 
@@ -55,9 +55,12 @@ export class C64TraceWriter {
     this.emit(`#ncode-c64-trace ${json}\n`);
   }
 
-  /** The cycles below `vectorCycle` are the reset sequence before the vector read, written as `x`. */
-  resetSequence(vectorCycle: number): void {
-    this.vectorCycle = vectorCycle;
+  /**
+   * A reset sequence starts with the next cycle: every cycle before its vector read is written as `x`, the cycles RDY
+   * holds among them (docs/designs/cpu.md, section 11).
+   */
+  resetSequence(): void {
+    this.beforeVector = true;
   }
 
   /** Writes the line of `cycle`, after the CPU's step. */
@@ -80,9 +83,11 @@ export class C64TraceWriter {
       ` 2 ${hex4(cia2.counterA)} ${hex4(cia2.counterB)} ${hex2(cia2.icr)} ${hex2(cia2.cra & ~CIA_STROBE)}` +
       ` ${hex2(cia2.crb & ~CIA_STROBE)}` +
       ` p ${hex2(bus.direction)} ${hex2(bus.readPort())}`;
-    if (cycle < this.vectorCycle) {
+    if (this.beforeVector) {
       this.release('----');
       this.emit(`${cycle} b x ---- -- ${hex2(l)}${tail}\n`);
+      // The step before the vector read has run once the CPU waits in the state that reads $FFFC.
+      if (cpu.state === STATE_RESET_VECTOR) this.beforeVector = false;
     } else if (cpu.jammed !== 0) {
       this.release('ffff');
       this.emit(`${cycle} b j ffff -- ${hex2(l)}${tail}\n`);
