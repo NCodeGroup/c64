@@ -4,7 +4,6 @@
 // Scope `c64` of the headless runner: the whole machine on the ROMs a start state names, with its injections and its
 // events applied in the cycle they name, as `docs/designs/emulator-design.md` sections 11.1 to 11.3 define it.
 
-import { RESET_CYCLES_BEFORE_VECTOR } from '../cpu/cpu-states.ts';
 import { INPUT_KEYS_HI, INPUT_KEYS_LO } from '../input/input.ts';
 import { C64Machine } from '../machine.ts';
 import type { RomSet } from '../machine.ts';
@@ -67,7 +66,7 @@ export class HeadlessC64 extends C64Machine {
         super.dispatch(SLOT_INPUT_LATCH, cycle);
       } else {
         this.reset();
-        this.writer.resetSequence(cycle + RESET_CYCLES_BEFORE_VECTOR);
+        this.writer.resetSequence();
       }
       this.nextEvent++;
     }

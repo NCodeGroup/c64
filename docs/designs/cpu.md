@@ -482,8 +482,12 @@ steps are the states `0x1001` to `0x1007`, cycle 1 included:
 None of its steps is in `WRITE_STEP`, so RDY can hold any of them. Power-on runs cycles 1 to 5 itself, with the master
 counter at 0 and no other chip stepped, so the trace starts at cycle 6: cycle 0 of the counter and of the trace is the
 read of `$FFFC`, and in it the VIC-II takes its first step ([D8](#d8-reset-is-the-seven-cycle-sequence);
-[the whole design](emulator-design.md#112-the-trace-format)). A `reset` event runs all seven cycles with the other chips
-stepping, and the trace writes its first five as `x` lines (section 11).
+[the whole design](emulator-design.md#112-the-trace-format)). A `reset` event runs all seven steps with the other chips
+stepping, and takes more than seven cycles where BA is low, since a held step runs again in the next cycle: its three
+stack cycles are reads, the three consecutive writes occurring "during interrupts except -RESET"
+([6510-cpu.md](../references/6510-cpu.md)). The trace writes each cycle before the read of `$FFFC` as an `x` line
+(section 11), and the start states `test/trace/c64-reset-ba.start.json` and `c64-reset-irq.start.json` reset where the
+VIC-II pulls BA.
 
 ### 7. RDY and BA
 
@@ -726,11 +730,14 @@ The trace format is in [the whole design](emulator-design.md#112-the-trace-forma
   waiting when the trace ends is written with `----`.
 - **A jammed CPU.** The writer prints `j ffff --` from cycle 2 of a JAM opcode, whatever the bus shows, because
   Peddle makes no access there and this CPU makes those of section 9.5.
-- **The `x` kind.** After a `reset` event the writer prints `x ---- --` for the first five cycles of the reset
-  sequence, those before the vector read, in both emulators. The oracle's soft reset loads the program counter at once
-  and makes no access there, so its runner holds its CPU for seven cycles and writes the five `x` lines and the two
-  vector reads itself; this CPU makes its dummy reads and the writer replaces their lines. A held line before an `x`
-  line takes `----` as its address.
+- **The `x` kind.** After a `reset` event the writer prints `x ---- --` for every cycle of the reset sequence before
+  the vector read, in both emulators: the five cycles of its first five steps and each cycle RDY holds one of them.
+  This CPU's writer ends them with the cycle after which the CPU waits in `STATE_RESET_VECTOR`, the step that reads
+  `$FFFC`. The oracle's soft reset loads the program counter at once and makes no access there, so its runner holds
+  its CPU through its own RDY bit, counts the seven steps itself, one in each cycle in which the VIC-II does not hold
+  RDY, and writes the `x` lines and the two vector reads; this CPU makes its dummy reads and the writer replaces their
+  lines. A vector read RDY holds is an `h` line with the vector's address in both. A held line before an `x` line
+  takes `----` as its address.
 - **A cycle without an access.** Peddle's `PLA_2` makes no access in cycle 3 of PLA, where the chip reads the stack
   ([6510-cpu.md](../references/6510-cpu.md), 64doc's stack table; SingleStepTests `68.json`). The oracle's runner
   writes the line `n ---- --`, and `tools/oracle/skips.json` masks `b.k`, `b.addr` and `b.data` there with

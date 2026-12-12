@@ -3,9 +3,9 @@
 
 // Scope `c64` of the oracle's runner: the whole VirtualC64 machine stepped one cycle at a time and written as the trace
 // of docs/designs/emulator-design.md, sections 11.1 to 11.3. The CPU is held through RDY for the reset sequence, whose
-// vector reads the runner writes itself; the patch tools/oracle/patches/0002-whole-machine-step.patch taps the CPU's
-// bus access. It is also held from a PLA's third cycle that falls under RDY low until the cycle the chip's dummy stack
-// read runs in (ADR-1026).
+// steps the runner counts and whose vector reads it writes itself, a cycle in which the VIC-II pulls BA running no
+// step; the patch tools/oracle/patches/0002-whole-machine-step.patch taps the CPU's bus access. It is also held from
+// a PLA's third cycle that falls under RDY low until the cycle the chip's dummy stack read runs in (ADR-1026).
 
 #pragma once
 
@@ -20,7 +20,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <memory>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -34,8 +33,13 @@ constexpr u8 RUNNER_RDY = 0x80;
 // The cycles of the reset sequence before the read of $FFFC, written as x lines (docs/designs/cpu.md, section
 // 6.5); its twin is RESET_CYCLES_BEFORE_VECTOR in packages/core/src/cpu/cpu-states.ts.
 constexpr std::uint64_t RESET_CYCLES_BEFORE_VECTOR = 5;
-// The two reads of the reset vector, $FFFC and $FFFD, which the runner writes itself while it holds the CPU.
+// The stack pointer's steps down in the reset sequence, whose pushes are suppressed (docs/designs/cpu.md, section 6.5).
+constexpr u8 RESET_STACK_STEPS = 3;
+// The two reads of the reset vector, which the runner writes itself while it holds the CPU.
 constexpr std::uint64_t VECTOR_READS = 2;
+constexpr u16 RESET_VECTOR = 0xFFFC;
+// The I flag in the status register, which the reset sequence sets (docs/designs/cpu.md, section 6.5).
+constexpr u8 FLAG_I = 0x04;
 // What PLA's third cycle adds to the stack pointer (docs/references/6510-cpu.md, 64doc's stack table).
 constexpr u8 PLA_STACK_STEP = 1;
 // Where each image of Commodore's ROMs goes in VirtualC64's ROM array, which holds each image at its own address
@@ -85,16 +89,9 @@ inline std::string tail(C64 &c64, u8 lineCycle)
     return text;
 }
 
-inline std::string resetMessage(std::uint64_t cycle)
-{
-    return "a reset at cycle " + std::to_string(cycle) +
-           " falls where the VIC-II asserts its interrupt or pulls BA; the oracle's soft reset clears both lines";
-}
-
 } // namespace c64_scope_detail
 
-// Runs the start state on roms, or on the Open ROMs where roms is null, and writes the lines after the header; throws
-// std::runtime_error for a refused reset.
+// Runs the start state on roms, or on the Open ROMs where roms is null, and writes the lines after the header.
 inline void runC64Scope(const C64StartState &state, const C64Roms *roms, std::FILE *out)
 {
     using namespace c64_scope_detail;
@@ -122,10 +119,9 @@ inline void runC64Scope(const C64StartState &state, const C64Roms *roms, std::FI
     CPU &cpu = c64->cpu;
     cpu.reg.sp = 0xFD;
     cpu.pullDownRdyLine(RUNNER_RDY);
-    std::uint64_t vecAt = 0;
-    std::uint64_t resetCycle = 0;
-    std::uint64_t guardEnd = 0; // the last cycle after a reset in which BA must stay high
-    bool guarded = false;
+    // The steps of the reset sequence the CPU has still to run, the vector reads last; power-on leaves those two.
+    std::uint64_t resetSteps = VECTOR_READS;
+    bool resetHold = true; // the runner's RDY bit is down for the reset sequence
     bool plaOwed = false; // Peddle ran PLA's third cycle under RDY low, and the runner holds it in its place
 
     HeldLines held(out);
@@ -154,25 +150,34 @@ inline void runC64Scope(const C64StartState &state, const C64Roms *roms, std::FI
                 }
                 continue;
             }
-            if (c64->vic.spypeek(0x19) & 0x80)
-                throw std::runtime_error(resetMessage(c));
             const u8 a = cpu.reg.a, x = cpu.reg.x, y = cpu.reg.y, s = cpu.reg.sp, p = cpu.getP();
+            // The soft reset zeroes the CPU's line masks and leaves the VIC-II as it is, and the VIC-II moves a line
+            // only when its BA value changes or an interrupt update is due (docs/references/virtualc64.md,
+            // docs/references/virtualc64-vicii.md), so the runner pulls the VIC-II's bits again as they were. The
+            // CIAs' bits stay clear: the reset releases their interrupts (docs/references/virtualc64-cia.md).
+            const u8 vicIrq = cpu.getIrqLine() & INTSRC_VIC;
+            const u8 vicRdy = cpu.getRdyLine() & INTSRC_VIC;
             c64->softReset();
             cpu.reg.a = a;
             cpu.reg.x = x;
             cpu.reg.y = y;
-            cpu.reg.sp = static_cast<u8>(s - 3);
-            cpu.setP(p | 0x04);
+            cpu.reg.sp = static_cast<u8>(s - RESET_STACK_STEPS);
+            cpu.setP(p | FLAG_I);
             cpu.oracle.jammed = false;
+            if (vicIrq)
+                cpu.pullDownIrqLine(INTSRC_VIC);
+            if (vicRdy)
+                cpu.pullDownRdyLine(INTSRC_VIC);
             cpu.pullDownRdyLine(RUNNER_RDY);
-            vecAt = c + RESET_CYCLES_BEFORE_VECTOR;
-            resetCycle = c;
-            guardEnd = vecAt + VECTOR_READS - 1;
-            guarded = true;
+            resetSteps = RESET_CYCLES_BEFORE_VECTOR + VECTOR_READS;
+            resetHold = true;
             plaOwed = false;
         }
-        if (c == vecAt + VECTOR_READS)
+        if (resetHold && resetSteps == 0)
+        {
             cpu.releaseRdyLine(RUNNER_RDY);
+            resetHold = false;
+        }
 
         cpu.oracle.access = false;
         cpu.oracle.willTrigger = false;
@@ -199,8 +204,8 @@ inline void runC64Scope(const C64StartState &state, const C64Roms *roms, std::FI
             plaOwed = true;
             cpu.pullDownRdyLine(RUNNER_RDY);
         }
-        if (guarded && c <= guardEnd && c64->vic.baLine.current())
-            throw std::runtime_error(resetMessage(resetCycle));
+        // RDY holds a step of the reset sequence as it holds any read (docs/designs/cpu.md, section 6.5).
+        const bool vicHolds = (cpu.getRdyLine() & ~RUNNER_RDY) != 0;
 
         const unsigned lines = (cpu.getIrqLine() ? 1u : 0u) | (cpu.getNmiLine() ? 2u : 0u) |
                                (c64->vic.baLine.current() ? 4u : 0u) | (c64->vic.baLine.delayed() ? 8u : 0u);
@@ -208,20 +213,29 @@ inline void runC64Scope(const C64StartState &state, const C64Roms *roms, std::FI
         const unsigned long long cycle = c;
         char text[96];
 
-        if (c < vecAt)
+        if (resetSteps > VECTOR_READS)
         {
             held.release("----");
             std::fprintf(out, "%llu b x ---- -- %02x%s\n", cycle, lines, rest.c_str());
+            if (!vicHolds)
+                resetSteps--;
         }
-        else if (c == vecAt || c == vecAt + 1)
+        else if (resetSteps > 0 && vicHolds)
         {
-            const unsigned addr = c == vecAt ? 0xFFFC : 0xFFFD;
-            const unsigned value = c64->mem.spypeek(static_cast<u16>(addr));
-            held.release("----");
-            std::fprintf(out, "%llu b r %04x %02x %02x%s\n", cycle, addr, value, lines, rest.c_str());
-            if (c == vecAt + 1)
+            std::snprintf(text, sizeof text, " -- %02x", lines);
+            held.hold(cycle, std::string(text) + rest);
+        }
+        else if (resetSteps > 0)
+        {
+            const u16 addr = static_cast<u16>(RESET_VECTOR + (VECTOR_READS - resetSteps));
+            const unsigned value = c64->mem.spypeek(addr);
+            std::snprintf(text, sizeof text, "%04x", static_cast<unsigned>(addr));
+            held.release(text);
+            std::fprintf(out, "%llu b r %s %02x %02x%s\n", cycle, text, value, lines, rest.c_str());
+            if (--resetSteps == 0)
             {
-                const u16 vector = static_cast<u16>(c64->mem.spypeek(0xFFFC) | (c64->mem.spypeek(0xFFFD) << 8));
+                const u16 vector = static_cast<u16>(c64->mem.spypeek(RESET_VECTOR) |
+                                                    (c64->mem.spypeek(static_cast<u16>(RESET_VECTOR + 1)) << 8));
                 cpu.reg.pc = cpu.reg.pc0 = vector;
             }
         }

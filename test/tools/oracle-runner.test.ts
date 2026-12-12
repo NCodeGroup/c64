@@ -55,6 +55,21 @@ function runWithRoms(command: string, args: string[], folder?: string) {
   return spawnSync(command, args, { encoding: 'utf8', maxBuffer: 1 << 26, env: romsEnv(folder) });
 }
 
+// The CIAs' columns of a line while neither chip has been written to.
+const C64_CHIPS = '1 ffff ffff 00 00 00 2 ffff ffff 00 00 00';
+
+// Runs c64-golden.start.json with a reset event at `cycle` for `cycles` cycles; returns the lines after the header.
+function resetLines(cycle: number, cycles: number): string[] {
+  const file = join(dir, `reset-${cycle}.start.json`);
+  const start = JSON.parse(readFileSync(C64_START, 'utf8'));
+  start.events = [{ cycle, type: 'reset' }];
+  start.stop = { cycles };
+  writeFileSync(file, JSON.stringify(start));
+  const result = run(['--start', file]);
+  expect(result.status).toBe(0);
+  return result.stdout.split('\n').slice(1);
+}
+
 function golden(path: string): string {
   return `${readFileSync(path, 'utf8').replaceAll('\r\n', '\n').trimEnd()}\n`;
 }
@@ -256,17 +271,42 @@ describe.skipIf(!existsSync(EXE) && !REQUIRED)('the oracle runner', () => {
     expect(lines).toBe(ours.stdout.slice(ours.stdout.indexOf('\n') + 1));
   });
 
-  it('exits 1 on a reset in a cycle where the VIC-II pulls BA', () => {
-    const file = join(dir, 'reset-ba.start.json');
-    const start = JSON.parse(readFileSync(C64_START, 'utf8'));
-    start.events = [{ cycle: 3226, type: 'reset' }];
-    start.stop = { cycles: 3300 };
-    writeFileSync(file, JSON.stringify(start));
+  // The soft reset zeroes the CPU's line masks, and the runner pulls the VIC-II's bits again
+  // (docs/designs/emulator-design.md, section 11.3). The core's lines of the same cycles are held in
+  // test/headless/c64-start-states.test.ts.
+  it('holds the reset sequence of a reset in a cycle where the VIC-II pulls BA', () => {
+    const lines = resetLines(3226, 3275);
 
-    const result = run(['--start', file]);
+    expect(lines[3225]).toBe(`3225 b h ---- -- 04 v 033 0d 70 ${C64_CHIPS} p 2f 35`);
+    expect(lines[3226]).toBe(`3226 b x ---- -- 04 v 033 0e 70 ${C64_CHIPS} p 00 17`);
+    expect(lines[3266]).toBe(`3266 b x ---- -- 0c v 033 36 70 ${C64_CHIPS} p 00 17`);
+    expect(lines[3267]).toBe(`3267 b x ---- -- 00 v 033 37 70 ${C64_CHIPS} p 00 17`);
+    expect(lines[3271]).toBe(`3271 b x ---- -- 00 v 033 3b 70 ${C64_CHIPS} p 00 17`);
+    expect(lines[3272]).toBe(`3272 b r fffc e2 00 v 033 3c 70 ${C64_CHIPS} p 00 17`);
+    expect(lines[3273]).toBe(`3273 b r fffd fc 00 v 033 3d 70 ${C64_CHIPS} p 00 17`);
+    expect(lines[3274]).toBe(`3274 b s fce2 78 00 c fce2 35 00 00 fc b5 v 033 3e 70 ${C64_CHIPS} p 00 17`);
+  });
 
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('falls where the VIC-II');
+  it('holds the vector read of a reset in a cycle where BA falls at the read of $FFFC', () => {
+    const lines = resetLines(4227, 4278);
+
+    expect(lines[4231]).toBe(`4231 b x ---- -- 00 v 043 0b 70 ${C64_CHIPS} p 00 17`);
+    expect(lines[4232]).toBe(`4232 b h fffc -- 04 v 043 0c 70 ${C64_CHIPS} p 00 17`);
+    expect(lines[4274]).toBe(`4274 b h fffc -- 0c v 043 36 70 ${C64_CHIPS} p 00 17`);
+    expect(lines[4275]).toBe(`4275 b r fffc e2 00 v 043 37 70 ${C64_CHIPS} p 00 17`);
+    expect(lines[4276]).toBe(`4276 b r fffd fc 00 v 043 38 70 ${C64_CHIPS} p 00 17`);
+    expect(lines[4277]).toBe(`4277 b s fce2 78 00 c fce2 45 00 00 fc b5 v 043 39 70 ${C64_CHIPS} p 00 17`);
+  });
+
+  it('keeps the interrupt line low across a reset in a cycle where the VIC-II asserts its interrupt', () => {
+    const lines = resetLines(145, 153);
+
+    expect(lines[144]).toBe(`144 b r 0400 00 01 v 002 13 f1 ${C64_CHIPS} p 2f 35`);
+    expect(lines[145]).toBe(`145 b x ---- -- 01 v 002 14 f1 ${C64_CHIPS} p 00 17`);
+    expect(lines[149]).toBe(`149 b x ---- -- 01 v 002 18 f1 ${C64_CHIPS} p 00 17`);
+    expect(lines[150]).toBe(`150 b r fffc e2 01 v 002 19 f1 ${C64_CHIPS} p 00 17`);
+    expect(lines[151]).toBe(`151 b r fffd fc 01 v 002 1a f1 ${C64_CHIPS} p 00 17`);
+    expect(lines[152]).toBe(`152 b s fce2 78 01 c fce2 01 00 00 fc 35 v 002 1b f1 ${C64_CHIPS} p 00 17`);
   });
 
   it('exits 1 on a start state whose version is wrong', () => {

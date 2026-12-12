@@ -43,6 +43,15 @@ import { OPEN_ROMS_FETCHED } from '../roms.ts';
 
 const JAM = 0x02; // a JAM opcode (docs/lookups/opcodes.ts)
 const PROGRAM = 0x1000;
+// LDA #$1B; STA $D011; JMP $1005: switches the display on with YSCROLL 3, then loops on its own JMP.
+const DISPLAY_PROGRAM = Uint8Array.of(0xa9, 0x1b, 0x8d, 0x11, 0xd0, 0x4c, 0x05, 0x10);
+// With YSCROLL 3 the first bad line is raster line $33, and BA is low from its cycle 12 to its cycle 54
+// (docs/references/vic-ii-bauer.md, sections 3.5 and 3.6.3). The counter's cycle 0 is cycle 1 of line 0
+// (docs/designs/vic-ii.md, section 12), and a line of the 6569 has 63 cycles.
+const BAD_LINE = 0x33;
+const CYCLES_PER_LINE = 63;
+const BA_FIRST = BAD_LINE * CYCLES_PER_LINE + 11;
+const BA_LAST = BAD_LINE * CYCLES_PER_LINE + 53;
 // LDA #$2A; STA $D7FF; JMP $1005: writes $2A to the debug cartridge, then loops on its own JMP.
 const DEBUG_PROGRAM = Uint8Array.of(0xa9, 0x2a, 0x8d, 0xff, 0xd7, 0x4c, 0x05, 0x10);
 
@@ -313,12 +322,12 @@ describe('C64Machine', () => {
     const m = new C64Machine();
     m.setRoms(roms(PROGRAM));
     m.powerOn();
-    // LDA #$1B; STA $D011; JMP $1005: switches the display on, so that line 48 is a bad line, then loops.
-    m.poke(PROGRAM, Uint8Array.of(0xa9, 0x1b, 0x8d, 0x11, 0xd0, 0x4c, 0x05, 0x10));
+    m.poke(PROGRAM, DISPLAY_PROGRAM);
     const texts: string[] = [];
     const writer = new C64TraceWriter({ write: (text) => texts.push(text) });
     writer.header('0'.repeat(64));
-    writer.resetSequence(3);
+    m.reset();
+    writer.resetSequence();
     expect(m.runTraced(1, writer)).toBe(STOP_FRAME | STOP_BUDGET);
     expect(m.runTraced(3399, writer)).toBe(STOP_BUDGET);
     writer.end();
@@ -327,8 +336,11 @@ describe('C64Machine', () => {
     const lines = all.slice(1);
     expect(lines.length).toBe(3400);
     expect(lines[0]).toMatch(/^0 b x ---- -- 00 v 138 01 /);
-    expect(lines[2]).toMatch(/^2 b x ---- -- 00 /);
-    expect(lines[3]).toMatch(/^3 b r 1001 1b /);
+    expect(lines[4]).toMatch(/^4 b x ---- -- 00 /);
+    expect(lines[5]).toMatch(/^5 b r fffc 00 00 /);
+    expect(lines[6]).toMatch(/^6 b r fffd 10 00 /);
+    expect(lines[7]).toMatch(/^7 b s 1000 a9 00 /);
+    expect(lines[8]).toMatch(/^8 b r 1001 1b /);
     const fields = lines.map((line) => line.split(' '));
     const held = fields.flatMap((f, i) => (f[2] === 'h' ? [i] : []));
     expect(held.length).toBeGreaterThan(0);
@@ -340,9 +352,45 @@ describe('C64Machine', () => {
     const lineBits = fields.map((f) => Number.parseInt(f[5]!, 16));
     const baFirst = lineBits.findIndex((bits) => (bits & 4) !== 0);
     const holdsFirst = lineBits.findIndex((bits) => (bits & 8) !== 0);
-    expect(baFirst).toBeGreaterThan(0);
+    expect(baFirst).toBe(BA_FIRST);
     expect(holdsFirst).toBe(baFirst + 3);
   });
+
+  // BA is low from the counter's cycle BA_FIRST to BA_LAST, and RDY holds each step of the reset sequence there
+  // (docs/designs/cpu.md, section 6.5).
+  it.each([
+    ['while BA is low', BA_FIRST + 2, BA_LAST + 5, BA_LAST + 6, BA_LAST + 7],
+    ['five cycles before BA falls', BA_FIRST - 5, BA_FIRST - 1, BA_LAST + 1, BA_LAST + 2],
+    ['six cycles before BA falls', BA_FIRST - 6, BA_FIRST - 2, BA_FIRST - 1, BA_LAST + 1],
+  ])(
+    'writes x lines to the last step before the vector read, and held vector reads as h lines, for a reset %s',
+    (_label, resetCycle, lastX, vectorLow, vectorHigh) => {
+      const m = new C64Machine();
+      m.setRoms(roms(PROGRAM));
+      m.powerOn();
+      m.poke(PROGRAM, DISPLAY_PROGRAM);
+      const texts: string[] = [];
+      const writer = new C64TraceWriter({ write: (text) => texts.push(text) });
+      expect(m.runTraced(1, writer)).toBe(STOP_FRAME | STOP_BUDGET);
+      expect(m.runTraced(resetCycle - 1, writer)).toBe(STOP_BUDGET);
+      m.reset();
+      writer.resetSequence();
+      expect(m.runTraced(vectorHigh + 2 - resetCycle, writer)).toBe(STOP_BUDGET);
+      writer.end();
+      const kinds = texts
+        .join('')
+        .trimEnd()
+        .split('\n')
+        .map((line) => line.split(' ').slice(2, 4).join(' '));
+      const expected: string[] = [];
+      for (let c = resetCycle; c <= lastX; c++) expected.push('x ----');
+      for (let c = lastX + 1; c < vectorLow; c++) expected.push('h fffc');
+      expected.push('r fffc');
+      for (let c = vectorLow + 1; c < vectorHigh; c++) expected.push('h fffd');
+      expected.push('r fffd', 's 1000');
+      expect(kinds.slice(resetCycle)).toEqual(expected);
+    },
+  );
 
   it('has the six stop bits', () => {
     expect([STOP_BUDGET, STOP_FRAME, STOP_AUDIO, STOP_JAM, STOP_DEBUG_CART, STOP_BREAKPOINT]).toEqual([

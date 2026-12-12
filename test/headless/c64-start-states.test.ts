@@ -136,7 +136,45 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[6_293]).toBe(`6293 b s 8010 48 00 c 8010 00 00 00 00 37 v 063 39 71 ${chips}`);
   });
 
-  it('the folder holds exactly the fourteen start states of scope c64', () => {
+  it('c64-reset-ba holds the reset sequence while BA is low, before the vector read and in each vector read', () => {
+    const lines = linesOf('c64-reset-ba', 5_285);
+    const chips = '1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17';
+    // A reset while BA is low: every cycle is an x line until the fifth step has run.
+    expect(lines[3_225]).toBe('3225 b h ---- -- 04 v 033 0d 70 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
+    expect(lines[3_226]).toBe(`3226 b x ---- -- 04 v 033 0e 70 ${chips}`);
+    expect(lines[3_266]).toBe(`3266 b x ---- -- 0c v 033 36 70 ${chips}`);
+    expect(lines[3_271]).toBe(`3271 b x ---- -- 00 v 033 3b 70 ${chips}`);
+    expect(lines[3_272]).toBe(`3272 b r fffc e2 00 v 033 3c 70 ${chips}`);
+    expect(lines[3_274]).toBe(`3274 b s fce2 78 00 c fce2 35 00 00 fc b5 v 033 3e 70 ${chips}`);
+    // BA falls in the cycle of the read of $FFFC.
+    expect(lines[4_231]).toBe(`4231 b x ---- -- 00 v 043 0b 70 ${chips}`);
+    expect(lines[4_232]).toBe(`4232 b h fffc -- 04 v 043 0c 70 ${chips}`);
+    expect(lines[4_274]).toBe(`4274 b h fffc -- 0c v 043 36 70 ${chips}`);
+    expect(lines[4_275]).toBe(`4275 b r fffc e2 00 v 043 37 70 ${chips}`);
+    expect(lines[4_277]).toBe(`4277 b s fce2 78 00 c fce2 45 00 00 fc b5 v 043 39 70 ${chips}`);
+    // BA falls in the cycle of the read of $FFFD.
+    expect(lines[5_239]).toBe(`5239 b r fffc e2 00 v 053 0b 70 ${chips}`);
+    expect(lines[5_240]).toBe(`5240 b h fffd -- 04 v 053 0c 70 ${chips}`);
+    expect(lines[5_282]).toBe(`5282 b h fffd -- 0c v 053 36 70 ${chips}`);
+    expect(lines[5_283]).toBe(`5283 b r fffd fc 00 v 053 37 70 ${chips}`);
+    expect(lines[5_284]).toBe(`5284 b s fce2 78 00 c fce2 55 00 00 fc b5 v 053 38 70 ${chips}`);
+  });
+
+  it('c64-reset-irq keeps the interrupt line low across a reset until the handler acknowledges it', () => {
+    const lines = linesOf('c64-reset-irq', 4_440);
+    const cias = '1 ffff ffff 00 00 00 2 ffff ffff 00 00 00';
+    expect(lines[145]).toBe(`145 b x ---- -- 01 v 002 14 f1 ${cias} p 00 17`);
+    expect(lines[150]).toBe(`150 b r fffc e2 01 v 002 19 f1 ${cias} p 00 17`);
+    expect(lines[152]).toBe(`152 b s fce2 78 01 c fce2 01 00 00 fc 35 v 002 1b f1 ${cias} p 00 17`);
+    expect(lines[289]).toBe(`289 b s 8020 58 01 c 8020 01 00 00 ff 35 v 004 26 f1 ${cias} p 2f 35`);
+    // The second reset falls where the VIC-II both asserts its interrupt and pulls BA.
+    expect(lines[4_234]).toBe(`4234 b x ---- -- 05 v 043 0e f1 ${cias} p 00 17`);
+    expect(lines[4_274]).toBe(`4274 b x ---- -- 0d v 043 36 f1 ${cias} p 00 17`);
+    expect(lines[4_280]).toBe(`4280 b r fffc e2 01 v 043 3c f1 ${cias} p 00 17`);
+    expect(lines[4_439]).toBe(`4439 b w d019 f2 00 v 046 1e 70 ${cias} p 2f 35`);
+  });
+
+  it('the folder holds exactly the sixteen start states of scope c64', () => {
     const names = readdirSync(TRACE)
       .filter((name) => /^c64-.*\.start\.json$/.test(name))
       .sort();
@@ -153,6 +191,8 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
         'c64-keys',
         'c64-pla-held',
         'c64-port-fade',
+        'c64-reset-ba',
+        'c64-reset-irq',
         'c64-reset',
         'c64-vic-compare-312',
         'c64-vic-raster-irq',

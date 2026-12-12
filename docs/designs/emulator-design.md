@@ -202,7 +202,7 @@ The loop keeps four forms of its own:
   ([ADR-1025](../decisions/1025-the-time-of-day-ticks-in-the-first-cycle-of-a-raster-line.md),
   [virtualc64-cia.md](../references/virtualc64-cia.md)).
 
-The order is read from the oracle's source, and the fourteen scope `c64` comparisons of section 11.4 hold it and forms
+The order is read from the oracle's source, and the sixteen scope `c64` comparisons of section 11.4 hold it and forms
 (a), (b) and (d) over every chip's columns; `c64-cia1-tod` and `c64-cia2-tod` hold (d), and (c) holds for the events
 the machine has. Scope `cpu` runs no chip but the CPU. A VICE test program the order fails overrules the oracle, as
 ADR-1014 says: VICE's `CIA/tod` and `CIA/irqdelay` programs run in the harness of
@@ -764,9 +764,13 @@ Two scopes, selected by the start state:
   as the core's is ([the CPU design](cpu.md), D8). Peddle goes on executing after a JAM opcode, so from the cycle
   `cpuDidJam()` runs the runner pulls its own RDY bit and writes `j ffff --` until a reset. A `reset` event calls
   `C64::softReset()`, which clears the CPU's registers, `rdyLine` and `irqLine`, so the runner carries A, X and Y over,
-  sets `S - 3` and the I flag, holds the CPU for seven cycles and writes five `x` lines and the two vector reads itself,
-  and it refuses a reset while the VIC-II asserts its interrupt or pulls BA (section 11.3). In `lines`, bit 2 is the
-  oracle's `vic.baLine.current()` and bit 3 its `vic.baLine.delayed()`, sampled after the whole cycle.
+  sets `S - 3` and the I flag, and pulls the VIC-II's bits of `rdyLine` and `irqLine` again as they were before the
+  call, since the VIC-II keeps its state and moves a line only when its BA value changes or an interrupt update is due
+  ([virtualc64.md](../references/virtualc64.md)). It holds the CPU through its own RDY bit for the reset sequence and
+  counts the sequence's seven steps itself, one in each cycle in which the VIC-II does not hold RDY, as this CPU's
+  steps are held ([the CPU design](cpu.md), section 6.5), and writes the `x` lines and the two vector reads (section
+  11.3). In `lines`, bit 2 is the oracle's `vic.baLine.current()` and bit 3 its `vic.baLine.delayed()`, sampled after
+  the whole cycle.
 
 Both emulators have the same command line:
 
@@ -816,8 +820,8 @@ fixed width except the cycle. The first line is a header:
 
 Then one line per cycle, starting at cycle 0, the cycle of the first fetch from the reset vector, the read of `$FFFC`
 ([6510-cpu.md](../references/6510-cpu.md)), which is also the master counter's cycle 0 ([the CPU design](cpu.md), D8);
-the reset sequence before it is not traced, and after a `reset` event its first five cycles are the `x` lines. A line is
-the cycle number in decimal, then one group per column set, each introduced by its letter:
+the reset sequence before it is not traced, and after a `reset` event the cycles before its vector read are the `x`
+lines. A line is the cycle number in decimal, then one group per column set, each introduced by its letter:
 
 ```
 <cycle> b <k> <addr> <data> <lines> [c <pc> <a> <x> <y> <s> <p>] [v <raster> <linecycle> <irqs>] [1 <ta> <tb> <icr> <cra> <crb>] [2 ...] [p <dir> <data>]
@@ -825,7 +829,7 @@ the cycle number in decimal, then one group per column set, each introduced by i
 
 | Group | Fields | Meaning |
 | --- | --- | --- |
-| `b` (bus), every line | `k` | `r` read, `w` write, `s` opcode fetch, `h` the CPU is held by RDY and made no access, `j` the CPU is jammed, `n` the oracle's CPU made no access in a cycle that RDY does not hold and no JAM opcode explains, `x` one of the five cycles of the reset sequence before the vector read, after a `reset` event |
+| `b` (bus), every line | `k` | `r` read, `w` write, `s` opcode fetch, `h` the CPU is held by RDY and made no access, `j` the CPU is jammed, `n` the oracle's CPU made no access in a cycle that RDY does not hold and no JAM opcode explains, `x` a cycle of the reset sequence before the vector read, after a `reset` event: its five steps and each cycle RDY holds one of them |
 | | `addr` (4), `data` (2) | The CPU's address bus, and the byte read or written; `data` is `--` for `h`, `j`, `n` and `x`, `n` and `x` lines have `----` and `--`, and `addr` follows the two rules below the table |
 | | `lines` (2) | At the cycle's end: bit 0 IRQ asserted, bit 1 NMI asserted, bit 2 BA low, bit 3 the VIC-II holds the bus in phase 2 |
 | `c` (CPU), only on `s` lines | `pc` (4), `a`, `x`, `y`, `s`, `p` (2 each) | The registers as the instruction about to be fetched finds them; `pc` equals `addr`. Bits 4 and 5 of `p` are written as 1. |
@@ -926,9 +930,13 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
   `stop.cycles` is required and `stop.debugCart` must be absent or false, since the debug cartridge belongs to the
   harness story. Within a cycle injections apply first, then events, each in the file's order, before any chip steps. A
   `reset` calls `C64Machine.reset()` in the core and `C64::softReset()` in the oracle; the VIC-II's raster counter, line
-  cycle and `$D019` run on across it in both. The oracle's soft reset clears the lines the VIC-II still pulls, so its
-  runner refuses a reset while the VIC-II asserts its interrupt or pulls BA in the event's cycle or the six after it,
-  and exits 1; a start state resets where neither holds, such as the lower border.
+  cycle and `$D019` run on across it in both, and so do its interrupt and BA: the oracle's soft reset zeroes the CPU's
+  line masks, and its runner pulls the VIC-II's bits again (section 11.1). A reset may fall in any cycle. Where the
+  VIC-II pulls BA, RDY holds the steps of the reset sequence as it holds any read: each cycle before the vector read is
+  an `x` line, a held one included, and a held vector read is an `h` line with the vector's address. The sequence and
+  its hold are this design's ([the CPU design](cpu.md), section 6.5), and the oracle's runner writes them as the core
+  does, since the oracle has no reset sequence; what the comparison holds is the VIC-II, the lines and the CPU after
+  the sequence.
 - **Starting a program on the Open ROMs:** at cycle 0 inject `09 80 09 80 c3 c2 cd 38 30` at `$8000` and the program at
   `$8009`. The KERNAL's reset routine compares `$8004` to `$8008` with `CBM80` and jumps through `($8000)`, so the
   program's first fetch is cycle 111 ([open-roms.md](../references/open-roms.md#how-the-kernal-starts-a-cartridge)). A
@@ -954,7 +962,7 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
 | Oracle comparisons | Trace equality | section 11.1 | Open ROMs or `C64_ROMS` |
 | VICE `x64sc` screenshots | A second opinion where the oracle skips a behaviour | [vice.md](../references/vice.md) | `C64_ROMS`, a VICE install |
 
-The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, fourteen files. CI runs all
+The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, sixteen files. CI runs all
 of them on every push, on Linux and on Windows, on the Open ROMs; each is equal to the oracle up to the skip
 `peddle-pla-stack-read`, which the boot meets in cycle 3 of `PLA`, and `c64-cia1-sdr-switch` also up to the skip
 `vice-sdr-switch-flag`:
@@ -963,6 +971,10 @@ of them on every push, on Linux and on Windows, on the Open ROMs; each is equal 
 - `c64-keys`: two keys pressed and released through `keys` events, one in each word of the matrix (`lo`: PA1, PB2;
   `hi`: PA4, PB0), read by the KERNAL's keyboard scan.
 - `c64-reset`: a `reset` event in the lower border, the five `x` lines and the second boot.
+- `c64-reset-ba`: three `reset` events around bad lines: one while BA is low, one whose read of `$FFFC` BA holds and
+  one whose read of `$FFFD` BA holds.
+- `c64-reset-irq`: a `reset` event while the VIC-II asserts its interrupt, and one while it also pulls BA; the line
+  stays low until the next boot's handler acknowledges the interrupt.
 - `c64-golden`: a short program with a raster interrupt, whose trace is also kept as a golden file.
 - `c64-vic-raster-irq`: a raster interrupt every three lines, bad lines and the held CPU included.
 - `c64-vic-compare-312`: a write to `$D012` in every cycle of the line, among them cycle 63 of line 311.
