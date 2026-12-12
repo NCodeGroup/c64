@@ -17,6 +17,9 @@ const FAKE_GH = fileURLToPath(new URL('./fake-gh-answers.mjs', import.meta.url))
  */
 const NODE_TIMEOUT = 30_000;
 
+/** The gh timeout the test of a gh that hangs sets, in milliseconds: short, so that test ends soon after it. */
+const GH_HANG_TIMEOUT = 1_000;
+
 const SHA = 'a'.repeat(40);
 const QUEUE_REF = `refs/heads/gh-readonly-queue/main/pr-156-${'b'.repeat(40)}`;
 const PULL = 'repos/{owner}/{repo}/pulls/156';
@@ -25,7 +28,7 @@ const MERGED = `repos/{owner}/{repo}/commits/${SHA}/pulls`;
 /** GitHub Actions' event variables: each test sets its own, so a run in CI never reads the run's own event. */
 const EVENT_VARIABLES = ['GITHUB_EVENT_NAME', 'GITHUB_EVENT_PATH', 'GITHUB_SHA'];
 
-type Answer = { status: number; stdout?: string; stderr?: string };
+type Answer = { status: number; stdout?: string; stderr?: string; hang?: boolean };
 
 const dir = mkdtempSync(join(tmpdir(), 'c64-bench-exempt-'));
 
@@ -144,6 +147,15 @@ describe('tools/bench-exempt.mjs', { timeout: NODE_TIMEOUT }, () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('bench-exempt: gh cannot be started');
+  });
+
+  it('fails when gh runs past its timeout', () => {
+    const event = { ...pullRequest(), BENCH_EXEMPT_GH_TIMEOUT: String(GH_HANG_TIMEOUT) };
+    const result = run(event, { [PULL]: { status: 0, hang: true } });
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain(`bench-exempt: gh api ${PULL} timed out after ${GH_HANG_TIMEOUT} ms`);
   });
 
   it.each([

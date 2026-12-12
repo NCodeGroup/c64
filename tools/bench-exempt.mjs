@@ -12,15 +12,23 @@
 // - any other event: not exempt, and nothing is read.
 // It prints `exempt` or `gated` on stdout, and on stderr the pull request it read.
 // BENCH_EXEMPT_GH names the program that stands for gh, which the test of this script points at a fake.
+// Each gh call may run for GH_TIMEOUT before it is killed, so a gh that hangs fails the job with a message instead of
+// stalling it to the job's time limit; BENCH_EXEMPT_GH_TIMEOUT, a whole number of milliseconds, overrides it for the
+// test of a gh that hangs.
 // Usage: node tools/bench-exempt.mjs
 // Exit code: 0 with the verdict printed; 1 when the event can't be read or names no pull request where it must, or
-// when gh fails or answers in an unexpected shape, since a failed read never counts as a pull request with no label.
+// when gh fails, times out or answers in an unexpected shape, since a failed read never counts as a pull request with
+// no label.
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const GH = process.env.BENCH_EXEMPT_GH ?? 'gh';
+/** How long one gh call may run, in milliseconds: a conservative bound for one API read, not a measurement. */
+const GH_TIMEOUT = 60_000;
+const GH_TIMEOUT_TEXT = process.env.BENCH_EXEMPT_GH_TIMEOUT ?? '';
+const ghTimeout = /^[1-9][0-9]{0,8}$/.test(GH_TIMEOUT_TEXT) ? Number(GH_TIMEOUT_TEXT) : GH_TIMEOUT;
 const LABEL = 'benchmark-exempt';
 const QUEUE_REF = /^refs\/heads\/gh-readonly-queue\/.+\/pr-([1-9][0-9]*)-[0-9a-f]+$/;
 const SHA = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
@@ -32,7 +40,8 @@ function fail(message) {
 
 /** Reads one `gh api` path as JSON; returns `{ value }`, or `{ error }` with the message. */
 function ghApi(path) {
-  const result = spawnSync(GH, ['api', path], { encoding: 'utf8' });
+  const result = spawnSync(GH, ['api', path], { encoding: 'utf8', timeout: ghTimeout, killSignal: 'SIGKILL' });
+  if (result.error?.code === 'ETIMEDOUT') return { error: `gh api ${path} timed out after ${ghTimeout} ms` };
   if (result.error !== undefined) return { error: `gh cannot be started: ${result.error.message}` };
   if (result.status !== 0) return { error: `gh api ${path} failed: ${(result.stderr ?? '').trim()}` };
   try {
