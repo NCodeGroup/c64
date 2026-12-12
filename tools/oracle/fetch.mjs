@@ -14,7 +14,9 @@
 // Usage: node tools/oracle/fetch.mjs [--lock <file>] [--cache <dir>] [--remote <dir>] [--no-build] [--force]
 // --remote takes only an existing absolute local directory that is a git repository, for tests.
 // Exit code: 0 when the runner is built and current (with --no-build: the checkout is checked and patched), 1 when a
-// fetch, a hash, a patch or the build fails, 2 on a usage or lock error, 3 when git, cmake or a C++ compiler is missing.
+// fetch, a hash, a patch or the build fails, 2 on a usage or lock error, 3 when git, cmake or a C++ compiler is missing,
+// 4 when CMake's configure step fails, which is what a build tree restored from a cache does when it cannot be reused:
+// the CI jobs delete it and run this script once more on that exit code alone.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -297,7 +299,7 @@ function main(args) {
       return 3;
     }
     say(`cmake configure failed with exit ${configure.status}`);
-    return 1;
+    return 4;
   }
   const built = spawnSync(
     'cmake',

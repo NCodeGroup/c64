@@ -145,7 +145,11 @@ jobs:
   # whose run ends with an interrupt sequence under pcLoop. Only the Linux job compares the whole image, 96 million
   # cycles: the same sources write the same lines on Windows, and the prefix shows that the Windows build does. In
   # scope c64 both jobs compare the fourteen c64-*.start.json on the Open ROMs, whose stop.cycles sum to 4,800,260
-  # cycles. The cache holds the built runner, keyed by the inputs of its fingerprint (tools/oracle/fetch.mjs).
+  # cycles. The cache holds .cache/oracle whole, the patched checkout and CMake's build tree with it, keyed by the
+  # runner image, whose compiler the tree records, the lock and patches the VCCore libraries depend on, and every
+  # input of the runner's build (tools/oracle/fetch.mjs). A key that differs only in the runner's inputs restores the
+  # newest tree with the same libraries, so CMake recompiles only the runner; a new image, lock or patch builds
+  # everything.
   oracle:
     name: Oracle (${{ matrix.os }})
     strategy:
@@ -180,15 +184,29 @@ jobs:
         run: |
           node tools/fetch-assets.mjs
           if ($LASTEXITCODE) { exit 1 }
+      # CMake's build tree records the compiler's path, which holds its version, so the image is part of the key.
+      - name: Name the runner image
+        id: image
+        run: |
+          "name=${env:ImageOS}-${env:ImageVersion}" >> $env:GITHUB_OUTPUT
       - name: Restore the oracle
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            .cache/oracle/build/bin
-            .cache/oracle/stamp.json
-          key: oracle-${{ runner.os }}-${{ hashFiles('tools/oracle/oracle.lock.json', 'tools/oracle/fetch.mjs', 'tools/oracle/patches/**', 'tools/oracle/src/**') }}
+          path: .cache/oracle
+          key: oracle-${{ runner.os }}-${{ steps.image.outputs.name }}-${{ hashFiles('tools/oracle/oracle.lock.json', 'tools/oracle/patches/**') }}-${{ hashFiles('tools/oracle/oracle.lock.json', 'tools/oracle/fetch.mjs', 'tools/oracle/commands.mjs', 'tools/oracle/patches/**', 'tools/oracle/src/**') }}
+          restore-keys: oracle-${{ runner.os }}-${{ steps.image.outputs.name }}-${{ hashFiles('tools/oracle/oracle.lock.json', 'tools/oracle/patches/**') }}-
+      # Exit code 4 of fetch.mjs is a failed CMake configure, which is what a restored build tree that cannot be reused
+      # does: it is deleted, and the oracle is built once more from nothing. Any other failure ends the job. The ROM tests
+      # job of roms.yml keeps a copy of this cache key, this step and the one before it; edit them together.
       - name: Build the oracle
-        run: node tools/oracle/fetch.mjs
+        run: |
+          node tools/oracle/fetch.mjs
+          if ($LASTEXITCODE -eq 4) {
+            '::warning title=Oracle rebuilt::The restored build tree did not build; building the oracle from nothing.'
+            if (Test-Path .cache/oracle/build) { Remove-Item -Recurse -Force .cache/oracle/build }
+            node tools/oracle/fetch.mjs
+          }
+          if ($LASTEXITCODE) { exit 1 }
       - name: Fetch Dormann's image
         run: node tools/fetch-test-data.mjs dormann
       - name: Test the runner
