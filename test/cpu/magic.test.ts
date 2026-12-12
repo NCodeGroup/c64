@@ -34,14 +34,27 @@ describe('the magic constants of ANE and LXA', () => {
       120_000,
     );
 
-    it.skipIf(file === undefined && !REQUIRE_TEST_DATA)(
-      `fails ${hh}.json at the default of ANE`,
-      () => {
-        expect(file, `${hh}.json is not in .cache/test-data/harte or harte-sample`).toBeDefined();
-        const result = runHarteFile(file!, op, MAGIC.aneDefault);
-        expect(result.failures.length).toBeGreaterThan(0);
-      },
-      120_000,
-    );
+    if (op === 0x8b) {
+      it.skipIf(file === undefined && !REQUIRE_TEST_DATA)(
+        `fails ${hh}.json at the default of ANE`,
+        () => {
+          expect(file, `${hh}.json is not in .cache/test-data/harte or harte-sample`).toBeDefined();
+          const result = runHarteFile(file!, op, MAGIC.aneDefault);
+          expect(result.failures.length).toBeGreaterThan(0);
+        },
+        120_000,
+      );
+    } else {
+      it.skipIf(file === undefined && !REQUIRE_TEST_DATA)(
+        `passes every test of ${hh}.json at the default of LXA`,
+        () => {
+          expect(file, `${hh}.json is not in .cache/test-data/harte or harte-sample`).toBeDefined();
+          const result = runHarteFile(file!, op, MAGIC.lxaDefault);
+          expect(result.failures).toEqual([]);
+          expect(result.tests).toBe(10_000);
+        },
+        120_000,
+      );
+    }
   }
 });
