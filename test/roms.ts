@@ -13,6 +13,7 @@ import { OPCODES } from '../docs/lookups/opcodes.ts';
 import { ROM_SIZES, type RomDump } from '../docs/lookups/roms.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { ASSETS_FOLDER, describeRom, ROMS_UNSET, readRomFolder, romFolder } from '../tools/roms.mjs';
+import { DEFAULT_ROM_SECONDS, ROM_SECONDS } from './rom-seconds.ts';
 
 /** True where tools/fetch-assets.mjs has fetched the Open ROMs. */
 export const OPEN_ROMS_FETCHED: boolean = existsSync(join(ASSETS_FOLDER, 'roms', 'open-roms', 'kernal_generic.rom'));
@@ -60,6 +61,38 @@ export const OTHER_SHARD = 'runs in another part of ROMS_SHARD';
  */
 export function inRomShard(position: number, shard: RomShard = ROMS_SHARD): boolean {
   return position % shard.count === shard.index - 1;
+}
+
+/** The seconds the program of `key` is expected to take in CI: its entry of ROM_SECONDS, or DEFAULT_ROM_SECONDS. */
+export function romSeconds(key: string): number {
+  return Object.hasOwn(ROM_SECONDS, key) ? ROM_SECONDS[key]! : DEFAULT_ROM_SECONDS;
+}
+
+/**
+ * The part, from 1 to `count`, that runs each of a `describe`'s programs, given by their keys in the order they run.
+ * The longest program goes first, each to the part whose programs so far take the fewest seconds, the lowest such part
+ * on a tie, and of programs that take as long the earlier goes first. Each part's seconds then differ from another's by
+ * at most the longest program's, so the parts of a test file, whose tests run one after another, take about as long.
+ */
+export function assignRomShards(
+  keys: readonly string[],
+  count: number,
+  seconds: (key: string) => number = romSeconds,
+): number[] {
+  const parts: number[] = keys.map(() => 1);
+  const loads: number[] = Array.from({ length: count }, () => 0);
+  const order = keys
+    .map((key, index) => ({ index, time: seconds(key) }))
+    .sort((a, b) => b.time - a.time || a.index - b.index);
+  for (const { index, time } of order) {
+    let part = 0;
+    for (let other = 1; other < count; other++) {
+      if (loads[other]! < loads[part]!) part = other;
+    }
+    loads[part] = loads[part]! + time;
+    parts[index] = part + 1;
+  }
+  return parts;
 }
 
 export interface RomImage {
