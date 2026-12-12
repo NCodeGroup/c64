@@ -595,8 +595,8 @@ needs a timing-critical design.
    difference, the step's earlier `Re-plan step N` commits and what each changed.
 3. Start the Fable planner agent to re-plan the step, as `fable-story.md` item 7 says, and commit and comment
    the same way.
-4. When the re-plan changes the plan's design beyond that step, or needs a decision record, relabel the story
-   `plan:fable`; its remaining steps then run under `fable-story.md` from item 6.
+4. When the re-plan changes the plan's design beyond that step, relabel the story `plan:fable`; its remaining
+   steps then run under `fable-story.md` from item 6.
 5. Add the ledger line, and name the next command: `/orchestrate-plan <worktree name>`, or, after a relabel,
    "Follow docs/runbooks/fable-story.md for #<n>."
 
