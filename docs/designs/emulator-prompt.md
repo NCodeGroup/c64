@@ -161,8 +161,9 @@ Every story carries one of three labels, set when its epic's stories are written
 - **`plan:fable`:** new design that is timing-critical or that every later epic builds on, where a wrong
   choice is expensive to undo: the clock, bus and state layout; the reference oracle; the VIC-II's raster and
   bus timing, sprites and border; the Worker and shared-memory protocol; the SID's catch-up; the audio pacing
-  and drift control; the 1541's GCR, rotation and serial bus timing; each Fable epic's kickoff story;
-  anything that changes a decision record. Fable plans it, through `docs/runbooks/fable-story.md`.
+  and drift control; the 1541's GCR, rotation and serial bus timing; each Fable epic's kickoff story. A change
+  to a decision record is no criterion of its own, as ADR-1031 says. Fable plans it, through
+  `docs/runbooks/fable-story.md`.
 - **`plan:opus`:** new work whose design a port, the oracle or an earlier design document mostly settles:
   tooling and CI, the CPU port, the PLA, the CIA, the ROM manager, the presenter and React pages, the deploy,
   the input model, the first NTSC VIC-II, the drive's CPU and VIA, the Datasette, the cartridge framework,
@@ -174,13 +175,12 @@ Every story carries one of three labels, set when its epic's stories are written
   `/plan-issue`, following the example, which keeps the session short.
 
 When a planner plans the first story of a family, it also writes the finished plan as that family's example,
-`docs/plans/<family>-<name>.md`, with a short note on what changes from one member to the next; the first
-step of that story's steps commits it, which is the plan's first step unless the plan covers several stories.
-A tier is never lowered. It is raised instead of improvising: when a `plan:pattern`
-story doesn't fit its example, the session relabels it `plan:opus` and plans it fully; when a `plan:opus`
-story needs a timing-critical design or a change to a decision record, the session relabels it `plan:fable`
-and stops, and Marcin runs the Fable runbook on it. A week's spare Fable runs may plan a `plan:opus` story
-through the Fable runbook without relabelling it.
+`docs/plans/<family>-<name>.md`, with a short note on what changes from one member to the next; the first step
+of that story's steps commits it, which is the plan's first step unless the plan covers several stories. A
+tier is never lowered. It is raised instead of improvising: when a `plan:pattern` story doesn't fit its
+example, the session relabels it `plan:opus` and plans it fully; when a `plan:opus` story needs a
+timing-critical design, the session relabels it `plan:fable` and stops, and Marcin runs the Fable runbook on
+it. A week's spare Fable runs may plan a `plan:opus` story through the Fable runbook without relabelling it.
 
 ### Keeping each Fable run small
 
@@ -201,9 +201,8 @@ through the Fable runbook without relabelling it.
 
 - **`plan:opus` and `plan:pattern` stories,** executed by `/orchestrate-plan` or inside `/run-issues`: Opus
   re-plans a step marked `[?]` or `[!]` itself, as the built-in command does, up to twice. When the command
-  stops after two re-plans of a step, or when a re-plan would need a timing-critical design or a change to a
-  decision record, Marcin runs `docs/runbooks/fable-replan.md` on that step, then continues with
-  `/orchestrate-plan <worktree name>`.
+  stops after two re-plans of a step, or when a re-plan would need a timing-critical design, Marcin runs
+  `docs/runbooks/fable-replan.md` on that step, then continues with `/orchestrate-plan <worktree name>`.
 - **`plan:fable` stories,** executed by `docs/runbooks/fable-story.md`: when a step fails its Done-when
   command, the coordinator retries the executor up to twice, each time with the failing output and the
   reference oracle's first difference, and only then marks the step `[!]`. Fable re-plans every `[?]` or `[!]`
@@ -589,7 +588,7 @@ when a `gh` call fails.
 ### `fable-replan.md`: re-plan one step on Fable
 
 Used when `/orchestrate-plan` or `/run-issues` stopped after two Opus re-plans of a step, or when a re-plan
-needs a timing-critical design or a change to a decision record.
+needs a timing-critical design.
 
 1. Work in the named worktree. Find the step; when it isn't marked `[?]` or `[!]`, stop and say so.
 2. A Sonnet subagent writes the evidence into `PLAN-CONTEXT.md`: the failing output, the oracle's first
