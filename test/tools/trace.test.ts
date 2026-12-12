@@ -23,6 +23,12 @@ const C64_GOLDEN = fileURLToPath(new URL('../trace/c64-golden.golden.txt', impor
 const SHORT_WRITES = fileURLToPath(new URL('./short-writes.mjs', import.meta.url));
 const WRITE_FAILS = fileURLToPath(new URL('./write-fails.mjs', import.meta.url));
 
+/**
+ * Room for each test's child process, node running tools/trace.mjs, while a full run loads the machine. A
+ * conservative bound, not a measurement: the 30 s that GIT_TIMEOUT gives git in test/tools/oracle-fetch.test.ts.
+ */
+const NODE_TIMEOUT = 30_000;
+
 const dir = mkdtempSync(join(tmpdir(), 'c64-trace-'));
 
 afterAll(() => {
@@ -54,7 +60,7 @@ function expectedC64(): string {
   return `${header}\n${lines}\n`;
 }
 
-describe('tools/trace.mjs', () => {
+describe('tools/trace.mjs', { timeout: NODE_TIMEOUT }, () => {
   it('writes the header and the golden lines of the interrupt start state to standard output', () => {
     const result = run(['--start', START]);
 

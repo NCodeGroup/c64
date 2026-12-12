@@ -24,6 +24,18 @@ const ORACLE = fileURLToPath(
   new URL(`../../.cache/oracle/build/bin/oracle${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url),
 );
 
+/**
+ * Room for each test's child process, node running tools/trace-compare.mjs, while a full run loads the machine. A
+ * conservative bound, not a measurement: the 30 s that GIT_TIMEOUT gives git in test/tools/oracle-fetch.test.ts.
+ */
+const NODE_TIMEOUT = 30_000;
+
+/**
+ * Room for the boot on Commodore's ROMs, 5,000,000 cycles that tools/trace-compare.mjs traces through the core and
+ * the oracle. A conservative bound, not a measurement.
+ */
+const ROM_TIMEOUT = 300_000;
+
 const dir = mkdtempSync(join(tmpdir(), 'c64-trace-compare-'));
 let counter = 0;
 
@@ -153,7 +165,7 @@ function plaTraces(
   };
 }
 
-describe('tools/trace-compare.mjs', () => {
+describe('tools/trace-compare.mjs', { timeout: NODE_TIMEOUT }, () => {
   it('exits 0 and prints the number of cycles when the traces are equal', () => {
     const lines = plain(10);
 
@@ -517,7 +529,7 @@ describe('tools/trace-compare.mjs', () => {
     expect(result.stderr).toContain('trace-compare: building the oracle failed');
   });
 
-  it(`compares the boot on Commodore's ROMs equal to the oracle ${NEEDS_ROMS}`, { timeout: 300_000 }, (context) => {
+  it(`compares the boot on Commodore's ROMs equal to the oracle ${NEEDS_ROMS}`, { timeout: ROM_TIMEOUT }, (context) => {
     requireRoms(context);
     if (!existsSync(ORACLE)) {
       if (process.env.ORACLE_REQUIRED === '1') throw new Error('the oracle is not built, and ORACLE_REQUIRED is 1');
