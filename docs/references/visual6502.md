@@ -32,3 +32,11 @@ Trace-compare design: step perfect6502 and our core over the same RAM image; com
 ## visual6502 notes
 
 A JS transistor-level simulator and layout browser with "the data from a 6502 revD chip", plus a 6800 variant. Repo files: `chipsim.js`, `expert*.html`, `nodenames.js`, `segdefs.js`, `transdefs.js`, `wires.js`, `memtable.js`, `testprogram.js`, `3rdparty/`. The netlist data in `segdefs.js`, `transdefs.js` and `nodenames.js` is the source behind perfect6502's `netlist_6502.h` (relationship stated by perfect6502's README: derived from the JS implementation).
+
+## Reset and RDY
+
+Read on 2026-12-12 at both pins, for [#109](https://github.com/NCodeGroup/c64/issues/109), with the Visual6502 wiki's page on interrupt timing, <https://nesdev.org/wiki/Visual6502wiki/6502_Timing_of_Interrupt_Handling>:
+
+- perfect6502's `initAndResetChip()` (`perfect6502.c`, lines 167 to 199) sets `rdy` high (line 181) while `res` is low, steps 16 half-cycles under the comment "hold RESET for 8 cycles" (line 188), then sets `res` high (line 193). `perfect6502.h` declares no function for RDY; a caller sets the pad with `setNode(state, rdy, 0)` from `netlist_sim.h`, where `netlist_6502.h` names the node `rdy = 89` (line 157).
+- visual6502's `initChip()` (`macros.js`, lines 140 to 167) sets `rdy` high (line 154) before it releases reset. `expert.html` loads `expertWires.js`, whose `setupParams()` (from line 138) reads URL parameters that schedule a pin change at a value of the simulator's `cycle`: `reset0` and `reset1`, `irq0` and `irq1`, `nmi0` and `nmi1`, and `rdy0` and `rdy1`, which call `setLow('rdy')` and `setHigh('rdy')` (lines 199 to 214). `macros.js` applies such a change one step ahead, with `eval(clockTriggers[cycle+1])` (line 231).
+- The wiki page does not mention RDY. So neither repository, the wiki page nor this summary records a run with RDY low during the reset sequence. A run of the expert page with `rdy0` and `rdy1` around the release of reset, or a perfect6502 driver that pulls `rdy` low in one cycle of the sequence at a time and logs the address bus, R/W and the stack pointer each cycle, would show what the chip does; this project has not run one.

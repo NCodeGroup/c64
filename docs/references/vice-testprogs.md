@@ -114,3 +114,22 @@ https://github.com/VICE-Team/svn-mirror/blob/3.10.0/vice/src/autostart.c.
   the boot left it failed `CIA/tod/hour-test.prg` and `ampmtest.prg` with "?OUT OF DATA ERROR IN 50". With the
   timer B bug on, the new CIA failed `CIA/cia-timer/cia-timer-newcias.prg` and `cia3new`, `cia3anew`, `cia4new`
   and `cia8new` of `CIA/ciavarious/`; VICE gives the bug to the old model alone (`docs/references/cia-6526.md`).
+
+## Reset and RDY
+
+Read on 2026-12-12 at the pin, for [#109](https://github.com/NCodeGroup/c64/issues/109): the path of each of the
+tree's 11,513 files, and the `.txt`, `.s` and `.asm` files of `CPU/`, `interrupts/`, `C64/`, `general/` and
+`testbench/`.
+
+- No path names RDY. The paths that name a reset are SID programs (`SID/exp_counter_reset/`,
+  `SID/noise-reset_new.asm` and `SID/noise-reset_old.asm`) and `C64/autostart/defaults/refioreset.s` and
+  `refmemreset.s`.
+- In the files read, RDY is the subject only of `CPU/ane/`, `CPU/lax/` and `CPU/shxy/` and of comments in
+  `CPU/decimalmode/scanner.asm`: the magic constant of ANE and LXA and the `& (H + 1)` drop-off of SHX, each under
+  badline or sprite DMA.
+- Where the files read reset the machine, they check the state it leaves, not its cycles:
+  `C64/autostart/defaults/readme.txt` says "in cpu status, bit 5 (-) and bit 3 (I) must be set after reset" and has
+  its `.crt` version "press reset two times"; `CPU/cpuport/readme.txt` says "DDR and DATA are both initialized to 0
+  on powerup/reset"; and `CPU/cpujam/readme.txt` says "the only way to recover from a JAM is reset".
+- So no program in these folders pulls the reset line while BA is low or reads a cycle of the reset sequence, and
+  none shows what RDY does to it. The text of `VICII/` and the other folders was not read beyond their paths.
