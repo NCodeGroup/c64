@@ -1,6 +1,6 @@
 # 1023. The benchmark gate compares a commit with its base on one machine
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1033)
 - **Date:** 2026-12-08
 - **Deciders:** Marcin Polewski
 - **Amends:** 1015
