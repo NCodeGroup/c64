@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  BA_EXPANSION,
   IRQ_CIA1,
   IRQ_EXPANSION,
   LineState,
@@ -11,7 +12,7 @@ import {
   NMI_RESTORE,
 } from '../../packages/core/src/clock/lines.ts';
 import type { Cpu6510 } from '../../packages/core/src/cpu/cpu.ts';
-import { FETCH, KIND_FETCH, KIND_READ } from '../../packages/core/src/cpu/cpu-states.ts';
+import { FETCH, KIND_FETCH, KIND_HELD, KIND_READ } from '../../packages/core/src/cpu/cpu-states.ts';
 import { createCpu, RecordingBus } from './helpers.ts';
 
 /** A CPU at `at` over a `RecordingBus` whose handlers are NOPs: the IRQ vector is `$0300`, the NMI vector `$0400`. */
@@ -349,5 +350,33 @@ describe('the sample after a later step of the cycle', () => {
     expect(cpu.addr).toBe(0xfffb);
     expect(cpu.nmiSeen).toBe(0);
     expect(bus.ram[0x01fb]).toBe(0x20);
+  });
+
+  it('takes the sample the end of a cycle takes', () => {
+    for (const nmiLevel of [0, 1]) {
+      for (const nmiSeen of [0, 1]) {
+        for (const nmiLine of [0, NMI_EXPANSION]) {
+          for (const irqLine of [0, IRQ_EXPANSION]) {
+            const cycled = boot([0xea]);
+            const sampled = boot([0xea]);
+            for (const { lines, cpu } of [cycled, sampled]) {
+              lines.baLow = BA_EXPANSION;
+              lines.nmiLine = nmiLine;
+              lines.irqLine = irqLine;
+              cpu.nmiLevel = nmiLevel;
+              cpu.nmiSeen = nmiSeen;
+            }
+            cycled.cpu.cycle();
+            sampled.cpu.sampleLines();
+            expect(cycled.cpu.kind).toBe(KIND_HELD);
+            expect([sampled.cpu.nmiSeen, sampled.cpu.nmiLevel, sampled.cpu.irqSeen]).toEqual([
+              cycled.cpu.nmiSeen,
+              cycled.cpu.nmiLevel,
+              cycled.cpu.irqSeen,
+            ]);
+          }
+        }
+      }
+    }
   });
 });

@@ -2276,7 +2276,8 @@ export class Cpu6510 {
       }
       this.held = 0;
     }
-    // Sample the lines, held or not.
+    // Sample the lines, held or not. sampleLines() holds a copy of these four statements, for the sample after the
+    // expansion port's step (ADR-1027): a change to one changes the other. A copy keeps a call out of every cycle.
     const nmi = lines.nmiLine !== 0 ? 1 : 0;
     if (nmi > this.nmiLevel) this.nmiSeen = 1;
     this.nmiLevel = nmi;
