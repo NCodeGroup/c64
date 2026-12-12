@@ -982,8 +982,9 @@ of them on every push, on Linux and on Windows, on the Open ROMs; each is equal 
 KERNAL's RAM test and its two reads of `$DD00`, at cycles 168 and 2,060,416 (measured on 2026-12-08 and recorded in
 [virtualc64-cia.md](../references/virtualc64-cia.md)), whose bits 6 and 7 are the serial bus's CLK and DATA lines: with
 no device on the bus, the core's CIA 2 and VirtualC64's read each line low only while their own PA4 or PA5 pulls it
-(`packages/core/src/cia/cia2.ts`). The ROM tests job, `.github/workflows/roms.yml`, builds the oracle and compares it
-where the ROM secrets are set, and `pnpm run test` compares it where `C64_ROMS` is set and the oracle is built.
+(`packages/core/src/cia/cia2.ts`). Each of the two jobs of the ROM tests, `.github/workflows/roms.yml`, builds the
+oracle and compares it where the ROM secrets are set, and `pnpm run test` compares it where `C64_ROMS` is set and the
+oracle is built.
 
 All test data is fetched, never committed: `tools/fetch-test-data.mjs <set>` reads `test/data.lock.json`, which names
 each set's repository, commit and the SHA-256 of every file used, downloads into `.cache/test-data/<set>/`, and fails
