@@ -23,9 +23,6 @@ function inSyncLine(frame: number, cycle: number): number {
   return frame * FRAME + SYNC_LINE * LINE + cycle;
 }
 
-/** The start of raster line SYNC_LINE in frame SYNC_FRAME, from which the replay models hzsync2 to hzsync5. */
-export const SYNC_BASE = inSyncLine(SYNC_FRAME, 0);
-
 /**
  * `r` of each program's first pass, the cycle before the opcode fetch of the instruction after its first `jsr sync`,
  * by its frame and its cycle from the start of line SYNC_LINE, as the reference's table gives them. hzsync2 to hzsync5
