@@ -1,0 +1,42 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Starts the test files of Lorenz's suite and VICE's first, longest first, so that test/vice/vice-cia.test.ts, the
+// longest file of every part of CI's ROM tests (.github/workflows/roms.yml), starts as the run starts. Without a cache
+// of earlier runs, as in CI, vitest starts the largest files first, and these files, about 210 bytes each, waited for
+// the others: vice-cia.test.ts started 29 to 38 s after the test step in each part of run 48930105459 on 2026-12-12
+// (https://github.com/NCodeGroup/c64/actions/runs/48930105459). vitest.config.ts names RomFilesFirst as its sequencer.
+
+/**
+ * The seconds the tests of each file of the suites took in the slowest part of CI's ROM tests on 2026-12-12, part 2/3
+ * of run 48930105459 (https://github.com/NCodeGroup/c64/actions/runs/48930105459/job/150490005421): the sum of the
+ * times the verbose reporter printed for the file's tests, by the file's path from the repository's root.
+ */
+export const ROM_FILE_SECONDS: Readonly<Record<string, number>> = {
+  'test/vice/vice-cia.test.ts': 171,
+  'test/lorenz/lorenz-1.test.ts': 115.6,
+  'test/lorenz/lorenz-2.test.ts': 62.6,
+  'test/vice/vice-cpu.test.ts': 47.1,
+  'test/lorenz/lorenz-3.test.ts': 21.2,
+  'test/vice/vice-interrupts.test.ts': 5.5,
+};
+
+/** The seconds romFilesFirst gives a file that ROM_FILE_SECONDS lacks: fewer than any entry's. */
+const NOT_A_ROM_FILE = -1;
+
+/**
+ * `files` in a new order: the files ROM_FILE_SECONDS names first, the one of the most seconds first, then the others in
+ * the order given. `path` gives a file's path, absolute or from the repository's root, with `/` or `\` between its
+ * folders: a file is an entry's when its path is the entry or ends in `/` and the entry.
+ */
+export function romFilesFirst<T>(files: readonly T[], path: (file: T) => string): T[] {
+  const names = Object.keys(ROM_FILE_SECONDS);
+  return files
+    .map((file, index) => {
+      const slashed = path(file).replaceAll('\\', '/');
+      const name = names.find((entry) => slashed === entry || slashed.endsWith(`/${entry}`));
+      return { file, index, time: name === undefined ? NOT_A_ROM_FILE : ROM_FILE_SECONDS[name]! };
+    })
+    .sort((a, b) => b.time - a.time || a.index - b.index)
+    .map(({ file }) => file);
+}
