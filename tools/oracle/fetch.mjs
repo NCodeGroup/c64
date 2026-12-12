@@ -16,7 +16,8 @@
 // Exit code: 0 when the runner is built and current (with --no-build: the checkout is checked and patched), 1 when a
 // fetch, a hash, a patch or the build fails, 2 on a usage or lock error, 3 when git, cmake or a C++ compiler is missing,
 // 4 when CMake's configure step fails, which is what a build tree restored from a cache does when it cannot be reused:
-// the CI jobs delete it and run this script once more on that exit code alone.
+// the CI jobs delete it and run this script once more on that exit code alone. A file or folder that is there but
+// cannot be opened, read or written stops it with exit 1 and one line that names the error's code and the path.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -35,6 +36,10 @@ const HASH = /^[0-9a-f]{64}$/;
 const PATCH_NAME = /^[A-Za-z0-9._-]+\.patch$/;
 // The error code of a path with nothing at its end, and of a program that cannot be started.
 const NO_ENTRY = 'ENOENT';
+// The error code of a path one of whose folders is a file, and of a file opened as a folder.
+const NOT_FOLDER = 'ENOTDIR';
+// The error codes of a path that names nothing to open.
+const MISSING = Object.freeze([NO_ENTRY, NOT_FOLDER]);
 const NO_COMPILER = [
   'No CMAKE_CXX_COMPILER could be found',
   'CMAKE_CXX_COMPILER not set',
@@ -47,6 +52,13 @@ function sha256(bytes) {
 
 function say(message) {
   console.error(`oracle: ${message}`);
+}
+
+// An error's message and the path it names: Node.js's message names the error's code, and not always the path.
+function reason(error) {
+  if (!(error instanceof Error)) return String(error);
+  const path = error.path;
+  return typeof path === 'string' && !error.message.includes(path) ? `${error.message} '${path}'` : error.message;
 }
 
 function fail(message) {
@@ -75,24 +87,36 @@ function validate(lock) {
   return '';
 }
 
-// Whether a file opens for reading: it is opened and closed again, so that no check of its metadata comes first.
+// Whether a file opens for reading: it is opened and closed again, so that no check of its metadata comes first. A path
+// that names nothing gives false; any other error, such as a refused permission or a loop of links, is thrown.
 function opensAsFile(path) {
   try {
     closeSync(openSync(path, 'r'));
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (MISSING.includes(error?.code)) return false;
+    throw error;
   }
 }
 
-// Whether a folder opens for listing: it is opened and closed again, so that no check of its metadata comes first.
+// Whether a folder opens for listing: it is opened and closed again, so that no check of its metadata comes first. A
+// path that names nothing, or a file, gives false; any other error is thrown.
 function opensAsFolder(path) {
   try {
     opendirSync(path).closeSync();
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (MISSING.includes(error?.code)) return false;
+    // opendirSync's error, unlike openSync's, has no path: it is added, so that the report names it.
+    error.path ??= path;
+    throw error;
   }
+}
+
+// Whether a path opens as a folder or as a file, on every platform: Windows refuses to open a folder as a file, and
+// every platform refuses to list a file. A path that names nothing gives false; any other error is thrown.
+function opensAsFileOrFolder(path) {
+  return opensAsFolder(path) || opensAsFile(path);
 }
 
 // The names of the files directly in a folder, sorted, or none where the folder is missing; any other error is thrown.
@@ -169,8 +193,13 @@ function main(args) {
     } else if (arg === '--remote') {
       const value = args[++i];
       if (value === undefined) return fail('--remote needs a folder');
-      if (!isAbsolute(value) || !opensAsFolder(value)) {
-        return fail('--remote must be an existing absolute local directory');
+      // git takes the folder as the origin's URL and this script never opens it, so the probe only checks the argument.
+      try {
+        if (!isAbsolute(value) || !opensAsFolder(value)) {
+          return fail('--remote must be an existing absolute local directory');
+        }
+      } catch (error) {
+        return fail(`cannot open --remote ${value}: ${reason(error)}`);
       }
       remote = value;
     } else if (arg === '--no-build') {
@@ -186,7 +215,7 @@ function main(args) {
   try {
     lock = JSON.parse(readFileSync(lockPath, 'utf8'));
   } catch (error) {
-    return fail(`cannot read the lock ${lockPath}: ${error instanceof Error ? error.message : String(error)}`);
+    return fail(`cannot read the lock ${lockPath}: ${reason(error)}`);
   }
   const problem = validate(lock);
   if (problem !== '') return fail(`lock: ${problem}`);
@@ -202,6 +231,8 @@ function main(args) {
   const runner = runnerPath(cache);
   const current = fingerprint(lockPath, patchesDir, srcDir);
 
+  // The trace tools run the runner and this script never opens it, so the probe is the whole use: it asks whether a
+  // build left the runner in place, and the stamp then says whether that build is current.
   if (build && !force && opensAsFile(runner)) {
     try {
       if (JSON.parse(readFileSync(stampPath, 'utf8')).fingerprint === current) {
@@ -220,7 +251,10 @@ function main(args) {
   }
   mkdirSync(cache, { recursive: true });
   const repo = ['-C', checkout];
-  if (!opensAsFolder(join(checkout, '.git'))) {
+  // git, not this script, reads .git, a folder or the file git writes for a worktree or a submodule. git itself can't
+  // tell: in a folder without .git, git -C walks up into a parent repository, such as this repository when the cache
+  // is .cache/oracle.
+  if (!opensAsFileOrFolder(join(checkout, '.git'))) {
     mkdirSync(checkout, { recursive: true });
     let result = git(['init', checkout]);
     if (result.status !== 0) return gitFailure('git init', result);
@@ -346,6 +380,7 @@ function main(args) {
     say(`cmake build failed with exit ${built.status}`);
     return 1;
   }
+  // As before the build, the probe only asks whether the build left the runner, which this script never opens.
   if (!opensAsFile(runner)) {
     say(`the build did not produce ${runner}`);
     return 1;
@@ -354,4 +389,9 @@ function main(args) {
   return 0;
 }
 
-process.exitCode = main(process.argv.slice(2));
+try {
+  process.exitCode = main(process.argv.slice(2));
+} catch (error) {
+  say(reason(error));
+  process.exitCode = 1;
+}

@@ -12,6 +12,7 @@ import {
   openSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
@@ -29,6 +30,10 @@ const SCRIPT = fileURLToPath(new URL('../../tools/oracle/fetch.mjs', import.meta
  * (https://github.com/NCodeGroup/c64/actions/runs/48920668787).
  */
 const GIT_TIMEOUT = 30_000;
+
+// Windows makes a symbolic link only in Developer Mode or with an administrator's rights; this file's CI job runs on
+// Linux.
+const NO_LINKS = process.platform === 'win32';
 
 const dir = mkdtempSync(join(tmpdir(), 'c64-oracle-'));
 const upstream = join(dir, 'upstream');
@@ -270,6 +275,39 @@ describe('tools/oracle/fetch.mjs', { timeout: GIT_TIMEOUT }, () => {
     expect(result.stderr).toContain('--remote must be an existing absolute local directory');
   });
 
+  it.skipIf(NO_LINKS)('exits 2 and names the error when --remote cannot be opened', () => {
+    // A link to itself: opening it fails with ELOOP, an error other than a missing path, without a refused permission.
+    const looped = join(dir, 'looped-remote');
+    symlinkSync('looped-remote', looped);
+    const result = spawnSync(
+      process.execPath,
+      [SCRIPT, '--lock', goodLock, '--cache', cache, '--remote', looped, '--no-build'],
+      { encoding: 'utf8' },
+    );
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(`oracle: cannot open --remote ${looped}: ELOOP`);
+  });
+
+  it.skipIf(NO_LINKS)("exits 1 and names the error when the checkout's .git cannot be opened", () => {
+    const own = join(dir, 'looped-git-cache');
+    mkdirSync(join(own, 'vc64'), { recursive: true });
+    symlinkSync('.git', join(own, 'vc64', '.git'));
+    const result = runIn(own, goodLock);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('oracle: ELOOP');
+    expect(result.stderr).toContain(join(own, 'vc64', '.git'));
+  });
+
+  it('uses a checkout whose .git is a file without initializing it again', () => {
+    // git init --separate-git-dir writes .git as a file that points to the repository, as a worktree's .git is.
+    const own = join(dir, 'git-file-cache');
+    git(dir, 'init', '--separate-git-dir', join(dir, 'git-file-repository'), join(own, 'vc64'));
+    git(join(own, 'vc64'), 'remote', 'add', 'origin', upstream);
+    // A second git remote add origin fails, so the run exits 0 only where it doesn't initialize the checkout again.
+    const result = runIn(own, goodLock);
+    expect(result.status, result.stderr).toBe(0);
+  });
+
   it('stops with the error when the patches path is a file', () => {
     const folder = join(dir, 'file-patches-lock');
     mkdirSync(folder);
@@ -349,6 +387,19 @@ describe('tools/oracle/fetch.mjs', { timeout: GIT_TIMEOUT }, () => {
       env: noPath(),
     });
     expect(result.status, result.stderr).toBe(3);
+  });
+
+  it.skipIf(NO_LINKS)('exits 1 and names the error when the runner cannot be opened', () => {
+    const own = stampedCache('looped-runner-cache', { runner: false });
+    const runner = join(own, 'build', 'bin', 'oracle');
+    symlinkSync('oracle', runner);
+    const result = spawnSync(process.execPath, [SCRIPT, '--lock', goodLock, '--cache', own], {
+      encoding: 'utf8',
+      env: noPath(),
+    });
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).toContain('oracle: ELOOP');
+    expect(result.stderr).toContain(runner);
   });
 
   it('exits 1 and names the runner when the build does not produce it', () => {
