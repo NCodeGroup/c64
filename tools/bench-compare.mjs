@@ -5,10 +5,13 @@
 // passes the pairs to tools/bench-gate.mjs. The base is HEAD's first parent, the revision --base names or the checkout
 // --base-dir names; both sides run this checkout's tools/bench.mjs and workload (ADR-1023, docs/decisions/1023-the-
 // benchmark-gate-compares-a-commit-with-its-base-on-one-machine.md; docs/designs/emulator-design.md, section 12).
-// Usage: node tools/bench-compare.mjs [--base <rev> | --base-dir <folder>] [--pairs <n>] [--frames <n>] [--workload <folder>]
-// Exit code: the gate's, 0 or 1, after a comparison; 0 after measuring the head alone because HEAD has no parent or the
-// base can't run the benchmark; 1 when a run of the head fails; 2 on a usage error or when the base can't be found or
-// written.
+// Usage: node tools/bench-compare.mjs [--base <rev> | --base-dir <folder>] [--pairs <n>] [--frames <n>]
+//        [--workload <folder>] [--exempt]
+// --exempt passes on to the gate, for a change whose pull request carries the label benchmark-exempt: the gate prints
+// every ratio, says that the change is exempt and passes a standard above 10% (ADR-1033).
+// Exit code: the gate's after a comparison, 0 or 1, and 0 with --exempt; 0 after measuring the head alone because HEAD
+// has no parent or the base can't run the benchmark; 1 when a run of the head fails; 2 on a usage error or when the
+// base can't be found or written.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -38,9 +41,12 @@ function main(args) {
   let workload;
   let frames;
   let pairs = DEFAULT_PAIRS;
+  let exempt = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--base' || arg === '--base-dir' || arg === '--workload') {
+    if (arg === '--exempt') {
+      exempt = true;
+    } else if (arg === '--base' || arg === '--base-dir' || arg === '--workload') {
       const value = args[++i];
       if (value === undefined) return fail(`${arg} needs a value`);
       if (arg === '--base') baseRev = value;
@@ -131,7 +137,8 @@ function main(args) {
       }
     }
 
-    return spawnSync(process.execPath, [GATE, ...files], { stdio: 'inherit' }).status ?? 1;
+    const gateArgs = exempt ? ['--exempt', ...files] : files;
+    return spawnSync(process.execPath, [GATE, ...gateArgs], { stdio: 'inherit' }).status ?? 1;
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

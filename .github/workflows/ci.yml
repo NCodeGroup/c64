@@ -107,8 +107,11 @@ jobs:
   # measures this commit and its first parent on this runner, in pairs whose order alternates, each run 60 seconds of
   # machine time on PAL and on NTSC, and fails when the median ratio of a standard's average frame times, this
   # commit's over its parent's, is above 1.10. The worst frame is printed, not gated. For a pull request the commit is
-  # GitHub's merge commit, whose first parent is the target branch's tip. The benchmark imports the core's TypeScript
-  # sources alone, so the job installs no packages; it fetches the Open ROMs its workload runs.
+  # GitHub's merge commit, whose first parent is the target branch's tip. A change whose pull request carries the label
+  # benchmark-exempt prints its ratios and passes with a warning instead (ADR-1033): tools/bench-exempt.mjs reads the
+  # labels of the pull request of this run's event, its merge group or its merged commit, as the job runs, so a re-run
+  # after a person sets the label sees it. The benchmark imports the core's TypeScript sources alone, so the job
+  # installs no packages; it fetches the Open ROMs its workload runs.
   bench:
     name: Benchmark
     runs-on: ubuntu-latest
@@ -137,8 +140,17 @@ jobs:
         run: |
           node tools/fetch-assets.mjs
           if ($LASTEXITCODE) { exit 1 }
+      # gh reads the pull request with the job's token, whose contents: read reaches a public repository's pull
+      # requests: no job here asks for more, since tag-release.yml calls this workflow with contents: read alone. A
+      # read that fails fails the job; a pull request without the label, and an event that comes from none, is gated.
       - name: Compare this commit with its base
-        run: node tools/bench-compare.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $verdict = node tools/bench-exempt.mjs
+          if ($LASTEXITCODE) { exit 1 }
+          if ($verdict -eq 'exempt') { node tools/bench-compare.mjs --exempt } else { node tools/bench-compare.mjs }
 
   # Proves that VirtualC64's CPU (Peddle) builds at the pinned commit on Linux and on Windows, and that this project's
   # 6510 and Peddle write the same trace in scope cpu, and that its whole machine and VirtualC64's write the same

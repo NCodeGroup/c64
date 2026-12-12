@@ -1080,19 +1080,33 @@ job runs `node tools/bench-compare.mjs`, which:
 3. runs five pairs (`--pairs <n>`), each one run of the base, through `--core`, and one of the head, base first in
    even pairs and head first in odd ones;
 4. passes the pairs to `tools/bench-gate.mjs`, which takes each pair's `avgMsPerFrame` of the head divided by the
-   base's, fails when a standard's median over the pairs is above 1.10, and prints the head's worst frame without
-   gating it.
+   base's, fails when a standard's median over the pairs is above 1.10, unless `--exempt` marks the change exempt, and
+   prints the head's worst frame without gating it.
 
 | Case | Outcome |
 | --- | --- |
 | HEAD has no parent in a full clone, as the first commit | The head alone is measured and printed; exit 0 |
 | HEAD has no parent in a shallow clone | Exit 2: the job's checkout needs `fetch-depth: 2` |
 | A pull request's HEAD is not a merge commit | Exit 2: its first parent is not the target branch |
+| `--exempt`, and a standard's median is above 1.10 | The ratios are printed, with a line and a warning that the change is exempt; exit 0 |
 | A run of the base fails: its core can't be loaded, or jams or throws on the head's workload | Not comparable: a warning, the head alone is measured and printed; exit 0 |
 | A run of the head fails | Exit 1 |
 
 A base fails this way when a story changes the workload or the interface the harness drives; its pull request is not
 gated, and the commit after it is.
+
+A pull request that adds a chip's output and carries the label `benchmark-exempt`, which only someone with write access
+sets, is exempt from the limit of 1.10
+([ADR-1033](../decisions/1033-a-story-that-adds-a-chips-output-may-land-above-the-benchmark-gate.md)). The job first
+runs `node tools/bench-exempt.mjs`, which reads through `gh api` the labels of the pull request the run belongs to: for
+`pull_request`, the event's pull request; for `merge_group`, the one the merge group's `head_ref`,
+`refs/heads/gh-readonly-queue/<base>/pr-<n>-<sha>`, names; for `push`, the one whose merge commit is the pushed commit.
+It prints `exempt` when that pull request carries the label, and `gated` when it doesn't, when no pull request merged a
+pushed commit and for any other event; a read that fails fails the job. For `exempt` the job runs
+`node tools/bench-compare.mjs --exempt`, and the gate prints every ratio, says that the change is exempt, warns in
+GitHub Actions and passes a standard above 1.10. The labels are read as the job runs, never from the event's payload, so
+a person who sets the label after the job failed re-runs the job, and the merge queue's run and the run on the merged
+commit pass as the pull request's did.
 
 A GitHub-hosted runner label can assign more than one CPU model: in December 2026, `ubuntu-latest` assigned an
 Intel Xeon 6975P-C, an AMD EPYC 9V74 and an AMD EPYC 7763, and `ubuntu-26.04-arm` assigned Arm parts `0xd49` and
