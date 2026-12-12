@@ -198,16 +198,20 @@ The loop keeps four forms of its own:
   between two cycles; and the processor port's fade, for which the oracle has no slot, changes no state a CIA reads. A
   story that gives another slot a handler compares that slot's order in a start state of its own when the oracle
   services its counterpart after the CIAs and the handler changes a pin or a port line a CIA's step reads;
-- (d) the time-of-day ticks are the events `TOD1` and `TOD2`, in two firings a tenth. In the cycle a tenth is due, the
-  event stores `Vic.cyclesToNextLine()` in the CIA's `todLate` and schedules itself for the first cycle of the next
-  raster line. In that cycle, before any chip steps, the tenth passes, the alarm is compared and the next tenth is due
-  one tenth after the due cycle. That is where the oracle's increment, which `C64::endScanline` makes after a line's
-  last cycle, is first seen, so a tick is 1 to 63 cycles after its due cycle on the 6569 and the tenths do not drift
-  ([ADR-1025](../decisions/1025-the-time-of-day-ticks-in-the-first-cycle-of-a-raster-line.md),
-  [virtualc64-cia.md](../references/virtualc64-cia.md)).
+- (d) the mains' pulses on the CIAs' TOD pins are the events `TOD1` and `TOD2`, in two firings a pulse, from power-on
+  and whether the clock runs or not. In the cycle a pulse is due, the event stores `Vic.cyclesToNextLine()` in the
+  CIA's `todLate` and schedules itself for the first cycle of the next raster line. In that cycle, before any chip
+  steps, the CIA's divider takes the pulse, a tenth passes when the divider says so, the alarm is compared and the
+  next pulse is due 19,705 cycles after the due cycle. So a pulse is counted 1 to 63 cycles after its due cycle on
+  the 6569 and the pulses do not drift. The divider is VICE's and no write or reset moves the pulses, where the oracle
+  times a tenth from the write that starts the clock: VICE's `CIA/tod/hzsync1.prg`, `hzsync3.prg` and `hzsync6.prg`
+  overrule it ([ADR-1025](../decisions/1025-the-time-of-day-ticks-in-the-first-cycle-of-a-raster-line.md),
+  [ADR-1028](../decisions/1028-the-time-of-day-counts-the-mains-pulses-through-vices-divider.md),
+  [vice-cia-tod.md](../references/vice-cia-tod.md)).
 
 The order is read from the oracle's source, and the seventeen scope `c64` comparisons of section 11.4 hold it and forms
-(a), (b) and (d) over every chip's columns; `c64-cia1-tod` and `c64-cia2-tod` hold (d), and (c) holds for the events
+(a) and (b) over every chip's columns; `c64-cia1-tod` and `c64-cia2-tod` hold the time of day up to its first tenth,
+where (d) leaves the oracle, the CIA's tests and VICE's `CIA/tod` programs hold (d), and (c) holds for the events
 the machine has. Scope `cpu` runs no chip but the CPU. A VICE test program the order fails overrules the oracle, as
 ADR-1014 says: VICE's `CIA/tod` and `CIA/irqdelay` programs run in the harness of
 [#64](https://github.com/NCodeGroup/c64/issues/64), and `VICII/rasterirq` holds one program, a screenshot test that
@@ -288,7 +292,7 @@ Events at the same cycle fire in ascending slot order, which makes runs repeatab
 | --- | --- |
 | 0 | `SID_FLUSH`: catch the SID up and stop the run with "audio block ready" (section 6) |
 | 1 | `INPUT_LATCH`: apply the pending input block |
-| 2, 3 | `TOD1`, `TOD2`: the CIAs' time-of-day ticks, two firings a tenth (section 2, form (d)) |
+| 2, 3 | `TOD1`, `TOD2`: the mains' pulses on the CIAs' TOD pins, two firings a pulse (section 2, form (d)) |
 | 4, 5 | `PORT_FADE6`, `PORT_FADE7`: the processor port's unused bits fall to 0, about 350,000 cycles after they float ([6510-processor-port.md](../references/6510-processor-port.md)) |
 | 6 | `TAPE_PULSE`: the Datasette's next pulse ([formats-tape.md](../references/formats-tape.md)) |
 | 7 | `INJECT`: a trace start state's or a harness's RAM write (section 11.3) |
@@ -996,9 +1000,9 @@ of them on every push, on Linux and on Windows, on the Open ROMs; each is equal 
 - `c64-vic-compare-312`: a write to `$D012` in every cycle of the line, among them cycle 63 of line 311.
 - `c64-cia1-timer-irq`: CIA 1's timer A and the timer B that counts its underflows, with the IRQ.
 - `c64-cia2-timer-nmi`: the same timers on CIA 2, with the NMI.
-- `c64-cia1-tod`: CIA 1's time of day on a 50 Hz input, read through its latch in a loop, with the alarm's IRQ
-  and a change of CRA's bit 7 between two ticks.
-- `c64-cia2-tod`: CIA 2's time of day while nothing else reads the chip, with the alarm's NMI.
+- `c64-cia1-tod`: CIA 1's time of day on a 50 Hz input, started and read through its latch in a loop, up to its
+  first tenth.
+- `c64-cia2-tod`: CIA 2's time of day, started while nothing else reads the chip, up to its first tenth.
 - `c64-cia1-sdr-switch`: CIA 1's serial port sending a byte that a switch to input cuts short, whose flag VICE's
   `cia1-sdr-icr-test2-0_7f.prg` expects three cycles after the write of CRA and VirtualC64 never sets.
 - `c64-port-fade`: the processor port's input bits and the fade of their charge.
