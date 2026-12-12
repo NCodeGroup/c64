@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // VICE's programs of the serial port's flag, CIA/shiftregister/cia-sdr-icr/, on the Open ROMs, so every push runs
-// them: the 48 lines of test/vice/programs.txt there whose limit is at most SHORT_LIMIT, under a second each with
-// coverage. The 40 lines of the _7f programs run more than 100 million cycles each, over a minute with coverage, and
-// test/vice/vice-cia.test.ts runs them on Commodore's ROMs (docs/references/cia-6526.md, "Serial port (SDR)").
+// them: the 48 lines of test/vice/programs.txt there whose limit is at most SHORT_LIMIT. The 40 lines of the _7f
+// programs run more than 100 million cycles each, and test/vice/vice-cia.test.ts runs them on Commodore's ROMs
+// (docs/references/cia-6526.md, "Serial port (SDR)"). docs/references/vice-testprogs.md, section "The CPU, CIA and
+// interrupt programs", gives both sets' run times with the date they were measured.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

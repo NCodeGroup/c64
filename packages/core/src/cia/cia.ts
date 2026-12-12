@@ -500,7 +500,7 @@ export class Cia {
       else lo |= SET_INT0 | SET_ICR0;
     }
 
-    // (12) The time of day's alarm and the serial port's interrupt.
+    // (12) The time of day's alarm; serialStep() sets the serial port's bit.
     if ((hi & TOD_INT0) !== 0) {
       this.icr |= ICR_ALARM;
       if ((this.imr & ICR_ALARM) !== 0) lo |= SET_INT0 | SET_ICR0;
