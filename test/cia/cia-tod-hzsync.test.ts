@@ -15,8 +15,9 @@ const LINE = VIC_GEOMETRY['6569'].cyclesPerLine; // the PAL machine's cycles a r
 const FRAME = VIC_GEOMETRY['6569'].lines * LINE; // its cycles a frame
 const PASSES = 256; // each program runs this many passes
 const SYNC_LINE = 0x100; // `sync` returns in this raster line
-// The return of a program's first `sync` on the whole machine with Commodore's ROMs comes in frame 114, from this
-// cycle on (docs/references/vice-cia-tod.md, "The hzsync programs").
+// The measured returns of the first `sync` of hzsync0, hzsync1 and hzsync6 on the whole machine with Commodore's ROMs
+// come in frame 114, from this cycle on, and the replay models those of hzsync2 to hzsync5 from the same frame
+// (docs/references/vice-cia-tod.md, "The hzsync programs").
 const SYNC_BASE = 114 * FRAME + SYNC_LINE * LINE;
 // The measured return of the first `sync` of the programs that start their first pass from it.
 const MEASURED_SYNC = { hzsync0: SYNC_BASE + 9, hzsync1: SYNC_BASE + 13, hzsync6: SYNC_BASE + 11 };
