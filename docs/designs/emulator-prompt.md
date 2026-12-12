@@ -483,6 +483,10 @@ These are for the planners' design only. No code comes from ty64.
 
 ## Running E0
 
+This section is the record of E0's run. The Fable planner agent and the two runbooks it names are not in the
+repository: a Fable run starts with the template's `/plan-fable` or `/replan-fable`, as
+[ADR-1032](../decisions/1032-fable-runs-through-the-templates-plan-fable-and-replan-fable.md) says.
+
 Marcin starts a session on Sonnet in the new repository's main checkout and asks it to run E0 as this section
 says. That session is the coordinator. It never uses a `/` command for E0, and starts the Fable planner agent
 for every design decision. Before it starts, it checks that every Settings value is filled in, and asks
@@ -534,6 +538,10 @@ The template's `/plan-fable` plans a `plan:fable` story and `/replan-fable` re-p
 coordinator wrote two from this section, for a Sonnet session that started a Fable agent.
 
 ## Deliverables of E0
+
+This section is the record of what E0 delivered. The Fable planner agent of item 7 and the runbooks of item 9
+are not in the repository: a Fable run starts with the template's `/plan-fable` or `/replan-fable`, as
+[ADR-1032](../decisions/1032-fable-runs-through-the-templates-plan-fable-and-replan-fable.md) says.
 
 Every claim about hardware cites its source. Steps 3 to 6 of "Running E0" say which run writes each and how
 it is committed.
