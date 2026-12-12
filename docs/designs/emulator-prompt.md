@@ -60,14 +60,16 @@ starts the first Fable run.
 
 The template's built-in commands each run on a fixed model: Claude Code's commands and VS Code's prompt files
 name it, and Copilot CLI's skills use the model the session was started on. Fable work goes through two of
-them alone, `/plan-fable` and `/replan-fable`, which Marcin starts in a Claude Code session on Fable
-([ADR-1032](../decisions/1032-fable-runs-through-the-templates-plan-fable-and-replan-fable.md)).
+them alone, `/plan-fable` and `/replan-fable`, which Marcin starts from a Claude Code session on any model
+([ADR-1032](../decisions/1032-fable-runs-through-the-templates-plan-fable-and-replan-fable.md),
+[ADR-1034](../decisions/1034-marcin-starts-a-fable-run-from-a-claude-code-session-on-any-model.md)).
 
 In Copilot CLI, start each session on the model its command needs: `copilot --model claude-opus-5.5` for the
 Opus commands below, `copilot --model claude-sonnet-5.5` for the Sonnet commands. In Claude Code and VS Code
 the commands pick their model themselves. A Fable command runs only in Claude Code, on the web or on Marcin's
-PC, since no other tool has Fable, and stops in a session that isn't on Fable: run `/model fable` there first,
-and execute the plan from a session on Sonnet.
+PC, since no other tool has Fable. A session on Fable plans itself; a session on another model, such as a
+cloud session, hands the planning to one subagent on Fable, and either command stops only where Fable isn't
+available. Execute the plan from a session on Sonnet.
 
 | Work | Session | What Marcin runs |
 |---|---|---|
@@ -834,7 +836,7 @@ One comment on the initiative, starting `Ledger: Fable runs`.
 - The evidence argues against a decision above. For example, if the licence or a WebAssembly choice should
   change, the planner says why and offers the alternative.
 - The template doesn't offer `GPL-3.0-or-later` as the licence.
-- A Fable or Opus model isn't available, or a session for `/plan-fable` or `/replan-fable` can't run on Fable.
+- A Fable or Opus model isn't available, or `/plan-fable` or `/replan-fable` can't reach Fable.
 - A step still fails after two Fable re-plans.
 - A story needs the ROM secrets, or the domain move of One-time setup step 5, before Marcin has done it.
 

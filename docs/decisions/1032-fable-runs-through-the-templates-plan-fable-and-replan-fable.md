@@ -1,6 +1,6 @@
 # 1032. Fable runs through the template's /plan-fable and /replan-fable
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1034)
 - **Date:** 2026-12-12
 - **Deciders:** Marcin Polewski
 - **Amends:** 1016
