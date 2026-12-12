@@ -14,12 +14,51 @@ import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
 import { OPEN_ROMS_FETCHED } from '../roms.ts';
 
 const TRACE = fileURLToPath(new URL('../trace/', import.meta.url));
+const CI = fileURLToPath(new URL('../../.github/workflows/ci.yml', import.meta.url));
+const C64_START = /^c64-.*\.start\.json$/; // a start state of scope c64 in TRACE
+
+/** The bytes of `test/trace/<path>`, a file a start state there names: the loader `parseC64StartState` takes. */
+function loadTrace(path: string): Uint8Array {
+  return new Uint8Array(readFileSync(resolve(TRACE, path)));
+}
+
+// The words the oracle comment in CI spells a count with: ONES[n] for n below 20, else TENS[n / 10], a hyphen and ONES.
+const ONES = [
+  'zero',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+  'thirteen',
+  'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+  'nineteen',
+];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+
+/** `count`, 0 to 99, in words, such as 'seventeen' or 'twenty-one'. */
+function countWord(count: number): string {
+  if (count < ONES.length) return ONES[count]!;
+  const tens = TENS[Math.floor(count / 10)]!;
+  return count % 10 === 0 ? tens : `${tens}-${ONES[count % 10]}`;
+}
 
 /** The lines after the header of `test/trace/<name>.start.json`, run for `cycles` cycles on the Open ROMs. */
 function linesOf(name: string, cycles: number): string[] {
   const bytes = readFileSync(resolve(TRACE, `${name}.start.json`));
   const hash = createHash('sha256').update(bytes).digest('hex');
-  const start = parseC64StartState(bytes.toString('utf8'), (p) => new Uint8Array(readFileSync(resolve(TRACE, p))));
+  const start = parseC64StartState(bytes.toString('utf8'), loadTrace);
   const texts: string[] = [];
   traceC64Start(start, readOpenRoms(), hash, { write: (text) => texts.push(text) }, cycles);
   const pieces = texts.join('').split('\n');
@@ -195,7 +234,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
 
   it('the folder holds exactly the seventeen start states of scope c64', () => {
     const names = readdirSync(TRACE)
-      .filter((name) => /^c64-.*\.start\.json$/.test(name))
+      .filter((name) => C64_START.test(name))
       .sort();
     expect(names).toEqual(
       [
@@ -219,4 +258,18 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
       ].map((name) => `${name}.start.json`),
     );
   });
+});
+
+// Reads only committed files, so it runs without the ROMs: the comment above the oracle job in ci.yml names how many
+// start states of scope c64 both oracle jobs compare and the sum of their stop.cycles.
+it('the oracle comment in ci.yml names the count of the c64 start states and the sum of their stop.cycles', () => {
+  const names = readdirSync(TRACE).filter((name) => C64_START.test(name));
+  const cycles = names
+    .map((name) => parseC64StartState(readFileSync(resolve(TRACE, name), 'utf8'), loadTrace).stopCycles)
+    .reduce((sum, stop) => sum + stop, 0);
+  const comment = readFileSync(CI, 'utf8').replace(/\r?\n *# ?/g, ' ');
+  const phrase = /compare the \S+ c64-\*\.start\.json on the Open ROMs, whose stop\.cycles sum to [\d,]+/.exec(comment);
+  expect(phrase?.[0]).toBe(
+    `compare the ${countWord(names.length)} c64-*.start.json on the Open ROMs, whose stop.cycles sum to ${cycles.toLocaleString('en-US')}`,
+  );
 });
