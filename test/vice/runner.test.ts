@@ -5,12 +5,14 @@
 // the code after it (docs/references/vice-testprogs.md, "The CPU, CIA and interrupt programs").
 
 import { describe, expect, it } from 'vitest';
+import { KIND_FETCH } from '../../packages/core/src/cpu/cpu-states.ts';
 import { BASIC_SIZE, CHARGEN_SIZE, KERNAL_SIZE, NO_DEBUG_EXIT, type RomSet } from '../../packages/core/src/index.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { readOpenRoms } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
 import { OPEN_ROMS_FETCHED } from '../roms.ts';
 import {
+  firstReturn,
   KEYBOARD_BUFFER,
   KEYBOARD_COUNT,
   RUN_COMMAND,
@@ -37,6 +39,12 @@ const PASSES = prg(0xa9, 0x00, 0x8d, 0xff, 0xd7, 0x4c, 0x13, 0x08);
 const FAILS_FIRST = prg(0xa9, 0xff, 0x8d, 0xff, 0xd7, 0xa9, 0x00, 0x8d, 0xff, 0xd7, 0x4c, 0x18, 0x08);
 // JMP $080E: never writes $D7FF.
 const LOOPS = prg(0x4c, 0x0e, 0x08);
+// SEI; JSR $0815; JMP $0812; RTS at $0815: returns to the JMP at $0812.
+const CALLS = prg(0x78, 0x20, 0x15, 0x08, 0x4c, 0x12, 0x08, 0x60);
+// SEI; LDA #$60; STA $C000; JSR $C000; JSR $081D; JMP $081A; RTS at $081D: calls the RTS it wrote at $C000, outside
+// the program, then its own, which returns to the JMP at $081A.
+const OUTSIDE = prg(0x78, 0xa9, 0x60, 0x8d, 0x00, 0xc0, 0x20, 0x00, 0xc0, 0x20, 0x1d, 0x08, 0x4c, 0x1a, 0x08, 0x60);
+const RUN_PAST_READY = 100_000; // cycles past READY a run of LOOPS looks for a return
 // Images of zeros: a refusal comes before the machine starts.
 const BLANK_ROMS: RomSet = {
   basic: new Uint8Array(BASIC_SIZE),
@@ -87,6 +95,27 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)("the runner of VICE's 
     expect(run.ended).toBe('jam');
     expect(run.exit).toBe(NO_DEBUG_EXIT);
     expect(run.cycles).toBeLessThan(LIMIT);
+  });
+
+  it('gives the cycle before the fetch after its first call of a subroutine of its own', { timeout: TIMEOUT }, () => {
+    const m = startVice(readOpenRoms(), CALLS, 'old');
+    const r = firstReturn(m, LIMIT);
+    expect([m.cpu.kind, m.cpu.addr]).toEqual([KIND_FETCH, 0x0812]);
+    expect(r).toBe(m.cycle - 2);
+  });
+
+  it('passes over a call of a subroutine outside the program', { timeout: TIMEOUT }, () => {
+    const m = startVice(readOpenRoms(), OUTSIDE, 'old');
+    const r = firstReturn(m, LIMIT);
+    expect([m.cpu.kind, m.cpu.addr]).toEqual([KIND_FETCH, 0x081a]);
+    expect(r).toBe(m.cycle - 2);
+  });
+
+  it('throws when no subroutine of the program returns before the limit', { timeout: TIMEOUT }, () => {
+    const m = startVice(readOpenRoms(), LOOPS, 'old');
+    const limit = m.cycle + RUN_PAST_READY;
+    expect(() => firstReturn(m, limit)).toThrow(`no subroutine of the program returned before cycle ${limit}`);
+    expect(m.cycle).toBe(limit);
   });
 });
 

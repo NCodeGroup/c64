@@ -7,20 +7,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { CRA_TOD_50, REG_CRA, REG_TOD_HOUR, REG_TOD_TENTH, TOD_PULSE } from '../../packages/core/src/cia/cia.ts';
-import { VIC_GEOMETRY } from '../../packages/core/src/lookups/vic-cycles.ts';
 import { SLOT_TOD1 } from '../../packages/core/src/state/layout.ts';
 import { type CiaRig, createCia } from './helpers.ts';
+import { FRAME, LINE, MEASURED_SYNC, SYNC_BASE } from './hzsync.ts';
 
-const LINE = VIC_GEOMETRY['6569'].cyclesPerLine; // the PAL machine's cycles a raster line
-const FRAME = VIC_GEOMETRY['6569'].lines * LINE; // its cycles a frame
 const PASSES = 256; // each program runs this many passes
-const SYNC_LINE = 0x100; // `sync` returns in this raster line
-// The measured returns of the first `sync` of hzsync0, hzsync1 and hzsync6 on the whole machine with Commodore's ROMs
-// come in frame 114, from this cycle on, and the replay models those of hzsync2 to hzsync5 from the same frame
-// (docs/references/vice-cia-tod.md, "The hzsync programs").
-const SYNC_BASE = 114 * FRAME + SYNC_LINE * LINE;
-// The measured return of the first `sync` of the programs that start their first pass from it.
-const MEASURED_SYNC = { hzsync0: SYNC_BASE + 9, hzsync1: SYNC_BASE + 13, hzsync6: SYNC_BASE + 11 };
 // The first `sync` the replay gives hzsync2 to hzsync5, which wait for the first tenth before their first pass, and
 // the sweeps of the mains' phase: within the 8 to 14 cycles after SYNC_BASE of the seven measured returns.
 const FIRST_SYNC = SYNC_BASE + 10;
@@ -160,8 +151,16 @@ function hzsync6Failures(firstSync: number): number {
 }
 
 describe("VICE's hzsync programs, replayed on the time of day", () => {
-  it('starts hzsync0, hzsync1 and hzsync6 in the cycles measured on the machine', () => {
-    expect(MEASURED_SYNC).toEqual({ hzsync0: 2256921, hzsync1: 2256925, hzsync6: 2256923 });
+  it('holds the first sync of each program measured on the machine', () => {
+    expect(MEASURED_SYNC).toEqual({
+      hzsync0: 2256921,
+      hzsync1: 2256925,
+      hzsync2: 2335550,
+      hzsync3: 2355200,
+      hzsync4: 2355206,
+      hzsync5: 2374862,
+      hzsync6: 2256923,
+    });
   });
 
   it.each([
