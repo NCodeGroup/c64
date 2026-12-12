@@ -209,14 +209,14 @@ The loop keeps four forms of its own:
   [ADR-1029](../decisions/1029-the-time-of-day-counts-the-mains-pulses-through-vices-divider.md),
   [vice-cia-tod.md](../references/vice-cia-tod.md)).
 
-The order is read from the oracle's source, and the seventeen scope `c64` comparisons of section 11.4 hold it and forms
+The order is read from the oracle's source, and the nineteen scope `c64` comparisons of section 11.4 hold it and forms
 (a) and (b) over every chip's columns; `c64-cia1-tod` and `c64-cia2-tod` hold the time of day up to its first tenth,
-where (d) leaves the oracle, the CIA's tests and VICE's `CIA/tod` programs hold (d), and (c) holds for the events
-the machine has. Scope `cpu` runs no chip but the CPU. A VICE test program the order fails overrules the oracle, as
-ADR-1014 says: VICE's `CIA/tod` and `CIA/irqdelay` programs run in the harness of
-[#64](https://github.com/NCodeGroup/c64/issues/64), and `VICII/rasterirq` holds one program, a screenshot test that
-needs pixels ([#78](https://github.com/NCodeGroup/c64/issues/78);
-[vice-testprogs.md](../references/vice-testprogs.md)).
+where (d) leaves the oracle, and `c64-cia1-tod-alarm` and `c64-cia2-tod-alarm` hold its alarm, raised by a write while
+the clock stands still; the CIA's tests and VICE's `CIA/tod` programs hold (d), and (c) holds for the events the machine
+has. Scope `cpu` runs no chip but the CPU. A VICE test program the order fails overrules the oracle, as ADR-1014 says:
+VICE's `CIA/tod` and `CIA/irqdelay` programs run in the harness of [#64](https://github.com/NCodeGroup/c64/issues/64),
+and `VICII/rasterirq` holds one program, a screenshot test that needs pixels
+([#78](https://github.com/NCodeGroup/c64/issues/78); [vice-testprogs.md](../references/vice-testprogs.md)).
 
 No comparison holds the expansion port's step or the sample after it: neither runner steps the expansion port in
 scope `c64` (section 11.1), and no start state plugs a cartridge. The cycle of ADR-1027 is read from the oracle's
@@ -976,7 +976,7 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
 | Oracle comparisons | Trace equality | section 11.1 | Open ROMs or `C64_ROMS` |
 | VICE `x64sc` screenshots | A second opinion where the oracle skips a behaviour | [vice.md](../references/vice.md) | `C64_ROMS`, a VICE install |
 
-The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, seventeen files. CI runs all
+The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, nineteen files. CI runs all
 of them on every push, on Linux and on Windows, on the Open ROMs; each is equal to the oracle up to the skip
 `peddle-pla-stack-read`, which the boot meets in cycle 3 of `PLA`, and `c64-cia1-sdr-switch` also up to the skip
 `vice-sdr-switch-flag`:
@@ -1003,6 +1003,12 @@ of them on every push, on Linux and on Windows, on the Open ROMs; each is equal 
 - `c64-cia1-tod`: CIA 1's time of day on a 50 Hz input, started and read through its latch in a loop, up to its
   first tenth.
 - `c64-cia2-tod`: CIA 2's time of day, started while nothing else reads the chip, up to its first tenth.
+- `c64-cia1-tod-alarm`: CIA 1's alarm on a stopped clock, with the IRQ: a write of the time's seconds that meets the
+  alarm raises it, the same seconds written again raise nothing, and a write that leaves the alarm and one that meets it
+  again raise it a second time.
+- `c64-cia2-tod-alarm`: CIA 2's alarm on a stopped clock, with the NMI: a write of the alarm's hours that meets the time
+  raises it, the same hours written again raise nothing, and two writes of the alarm's tenths, the second of which meets
+  the time again, raise it a second time.
 - `c64-cia1-sdr-switch`: CIA 1's serial port sending a byte that a switch to input cuts short, whose flag VICE's
   `cia1-sdr-icr-test2-0_7f.prg` expects three cycles after the write of CRA and VirtualC64 never sets.
 - `c64-port-fade`: the processor port's input bits and the fade of their charge.
