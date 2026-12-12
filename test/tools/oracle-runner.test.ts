@@ -287,6 +287,17 @@ describe.skipIf(!existsSync(EXE) && !REQUIRED)('the oracle runner', () => {
     expect(lines[3274]).toBe(`3274 b s fce2 78 00 c fce2 35 00 00 fc b5 v 033 3e 70 ${C64_CHIPS} p 00 17`);
   });
 
+  it('holds the vector read of a reset in a cycle where BA falls at the read of $FFFC', () => {
+    const lines = resetLines(4227, 4278);
+
+    expect(lines[4231]).toBe(`4231 b x ---- -- 00 v 043 0b 70 ${C64_CHIPS} p 00 17`);
+    expect(lines[4232]).toBe(`4232 b h fffc -- 04 v 043 0c 70 ${C64_CHIPS} p 00 17`);
+    expect(lines[4274]).toBe(`4274 b h fffc -- 0c v 043 36 70 ${C64_CHIPS} p 00 17`);
+    expect(lines[4275]).toBe(`4275 b r fffc e2 00 v 043 37 70 ${C64_CHIPS} p 00 17`);
+    expect(lines[4276]).toBe(`4276 b r fffd fc 00 v 043 38 70 ${C64_CHIPS} p 00 17`);
+    expect(lines[4277]).toBe(`4277 b s fce2 78 00 c fce2 45 00 00 fc b5 v 043 39 70 ${C64_CHIPS} p 00 17`);
+  });
+
   it('keeps the interrupt line low across a reset in a cycle where the VIC-II asserts its interrupt', () => {
     const lines = resetLines(145, 153);
 
