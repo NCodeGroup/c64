@@ -4,14 +4,16 @@
 // Registers one test for each program of Lorenz's suite on the disks given, as test/lorenz/programs.ts lists it: a
 // program the list expects to pass runs on Commodore's ROMs from C64_ROMS and must write $00 to $D7FF; a program with
 // a Bug must not; a program that needs the drive is listed as skipped and never runs (docs/references/lorenz-suite.md).
-// The programs come from the set lorenz of test/data.lock.json, which tools/fetch-test-data.mjs fetches.
+// The programs come from the set lorenz of test/data.lock.json, which tools/fetch-test-data.mjs fetches. Where
+// ROMS_SHARD names a part, as in CI's ROM tests, a disk's tests that run take turns between the parts, and each part
+// skips the others' (test/roms.ts).
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, type TestContext } from 'vitest';
 import type { RomSet } from '../../packages/core/src/index.ts';
 import { REQUIRE_TEST_DATA, TEST_DATA } from '../cpu/harte-runner.ts';
-import { NEEDS_ROMS, requireRoms } from '../roms.ts';
+import { inRomShard, NEEDS_ROMS, OTHER_SHARD, requireRoms } from '../roms.ts';
 import { LORENZ_PROGRAMS, type LorenzProgram } from './programs.ts';
 import { type LorenzRun, runLorenz } from './runner.ts';
 
@@ -50,10 +52,13 @@ function report(program: LorenzProgram, result: LorenzRun): string {
 export function describeLorenz(disks: readonly number[]): void {
   for (const disk of disks) {
     describe(`Lorenz's suite, disk ${disk}`, () => {
+      let position = 0;
       for (const program of LORENZ_PROGRAMS.filter((p) => p.disk === disk)) {
         const status = program.status;
         if (status === 'drive') {
           it.skip(`${program.name} needs the drive (#9)`, () => {});
+        } else if (!inRomShard(position++)) {
+          it.skip(`${program.name} ${OTHER_SHARD}`, () => {});
         } else if (status === 'pass') {
           it(`${program.name} writes $00 to $D7FF ${NEEDS_ROMS}`, { timeout: TIMEOUT }, (context) => {
             const result = run(context, program);
