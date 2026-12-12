@@ -114,13 +114,14 @@ export const MEM_GAME = 66579;
 export const MEM_EXROM = 66580;
 export const MEM_VIC_BANK = 66581;
 
-// The `CIA1` and `CIA2` blocks, layout version 3: the oracle's CIA and TOD fields (docs/references/virtualc64-cia.md,
+// The `CIA1` and `CIA2` blocks, layout version 4: the oracle's CIA and TOD fields (docs/references/virtualc64-cia.md,
 // "State"), its 64-bit pipeline as two Int32 words, and the time of day as twelve BCD bytes; the scheduler's slot and
-// CIA_TOD_LATE stand for the oracle's nextTodTrigger (ADR-1025). The serial register's fields are VICE's
+// CIA_TOD_LATE hold the mains' next pulse, and CIA_TOD_DIV is the divider that turns pulses into tenths, VICE's
+// (docs/references/vice-cia-tod.md, ADR-1025, ADR-1028). The serial register's fields are VICE's
 // (docs/references/cia-6526.md, "Serial port (SDR)").
 export const CIA1_FOURCC = 0x43494131;
 export const CIA2_FOURCC = 0x43494132;
-export const CIA_VERSION = 3;
+export const CIA_VERSION = 4;
 export const CIA_SIZE = 88;
 export const CIA_DELAY_LO = 16; // Int32
 export const CIA_DELAY_HI = 20;
@@ -157,7 +158,8 @@ export const CIA_INT = 76;
 export const CIA_TOD_FROZEN = 77;
 export const CIA_TOD_STOPPED = 78;
 export const CIA_TOD_MATCHING = 79;
-export const CIA_TOD_LATE = 80; // the cycles a due tick waits for its raster line to end; 0 while none waits
+export const CIA_TOD_LATE = 80; // the cycles a due pulse waits for its raster line to end; 0 while none waits
+export const CIA_TOD_DIV = 81; // the divider: the pulses counted since it last stood at 0, 0 to 5
 
 // The `INP ` block, layout version 1 (design section 4.3): the latched input block, its sixteen Int32 words in the
 // order of `ctl` words 16 to 31.
