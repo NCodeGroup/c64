@@ -497,8 +497,10 @@ VIC-II pulls BA. `c64-reset-cia.start.json` resets three times while CIA 1 holds
 holds NMI and the last in the cycle the NMI sequence that the poll has found would start in: each CIA's reset releases
 its line, and `reset()` drops that NMI.
 
-That RDY holds these steps follows from the rule for reads; no VICE program or Visual6502 run on record shows the
-chip doing so, and [Q15](#open-questions) names what would.
+That RDY holds these steps follows from the rule for reads, and perfect6502 shows the 6502's netlist doing so: with
+RDY low in any cycle of a second reset, that cycle's read repeats while RDY stays low, nothing is written, the stack
+pointer steps down three times in all, and the sequence goes on where it stopped
+([visual6502.md](../references/visual6502.md#a-perfect6502-run-with-rdy-low-during-reset), [Q15](#open-questions)).
 
 ### 7. RDY and BA
 
@@ -912,7 +914,7 @@ in [vice-testprogs.md](../references/vice-testprogs.md).
 | Q12 | Does Peddle pass all of SingleStepTests? No summary says | No: PLA's cycle 3 makes no access (section 11), and RDY does not hold that cycle, which the oracle's runner makes up for (ADR-1026); Dormann's image shows no other difference on the documented opcodes | Each failure is an entry of `tools/oracle/skips.json` (ADR-1018) |
 | Q13 | The value of `$01` right after reset | `$17`, with every line an input, after power-on and after reset: the oracle's (section 8) | Settled: by the oracle's source ([virtualc64-memory.md](../references/virtualc64-memory.md)), and on the whole machine Lorenz `cpuport` and VICE `CPU/cpuport/test1.prg` pass ([#63](https://github.com/NCodeGroup/c64/issues/63), [#64](https://github.com/NCodeGroup/c64/issues/64)) |
 | Q14 | How many cycles pass between the reset line and the vector fetch: "six clock cycles" in the datasheet, a seven-cycle sequence in the NESdev wiki | Seven, the vector in cycles 6 and 7 (6.5) | Settled: cycle 0 is the vector's first read, which nothing in the suites sees, and the other chips' phase is [D8](#d8-reset-is-the-seven-cycle-sequence)'s |
-| Q15 | Does RDY hold the steps of the reset sequence? The rule for reads says so, since its stack cycles are reads ([6510-interrupt-timing.md](../references/6510-interrupt-timing.md), [6510-cpu.md](../references/6510-cpu.md)), but no source shows the chip with RDY low during a reset | Yes: RDY holds each of the seven steps as it holds a read, and the oracle's runner holds its CPU the same way (6.5, 7) | Open ([#109](https://github.com/NCodeGroup/c64/issues/109)): no VICE program searched reads a cycle of the sequence, and no Visual6502 or perfect6502 run on record pulls RDY low in it ([vice-testprogs.md](../references/vice-testprogs.md), [visual6502.md](../references/visual6502.md)). A run of Visual6502's expert page with `reset0`, `reset1`, `rdy0` and `rdy1` set so that RDY falls in a cycle of a second reset, or a perfect6502 driver that pulls `rdy` low in one cycle of the sequence at a time, would settle it |
+| Q15 | Does RDY hold the steps of the reset sequence? The rule for reads says so, since its stack cycles are reads ([6510-interrupt-timing.md](../references/6510-interrupt-timing.md), [6510-cpu.md](../references/6510-cpu.md)) | Yes: RDY holds each of the seven steps as it holds a read, and the oracle's runner holds its CPU the same way (6.5, 7) | Settled for the 6502 ([#118](https://github.com/NCodeGroup/c64/issues/118)): perfect6502 at `09fc542`, with RDY low in each cycle of a second reset in turn, for one cycle and for three, repeats that cycle's read while RDY is low, writes nothing, steps the stack pointer down three times and then reads the vector ([visual6502.md](../references/visual6502.md#a-perfect6502-run-with-rdy-low-during-reset)). It simulates the 6502's netlist, not the 6510's, and no VICE program searched reads a cycle of the sequence ([vice-testprogs.md](../references/vice-testprogs.md)) |
 
 ### Requests to other documents
 
