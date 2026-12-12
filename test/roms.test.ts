@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { LORENZ_PROGRAMS } from './lorenz/programs.ts';
 import { DEFAULT_ROM_SECONDS, lorenzRomKey, ROM_SECONDS, viceRomKey } from './rom-seconds.ts';
 import { assignRomShards, parseRomShard, romSeconds } from './roms.ts';
-import { VICE_PROGRAMS } from './vice/programs.ts';
+import { VICE_PROGRAMS, viceNeeds } from './vice/programs.ts';
 
 describe('ROMS_SHARD', () => {
   it('takes the whole of each suite where it is unset or empty', () => {
@@ -48,7 +48,7 @@ describe('assignRomShards', () => {
 describe('ROM_SECONDS', () => {
   const vice = (folder: string): string[] =>
     VICE_PROGRAMS.filter((p) => p.path.startsWith(`${folder}/`))
-      .filter((p) => !(typeof p.expect === 'object' && 'needs' in p.expect))
+      .filter((p) => !viceNeeds(p.expect))
       .map((p) => viceRomKey(p.path, p.cia));
   const lorenz = (disk: number): string[] =>
     LORENZ_PROGRAMS.filter((p) => p.disk === disk && p.status !== 'drive').map((p) => lorenzRomKey(p.name));

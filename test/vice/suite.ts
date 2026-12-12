@@ -16,7 +16,7 @@ import type { RomSet } from '../../packages/core/src/index.ts';
 import { REQUIRE_TEST_DATA, TEST_DATA } from '../cpu/harte-runner.ts';
 import { viceRomKey } from '../rom-seconds.ts';
 import { assignRomShards, NEEDS_ROMS, OTHER_SHARD, ROMS_SHARD, requireRoms } from '../roms.ts';
-import { VICE_PROGRAMS, type ViceNeed, type ViceProgram } from './programs.ts';
+import { VICE_PROGRAMS, type ViceNeed, type ViceProgram, viceNeeds } from './programs.ts';
 import { runVice, type ViceRun } from './runner.ts';
 
 const VICE_DATA = join(TEST_DATA, 'vice-testprogs');
@@ -66,9 +66,7 @@ export function describeVice(folder: 'CPU' | 'CIA' | 'interrupts'): void {
   describe(`VICE's ${folder} programs`, () => {
     const programs = VICE_PROGRAMS.filter((p) => p.path.startsWith(`${folder}/`));
     const parts = assignRomShards(
-      programs
-        .filter((p) => !(typeof p.expect === 'object' && 'needs' in p.expect))
-        .map((p) => viceRomKey(p.path, p.cia)),
+      programs.filter((p) => !viceNeeds(p.expect)).map((p) => viceRomKey(p.path, p.cia)),
       ROMS_SHARD.count,
     );
     let position = 0;
@@ -76,7 +74,7 @@ export function describeVice(folder: 'CPU' | 'CIA' | 'interrupts'): void {
       const expected = program.expect;
       const name = `${program.path} on the ${program.cia} CIA`;
       const timeout = Math.max(MIN_TIMEOUT, Math.ceil(program.limit / CYCLES_PER_MS));
-      if (typeof expected === 'object' && 'needs' in expected) {
+      if (viceNeeds(expected)) {
         it.skip(`${name} needs ${NEEDED[expected.needs]}`, () => {});
       } else if (parts[position++] !== ROMS_SHARD.index) {
         it.skip(`${name} ${OTHER_SHARD}`, () => {});
