@@ -15,12 +15,23 @@ const LINE = VIC_GEOMETRY['6569'].cyclesPerLine; // the PAL machine's cycles a r
 const FRAME = VIC_GEOMETRY['6569'].lines * LINE; // its cycles a frame
 const PASSES = 256; // each program runs this many passes
 const SYNC_LINE = 0x100; // `sync` returns in this raster line
-// The return of the programs' first `sync` on the whole machine with Commodore's ROMs: raster line $100 of frame 114,
-// ten cycles in (docs/references/vice-cia-tod.md, "The hzsync programs").
-const FIRST_SYNC = 114 * FRAME + SYNC_LINE * LINE + 10;
+// The return of a program's first `sync` on the whole machine with Commodore's ROMs comes in frame 114, from this
+// cycle on (docs/references/vice-cia-tod.md, "The hzsync programs").
+const SYNC_BASE = 114 * FRAME + SYNC_LINE * LINE;
+// The measured return of the first `sync` of the programs that start their first pass from it.
+const MEASURED_SYNC = { hzsync0: SYNC_BASE + 9, hzsync1: SYNC_BASE + 13, hzsync6: SYNC_BASE + 11 };
+// The first `sync` the replay gives hzsync2 to hzsync5, which wait for the first tenth before their first pass, and
+// the sweeps of the mains' phase: within the 8 to 14 cycles after SYNC_BASE of the seven measured returns.
+const FIRST_SYNC = SYNC_BASE + 10;
 const PROLOGUE = 9000; // hzsync2 to hzsync5 start the clock this many cycles before FIRST_SYNC
 const POLL = 7; // the cycles of one turn of the loop that waits for the first tenth
 const HZSYNC6_TOLERATED = 5; // the results outside its range that hzsync6 lets pass
+// hzsync6's margin: how far its first `sync` moves from the measured cycle, by cycles and by whole frames, and still
+// leaves no more than HZSYNC6_TOLERATED results outside its range (ADR-1030 in docs/decisions/, decision 1).
+const HZSYNC6_CYCLES_EARLIER = 143;
+const HZSYNC6_CYCLES_LATER = 153;
+const HZSYNC6_FRAMES_EARLIER = 7;
+const HZSYNC6_FRAMES_LATER = 3;
 
 /** Runs the mains' events up to `cycle`, each pulse counted in the first cycle of the raster line after it is due. */
 function runTo(rig: CiaRig, cycle: number): void {
@@ -141,22 +152,51 @@ function tally(counts: number[]): Record<number, number> {
   return passes;
 }
 
+/** The passes of hzsync6 that count neither 6 nor 7 frames, its first `sync` returning in `firstSync`. */
+function hzsync6Failures(firstSync: number): number {
+  const passes = tally(replay('hzsync6', firstSync));
+  return PASSES - (passes[6] ?? 0) - (passes[7] ?? 0);
+}
+
 describe("VICE's hzsync programs, replayed on the time of day", () => {
+  it('starts hzsync0, hzsync1 and hzsync6 in the cycles measured on the machine', () => {
+    expect(MEASURED_SYNC).toEqual({ hzsync0: 2256921, hzsync1: 2256925, hzsync6: 2256923 });
+  });
+
   it.each([
-    ['hzsync0', { 5: 252, 6: 4 }],
-    ['hzsync1', { 1: 252, 2: 4 }],
-    ['hzsync2', { 5: 254, 6: 2 }],
-    ['hzsync3', { 1: 252, 2: 4 }],
-    ['hzsync4', { 3: 252, 4: 4 }],
-    ['hzsync5', { 5: 254, 6: 2 }],
-  ])("%s counts only the frames it accepts at the machine's phase", (program, passes) => {
-    expect(tally(replay(program, FIRST_SYNC))).toEqual(passes);
+    ['hzsync0', MEASURED_SYNC.hzsync0, { 5: 252, 6: 4 }],
+    ['hzsync1', MEASURED_SYNC.hzsync1, { 1: 252, 2: 4 }],
+    ['hzsync2', FIRST_SYNC, { 5: 254, 6: 2 }],
+    ['hzsync3', FIRST_SYNC, { 1: 252, 2: 4 }],
+    ['hzsync4', FIRST_SYNC, { 3: 252, 4: 4 }],
+    ['hzsync5', FIRST_SYNC, { 5: 254, 6: 2 }],
+  ])("%s counts only the frames it accepts at the machine's phase", (program, firstSync, passes) => {
+    expect(tally(replay(program, firstSync))).toEqual(passes);
   });
 
   it("hzsync6 counts 6 or 7 frames in all but two passes at the machine's phase, and lets five pass", () => {
-    const passes = tally(replay('hzsync6', FIRST_SYNC));
-    expect(passes).toEqual({ 1: 2, 6: 250, 7: 4 });
-    expect(PASSES - passes[6]! - passes[7]!).toBeLessThanOrEqual(HZSYNC6_TOLERATED);
+    expect(tally(replay('hzsync6', MEASURED_SYNC.hzsync6))).toEqual({ 1: 2, 6: 250, 7: 4 });
+    expect(hzsync6Failures(MEASURED_SYNC.hzsync6)).toBeLessThanOrEqual(HZSYNC6_TOLERATED);
+  });
+
+  it('hzsync6 passes with its first sync 143 cycles earlier to 153 later than measured, and fails next to them', () => {
+    const failures: number[] = [];
+    for (let shift = -HZSYNC6_CYCLES_EARLIER; shift <= HZSYNC6_CYCLES_LATER; shift++) {
+      failures.push(hzsync6Failures(MEASURED_SYNC.hzsync6 + shift));
+    }
+    expect(Math.max(...failures)).toBe(HZSYNC6_TOLERATED);
+    expect(hzsync6Failures(MEASURED_SYNC.hzsync6 - HZSYNC6_CYCLES_EARLIER - 1)).toBe(7);
+    expect(hzsync6Failures(MEASURED_SYNC.hzsync6 + HZSYNC6_CYCLES_LATER + 1)).toBe(6);
+  });
+
+  it('hzsync6 passes with its first sync 7 frames earlier to 3 later than measured, and fails next to them', () => {
+    const failures: number[] = [];
+    for (let frames = -HZSYNC6_FRAMES_EARLIER; frames <= HZSYNC6_FRAMES_LATER; frames++) {
+      failures.push(hzsync6Failures(MEASURED_SYNC.hzsync6 + frames * FRAME));
+    }
+    expect(Math.max(...failures)).toBe(HZSYNC6_TOLERATED);
+    expect(hzsync6Failures(MEASURED_SYNC.hzsync6 - (HZSYNC6_FRAMES_EARLIER + 1) * FRAME)).toBe(6);
+    expect(hzsync6Failures(MEASURED_SYNC.hzsync6 + (HZSYNC6_FRAMES_LATER + 1) * FRAME)).toBe(6);
   });
 
   it.each([
