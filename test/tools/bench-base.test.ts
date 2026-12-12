@@ -12,6 +12,12 @@ import { chooseBase, extractTree, readHead } from '../../tools/bench-base.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
+/**
+ * Room for git, which readHead and extractTree start, while a full run loads the machine. A conservative bound, not a
+ * measurement: the 30 s that GIT_TIMEOUT gives git in test/tools/oracle-fetch.test.ts.
+ */
+const GIT_TIMEOUT = 30_000;
+
 const dir = mkdtempSync(join(tmpdir(), 'c64-bench-base-'));
 
 afterAll(() => {
@@ -56,7 +62,7 @@ describe('chooseBase', () => {
   });
 });
 
-describe('readHead', () => {
+describe('readHead', { timeout: GIT_TIMEOUT }, () => {
   it("reads HEAD's parents and whether the clone is shallow", () => {
     const head = readHead(ROOT);
 
@@ -68,8 +74,8 @@ describe('readHead', () => {
   });
 });
 
-describe('extractTree', () => {
-  it('writes a commit’s files without touching the working tree or the index', { timeout: 30000 }, () => {
+describe('extractTree', { timeout: GIT_TIMEOUT }, () => {
+  it('writes a commit’s files without touching the working tree or the index', () => {
     const status = () => spawnSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' }).stdout;
     const before = status();
 
@@ -81,7 +87,7 @@ describe('extractTree', () => {
     expect(existsSync(join(dir, 'tree.index'))).toBe(false);
   });
 
-  it('throws when git doesn’t know the revision', { timeout: 30000 }, () => {
+  it('throws when git doesn’t know the revision', () => {
     expect(() => extractTree('no-such-revision', join(dir, 'none'), ROOT)).toThrow(/git read-tree failed/);
   });
 });
