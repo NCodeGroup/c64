@@ -92,6 +92,15 @@ describe('tools/check-adr-amendments.mjs', { timeout: NODE_TIMEOUT }, () => {
     expect(result.stdout).toBe('check-adr-amendments: 2 amendments among 3 records agree\n');
   });
 
+  it('passes when an Amends line also names a template record, numbered below 1000', () => {
+    const { records, rows } = agreeing();
+    records.set('1001-title.md', record(1001, 'Accepted', '1000 and project-template ADR-0021'));
+    const result = run([write(records, rows)]);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('check-adr-amendments: 2 amendments among 3 records agree\n');
+  });
+
   it('reads records and an index whose lines end in CRLF as it reads LF', () => {
     const { records, rows } = agreeing();
     const result = run([write(records, rows, '\r\n')]);

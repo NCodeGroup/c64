@@ -6,6 +6,8 @@
 // amends it and no other, and each amending record's index row says "(amends NNNN)" for exactly the records its Amends
 // line names. An Amends line that names a number with no record fails too, and so do a record with no index row and a
 // folder that holds no record numbered from 1000, so a wrong folder or an index in another layout never passes.
+// Only the numbers from 1000 in an Amends line or a note are read: a lower one, such as `project-template ADR-0021`,
+// names one of the template's records, in docs/decisions/project-template/, which this check does not read.
 // Usage: node tools/check-adr-amendments.mjs [<folder>]
 // The folder, docs/decisions by default, is resolved against the repository root and holds the records
 // `NNNN-<title>.md` numbered from 1000 and their index `README.md`.
@@ -31,9 +33,9 @@ const NUMBER = /\b\d{4}\b/g;
 const EXIT_MISMATCH = 1;
 const EXIT_USAGE = 2;
 
-/** The four-digit numbers in a text, as a set. */
+/** The four-digit numbers from FIRST_RECORD in a text, as a set: a lower one names a template record. */
 function numbers(text) {
-  return new Set((text?.match(NUMBER) ?? []).map(Number));
+  return new Set((text?.match(NUMBER) ?? []).map(Number).filter((n) => n >= FIRST_RECORD));
 }
 
 /** The numbers in the first group of a pattern's match in a text. */
