@@ -2,7 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { ICR_SP, REG_CRA, REG_ICR, REG_SDR, REG_TA_HI, REG_TA_LO } from '../../packages/core/src/cia/cia.ts';
+import {
+  CR_START,
+  CRA_SP_OUT,
+  ICR_SP,
+  REG_CRA,
+  REG_ICR,
+  REG_SDR,
+  REG_TA_HI,
+  REG_TA_LO,
+} from '../../packages/core/src/cia/cia.ts';
 import { IRQ_CIA1 } from '../../packages/core/src/clock/lines.ts';
 import { type CiaRig, createCia, record, step } from './helpers.ts';
 
@@ -72,5 +81,13 @@ describe('the CIA serial register', () => {
     expect(serialCycles(rig, 100)).toEqual([]);
     expect(rig.cia.serCounter).toBe(0);
     expect(rig.cia.serLoaded).toBe(1);
+  });
+
+  it('raises the serial port’s flag three cycles after a switch to input cuts a byte short', () => {
+    const rig = createCia();
+    startSerial(rig, CRA_SP_OUT | CR_START, [0xa5]);
+    record(rig, 20, () => 0);
+    step(rig, (cia) => cia.write(REG_CRA, CR_START));
+    expect(serialCycles(rig, 10), 'a switch to input that cuts a byte short raises the flag').toEqual([26]);
   });
 });
