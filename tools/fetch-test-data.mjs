@@ -14,7 +14,7 @@
 // Exit code: 0 when every file matches, 1 when a download fails or a hash differs, 2 on a usage or lock error.
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -71,12 +71,10 @@ function validate(name, set) {
 // Makes sure one file is in the folder with the lock's hash; returns 'cached', 'downloaded' or 'failed'.
 async function ensure(base, name, set, folder, file, expected) {
   const target = join(folder, file);
-  if (existsSync(target)) {
-    try {
-      if (sha256(readFileSync(target)) === expected) return 'cached';
-    } catch {
-      // unreadable: download it again
-    }
+  try {
+    if (sha256(readFileSync(target)) === expected) return 'cached';
+  } catch {
+    // missing or unreadable: download it again
   }
   const url = `${base}/${set.repository}/${set.commit}/${set.path === '' ? '' : `${set.path}/`}${file}`;
   try {

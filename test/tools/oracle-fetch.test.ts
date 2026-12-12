@@ -12,6 +12,7 @@ import {
   openSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
@@ -29,6 +30,10 @@ const SCRIPT = fileURLToPath(new URL('../../tools/oracle/fetch.mjs', import.meta
  * (https://github.com/NCodeGroup/c64/actions/runs/48920668787).
  */
 const GIT_TIMEOUT = 30_000;
+
+// Windows makes a symbolic link only in Developer Mode or with an administrator's rights; this file's CI job runs on
+// Linux.
+const NO_LINKS = process.platform === 'win32';
 
 const dir = mkdtempSync(join(tmpdir(), 'c64-oracle-'));
 const upstream = join(dir, 'upstream');
@@ -116,6 +121,22 @@ function noPath(): NodeJS.ProcessEnv {
 
 let goodLock = '';
 let sha = '';
+
+// A cache folder named `name` with the runner fetch.mjs builds, unless `runner` is false, and the stamp that matches
+// goodLock, unless `stamp` is false.
+function stampedCache(name: string, { runner = true, stamp = true } = {}): string {
+  const folder = join(dir, name);
+  mkdirSync(join(folder, 'build', 'bin'), { recursive: true });
+  if (runner) writeFileSync(join(folder, 'build', 'bin', process.platform === 'win32' ? 'oracle.exe' : 'oracle'), '');
+  if (stamp) {
+    // fetch.mjs's fingerprint: the lock, then each patch's name, a NUL and its bytes; the lock's folder has no src/.
+    const hash = createHash('sha256').update(readFileSync(goodLock));
+    hash.update('0001-test.patch\0');
+    hash.update(readFileSync(join(lockDir, 'patches', '0001-test.patch')));
+    writeFileSync(join(folder, 'stamp.json'), JSON.stringify({ fingerprint: hash.digest('hex'), commit }));
+  }
+  return folder;
+}
 
 beforeAll(() => {
   mkdirSync(join(upstream, 'VCCore'), { recursive: true });
@@ -242,6 +263,62 @@ describe('tools/oracle/fetch.mjs', { timeout: GIT_TIMEOUT }, () => {
     expect(result.stdout).toBe('');
   });
 
+  it('exits 2 when --remote names a file', () => {
+    const file = join(dir, 'remote-file');
+    writeFileSync(file, '');
+    const result = spawnSync(
+      process.execPath,
+      [SCRIPT, '--lock', goodLock, '--cache', cache, '--remote', file, '--no-build'],
+      { encoding: 'utf8' },
+    );
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('--remote must be an existing absolute local directory');
+  });
+
+  it.skipIf(NO_LINKS)('exits 2 and names the error when --remote cannot be opened', () => {
+    // A link to itself: opening it fails with ELOOP, an error other than a missing path, without a refused permission.
+    const looped = join(dir, 'looped-remote');
+    symlinkSync('looped-remote', looped);
+    const result = spawnSync(
+      process.execPath,
+      [SCRIPT, '--lock', goodLock, '--cache', cache, '--remote', looped, '--no-build'],
+      { encoding: 'utf8' },
+    );
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(`oracle: cannot open --remote ${looped}: ELOOP`);
+  });
+
+  it.skipIf(NO_LINKS)("exits 1 and names the error when the checkout's .git cannot be opened", () => {
+    const own = join(dir, 'looped-git-cache');
+    mkdirSync(join(own, 'vc64'), { recursive: true });
+    symlinkSync('.git', join(own, 'vc64', '.git'));
+    const result = runIn(own, goodLock);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('oracle: ELOOP');
+    expect(result.stderr).toContain(join(own, 'vc64', '.git'));
+  });
+
+  it('uses a checkout whose .git is a file without initializing it again', () => {
+    // git init --separate-git-dir writes .git as a file that points to the repository, as a worktree's .git is.
+    const own = join(dir, 'git-file-cache');
+    git(dir, 'init', '--separate-git-dir', join(dir, 'git-file-repository'), join(own, 'vc64'));
+    git(join(own, 'vc64'), 'remote', 'add', 'origin', upstream);
+    // A second git remote add origin fails, so the run exits 0 only where it doesn't initialize the checkout again.
+    const result = runIn(own, goodLock);
+    expect(result.status, result.stderr).toBe(0);
+  });
+
+  it('stops with the error when the patches path is a file', () => {
+    const folder = join(dir, 'file-patches-lock');
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'patches'), '');
+    const lock = join(folder, 'oracle.lock.json');
+    writeFileSync(lock, readFileSync(goodLock));
+    const result = run(lock);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('ENOTDIR');
+  });
+
   it('exits 2 on an unknown option', () => {
     const result = spawnSync(process.execPath, [SCRIPT, '--bogus'], { encoding: 'utf8' });
     expect(result.status).toBe(2);
@@ -284,14 +361,7 @@ describe('tools/oracle/fetch.mjs', { timeout: GIT_TIMEOUT }, () => {
   });
 
   it('exits 0 without starting git when the stamp matches a built runner', () => {
-    const stamped = join(dir, 'stamped-cache');
-    mkdirSync(join(stamped, 'build', 'bin'), { recursive: true });
-    writeFileSync(join(stamped, 'build', 'bin', process.platform === 'win32' ? 'oracle.exe' : 'oracle'), '');
-    // fetch.mjs's fingerprint: the lock, then each patch's name, a NUL and its bytes; the lock's folder has no src/.
-    const hash = createHash('sha256').update(readFileSync(goodLock));
-    hash.update('0001-test.patch\0');
-    hash.update(readFileSync(join(lockDir, 'patches', '0001-test.patch')));
-    writeFileSync(join(stamped, 'stamp.json'), JSON.stringify({ fingerprint: hash.digest('hex'), commit }));
+    const stamped = stampedCache('stamped-cache');
     const result = spawnSync(process.execPath, [SCRIPT, '--lock', goodLock, '--cache', stamped], {
       encoding: 'utf8',
       env: noPath(),
@@ -299,5 +369,52 @@ describe('tools/oracle/fetch.mjs', { timeout: GIT_TIMEOUT }, () => {
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toBe('');
     expect(result.stderr).toContain('oracle: up to date');
+  });
+
+  it('goes on to build when the stamp matches but the runner is missing', () => {
+    const own = stampedCache('stamp-only-cache', { runner: false });
+    const result = spawnSync(process.execPath, [SCRIPT, '--lock', goodLock, '--cache', own], {
+      encoding: 'utf8',
+      env: noPath(),
+    });
+    expect(result.status, result.stderr).toBe(3);
+  });
+
+  it('goes on to build when the runner has no stamp', () => {
+    const own = stampedCache('runner-only-cache', { stamp: false });
+    const result = spawnSync(process.execPath, [SCRIPT, '--lock', goodLock, '--cache', own], {
+      encoding: 'utf8',
+      env: noPath(),
+    });
+    expect(result.status, result.stderr).toBe(3);
+  });
+
+  it.skipIf(NO_LINKS)('exits 1 and names the error when the runner cannot be opened', () => {
+    const own = stampedCache('looped-runner-cache', { runner: false });
+    const runner = join(own, 'build', 'bin', 'oracle');
+    symlinkSync('oracle', runner);
+    const result = spawnSync(process.execPath, [SCRIPT, '--lock', goodLock, '--cache', own], {
+      encoding: 'utf8',
+      env: noPath(),
+    });
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).toContain('oracle: ELOOP');
+    expect(result.stderr).toContain(runner);
+  });
+
+  it('exits 1 and names the runner when the build does not produce it', () => {
+    const lock = writeLock(join(dir, 'no-runner-lock'), JSON.parse(readFileSync(goodLock, 'utf8')));
+    mkdirSync(join(dir, 'no-runner-lock', 'src'));
+    writeFileSync(
+      join(dir, 'no-runner-lock', 'src', 'CMakeLists.txt'),
+      'cmake_minimum_required(VERSION 3.20)\nproject(no_runner NONE)\nadd_custom_target(oracle)\n',
+    );
+    const result = spawnSync(
+      process.execPath,
+      [SCRIPT, '--lock', lock, '--cache', join(dir, 'no-runner-cache'), '--remote', upstream],
+      { encoding: 'utf8' },
+    );
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).toContain('the build did not produce');
   });
 });

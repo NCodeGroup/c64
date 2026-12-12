@@ -88,6 +88,20 @@ describe('tools/roms.mjs: the folder C64_ROMS names', () => {
     expect(() => readRomFolder(folder)).toThrow(`C64_ROMS: ${folder} has no dos1541.bin`);
   });
 
+  it('refuses a folder that is a file as a folder without its files', () => {
+    const file = join(dir, `file-${++folderCount}`);
+    writeFileSync(file, '');
+
+    expect(() => readRomFolder(file)).toThrow(`C64_ROMS: ${file} has no kernal.bin`);
+  });
+
+  it('throws a read error other than a missing file as it is', () => {
+    const folder = romDir({ 'kernal.bin': null });
+    mkdirSync(join(folder, 'kernal.bin'));
+
+    expect(() => readRomFolder(folder)).toThrow(/^EISDIR: /);
+  });
+
   it("refuses a file of another size than its kind's", () => {
     const folder = romDir({ 'basic.bin': new Uint8Array(100) });
 
@@ -191,6 +205,14 @@ describe('tools/roms.mjs: the Open ROMs', () => {
     expect(() => readOpenRoms({ lock, folder })).toThrow(
       'Open ROMs: roms/open-roms/chargen.rom is missing; run node tools/fetch-assets.mjs',
     );
+  });
+
+  it('throws a read error other than a missing file as it is', () => {
+    const { lock, folder } = openRoms();
+    rmSync(join(folder, 'roms', 'open-roms', 'chargen.rom'));
+    mkdirSync(join(folder, 'roms', 'open-roms', 'chargen.rom'));
+
+    expect(() => readOpenRoms({ lock, folder })).toThrow(/^EISDIR: /);
   });
 
   it("refuses a file whose SHA-256 differs from the lock's", () => {
