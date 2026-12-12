@@ -77,12 +77,23 @@ function noStep(state: number): never {
   throw new Error(`CPU state 0x${state.toString(16)} is not a step of any instruction`);
 }
 
+/**
+ * The product's default of ANE's constant: MAGIC.aneDefault of docs/lookups/opcodes.ts, which the core does not
+ * import (ADR-1021; docs/designs/cpu.md, section 9.4).
+ */
+export const ANE_MAGIC_DEFAULT = 0xef;
+/**
+ * The product's default of LXA's constant: MAGIC.lxaDefault of docs/lookups/opcodes.ts (ADR-1028;
+ * docs/designs/cpu.md, section 9.4).
+ */
+export const LXA_MAGIC_DEFAULT = 0xef;
+
 export class Cpu6510 {
   readonly block: ArrayBuffer;
   /** ANE's constant (docs/designs/cpu.md, section 9.4). */
-  aneMagic = 0xef;
+  aneMagic = ANE_MAGIC_DEFAULT;
   /** LXA's constant (docs/designs/cpu.md, section 9.4). */
-  lxaMagic = 0xef;
+  lxaMagic = LXA_MAGIC_DEFAULT;
 
   /** Program counter. */
   pc = 0;

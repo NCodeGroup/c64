@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAGIC } from '../../docs/lookups/opcodes.ts';
 import { FlatBus } from '../../packages/core/src/cpu/bus.ts';
-import { Cpu6510 } from '../../packages/core/src/cpu/cpu.ts';
+import { ANE_MAGIC_DEFAULT, Cpu6510, LXA_MAGIC_DEFAULT } from '../../packages/core/src/cpu/cpu.ts';
 import { FETCH, KIND_FETCH, KIND_HELD, KIND_JAM, VALID_STEP } from '../../packages/core/src/cpu/cpu-states.ts';
 import { BA_VIC, IRQ_CIA1, LineState, NMI_CIA2, NMI_RESTORE } from '../../packages/core/src/clock/lines.ts';
 import { createBlock } from '../../packages/core/src/state/block.ts';
@@ -203,10 +203,12 @@ describe('Cpu6510 frame', () => {
     }
   });
 
-  it('sets both magic constants to $EF by default', () => {
+  it('sets the magic constants to its two defaults, which are those of MAGIC', () => {
     const { cpu } = newCpu();
-    expect(cpu.aneMagic).toBe(MAGIC.aneDefault);
-    expect(cpu.lxaMagic).toBe(MAGIC.lxaDefault);
+    expect(cpu.aneMagic).toBe(ANE_MAGIC_DEFAULT);
+    expect(cpu.lxaMagic).toBe(LXA_MAGIC_DEFAULT);
+    expect(ANE_MAGIC_DEFAULT).toBe(MAGIC.aneDefault);
+    expect(LXA_MAGIC_DEFAULT).toBe(MAGIC.lxaDefault);
   });
 
   it('fetches an opcode in its first cycle', () => {
