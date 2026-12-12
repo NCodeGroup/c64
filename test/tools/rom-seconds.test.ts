@@ -18,9 +18,9 @@ afterAll(() => {
 
 let counter = 0;
 
-function write(lines: string[]): string {
+function write(lines: string[], eol = '\n'): string {
   const path = join(dir, `log-${counter++}.txt`);
-  writeFileSync(path, `${lines.join('\n')}\n`);
+  writeFileSync(path, `${lines.join(eol)}${eol}`);
   return path;
 }
 
@@ -69,10 +69,24 @@ describe('tools/rom-seconds.mjs', () => {
     expect(result.stdout).toBe("  'lorenz:start': 1,\n// DEFAULT_ROM_SECONDS: 0\n");
   });
 
-  it.each([[[]], [['--min']], [['--min', 'two', 'log.txt']]])('exits 2 on the arguments %j', (args) => {
+  it('reads a log whose lines end in CRLF as it reads one whose lines end in LF', () => {
+    const lines = [line('✓', DISK, "Lorenz's suite, disk 1 > start writes $00 to $D7FF", 1000)];
+    const lf = run(['--min', '0.5', write(lines)]);
+    const crlf = run(['--min', '0.5', write(lines, '\r\n')]);
+    expect(crlf.status).toBe(0);
+    expect(crlf.stdout).toBe(lf.stdout);
+    expect(crlf.stdout).toBe("  'lorenz:start': 1,\n// DEFAULT_ROM_SECONDS: 0\n");
+  });
+
+  it.each<[string[], string]>([
+    [[], 'rom-seconds: usage: node tools/rom-seconds.mjs'],
+    [['--min'], 'rom-seconds: --min needs a number of seconds'],
+    [['log.txt', '--min'], 'rom-seconds: --min needs a number of seconds'],
+    [['--min', 'two', 'log.txt'], 'rom-seconds: --min needs a number of seconds'],
+  ])('exits 2 on the arguments %j', (args, message) => {
     const result = run(args);
     expect(result.status).toBe(2);
-    expect(result.stderr).toMatch(/^rom-seconds: (usage|--min needs a number of seconds)/);
+    expect(result.stderr).toContain(message);
   });
 
   it('exits 1 when a log cannot be read', () => {
