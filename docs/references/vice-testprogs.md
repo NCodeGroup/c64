@@ -132,6 +132,5 @@ tree's 11,513 files, and a search of the `.txt`, `.s` and `.asm` files of `CPU/`
   its `.crt` version "press reset two times"; `CPU/cpuport/readme.txt` says "DDR and DATA are both initialized to 0
   on powerup/reset"; and `CPU/cpujam/readme.txt` says "the only way to recover from a JAM is reset".
 - So no file read holds a program that pulls the reset line while BA is low or reads a cycle of the reset sequence,
-  and none shows what RDY does to it; the `.prg` files, which hold no text, and
-  the files of other kinds were not searched. The text of `VICII/` and the other folders was not read beyond their
-  paths.
+  and none shows what RDY does to it; the `.prg` files, which hold no text, and the files of other kinds were not
+  searched. The text of `VICII/` and the other folders was not read beyond their paths.
