@@ -349,6 +349,13 @@ describe('the time of day', () => {
     expect(cia.todDiv).toBe(2);
   });
 
+  it('loads a block whose divider is exactly its last count', () => {
+    const { cia } = createCia();
+    new Uint8Array(cia.block)[CIA_TOD_DIV] = TOD_DIV_MAX;
+    cia.adopt();
+    expect(cia.todDiv).toBe(TOD_DIV_MAX);
+  });
+
   it('refuses a block whose divider is past its last count and keeps its fields', () => {
     const { cia } = createCia();
     cia.latchA = 0x1234;

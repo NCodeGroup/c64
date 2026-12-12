@@ -31,10 +31,11 @@ oracle through a new record.
 ## Decision
 
 1. Each CIA's TOD pin takes a pulse of the mains every 19,705 cycles, the PAL clock's 985,249 cycles a second
-   over 50, from power-on and whether the clock runs or not. No write to a register and no reset moves the
-   pulses. The events `TOD1` and `TOD2` carry them in the two firings of ADR-1025 decision 1: a pulse is counted
-   in the first cycle of the raster line after the cycle it is due, and the next is due 19,705 cycles after the
-   due cycle.
+   over 50 (the oracle's clock; VICE's 985,248 gives 19,704, which this project does not take), from power-on and
+   whether the clock runs or not. No write to a register and no reset moves the pulses. The events `TOD1` and
+   `TOD2` ([the design](../designs/emulator-design.md), section 2) carry them in the two firings of ADR-1025
+   decision 1: a pulse is counted in the first cycle of the raster line after the cycle it is due, and the next is
+   due 19,705 cycles after the due cycle.
 2. The first pulse is due 18,070 cycles after power-on. The mains has no fixed phase against the system clock,
    and hzsync6 depends on it: it counts 1 in each pass whose start leaves fewer than five pulses before its
    write of CRA, and lets five such passes go. At this phase a replay of the program counts 1 in two passes.
@@ -67,7 +68,8 @@ oracle through a new record.
   CIA's tests.
 - hzsync6 passes by the phase and by how long the machine takes to reach the program. A wrong smell: it fails
   after a change to the boot's length, or hzsync1 or hzsync3 fails in its first pass. The replay in
-  `test/cia/cia-tod-hzsync.test.ts` gives the margin: 125 cycles earlier to 165 later, 4 frames fewer to 3 more.
+  `test/cia/cia-tod-hzsync.test.ts` holds the margin, which depends on the boot's length; the replay measured it on
+  2026-12-12 as 125 cycles earlier to 165 later, 4 frames fewer to 3 more.
 - The NTSC machine's 60 pulses a second wait for a second machine model.
 
 ## References
