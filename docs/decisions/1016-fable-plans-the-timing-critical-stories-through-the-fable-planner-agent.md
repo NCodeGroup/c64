@@ -22,16 +22,17 @@ No built-in command runs on it.
    - `plan:opus`: work whose design a port, the oracle or an earlier design document mostly settles.
    - `plan:pattern`: another member of a family whose first plan is committed as `docs/plans/<family>-<name>.md` and
      named on a `Pattern plan:` line in the story.
-2. **Fable runs only through the `fable-planner` agent,** `.claude/agents/fable-planner.md`, started by a Sonnet
-   session that follows a runbook in `docs/runbooks/`: `fable-story.md` to plan and run one `plan:fable` story,
-   `fable-replan.md` to re-plan one step. Never through a `/` command, and never as a session's own model.
+2. **Fable runs only through the template's `/plan-fable` and `/replan-fable`,** which Marcin starts in a Claude Code
+   session on Fable ([ADR-1032](1032-fable-runs-through-the-templates-plan-fable-and-replan-fable.md)): `/plan-fable`
+   plans one `plan:fable` story, `/replan-fable` re-plans one step. No agent, runbook or coordinating command starts
+   a Fable run.
 3. **Everything else runs as the template says:** `plan:opus` and `plan:pattern` stories are planned by the built-in
    commands on Opus, and executing, reviewing, landing and feedback run on Sonnet.
 4. **A tier is raised, never lowered.** A `plan:pattern` story that does not fit its example becomes `plan:opus`; a
    `plan:opus` story that needs a timing-critical design or a change to a decision record becomes `plan:fable`, and
    its session stops.
 5. **The ladder:** Opus re-plans a failed step of its stories up to twice, then the step goes to Fable through
-   `fable-replan.md`. In a `plan:fable` story the executor retries a failed step up to twice with the oracle's first
+   `/replan-fable`. In a `plan:fable` story the executor retries a failed step up to twice with the oracle's first
    difference, Fable re-plans it, and after two Fable re-plans that still fail the session asks Marcin.
 6. **A missing model stops the session.** Nothing is planned on a weaker model to get around a limit, and a spent
    weekly allowance means Fable's stories wait.
@@ -65,6 +66,6 @@ No built-in command runs on it.
 
 ## References
 
-- [The original brief](../designs/emulator-prompt.md), "Which model runs what", "Fable budget" and "Runbooks".
+- [The original brief](../designs/emulator-prompt.md), "Which model runs what", and "Fable budget".
 - The template's [ADR-0003](project-template/0003-agent-work-is-planned-on-a-frontier-model-and-executed-on-a-cheaper-one.md)
   and [ADR-0057](project-template/0057-planning-is-private-and-execution-is-public.md).
