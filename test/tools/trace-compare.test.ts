@@ -310,6 +310,40 @@ describe('tools/trace-compare.mjs', () => {
     expect(result.stdout).toContain('trace-compare:   b.lines: ours 00, oracle 01');
   });
 
+  it('masks the address of a held line that waits for the cycle of a skip with when', () => {
+    const ours = trace([S68, '2 b r 0801 ea 00', '3 b h 01fd -- 04', '4 b r 01fd ff 00', '5 b r 01fe 00 00']);
+    const oracle = trace([S68, '2 b r 0801 ea 00', '3 b h ---- -- 04', '4 b n ---- -- 00', '5 b r 01fe 00 00']);
+
+    const result = compare(ours, oracle, { skips: skips([entry()]) });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('equal, 5 cycles');
+    expect(result.stdout).toContain('trace-compare: skip pla masked 2 lines (6502/v1/68.json)');
+  });
+
+  it('does not mask a held line that waits for the cycle before', () => {
+    const ours = trace([S68, '2 b h 0801 -- 04', '3 b r 0801 ea 00']);
+    const oracle = trace([S68, '2 b h ---- -- 04', '3 b r 0801 ea 00']);
+
+    const result = compare(ours, oracle, { skips: skips([entry()]) });
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('first difference at cycle 2');
+    expect(result.stdout).toContain('trace-compare:   b.addr: ours 0801, oracle ----');
+  });
+
+  it('does not mask a held line that waits for the fetch after the instruction', () => {
+    const cycle2 = '2 b r 0801 ea 00';
+    const cycle4 = '4 b r 01fe 00 00';
+    const ours = trace([S68, cycle2, '3 b r 01fd ff 00', cycle4, '5 b h 0801 -- 04']);
+    const oracle = trace([S68, cycle2, '3 b n ---- -- 00', cycle4, '5 b h ---- -- 04']);
+
+    const result = compare(ours, oracle, { skips: skips([entry()]) });
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('first difference at cycle 5');
+  });
+
   it('bounds a mask with from and to', () => {
     const { ours, oracle } = plaTraces(S68);
 

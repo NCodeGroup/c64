@@ -202,7 +202,7 @@ The loop keeps four forms of its own:
   ([ADR-1025](../decisions/1025-the-time-of-day-ticks-in-the-first-cycle-of-a-raster-line.md),
   [virtualc64-cia.md](../references/virtualc64-cia.md)).
 
-The order is read from the oracle's source, and the twelve scope `c64` comparisons of section 11.4 hold it and forms
+The order is read from the oracle's source, and the thirteen scope `c64` comparisons of section 11.4 hold it and forms
 (a), (b) and (d) over every chip's columns; `c64-cia1-tod` and `c64-cia2-tod` hold (d), and (c) holds for the events
 the machine has. Scope `cpu` runs no chip but the CPU. A VICE test program the order fails overrules the oracle, as
 ADR-1014 says: VICE's `CIA/tod` and `CIA/irqdelay` programs run in the harness of
@@ -789,7 +789,9 @@ Where VirtualC64 fails a VICE test program, the test program wins: `tools/oracle
 lists each such behaviour as `{ id, tests, columns, from?, to?, when?, reason, evidence }`. `tests` holds `"*"` or
 start-state paths, `columns` the column names above, `from` and `to` a range of cycles, inclusive, and `when` an
 `{ "opcode", "cycle" }` pair that selects the one cycle of an instruction with that opcode, as this project's side of
-the trace counts it. In scope `cpu`, `evidence` is a SingleStepTests file this project's CPU passes
+the trace counts it, where a held line counts as the cycle it waits for
+([ADR-1026](../decisions/1026-the-oracles-runner-holds-its-cpu-where-rdy-holds-plas-stack-read.md)). In scope `cpu`,
+`evidence` is a SingleStepTests file this project's CPU passes
 ([ADR-1018](../decisions/1018-in-scope-cpu-a-singlesteptests-file-is-evidence-for-a-skip.md)); in scope `c64` it is
 the same kind of file only when the entry masks nothing but `b.k`, `b.addr` and `b.data` of one opcode's cycle
 ([ADR-1024](../decisions/1024-a-singlesteptests-file-is-evidence-for-a-cpu-bus-skip-in-either-scope.md)), and
@@ -841,6 +843,9 @@ in these cycles, write the same lines ([the CPU design](cpu.md#11-the-trace), se
 
 Only the oracle's runner writes `n`, because this CPU accesses the bus in every cycle. An `n` line differs from this
 CPU's line and is equal only through a skip entry with evidence (cycle 3 of PLA, [peddle.md](../references/peddle.md)).
+Where RDY is low in that cycle, the oracle's runner holds its CPU until the cycle this CPU's held read runs in and
+writes the `n` line there, so the held lines before it carry `----` on the oracle's side and the read's address on this
+side, and the same entry masks their `b.addr` (ADR-1026).
 
 Example, scope `cpu`:
 
@@ -942,8 +947,8 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
 | Oracle comparisons | Trace equality | section 11.1 | Open ROMs or `C64_ROMS` |
 | VICE `x64sc` screenshots | A second opinion where the oracle skips a behaviour | [vice.md](../references/vice.md) | `C64_ROMS`, a VICE install |
 
-The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, twelve files. CI runs all of
-them on every push, on Linux and on Windows, on the Open ROMs; each is equal to the oracle up to the skip
+The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, thirteen files. CI runs all
+of them on every push, on Linux and on Windows, on the Open ROMs; each is equal to the oracle up to the skip
 `peddle-pla-stack-read`, which the boot meets in cycle 3 of `PLA`:
 
 - `c64-boot`: the boot to the start screen, 1,000,000 cycles, with the KERNAL's idle loop and its CIA 1 interrupts.
@@ -960,6 +965,8 @@ them on every push, on Linux and on Windows, on the Open ROMs; each is equal to 
 - `c64-cia2-tod`: CIA 2's time of day while nothing else reads the chip, with the alarm's NMI.
 - `c64-port-fade`: the processor port's input bits and the fade of their charge.
 - `c64-jam`: a JAM opcode, with `j` lines from cycle 112 and the `ram` pattern.
+- `c64-pla-held`: a loop of `PLA` and `PHA` over the bad lines, with a `PLA` whose third cycle is the first cycle of BA
+  low, from cycle 6248.
 
 `test/trace/commodore-boot.start.json` boots Commodore's ROMs (`"roms": "env"`) for 5,000,000 cycles, through the
 KERNAL's RAM test and its two reads of `$DD00`, at cycles 168 and 2,060,416 (measured on 2026-12-08 and recorded in

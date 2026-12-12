@@ -3,12 +3,12 @@
 
 // Runs this project's 6510 and VirtualC64's Peddle from one start state in scope `cpu`, or this project's machine and
 // VirtualC64's from one start state in scope `c64`, reads both traces line by line in step and reports the first cycle
-// that differs (docs/designs/emulator-design.md, sections 11.1 to 11.3; ADR-1010, ADR-1014, ADR-1018, ADR-1024). The
-// columns are the fields of the groups `b`, `c`, `v`, `1`, `2` and `p`, named `b.data`, `v.raster`, `1.ta`, `p.data`
-// and so on. Only the current buffer and the last 2,048 consumed bytes of each side are held, so a trace of any length
-// is compared in constant memory. The entries of the skips file (tools/oracle/skips.json) mask the columns they list on
-// the lines they select; an entry has evidence or the file is refused. The oracle is built by tools/oracle/fetch.mjs,
-// which this tool starts.
+// that differs (docs/designs/emulator-design.md, sections 11.1 to 11.3; ADR-1010, ADR-1014, ADR-1018, ADR-1024,
+// ADR-1026). The columns are the fields of the groups `b`, `c`, `v`, `1`, `2` and `p`, named `b.data`, `v.raster`,
+// `1.ta`, `p.data` and so on. Only the current buffer and the last 2,048 consumed bytes of each side are held, so a
+// trace of any length is compared in constant memory. The entries of the skips file (tools/oracle/skips.json) mask the
+// columns they list on the lines they select; an entry has evidence or the file is refused. The oracle is built by
+// tools/oracle/fetch.mjs, which this tool starts.
 // Usage: node tools/trace-compare.mjs <file.start.json> [--skips <file>] [--ours <trace file>] [--oracle <trace file>]
 // [--require-oracle]
 // --ours and --oracle read a stored trace instead of starting that runner.
@@ -37,7 +37,7 @@ const LINES_BEFORE = 16;
 const KIND_OFFSET = 3;
 const OPCODE_OFFSET = 10;
 const KIND_FETCH = 0x73; // `s`, an opcode fetch, whose data is the opcode
-const KIND_HELD = 0x68; // `h`, held by RDY, which is no cycle of the instruction
+const KIND_HELD = 0x68; // `h`, held by RDY, which counts as the cycle it waits for
 const KIND_RESET = 0x78; // `x`, a cycle of the reset sequence before the vector read, which has no current opcode
 const GROUPS = {
   b: ['k', 'addr', 'data', 'lines'],
@@ -260,6 +260,8 @@ async function compare(ours, oracle, startHash, entries) {
       } else if (kind !== KIND_HELD) {
         cycleInInstruction += 1;
       }
+      // A held line belongs to the cycle it waits for, the one after the last cycle counted (ADR-1026).
+      const cycleOfLine = kind === KIND_HELD ? cycleInInstruction + 1 : cycleInInstruction;
       if (a.end - a.start === b.end - b.start && a.buf.compare(b.buf, b.start, b.end, a.start, a.end) === 0) {
         cycles++;
         continue;
@@ -279,7 +281,7 @@ async function compare(ours, oracle, startHash, entries) {
       const unmasked = differing.filter(([column]) => {
         let masked = false;
         for (const entry of entries) {
-          if (entry.columns.includes(column) && matches(entry, Number(cycle), opcode, cycleInInstruction)) {
+          if (entry.columns.includes(column) && matches(entry, Number(cycle), opcode, cycleOfLine)) {
             masking.add(entry.id);
             masked = true;
           }

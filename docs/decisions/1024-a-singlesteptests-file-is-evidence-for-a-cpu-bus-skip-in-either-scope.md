@@ -1,6 +1,6 @@
 # 1024. A SingleStepTests file is evidence for a CPU bus skip in either scope
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1026)
 - **Date:** 2026-12-08
 - **Deciders:** Marcin Polewski
 - **Amends:** 1018

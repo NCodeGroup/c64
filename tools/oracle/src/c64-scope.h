@@ -4,7 +4,8 @@
 // Scope `c64` of the oracle's runner: the whole VirtualC64 machine stepped one cycle at a time and written as the trace
 // of docs/designs/emulator-design.md, sections 11.1 to 11.3. The CPU is held through RDY for the reset sequence, whose
 // vector reads the runner writes itself; the patch tools/oracle/patches/0002-whole-machine-step.patch taps the CPU's
-// bus access.
+// bus access. It is also held from a PLA's third cycle that falls under RDY low until the cycle the chip's dummy stack
+// read runs in (ADR-1026).
 
 #pragma once
 
@@ -35,6 +36,8 @@ constexpr u8 RUNNER_RDY = 0x80;
 constexpr std::uint64_t RESET_CYCLES_BEFORE_VECTOR = 5;
 // The two reads of the reset vector, $FFFC and $FFFD, which the runner writes itself while it holds the CPU.
 constexpr std::uint64_t VECTOR_READS = 2;
+// What PLA's third cycle adds to the stack pointer (docs/references/6510-cpu.md, 64doc's stack table).
+constexpr u8 PLA_STACK_STEP = 1;
 // Where each image of Commodore's ROMs goes in VirtualC64's ROM array, which holds each image at its own address
 // (docs/references/virtualc64-memory.md; docs/references/c64-memory-map.md).
 constexpr std::size_t BASIC_START = 0xA000;
@@ -123,6 +126,7 @@ inline void runC64Scope(const C64StartState &state, const C64Roms *roms, std::FI
     std::uint64_t resetCycle = 0;
     std::uint64_t guardEnd = 0; // the last cycle after a reset in which BA must stay high
     bool guarded = false;
+    bool plaOwed = false; // Peddle ran PLA's third cycle under RDY low, and the runner holds it in its place
 
     HeldLines held(out);
     std::size_t nextInjection = 0;
@@ -165,6 +169,7 @@ inline void runC64Scope(const C64StartState &state, const C64Roms *roms, std::FI
             resetCycle = c;
             guardEnd = vecAt + VECTOR_READS - 1;
             guarded = true;
+            plaOwed = false;
         }
         if (c == vecAt + VECTOR_READS)
             cpu.releaseRdyLine(RUNNER_RDY);
@@ -178,6 +183,22 @@ inline void runC64Scope(const C64StartState &state, const C64Roms *roms, std::FI
         cpu.oracle.armed = false;
         if (cpu.oracle.jammed)
             cpu.pullDownRdyLine(RUNNER_RDY);
+        // Peddle's PLA_2 makes no access, so RDY does not hold it (docs/references/peddle.md): under RDY low it is the
+        // one step that makes no access and raises the stack pointer. The chip reads the stack in that cycle and is
+        // held (docs/designs/cpu.md, section 7), so the runner keeps RDY low until the first cycle after which no
+        // other source holds it. Peddle made no access in that cycle either, which stands for the dummy read and is
+        // written as an n line below (ADR-1026).
+        if (plaOwed && (cpu.getRdyLine() & ~RUNNER_RDY) == 0)
+        {
+            plaOwed = false;
+            cpu.releaseRdyLine(RUNNER_RDY);
+        }
+        else if (!plaOwed && !cpu.oracle.jammed && !cpu.oracle.access && cpu.getRdyLine() != 0 &&
+                 cpu.reg.sp == static_cast<u8>(rs + PLA_STACK_STEP))
+        {
+            plaOwed = true;
+            cpu.pullDownRdyLine(RUNNER_RDY);
+        }
         if (guarded && c <= guardEnd && c64->vic.baLine.current())
             throw std::runtime_error(resetMessage(resetCycle));
 
