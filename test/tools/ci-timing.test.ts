@@ -183,6 +183,24 @@ describe('tools/ci-timing.mjs', () => {
       );
     });
 
+    it('fails when the list of runs is missing from the reply', () => {
+      const result = runGh('shape');
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        'ci-timing: gh api repos/{owner}/{repo}/actions/workflows/roms.yml/runs?per_page=3&status=completed returned an unexpected shape',
+      );
+    });
+
+    it('fails when the jobs of a run are missing from the reply', () => {
+      const result = runGh('jobs-shape');
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        'ci-timing: gh api repos/{owner}/{repo}/actions/runs/7/jobs?per_page=100 returned an unexpected shape',
+      );
+    });
+
     it('prints no run when the workflow has none', () => {
       const result = runGh('empty', []);
 

@@ -38,15 +38,23 @@ function ghApi(path) {
   }
 }
 
-/** The newest `count` completed runs of the workflow, each with its jobs; returns `{ value }` or `{ error }`. */
+/**
+ * The newest `count` completed runs of the workflow, each with its jobs; returns `{ value }` or `{ error }`. A reply
+ * whose list is missing or is no array is an error, never an empty list. A run's jobs are read from one page of 100,
+ * which is far more than any run of this repository's workflows has.
+ */
 function fetchRuns(workflow, count) {
-  const list = ghApi(`repos/{owner}/{repo}/actions/workflows/${workflow}/runs?per_page=${count}&status=completed`);
+  const listPath = `repos/{owner}/{repo}/actions/workflows/${workflow}/runs?per_page=${count}&status=completed`;
+  const list = ghApi(listPath);
   if (list.error !== undefined) return list;
+  if (!Array.isArray(list.value?.workflow_runs)) return { error: `gh api ${listPath} returned an unexpected shape` };
   const runs = [];
-  for (const run of list.value.workflow_runs ?? []) {
-    const jobs = ghApi(`repos/{owner}/{repo}/actions/runs/${run.id}/jobs?per_page=100`);
+  for (const run of list.value.workflow_runs) {
+    const jobsPath = `repos/{owner}/{repo}/actions/runs/${run.id}/jobs?per_page=100`;
+    const jobs = ghApi(jobsPath);
     if (jobs.error !== undefined) return jobs;
-    runs.push({ ...run, jobs: jobs.value.jobs ?? [] });
+    if (!Array.isArray(jobs.value?.jobs)) return { error: `gh api ${jobsPath} returned an unexpected shape` };
+    runs.push({ ...run, jobs: jobs.value.jobs });
   }
   return { value: { runs } };
 }

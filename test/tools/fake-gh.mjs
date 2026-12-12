@@ -4,7 +4,8 @@
 // Loaded with node --import, it makes `node api <path>` answer as `gh api <path>` does, so that
 // test/tools/ci-timing.test.ts can run tools/ci-timing.mjs with CI_TIMING_GH set to the node binary. FAKE_GH picks the
 // answer: "ok" serves one completed run of roms.yml and its jobs, "fail" exits 1 with a message, "text" prints text
-// that is no JSON, "jobs-fail" serves the run and fails its jobs, "empty" serves a list with no runs.
+// that is no JSON, "jobs-fail" serves the run and fails its jobs, "empty" serves a list with no runs, "shape" answers the list with an object that has no
+// `workflow_runs` and "jobs-shape" answers the jobs with `null`.
 // A process whose first argument is no gh path, such as the script itself, runs as usual.
 
 import { writeSync } from 'node:fs';
@@ -23,6 +24,7 @@ if (path?.startsWith('repos/{owner}/{repo}/')) {
   const mode = process.env.FAKE_GH;
   if (mode === 'fail') answer(1, '', 'boom\n');
   if (mode === 'text') answer(0, 'not json');
+  if (mode === 'shape') answer(0, '{}');
   if (mode === 'empty') answer(0, JSON.stringify({ workflow_runs: [] }));
   if (path === LIST) {
     answer(
@@ -40,6 +42,7 @@ if (path?.startsWith('repos/{owner}/{repo}/')) {
       }),
     );
   }
+  if (path === JOBS && mode === 'jobs-shape') answer(0, 'null');
   if (path === JOBS && mode === 'jobs-fail') answer(1, '', 'no jobs\n');
   if (path === JOBS) {
     const steps = [
