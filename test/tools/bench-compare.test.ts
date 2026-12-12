@@ -49,6 +49,23 @@ describe('tools/bench-compare.mjs', { timeout: BENCH_TIMEOUT }, () => {
     expect(result.stdout).toContain('the median of 1 pair ');
   });
 
+  it('passes --exempt to the gate, which says that the change is exempt and passes', () => {
+    const result = run([
+      '--base-dir',
+      ROOT,
+      '--pairs',
+      '1',
+      '--frames',
+      '2',
+      '--workload',
+      workload('exempt', LOOP),
+      '--exempt',
+    ]);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('bench-gate: the change is exempt from the 10% gate');
+  });
+
   it("measures the head alone and passes when the base can't run the benchmark", () => {
     mkdirSync(join(dir, 'empty'));
 
