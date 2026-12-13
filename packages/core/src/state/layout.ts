@@ -72,9 +72,9 @@ export const CPU_JAMMED = 42;
 export const CPU_KIND = 43;
 export const CPU_DATA = 44;
 
-// The `VIC ` block, layout version 4 (docs/designs/vic-ii.md section 3).
+// The `VIC ` block, layout version 5 (docs/designs/vic-ii.md section 3).
 export const VIC_FOURCC = 0x56494320;
-export const VIC_VERSION = 4;
+export const VIC_VERSION = 5;
 export const VIC_SIZE = 264;
 export const VIC_RASTER = 16; // Uint16
 export const VIC_LINE = 18; // Uint16
@@ -104,13 +104,14 @@ export const VIC_SR_COLOR = 184; // Uint8: its colour nibble
 export const VIC_G1 = 185; // Uint8 x 3: the newest g-access's byte, video matrix byte, and colour nibble and fresh bit
 export const VIC_G2 = 188; // Uint8 x 3: the same, one cycle older
 export const VIC_REGS_DELAYED = 191; // Uint8 x 64: the registers one step behind VIC_REGS
-export const VIC_SR_MC_FLOP = 255; // Uint8: the multicolour flip-flop, 1 where a pixel takes two new bits
-export const VIC_SR_COLOR_BITS = 256; // Uint8: the colour bits of the pixel drawn last
-export const VIC_LP_X = 257; // Uint8: LPX, $D013, the light pen's latched X coordinate divided by 2
-export const VIC_LP_Y = 258; // Uint8: LPY, $D014, the low 8 bits of its latched raster line
-export const VIC_LP_LINES = 259; // Uint8: the sources that pull LP low, LP_CIA1 and LP_PEN of vic.ts
-export const VIC_LP_EDGE = 260; // Uint8: 1 from a falling edge of LP to the end of the next step
-export const VIC_LP_TRIGGERED = 261; // Uint8: 1 from the frame's light pen trigger to the end of the frame
+export const VIC_BORDER = 255; // Uint8: the border unit's main and vertical flip-flops and the vertical set condition
+export const VIC_SR_MC_FLOP = 256; // Uint8: the multicolour flip-flop, 1 where a pixel takes two new bits
+export const VIC_SR_COLOR_BITS = 257; // Uint8: the colour bits of the pixel drawn last
+export const VIC_LP_X = 258; // Uint8: LPX, $D013, the light pen's latched X coordinate divided by 2
+export const VIC_LP_Y = 259; // Uint8: LPY, $D014, the low 8 bits of its latched raster line
+export const VIC_LP_LINES = 260; // Uint8: the sources that pull LP low, LP_CIA1 and LP_PEN of vic.ts
+export const VIC_LP_EDGE = 261; // Uint8: 1 from a falling edge of LP to the end of the next step
+export const VIC_LP_TRIGGERED = 262; // Uint8: 1 from the frame's light pen trigger to the end of the frame
 
 // The `MEM ` block, layout version 1 (docs/designs/cpu.md section 8): RAM, colour RAM, the processor port, the
 // cartridge port's GAME and EXROM lines and the VIC-II's bank bits.

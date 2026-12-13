@@ -269,7 +269,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[12_501]).toBe(`12501 b r fffa 3b 03 v 0c6 1c 71 ${both}`);
   });
 
-  it('the folder holds exactly the twenty start states of scope c64', () => {
+  it('the folder holds exactly the twenty-one start states of scope c64', () => {
     const names = readdirSync(TRACE)
       .filter((name) => C64_START.test(name))
       .sort();
@@ -295,6 +295,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
         'c64-vic-compare-312',
         'c64-vic-lightpen',
         'c64-vic-raster-irq',
+        'c64-vic-side-border',
       ].map((name) => `${name}.start.json`),
     );
   });
