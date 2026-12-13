@@ -148,3 +148,38 @@ describe("Vic sprites' data cycles", () => {
     expect(pixels(ran(rig, R.LINE - 1), AFTER_LAST_DATA_X + 7, 3, R.LINE - 1)).toEqual([B, C[0], B]);
   });
 });
+
+// The step of cycle 59 follows SprDisp, the mark of cycle 58: X 355 is its fourth pixel and X 356 its fifth.
+const AFTER_SPR_DISP = 59;
+const FOURTH_AFTER_SPR_DISP_X = 355;
+// The byte at $3FFF, which the idle access reads as the second byte of a sprite whose DMA is off.
+const IDLE_ADDRESS = 0x3fff;
+const IDLE_BYTE = 0x0f;
+
+describe("Vic sprites' display", () => {
+  it('starts a sprite that SprDisp displays only from the fifth pixel of the step after it', () => {
+    const rig = place(spriteRig(), 3, FOURTH_AFTER_SPR_DISP_X, [0]);
+    place(rig, 4, FOURTH_AFTER_SPR_DISP_X + 1, [0]);
+    expect(ran(rig, R.LINE - 1, AFTER_SPR_DISP).spriteSrActive).toBe(0x10);
+  });
+
+  it('shows the idle bytes in the first line of a sprite whose X is before its data cycles', () => {
+    // Sprite 3 reads its bytes in cycles 1 and 2, so in the line of its Y its register holds the bytes of the line
+    // before, whose DMA was off: $FF and $FF from the data bus around the idle access's byte, $0F.
+    const rig = place(spriteRig(), 3, AFTER_LAST_DATA_X, [0]);
+    rig.memory.bytes.set(IDLE_ADDRESS, IDLE_BYTE);
+    ran(rig, R.LINE - 1, AFTER_BORDER_COMPARE).borderMain = 0;
+    const c = C[3];
+    expect(pixels(ran(rig, R.LINE - 1), AFTER_LAST_DATA_X, 16, R.LINE - 1)).toEqual([
+      ...new Array(8).fill(c),
+      B,
+      B,
+      B,
+      B,
+      c,
+      c,
+      c,
+      c,
+    ]);
+  });
+});
