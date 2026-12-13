@@ -49,6 +49,10 @@ const SHORT_PRG_BYTES = 2;
  * than it runs between the count and a pause that the page would send as it hides.
  */
 const FRAMES_WHILE_HIDDEN = 25;
+/** How long a machine started in a hidden page is given to run and then take the pause that follows the run. */
+const HIDDEN_START_MS = 1_000;
+/** How long the frames of a paused machine are watched: a running machine passes `FRAMES_WHILE_HIDDEN` in half of it. */
+const HIDDEN_WATCH_MS = 1_000;
 const HIDE =
   "Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); " +
   "document.dispatchEvent(new Event('visibilitychange'));";
@@ -56,6 +60,11 @@ const SHOW =
   "Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); " +
   "document.dispatchEvent(new Event('visibilitychange'));";
 const NO_WEBASSEMBLY = 'delete globalThis.WebAssembly;';
+/** Leaves every canvas without a WebGL2 context, as a browser without WebGL2 does. */
+const NO_WEBGL2 =
+  'const getContext = HTMLCanvasElement.prototype.getContext; ' +
+  'HTMLCanvasElement.prototype.getContext = function (type, ...rest) { ' +
+  "return type === 'webgl2' ? null : getContext.call(this, type, ...rest); };";
 const SCREEN_SIZE = "[document.getElementById('screen').width, document.getElementById('screen').height]";
 
 interface OpenRoms {
@@ -281,5 +290,31 @@ describe('the page in Chromium', () => {
     await page.evaluate(HIDE);
     const hidden = await frames(page);
     await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeGreaterThan(hidden + FRAMES_WHILE_HIDDEN);
+  });
+
+  it('keeps a machine started in a hidden page paused', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, HIDE);
+    await chooseRoms(page, zeroRoms());
+    await waitForText(page, 'status-run-state', 'paused');
+    await page.waitForTimeout(HIDDEN_START_MS);
+    const paused = await frames(page);
+    await page.waitForTimeout(HIDDEN_WATCH_MS);
+    expect(await frames(page)).toBe(paused);
+  });
+
+  it('runs a machine started in a hidden page once the page is shown', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, HIDE);
+    await chooseRoms(page, zeroRoms());
+    await waitForText(page, 'status-run-state', 'paused');
+    await page.waitForTimeout(HIDDEN_START_MS);
+    const paused = await frames(page);
+    await page.evaluate(SHOW);
+    await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeGreaterThan(paused + FRAMES_WHILE_HIDDEN);
+  });
+
+  it('shows the error where the canvas has no WebGL2 context', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, NO_WEBGL2);
+    await page.waitForSelector('#error');
+    expect(await page.locator('#error').textContent()).toBe('the canvas has no WebGL2 context');
   });
 });

@@ -43,6 +43,15 @@ function takeFile(event: ChangeEvent<HTMLInputElement>): File | undefined {
   return file;
 }
 
+/** A presenter on `target`, or the reason it cannot draw there, such as a canvas without a WebGL2 context. */
+function createPresenter(target: HTMLCanvasElement): Presenter | string {
+  try {
+    return new Presenter(target);
+  } catch (failure: unknown) {
+    return errorText(failure);
+  }
+}
+
 export function App(): ReactElement {
   const [capabilities] = useState(() => detectCapabilities(globalThis));
   if (!capabilities.webAssembly) {
@@ -67,6 +76,9 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [roms, setRoms] = useState<ChosenRoms>({});
   const [running, setRunning] = useState(false);
+  // The machine has run since its ROM images were set: the pause while the page is hidden starts only then, since a
+  // `run` that the Worker takes after a pause would undo it.
+  const [started, setStarted] = useState(false);
   const [program, setProgram] = useState<string | null>(null);
   const [keepRunning, setKeepRunning] = useState(false);
 
@@ -75,13 +87,17 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
     if (target === null) {
       return;
     }
+    const presenter = createPresenter(target);
+    if (typeof presenter === 'string') {
+      setError(presenter);
+      return;
+    }
     const worker = new Worker(new URL('../worker.ts', import.meta.url), { type: 'module' });
     const machine = new MachineClient(mode, (message, transfer) => worker.postMessage(message, transfer), {
       onError: (failure) => setError(failure.message),
     });
     worker.onmessage = (event) => machine.receive(event.data);
     worker.onerror = (event) => setError(event.message);
-    const presenter = new Presenter(target);
     const stop = present(presenter, machine.frames);
     const timer = setInterval(() => setStatus(readStatus(machine.status())), STATUS_INTERVAL_MS);
     machine.init().then(
@@ -97,7 +113,7 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
   }, [mode]);
 
   useEffect(() => {
-    if (client === null || !running) {
+    if (client === null || !started) {
       return;
     }
     const fail = (failure: unknown) => setError(errorText(failure));
@@ -111,7 +127,7 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
       pause.dispose();
       hiddenPause.current = null;
     };
-  }, [client, running]);
+  }, [client, started]);
 
   const start = (machine: MachineClient, chosen: ChosenRoms) => {
     const { kernal, basic, chargen } = chosen;
@@ -125,8 +141,10 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
       await machine.setRoms({ kernal: k, basic: b, chargen: c });
       await machine.power(true);
       await machine.run();
+      setStarted(true);
     })().catch((failure: unknown) => {
       setRunning(false);
+      setStarted(false);
       setRoms({});
       setError(errorText(failure));
     });
