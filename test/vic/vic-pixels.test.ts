@@ -490,6 +490,22 @@ describe('Vic pixels', () => {
     expect(digits(vic.frame, line, NEXT_COLUMN, 8)).toBe(want);
   });
 
+  it("shows a held pair's high bit in the fifth pixel of the cycle after a write that clears MCM", () => {
+    const { vic } = drawn(BITMAP, 0x18, MULTICOLOR | 1);
+    const line = 156;
+    runTo(vic, line, WRITE_CYCLE);
+    vic.write(0x16, 0x09);
+    runTo(vic, line, WRITE_CYCLE + 1);
+    const { vc, rc } = cellAfterWrite(line);
+    // With XSCROLL 1 the fourth pixel takes bits 5 and 4 as a pair of multicolour bitmap mode and the fifth holds them,
+    // in standard bitmap mode's colours: the pair's high bit picks the video matrix byte's high nibble or its low one.
+    // In line 156 the bitmap byte's bits 5 and 4 differ.
+    const data = byteAt(0x2000 | (vc << 3) | rc);
+    const char = byteAt(0x0400 | vc);
+    const want = (data & 0x20) !== 0 ? char >> 4 : char & 0x0f;
+    expect(digits(vic.frame, line, NEXT_COLUMN + 4, 1)).toBe(want.toString(16));
+  });
+
   it('clears the multicolour flip-flop before the eighth pixel of the cycle after a write that sets MCM', () => {
     const { vic } = drawn(TEXT, 0x14, 0x09);
     const line = 100;
