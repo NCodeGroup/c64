@@ -1,9 +1,9 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The VIC-II's raster and bus timing core and its display unit's bus accesses on the 6569, as docs/designs/vic-ii.md
-// describes. Its logic is ported from VCCore/Components/VICII/VICII.cpp, VICIICycles.cpp and VICIIMemory.cpp of
-// VirtualC64 v6.2, commit 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a.
+// The VIC-II's raster and bus timing core, its display unit's bus accesses and pixels, and its light pen on the 6569,
+// as docs/designs/vic-ii.md describes. Its logic is ported from VCCore/Components/VICII/VICII.cpp, VICIICycles.cpp,
+// VICIIMemory.cpp and VICIIDraw.cpp of VirtualC64 v6.2, commit 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a.
 //
 // VirtualC64: Copyright (C) Dirk W. Hoffmann. www.dirkwhoffmann.de
 // Those files are dual-licensed, GPL-3.0-or-later OR MPL-2.0, and are used under GPL-3.0-or-later (ADR-1009).
@@ -25,6 +25,11 @@ import {
   VIC_LAST_PHI1,
   VIC_LINE,
   VIC_LINE_CYCLE,
+  VIC_LP_EDGE,
+  VIC_LP_LINES,
+  VIC_LP_TRIGGERED,
+  VIC_LP_X,
+  VIC_LP_Y,
   VIC_MATRIX,
   VIC_MATRIX_SIZE,
   VIC_RASTER,
@@ -90,6 +95,17 @@ export const MEMPTR_CB = 0x0e; // the character base CB13 to CB11
 export const MEMPTR_CB13 = 0x08; // the bitmap base CB13
 export const IRQ_SOURCES = 0x0f; // the four interrupt bits of $D019 and $D01A
 export const IRR_RASTER = 0x01; // the raster interrupt's bit
+export const IRR_LIGHT_PEN = 0x08; // ILP, the light pen interrupt's bit (Bauer 3.12)
+
+// The light pen's input LP (Bauer 3.11): the sources that pull it low, as the bits of `lpLines`. LP is low while any of
+// them pulls it low, and a trigger is its falling edge.
+export const LP_CIA1 = 0x01; // PB4 of CIA 1's port B, the keyboard matrix's and control port 1's line
+export const LP_PEN = 0x02; // a light pen on control port 1
+const LP_SOURCES = LP_CIA1 | LP_PEN;
+// LPX and LPY of the trigger at the start of a frame while LP is low, on the 6569 (checkForLightpenIrqAtStartOfFrame of
+// VICII.cpp).
+export const LPX_FRAME_START = 209;
+export const LPY_FRAME_START = 0;
 
 // The bad line condition's range of raster lines; DEN is sampled in its first line (Bauer 3.5).
 export const BAD_LINE_FIRST = 0x30;
@@ -189,6 +205,11 @@ export class Vic {
   srColorBits = 0; // the colour bits of the pixel drawn last
   g1 = 0; // the newest g-access's result
   g2 = 0; // the result one cycle older, which the sequencer loads
+  lpX = 0; // LPX, $D013: the light pen's latched X coordinate divided by 2
+  lpY = 0; // LPY, $D014: the low 8 bits of its latched raster line
+  lpLines = 0; // the sources that pull LP low, LP_CIA1 and LP_PEN
+  lpEdge = 0; // 1 from a falling edge of LP to the end of the next step, which latches it
+  lpTriggered = 0; // 1 from the frame's trigger to the end of the frame: one trigger a frame (Bauer 3.11)
   /**
    * The frame: one palette index per pixel, `frameWidth` by `frameHeight`, rows by the line of the frame and columns
    * in cycle order (docs/designs/vic-ii.md, section 15). It is no part of the state block.
@@ -208,6 +229,8 @@ export class Vic {
   private readonly cyclesPerLine: number;
   private readonly linesPerFrame: number;
   private readonly regs: Uint8Array;
+  /** LPX of a trigger in each cycle, indexed by the cycle: its X coordinate divided by 2 (Bauer 3.11). */
+  private readonly lpxOfCycle: Uint8Array;
   /** The registers one step behind `regs`: what the pixels of a step's first part are drawn from. */
   private readonly regsDelayed: Uint8Array;
   // Views on the whole block, indexed by a field's offset divided by the view's element size.
@@ -223,6 +246,8 @@ export class Vic {
     this.table = compileVicTable(geometry.cycles);
     this.cyclesPerLine = geometry.cyclesPerLine;
     this.linesPerFrame = geometry.lines;
+    this.lpxOfCycle = new Uint8Array(geometry.cyclesPerLine + 1);
+    for (const row of geometry.cycles) this.lpxOfCycle[row.cycle] = row.x >> 1;
     this.regs = new Uint8Array(block, VIC_REGS, 64);
     this.regsDelayed = new Uint8Array(block, VIC_REGS_DELAYED, 64);
     this.frameWidth = geometry.cyclesPerLine * PIXELS_PER_CYCLE;
@@ -267,6 +292,11 @@ export class Vic {
     this.srColorBits = 0;
     this.g1 = 0;
     this.g2 = 0;
+    this.lpX = 0;
+    this.lpY = 0;
+    this.lpLines = 0;
+    this.lpEdge = 0;
+    this.lpTriggered = 0;
     this.frame.fill(0);
     this.lines.irqLine &= ~IRQ_VIC;
     this.lines.baLow &= ~BA_VIC;
@@ -285,6 +315,27 @@ export class Vic {
     return this.cyclesPerLine - (this.lineCycle % this.cyclesPerLine);
   }
 
+  /**
+   * The cycles from the step about to run to the step of `lineCycle` in `line`, 0 when that step is the next and at
+   * most a frame's cycles less 1. Read before `cycle()`, as a scheduler event does.
+   */
+  cyclesUntil(line: number, lineCycle: number): number {
+    const frameCycles = this.linesPerFrame * this.cyclesPerLine;
+    const next = (this.line * this.cyclesPerLine + this.lineCycle) % frameCycles;
+    const target = line * this.cyclesPerLine + lineCycle - 1;
+    return (target - next + frameCycles) % frameCycles;
+  }
+
+  /**
+   * Pulls LP low for `source`, one of LP_CIA1 and LP_PEN, or releases it. A falling edge of LP is latched at the end
+   * of the next step (setLP of VICII.cpp).
+   */
+  setLp(source: number, low: boolean): void {
+    const lines = low ? this.lpLines | source : this.lpLines & ~source;
+    if (this.lpLines === 0 && lines !== 0) this.lpEdge = 1;
+    this.lpLines = lines;
+  }
+
   /** One cycle of the 6569: the counters, the accesses of both phases, the display unit and the IRQ line. */
   cycle(): void {
     let k = this.lineCycle + 1;
@@ -299,6 +350,7 @@ export class Vic {
       if (this.line === 0) {
         this.refresh = 0xff;
         this.vcBase = 0; // Bauer 3.7 rule 1, where beginFrame() of VICII.cpp does it
+        this.lpTriggered = 0; // the light pen triggers again (Bauer 3.11; beginFrame() of VICII.cpp)
       } else this.raster = this.raster + 1;
       if (this.line === BAD_LINE_FIRST) this.denSeen = (regs[REG_CTRL1]! & CTRL1_DEN) !== 0 ? 1 : 0;
       this.checkRaster(this.raster);
@@ -306,6 +358,8 @@ export class Vic {
       // Line 0 resets the counter one cycle late: Bauer 3.4, and cycle2 of VICIICycles.cpp.
       this.raster = 0;
       this.checkRaster(0);
+      // LP held low into a new frame triggers in its second cycle: cycle2 of VICIICycles.cpp.
+      if (this.lpLines !== 0) this.triggerLightPen(LPX_FRAME_START, LPY_FRAME_START);
     }
     const raster = this.raster;
     this.badLine =
@@ -386,6 +440,14 @@ export class Vic {
     }
     // The display state starts at the end of the step that sees a bad line: VICSetDisplayState of VICII.cpp.
     if (this.badLine !== 0) this.displayState = 1;
+    if (this.lpEdge !== 0) {
+      // checkForLightpenIrq of VICII.cpp: an edge is latched once a frame, and not in the last line after its first
+      // cycle, where the frame's start latches it.
+      this.lpEdge = 0;
+      if (this.lpTriggered === 0 && (this.raster !== this.linesPerFrame - 1 || k === 1)) {
+        this.triggerLightPen(this.lpxOfCycle[k]!, this.raster & 0xff);
+      }
+    }
     if ((this.irr & this.imr) !== 0) lines.irqLine |= IRQ_VIC;
     else lines.irqLine &= ~IRQ_VIC;
     if (this.regsPending !== 0) {
@@ -533,6 +595,14 @@ export class Vic {
     }
   }
 
+  /** Latches LPX and LPY, sets ILP and ends the frame's triggers (Bauer 3.11 and 3.12). */
+  private triggerLightPen(x: number, y: number): void {
+    this.lpX = x;
+    this.lpY = y;
+    this.irr |= IRR_LIGHT_PEN;
+    this.lpTriggered = 1;
+  }
+
   /** True when the VIC-II owns the second phase: from the fourth consecutive cycle of BA low. */
   get holdsBus(): boolean {
     return this.baCount === 4;
@@ -565,7 +635,9 @@ export class Vic {
       case REG_RASTER:
         return this.raster & 0xff;
       case REG_LPX:
+        return this.lpX;
       case REG_LPY:
+        return this.lpY;
       case REG_SPRITE_COLLISION:
       case REG_DATA_COLLISION:
         return 0;
@@ -643,6 +715,11 @@ export class Vic {
     this.u8[VIC_SR_COLOR] = this.srColor;
     this.u8[VIC_SR_MC_FLOP] = this.srMcFlop;
     this.u8[VIC_SR_COLOR_BITS] = this.srColorBits;
+    this.u8[VIC_LP_X] = this.lpX;
+    this.u8[VIC_LP_Y] = this.lpY;
+    this.u8[VIC_LP_LINES] = this.lpLines;
+    this.u8[VIC_LP_EDGE] = this.lpEdge;
+    this.u8[VIC_LP_TRIGGERED] = this.lpTriggered;
     this.u8[VIC_G1] = this.g1 & 0xff;
     this.u8[VIC_G1 + 1] = (this.g1 >> 8) & 0xff;
     this.u8[VIC_G1 + 2] = this.g1 >> 16;
@@ -689,6 +766,11 @@ export class Vic {
     this.srColor = this.u8[VIC_SR_COLOR]! & COLOR_BITS;
     this.srMcFlop = this.u8[VIC_SR_MC_FLOP]! & 1;
     this.srColorBits = this.u8[VIC_SR_COLOR_BITS]! & PAIR_BITS;
+    this.lpX = this.u8[VIC_LP_X]!;
+    this.lpY = this.u8[VIC_LP_Y]!;
+    this.lpLines = this.u8[VIC_LP_LINES]! & LP_SOURCES;
+    this.lpEdge = this.u8[VIC_LP_EDGE]! & 1;
+    this.lpTriggered = this.u8[VIC_LP_TRIGGERED]! & 1;
     this.g1 = (this.u8[VIC_G1]! | (this.u8[VIC_G1 + 1]! << 8) | (this.u8[VIC_G1 + 2]! << 16)) & G_MASK;
     this.g2 = (this.u8[VIC_G2]! | (this.u8[VIC_G2 + 1]! << 8) | (this.u8[VIC_G2 + 2]! << 16)) & G_MASK;
   }
