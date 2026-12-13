@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Whole frames of the machine against golden frames (docs/designs/vic-ii.md, section 15): the Open ROMs' start
-// screen in standard text mode, and a bitmap screen on a machine whose KERNAL is one jump to itself. Each screen is
-// also compared with its memory drawn by the mode's rule, which holds whoever wrote the golden frame.
+// screen in standard text mode, and a bitmap screen, a multicolour text screen and a multicolour bitmap screen on a
+// machine whose KERNAL is one jump to itself. Each screen is also compared with its memory drawn by the mode's rule,
+// which holds whoever wrote the golden frame.
 
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -24,6 +25,12 @@ const COLUMNS = 40;
 const ROWS = 25;
 const SCREEN = 0x0400;
 const BITMAP = 0x2000;
+const CHARS = 0x2000; // the character generator of the screens on the idle machine, in RAM
+// The colours of the screens on the idle machine: the border, then background colours 0 to 3, $D021 to $D024.
+const BORDER = 14;
+const BACKGROUNDS = [6, 2, 5, 7];
+// Bytes whose four pairs of bits are 00, 01, 10 and 11 in each order, and some single bits.
+const PATTERNS = [0x1b, 0xe4, 0x6c, 0x93, 0x55, 0xaa];
 
 /**
  * A frame as the golden frames hold it: a header line, then one line per raster line, each a list of runs
@@ -106,6 +113,47 @@ function bitmapScreen(): C64Machine {
   return m;
 }
 
+/** The four pairs of bits of a byte, the leftmost first, as a multicolour mode takes them. */
+function pairOf(data: number, bit: number): number {
+  return (data >> (6 - (bit & 6))) & 3;
+}
+
+/**
+ * A machine with the idle ROMs that has drawn two frames of `d011` and `d016`, the video matrix at `$0400` and the
+ * character generator or bitmap at `$2000`, after `fill` wrote screen memory, colour RAM and `$2000`.
+ */
+function idleScreen(d011: number, d016: number, fill: (m: C64Machine, cell: number) => void): C64Machine {
+  const m = machineOn(idleRoms());
+  for (let cell = 0; cell < COLUMNS * ROWS; cell++) fill(m, cell);
+  m.vic.write(0x11, d011);
+  m.vic.write(0x16, d016);
+  m.vic.write(0x18, 0x18); // the video matrix at $0400, the character generator or the bitmap at $2000
+  m.vic.write(0x20, BORDER);
+  for (let n = 0; n < BACKGROUNDS.length; n++) m.vic.write(0x21 + n, BACKGROUNDS[n]!);
+  runFrames(m, 2);
+  return m;
+}
+
+/** Multicolour text: 256 characters of patterns, each cell's screen code its number and its colour from 0 to 15. */
+function mcTextScreen(): C64Machine {
+  return idleScreen(0x1b, 0x18, (m, cell) => {
+    m.bus.ram[SCREEN + cell] = cell & 0xff;
+    m.bus.colorRam[cell] = cell % 16;
+    if (cell < 256) for (let y = 0; y < 8; y++) m.bus.ram[CHARS + cell * 8 + y] = PATTERNS[(cell + y) % 6]!;
+  });
+}
+
+/** Multicolour bitmap: a bitmap of patterns, its colours from the video matrix and colour RAM. */
+function mcBitmapScreen(): C64Machine {
+  return idleScreen(0x3b, 0x18, (m, cell) => {
+    const row = Math.floor(cell / COLUMNS);
+    const column = cell % COLUMNS;
+    m.bus.ram[SCREEN + cell] = (((column % 15) + 1) << 4) | (row % 16);
+    m.bus.colorRam[cell] = (column + row) % 16;
+    for (let y = 0; y < 8; y++) m.bus.ram[BITMAP + cell * 8 + y] = PATTERNS[(column + row + y) % 6]!;
+  });
+}
+
 describe('the frame of a text screen', () => {
   const skip = !OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA;
 
@@ -143,5 +191,41 @@ describe('the frame of a bitmap screen', () => {
   it('draws the golden frame of the bitmap screen', async () => {
     const m = bitmapScreen();
     await expect(frameText(m)).toMatchFileSnapshot(`${GOLDEN}bitmap.frame.txt`);
+  });
+});
+
+describe('the frame of a multicolour text screen', () => {
+  it('draws multicolour text as its characters, its colours and the MC flag give it', () => {
+    const m = mcTextScreen();
+    const want = drawnBy((cell, y, bit) => {
+      const data = m.bus.ram[CHARS + (m.bus.ram[SCREEN + cell]! << 3) + y]!;
+      const color = m.bus.colorRam[cell]! & 0x0f;
+      if ((color & 0x08) === 0) return (data & (0x80 >> bit)) !== 0 ? color : BACKGROUNDS[0]!;
+      const pair = pairOf(data, bit);
+      return pair === 3 ? color & 0x07 : BACKGROUNDS[pair]!;
+    });
+    expect(windowLines(m)).toEqual(want);
+  });
+
+  it('draws the golden frame of the multicolour text screen', async () => {
+    const m = mcTextScreen();
+    await expect(frameText(m)).toMatchFileSnapshot(`${GOLDEN}mc-text.frame.txt`);
+  });
+});
+
+describe('the frame of a multicolour bitmap screen', () => {
+  it('draws a multicolour bitmap as its bytes, the video matrix and colour RAM give it', () => {
+    const m = mcBitmapScreen();
+    const want = drawnBy((cell, y, bit) => {
+      const char = m.bus.ram[SCREEN + cell]!;
+      const pair = pairOf(m.bus.ram[BITMAP + cell * 8 + y]!, bit);
+      return [BACKGROUNDS[0]!, char >> 4, char & 0x0f, m.bus.colorRam[cell]! & 0x0f][pair]!;
+    });
+    expect(windowLines(m)).toEqual(want);
+  });
+
+  it('draws the golden frame of the multicolour bitmap screen', async () => {
+    const m = mcBitmapScreen();
+    await expect(frameText(m)).toMatchFileSnapshot(`${GOLDEN}mc-bitmap.frame.txt`);
   });
 });
