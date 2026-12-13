@@ -6,7 +6,19 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CORE_VERSION } from '../../packages/core/src/index.ts';
-import { CTL_INPUT_WORDS, S_FRAME, S_PACER, S_PATH, S_RUN_STATE } from '../../packages/core/src/protocol/layout.ts';
+import {
+  CTL_INPUT_WORDS,
+  CTL_STATUS_FIRST,
+  MODEL_6569,
+  PACER_TIMER,
+  PATH_SHARED,
+  PATH_TRANSFER,
+  RUN_OFF,
+  S_FRAME,
+  S_PACER,
+  S_PATH,
+  S_RUN_STATE,
+} from '../../packages/core/src/protocol/layout.ts';
 import type { ErrorMessage, OkMessage } from '../../packages/core/src/protocol/messages.ts';
 import { PROTOCOL_VERSION } from '../../packages/core/src/protocol/messages.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
@@ -16,13 +28,8 @@ import { OPEN_ROMS_FETCHED } from '../roms.ts';
 import { Host, MODES } from './harness.ts';
 
 const THREAD_TIMEOUT = 30_000;
-const PATH_SHARED = 1;
-const PATH_TRANSFER = 2;
-const PACER_TIMER = 2;
-const RUN_OFF = 0;
 const WIDTH = 504;
 const HEIGHT = 312;
-const MODEL_6569 = 0;
 const STILL_MS = 200;
 const STATUS_WAIT_MS = 5000;
 const BOOT_FRAMES = 20;
@@ -79,19 +86,19 @@ describe.each(MODES)('%s path on a worker thread', { timeout: THREAD_TIMEOUT }, 
   it('reports the path in S_PATH', async () => {
     await host.init();
     await host.settle();
-    expect((await status())[S_PATH - 32]).toBe(mode === 'shared' ? PATH_SHARED : PATH_TRANSFER);
+    expect((await status())[S_PATH - CTL_STATUS_FIRST]).toBe(mode === 'shared' ? PATH_SHARED : PATH_TRANSFER);
   });
 
   it('reports the timer pacer in S_PACER', async () => {
     await host.init();
     await host.settle();
-    expect((await status())[S_PACER - 32]).toBe(PACER_TIMER);
+    expect((await status())[S_PACER - CTL_STATUS_FIRST]).toBe(PACER_TIMER);
   });
 
   it('starts off in S_RUN_STATE', async () => {
     await host.init();
     await host.settle();
-    expect((await status())[S_RUN_STATE - 32]).toBe(RUN_OFF);
+    expect((await status())[S_RUN_STATE - CTL_STATUS_FIRST]).toBe(RUN_OFF);
   });
 
   it('publishes a frame of 504 x 312 once powered and running', async () => {
@@ -126,19 +133,16 @@ describe.each(MODES)('%s path on a worker thread', { timeout: THREAD_TIMEOUT }, 
     await host.waitFrame();
     host.post({ type: 'pause' });
     await host.settle();
-    const first = (await status())[S_FRAME - 32];
+    const first = (await status())[S_FRAME - CTL_STATUS_FIRST];
     await new Promise((resolve) => setTimeout(resolve, STILL_MS));
-    const second = (await status())[S_FRAME - 32];
+    const second = (await status())[S_FRAME - CTL_STATUS_FIRST];
     expect(second).toBe(first);
   });
 
   it('ends the thread on shutdown', async () => {
     await host.init();
     host.post({ type: 'shutdown' });
-    const deadline = Date.now() + 5000;
-    while (!host.closed && Date.now() < deadline) {
-      await host.settle();
-    }
+    await host.waitClosed();
     expect(host.closed).toBe(true);
   });
 

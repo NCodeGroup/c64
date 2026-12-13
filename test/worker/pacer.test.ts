@@ -29,6 +29,12 @@ describe('TimerPacer', () => {
     expect(pacer.due(5)).toBe(1);
   });
 
+  it('makes up exactly the cap after a stall of the cap', () => {
+    const pacer = new TimerPacer(HZ);
+    pacer.start(0);
+    expect(pacer.due(PACER_MAX_CATCH_UP_MS)).toBe(PACER_MAX_CATCH_UP_MS);
+  });
+
   it('caps the catch-up after a stall', () => {
     const pacer = new TimerPacer(HZ);
     pacer.start(0);

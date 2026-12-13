@@ -18,6 +18,7 @@ import {
   PACER_TIMER,
   PATH_SHARED,
   PATH_TRANSFER,
+  RUN_ERROR,
   RUN_JAMMED,
   RUN_OFF,
   RUN_PAUSED,
@@ -50,7 +51,7 @@ import {
   startKeys,
   VARTAB,
 } from './program.ts';
-import { PACER_TICK_MS, systemTimers, type Timers, TimerPacer } from './pacer.ts';
+import { MS_PER_SECOND, PACER_TICK_MS, systemTimers, type Timers, TimerPacer } from './pacer.ts';
 import { FrameStats, StatusBlock } from './status.ts';
 
 /** The side of a message channel the shell talks to: a browser worker scope or a worker thread's parent port. */
@@ -64,6 +65,20 @@ export interface ShellOptions {
   timers?: Timers;
   createMachine?: () => ShellMachine;
 }
+
+/** The command types the shell serves. */
+const SERVED_TYPES = [
+  'init',
+  'shutdown',
+  'roms',
+  'power',
+  'reset',
+  'run',
+  'pause',
+  'frameReturn',
+  'input',
+  'loadProgram',
+] as const;
 
 /** The command types whose stories are not built: they answer `unsupported` once the Worker is initialised. */
 const UNSUPPORTED_TYPES: ReadonlySet<string> = new Set([
@@ -80,6 +95,8 @@ const UNSUPPORTED_TYPES: ReadonlySet<string> = new Set([
   'mediaRead',
 ]);
 
+const KNOWN_TYPES: readonly string[] = [...SERVED_TYPES, ...UNSUPPORTED_TYPES];
+
 class ShellError extends Error {
   readonly code: ErrorCode;
 
@@ -91,7 +108,6 @@ class ShellError extends Error {
 
 type Fields = Record<string, unknown>;
 
-const MS_PER_SECOND = 1000;
 const US_PER_SECOND = 1e6;
 const INT32_MAX = 2 ** 31 - 1;
 const INT32_MIN = -(2 ** 31);
@@ -159,7 +175,7 @@ export class WorkerShell {
       }
       this.dispatch(message, requestId);
     } catch (error) {
-      const code: ErrorCode = error instanceof ShellError ? error.code : 'message';
+      const code: ErrorCode = error instanceof ShellError ? error.code : 'internal';
       const text = error instanceof Error ? error.message : String(error);
       this.post(
         requestId === undefined
@@ -217,7 +233,7 @@ export class WorkerShell {
         if (UNSUPPORTED_TYPES.has(type)) {
           throw new ShellError('unsupported', `${type} is not served yet`);
         }
-        throw new ShellError('message', `unknown message type ${type}`);
+        throw new ShellError('message', `unknown message type ${type}; the types are ${KNOWN_TYPES.join(', ')}`);
     }
     this.ok(requestId);
   }
@@ -257,6 +273,7 @@ export class WorkerShell {
       this.stats.clear();
       this.frameMs = 0;
       this.pendingKeys = undefined;
+      this.lastInput.fill(0);
       this.lastFrameCycle = this.machine?.cycle ?? 0;
       this.setRunState(RUN_PAUSED);
     } else {
@@ -337,9 +354,16 @@ export class WorkerShell {
     if (this.pacer === undefined) {
       return;
     }
-    this.applyInput();
-    this.runCycles(this.pacer.due(this.timers.now()));
-    this.refreshStatus();
+    try {
+      this.applyInput();
+      this.runCycles(this.pacer.due(this.timers.now()));
+      this.refreshStatus();
+    } catch (error) {
+      this.stopTick();
+      this.setRunState(RUN_ERROR, { reason: 'error' });
+      this.post({ type: 'error', code: 'internal', message: error instanceof Error ? error.message : String(error) });
+      return;
+    }
     if (this.runState === RUN_RUNNING) {
       this.armTick();
     }

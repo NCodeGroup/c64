@@ -2,7 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { S_RUN_STATE } from '../../packages/core/src/protocol/layout.ts';
+import {
+  CTL_STATUS_FIRST,
+  RUN_ERROR,
+  RUN_JAMMED,
+  RUN_PAUSED,
+  RUN_RUNNING,
+  S_RUN_STATE,
+} from '../../packages/core/src/protocol/layout.ts';
 import type {
   DebugExitMessage,
   ErrorMessage,
@@ -15,9 +22,6 @@ import { Host, MODES } from './harness.ts';
 
 const CAP_CYCLES = 98_524;
 const JAM_PC = 0x1234;
-const RUN_PAUSED = 1;
-const RUN_RUNNING = 2;
-const RUN_JAMMED = 3;
 
 describe.each(MODES)('%s path', (mode) => {
   let host: Host;
@@ -204,6 +208,34 @@ describe.each(MODES)('%s path', (mode) => {
     expect((await host.waitFor<DebugExitMessage>('debugExit')).code).toBe(0);
   });
 
+  const failTick = async () => {
+    await powerOn();
+    machine.throwNext = new Error('the machine broke');
+    host.post({ type: 'run' });
+    await stateOf(RUN_RUNNING);
+    timers.advance(4);
+  };
+
+  it('answers a failing tick with the error run state', async () => {
+    await failTick();
+    const state = await stateOf(RUN_ERROR);
+    expect([state.runState, state.reason]).toEqual([RUN_ERROR, 'error']);
+  });
+
+  it('answers a failing tick with an internal error carrying its text', async () => {
+    await failTick();
+    const error = await errorOf('internal');
+    expect(error.message).toBe('the machine broke');
+  });
+
+  it('arms no tick after a failing tick', async () => {
+    await failTick();
+    await stateOf(RUN_ERROR);
+    const cycle = machine.cycle;
+    timers.advance(100);
+    expect(machine.cycle).toBe(cycle);
+  });
+
   it('answers run with ok and its requestId', async () => {
     await powerOn();
     host.post({ type: 'run', requestId: 5 });
@@ -216,6 +248,6 @@ describe.each(MODES)('%s path', (mode) => {
     await stateOf(RUN_RUNNING);
     timers.advance(100);
     await host.settle();
-    expect(host.status()[S_RUN_STATE - 32]).toBe(RUN_RUNNING);
+    expect(host.status()[S_RUN_STATE - CTL_STATUS_FIRST]).toBe(RUN_RUNNING);
   });
 });

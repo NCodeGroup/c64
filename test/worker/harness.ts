@@ -19,6 +19,7 @@ import {
   VIDEO_PIXELS_OFFSET,
 } from '../../packages/core/src/protocol/layout.ts';
 import type {
+  ErrorMessage,
   FromWorkerMessage,
   ReadyMessage,
   SharedBuffers,
@@ -52,7 +53,7 @@ export interface HostOptions {
 }
 
 const POLL_MS = 2;
-const SETTLE_MS = 20;
+const PROBE_FIRST_ID = 0x40000000;
 const THREAD_EXIT_MS = 2000;
 
 function sleep(ms: number): Promise<void> {
@@ -70,6 +71,7 @@ export class Host {
   private readonly worker: Worker | undefined;
   private readonly otherPort: MessagePort | undefined;
   private readonly consumed = new Set<number>();
+  private probeId = PROBE_FIRST_ID;
   private readonly consumedFrames = new Set<number>();
   private front = VIDEO_INITIAL_FRONT;
 
@@ -164,13 +166,31 @@ export class Host {
     return this.waitFor<ReadyMessage>('ready');
   }
 
-  settle(): Promise<void> {
-    return sleep(SETTLE_MS);
+  /** Waits until the Worker has handled every message posted before this call: it answers a probe in order. */
+  async settle(): Promise<void> {
+    const requestId = this.probeId++;
+    this.post({ type: 'settle-probe', requestId });
+    await this.waitFor<ErrorMessage>('error', (message) => message.requestId === requestId);
+  }
+
+  /** Waits until the port has closed, failing at the deadline. */
+  async waitClosed(timeoutMs = 5000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (!this.closed) {
+      if (Date.now() >= deadline) {
+        throw new Error(`the port did not close within ${timeoutMs} ms`);
+      }
+      await sleep(POLL_MS);
+    }
   }
 
   status(): Int32Array {
     if (this.buffers !== undefined) {
-      return new Int32Array(this.buffers.ctl, CTL_STATUS_FIRST * 4, CTL_STATUS_WORDS).slice();
+      return new Int32Array(
+        this.buffers.ctl,
+        CTL_STATUS_FIRST * Int32Array.BYTES_PER_ELEMENT,
+        CTL_STATUS_WORDS,
+      ).slice();
     }
     for (let i = this.messages.length - 1; i >= 0; i--) {
       const message = this.messages[i] as FromWorkerMessage;
@@ -184,7 +204,7 @@ export class Host {
   /** The newest frame published since the last call, or undefined; the transfer path takes the next one and returns it. */
   takeFrame(): FrameCopy | undefined {
     if (this.buffers !== undefined) {
-      const header = new Int32Array(this.buffers.video, 0, VIDEO_PIXELS_OFFSET / 4);
+      const header = new Int32Array(this.buffers.video, 0, VIDEO_PIXELS_OFFSET / Int32Array.BYTES_PER_ELEMENT);
       const slot = takeSlot(header, this.front);
       if (slot === this.front) {
         return undefined;

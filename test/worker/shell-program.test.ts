@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { RUN_PAUSED, RUN_RUNNING } from '../../packages/core/src/protocol/layout.ts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ErrorMessage, LogMessage, OkMessage, StateMessage } from '../../packages/core/src/protocol/messages.ts';
 import {
@@ -16,8 +17,6 @@ import { FakeMachine } from './fake-machine.ts';
 import { FakeTimers } from './fake-timers.ts';
 import { Host, MODES } from './harness.ts';
 
-const RUN_PAUSED = 1;
-const RUN_RUNNING = 2;
 const ADVANCE_MS = 100;
 const REQUEST_ID = 7;
 const ASCII_RUN = [0x52, 0x55, 0x4e, 0x0d];

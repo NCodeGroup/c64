@@ -76,12 +76,10 @@ export class TransferFrameSink implements FrameSink {
     }
   }
 
-  /** The number of buffers ready to be filled. */
-  get free(): number {
-    return this.pool.length;
-  }
-
   publish(frame: Uint8Array, info: FrameInfo): void {
+    if (frame.length > VIDEO_SLOT_BYTES) {
+      throw new RangeError(`a frame of ${frame.length} bytes does not fit a video slot of ${VIDEO_SLOT_BYTES}`);
+    }
     const buffer = this.pool.pop();
     if (buffer === undefined) {
       this.dropped++;

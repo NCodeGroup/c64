@@ -527,21 +527,24 @@ Messages are plain objects with a `type` string; a request carries `requestId` a
 with the same id. The protocol version is 1, sent in `init` and echoed in `ready`; a Worker that gets another version
 answers `error` with code `protocol`.
 
-A command may carry a `requestId`, a number: the Worker then answers it with `ok`, except `init`, which `ready`
-answers with the same id, and every failure is an `error` with the id when there is one. The codes are `protocol`
-(another protocol version), `init` (the shared path's buffers are missing or too small), `state` (a command before
-`init`, a second `init`, or one the run state refuses), `message` (no known type, or a field missing or of the wrong
-kind), `rom` (an image of the wrong size), `program` (a `.prg` of fewer than three bytes or past the end of RAM) and
-`unsupported` (a type whose story is not built: `configure`, `audioClock`, `audioTarget`, `attach`, `detach`,
-`typeText`, `tape`, `snapshot`, `restore`, `rewind` and `mediaRead`).
+A command may carry a `requestId`, a number: the Worker then answers it with `ok`, except `init`, which `ready` answers
+with the same id, and every failure is an `error` with the id when there is one. The codes are `protocol` (another
+protocol version), `init` (the shared path's buffers are missing or too small), `state` (a command before `init`, a
+second `init`, or one the run state refuses), `message` (no known type, or a field missing or of the wrong kind), `rom`
+(an image of the wrong size), `program` (a `.prg` of fewer than three bytes or past the end of RAM), `unsupported` (a
+type whose story is not built: `configure`, `audioClock`, `audioTarget`, `attach`, `detach`, `typeText`, `tape`,
+`snapshot`, `restore`, `rewind` and `mediaRead`) and `internal` (a fault of the machine or of the Worker itself, such as
+an exception while it runs). The set of codes is closed by the protocol version.
 
 The Worker starts off. `power` with `on` powers the machine on and leaves it paused, `run` and `pause` start and stop
 the timer pacer, and a CPU jam stops it, makes the run state 3 and posts `state` with `reason` `jam` and the program
-counter; `reset` clears it. `loadProgram` writes the body of a `.prg` into RAM at its load address and, for $0801, sets
-BASIC's `VARTAB` to its end. With `run`, it types `RUN`, or `SYS` and the load address for another one, into the
-keyboard buffer once the first column of a screen row holds `READY.`, which it checks at the load and at each frame
-end after it. `name` only appears in the `log` message that reports the load. A program loaded before the KERNAL's
-cold start ends is wiped by it, so the page loads one after the first frames. `profile` of `roms` is for the page.
+counter; `reset` clears it. An exception while it runs stops it, makes the run state 4 and posts `state` with `reason`
+`error` and an `error` of code `internal` with the exception's text. `loadProgram` writes the body of a `.prg` into RAM
+at its load address and, for $0801, sets BASIC's `VARTAB` to its end. With `run`, it types `RUN`, or `SYS` and the load
+address for another one, into the keyboard buffer once the first column of a screen row holds `READY.`, which it checks
+at the load and at each frame end after it. `name` only appears in the `log` message that reports the load. A program
+loaded before the KERNAL's cold start ends is wiped by it, so the page loads one after the first frames. `profile` of
+`roms` is for the page.
 
 Main thread to Worker:
 

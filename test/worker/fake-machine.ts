@@ -36,6 +36,7 @@ export class FakeMachine implements ShellMachine {
   onRun: ((cycles: number) => void) | undefined;
   jamNext = false;
   debugExitNext: number | undefined;
+  throwNext: Error | undefined;
 
   setRoms(roms: RomSet): void {
     if (
@@ -59,6 +60,11 @@ export class FakeMachine implements ShellMachine {
   }
 
   run(maxCycles: number): number {
+    if (this.throwNext !== undefined) {
+      const error = this.throwNext;
+      this.throwNext = undefined;
+      throw error;
+    }
     const start = this.cycle;
     let boundary = this.cycle - (this.cycle % this.frameCycles) + 1;
     if (boundary <= this.cycle) boundary += this.frameCycles;

@@ -4,24 +4,24 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   CTL_STATUS_FIRST,
+  MODEL_6569,
+  RUN_PAUSED,
   S_CYCLE_LO,
   S_FRAME,
-  V_PUBLISHED,
   VIDEO_INITIAL_READY,
   VIDEO_LAYOUT_VERSION,
   VIDEO_MAGIC,
   VIDEO_SLOT_BYTES,
+  V_PUBLISHED,
 } from '../../packages/core/src/protocol/layout.ts';
 import type { ErrorMessage, FrameMessage, StateMessage } from '../../packages/core/src/protocol/messages.ts';
 import { FakeMachine } from './fake-machine.ts';
 import { FakeTimers } from './fake-timers.ts';
 import { Host, MODES } from './harness.ts';
 
-const RUN_PAUSED = 1;
 const POOL = 3;
 const WIDTH = 504;
 const HEIGHT = 312;
-const MODEL_6569 = 0;
 const SECOND_BOUNDARY_FILL = 2;
 
 describe.each(MODES)('%s path', (mode) => {

@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   CTL_STATUS_FIRST,
   CTL_STATUS_WORDS,
+  RUN_PAUSED,
+  RUN_RUNNING,
   S_AUDIO_FILL,
   S_AUDIO_RATIO_PPM,
   S_DRIVE8,
@@ -17,17 +19,18 @@ import {
   WARN_SLOW,
 } from '../../packages/core/src/protocol/layout.ts';
 import type { StateMessage, StatusMessage } from '../../packages/core/src/protocol/messages.ts';
+import { PAL_PHI2_HZ } from '../../packages/core/src/worker/machine.ts';
 import { FakeMachine } from './fake-machine.ts';
 import { FakeTimers } from './fake-timers.ts';
 import { Host, MODES } from './harness.ts';
 
 const FRAME_CYCLES = 19656;
-const RUN_PAUSED = 1;
-const RUN_RUNNING = 2;
+const US_PER_SECOND = 1_000_000;
 const FAST_FRAME_MS = 5;
 const SLOW_FRAME_MS = 30;
 const FAST_FRAME_US = 5000;
 const SLOW_FRAME_US = 30000;
+const FRAME_PERIOD_US = (FRAME_CYCLES / PAL_PHI2_HZ) * US_PER_SECOND;
 const SPEED_TOLERANCE_PPM = 200;
 const STATUS_MESSAGES_PER_SECOND = 10;
 
@@ -79,6 +82,16 @@ describe.each(MODES)('%s path status', (mode) => {
   it('leaves WARN_SLOW clear when a frame is emulated within its time', async () => {
     await runAndPause(FAST_FRAME_MS);
     expect(word(S_WARNINGS) & WARN_SLOW).toBe(0);
+  });
+
+  it('leaves WARN_SLOW clear at the frame period', async () => {
+    await runAndPause(Math.floor(FRAME_PERIOD_US) / 1000);
+    expect(word(S_WARNINGS) & WARN_SLOW).toBe(0);
+  });
+
+  it('sets WARN_SLOW just above the frame period', async () => {
+    await runAndPause(Math.ceil(FRAME_PERIOD_US) / 1000);
+    expect(word(S_WARNINGS) & WARN_SLOW).toBe(WARN_SLOW);
   });
 
   it('reads the average of slow frames in S_EMU_US_AVG', async () => {

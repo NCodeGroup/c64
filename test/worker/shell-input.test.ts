@@ -3,15 +3,20 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { writeInput } from '../../packages/core/src/protocol/input.ts';
-import { CTL_INPUT_WORDS, I_KEYS_LO, I_SEQ } from '../../packages/core/src/protocol/layout.ts';
+import {
+  CTL_INPUT_FIRST,
+  CTL_INPUT_WORDS,
+  I_KEYS_LO,
+  I_SEQ,
+  RUN_PAUSED,
+  RUN_RUNNING,
+} from '../../packages/core/src/protocol/layout.ts';
 import type { ErrorMessage, StateMessage } from '../../packages/core/src/protocol/messages.ts';
 import { FakeMachine } from './fake-machine.ts';
 import { FakeTimers } from './fake-timers.ts';
 import { Host, MODES } from './harness.ts';
 
-const RUN_PAUSED = 1;
-const RUN_RUNNING = 2;
-const KEYS_WORD = I_KEYS_LO - 16;
+const KEYS_WORD = I_KEYS_LO - CTL_INPUT_FIRST;
 const KEYS_VALUE = 0x20;
 const OTHER_KEYS_VALUE = 0x40;
 const TICK_MS = 4;
@@ -77,6 +82,19 @@ describe.each(MODES)('%s path input', (mode) => {
     await send(OTHER_KEYS_VALUE);
     timers.advance(TICK_MS);
     expect(machine.inputs.map((words) => words[KEYS_WORD])).toEqual([KEYS_VALUE, OTHER_KEYS_VALUE]);
+  });
+
+  it('applies a held block again after power on', async () => {
+    await powerAndRun();
+    await send(KEYS_VALUE);
+    timers.advance(TICK_MS);
+    host.post({ type: 'power', on: true });
+    await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_PAUSED);
+    host.post({ type: 'run' });
+    await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_RUNNING);
+    await send(KEYS_VALUE);
+    timers.advance(TICK_MS);
+    expect(machine.inputs.map((words) => words[KEYS_WORD])).toEqual([KEYS_VALUE, KEYS_VALUE]);
   });
 
   it('latches no input while paused', async () => {

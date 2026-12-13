@@ -4,9 +4,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CORE_VERSION } from '../../packages/core/src/index.ts';
 import {
+  CTL_MAGIC,
+  CTL_STATUS_FIRST,
   C_MAGIC,
   C_VERSION,
-  CTL_MAGIC,
   S_MODEL,
   S_PACER,
   S_PATH,
@@ -35,10 +36,12 @@ const UNSUPPORTED = [
 describe.each(MODES)('%s path', (mode) => {
   let host: Host;
   let timers: FakeTimers;
+  let machine: FakeMachine;
 
   beforeEach(async () => {
     timers = new FakeTimers();
-    host = await Host.start({ mode, timers, machine: new FakeMachine() });
+    machine = new FakeMachine();
+    host = await Host.start({ mode, timers, machine });
   });
 
   afterEach(async () => {
@@ -130,7 +133,7 @@ describe.each(MODES)('%s path', (mode) => {
     await host.init();
     host.post({ type: 'shutdown', requestId: 3 });
     await host.waitFor<OkMessage>('ok');
-    await host.settle();
+    await host.waitClosed();
     expect(host.closed).toBe(true);
   });
 
@@ -138,8 +141,25 @@ describe.each(MODES)('%s path', (mode) => {
     await host.init();
     host.post({ type: 'shutdown', requestId: 3 });
     await host.waitFor<OkMessage>('ok');
-    await host.settle();
     expect(timers.pending).toBe(0);
+  });
+
+  it('lists the known types in the answer to an unknown one', async () => {
+    await host.init();
+    host.post({ type: 'wibble' });
+    const error = await host.waitFor<ErrorMessage>('error');
+    expect(error.message).toContain('loadProgram, ');
+    expect(error.message).toContain('mediaRead');
+  });
+
+  it('answers a fault of the machine with internal', async () => {
+    await host.init();
+    machine.powerOn = () => {
+      throw new Error('powerOn broke');
+    };
+    host.post({ type: 'power', on: true });
+    const error = await host.waitFor<ErrorMessage>('error');
+    expect([error.code, error.message]).toEqual(['internal', 'powerOn broke']);
   });
 
   it.skipIf(mode !== 'shared')('refuses a shared init without buffers with init', async () => {
@@ -168,7 +188,7 @@ describe.each(MODES)('%s path', (mode) => {
   it.skipIf(mode !== 'shared')('writes the path, the pacer, the model and the run state at init', async () => {
     await host.init();
     const status = host.status();
-    const at = (word: number) => status[word - 32];
+    const at = (word: number) => status[word - CTL_STATUS_FIRST];
     expect([at(S_PATH), at(S_PACER), at(S_MODEL), at(S_RUN_STATE)]).toEqual([1, 2, 0, 0]);
   });
 
@@ -176,6 +196,6 @@ describe.each(MODES)('%s path', (mode) => {
     await host.init();
     timers.advance(100);
     const message = await host.waitFor<StatusMessage>('status');
-    expect([message.words.length, message.words[S_PATH - 32]]).toEqual([64, 2]);
+    expect([message.words.length, message.words[S_PATH - CTL_STATUS_FIRST]]).toEqual([64, 2]);
   });
 });

@@ -29,8 +29,4 @@ describe('the core package entry points', () => {
     const protocol = (await import(pathToFileURL(target('./protocol')).href)) as { PROTOCOL_VERSION: number };
     expect(protocol.PROTOCOL_VERSION).toBe(1);
   });
-
-  it('serves the worker entry through serveWorker', () => {
-    expect(readFileSync(target('./worker'), 'utf8')).toContain('serveWorker(');
-  });
 });

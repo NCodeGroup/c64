@@ -4,12 +4,20 @@
 /** The protocol's version, sent in `init` and echoed in `ready` (docs/designs/emulator-design.md, section 5). */
 export const PROTOCOL_VERSION = 1;
 
-/** The `code` of an `error` message. */
-export const ERROR_CODES = ['protocol', 'init', 'state', 'message', 'rom', 'program', 'unsupported'] as const;
+/** The `code` of an `error` message; a new code is a new `PROTOCOL_VERSION`. */
+export const ERROR_CODES = [
+  'protocol',
+  'init',
+  'state',
+  'message',
+  'rom',
+  'program',
+  'unsupported',
+  'internal',
+] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
 export type TransportMode = 'shared' | 'transfer';
-export type MediaSlot = 'drive8' | 'drive9' | 'tape' | 'cartridge' | 'reu';
 
 /** The three buffers of the shared path (section 4). */
 export interface SharedBuffers {

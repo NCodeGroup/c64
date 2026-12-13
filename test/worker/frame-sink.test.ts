@@ -10,6 +10,7 @@ import {
   SH_HEIGHT,
   SH_MODEL,
   SH_WIDTH,
+  TRANSFER_FRAME_POOL,
   VIDEO_BYTES,
   VIDEO_PIXELS_OFFSET,
   VIDEO_SLOT_BYTES,
@@ -72,6 +73,13 @@ describe('SharedFrameSink', () => {
     expect(header[slotHeaderIndex(slot, SH_FRAME)]).toBe(2);
   });
 
+  it('takes a frame of exactly the size of a slot', () => {
+    const { header, sink } = make();
+    sink.publish(new Uint8Array(VIDEO_SLOT_BYTES), infoOf(1));
+    const slot = takeSlot(header, 1);
+    expect(header[slotHeaderIndex(slot, SH_FRAME)]).toBe(1);
+  });
+
   it('throws a RangeError for a frame larger than a slot', () => {
     const { sink } = make();
     expect(() => sink.publish(new Uint8Array(VIDEO_SLOT_BYTES + 1), infoOf(1))).toThrow(RangeError);
@@ -95,6 +103,24 @@ describe('TransferFrameSink', () => {
     expect(posts).toHaveLength(1);
     expect(new Uint8Array(post?.message.buffer as ArrayBuffer, 0, frame.length)).toEqual(frame);
     expect(post?.transfer).toEqual([post?.message.buffer]);
+  });
+
+  it('posts a frame of exactly the size of a buffer', () => {
+    const { posts, sink } = make();
+    sink.publish(new Uint8Array(VIDEO_SLOT_BYTES), infoOf(1));
+    expect(posts).toHaveLength(1);
+  });
+
+  it('throws a RangeError for a frame larger than a buffer', () => {
+    const { sink } = make();
+    expect(() => sink.publish(new Uint8Array(VIDEO_SLOT_BYTES + 1), infoOf(1))).toThrow(RangeError);
+  });
+
+  it('keeps every buffer after a refused frame', () => {
+    const { posts, sink } = make();
+    expect(() => sink.publish(new Uint8Array(VIDEO_SLOT_BYTES + 1), infoOf(1))).toThrow(RangeError);
+    for (let i = 0; i < TRANSFER_FRAME_POOL; i++) sink.publish(makeFrame(i), infoOf(i));
+    expect([posts.length, sink.dropped]).toEqual([TRANSFER_FRAME_POOL, 0]);
   });
 
   it('carries the frame number, size and model in the message', () => {

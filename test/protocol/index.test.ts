@@ -18,6 +18,15 @@ describe('protocol index', () => {
   });
 
   it('exports the error codes in order', () => {
-    expect(P.ERROR_CODES).toEqual(['protocol', 'init', 'state', 'message', 'rom', 'program', 'unsupported']);
+    expect(P.ERROR_CODES).toEqual([
+      'protocol',
+      'init',
+      'state',
+      'message',
+      'rom',
+      'program',
+      'unsupported',
+      'internal',
+    ]);
   });
 });
