@@ -4,7 +4,7 @@
 // A host for the Worker's protocol tests: the page's side of a message channel, with the buffers and a log of every
 // message the Worker posts. The loopback transport serves the shell on the test thread over a MessageChannel.
 
-import { MessageChannel, type MessagePort } from 'node:worker_threads';
+import { MessageChannel, type MessagePort, Worker } from 'node:worker_threads';
 import {
   AUDIO_BYTES,
   CTL_BYTES,
@@ -53,6 +53,7 @@ export interface HostOptions {
 
 const POLL_MS = 2;
 const SETTLE_MS = 20;
+const THREAD_EXIT_MS = 2000;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -65,7 +66,8 @@ export class Host {
   readonly messages: FromWorkerMessage[] = [];
   readonly shell: WorkerShell | undefined;
   closed = false;
-  private readonly port: MessagePort;
+  private readonly port: MessagePort | undefined;
+  private readonly worker: Worker | undefined;
   private readonly otherPort: MessagePort | undefined;
   private readonly consumed = new Set<number>();
   private readonly consumedFrames = new Set<number>();
@@ -74,9 +76,6 @@ export class Host {
   private constructor(options: HostOptions) {
     this.mode = options.mode;
     this.transport = options.transport ?? 'loopback';
-    if (this.transport === 'thread') {
-      throw new Error('thread transport: step 17');
-    }
     this.buffers =
       this.mode === 'shared'
         ? {
@@ -85,6 +84,17 @@ export class Host {
             video: new SharedArrayBuffer(VIDEO_BYTES),
           }
         : undefined;
+    if (this.transport === 'thread') {
+      const worker = new Worker(new URL('../../packages/core/src/worker/entry.ts', import.meta.url));
+      worker.on('message', (message: FromWorkerMessage) => {
+        this.messages.push(message);
+      });
+      worker.on('exit', () => {
+        this.closed = true;
+      });
+      this.worker = worker;
+      return;
+    }
     const channel = new MessageChannel();
     const { port1, port2 } = channel;
     port1.on('message', (message: FromWorkerMessage) => {
@@ -112,7 +122,11 @@ export class Host {
   }
 
   post(message: object, transfer?: ArrayBuffer[]): void {
-    this.port.postMessage(message, transfer ?? []);
+    if (this.worker !== undefined) {
+      this.worker.postMessage(message, transfer ?? []);
+      return;
+    }
+    this.port?.postMessage(message, transfer ?? []);
   }
 
   async waitFor<T extends FromWorkerMessage>(
@@ -206,8 +220,34 @@ export class Host {
     return undefined;
   }
 
+  /** Polls until a frame arrives; for a worker thread, whose frames come on their own time. */
+  async waitFrame(timeoutMs = 10000): Promise<FrameCopy> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      await this.settle();
+      const frame = this.takeFrame();
+      if (frame !== undefined) {
+        return frame;
+      }
+      if (Date.now() >= deadline) {
+        throw new Error(`no frame arrived within ${timeoutMs} ms`);
+      }
+    }
+  }
+
   async close(): Promise<void> {
-    this.port.close();
+    if (this.worker !== undefined) {
+      if (!this.closed) {
+        this.post({ type: 'shutdown' });
+        const deadline = Date.now() + THREAD_EXIT_MS;
+        while (!this.closed && Date.now() < deadline) {
+          await sleep(POLL_MS);
+        }
+        await this.worker.terminate();
+      }
+      return;
+    }
+    this.port?.close();
     this.otherPort?.close();
     this.shell?.dispose();
   }
