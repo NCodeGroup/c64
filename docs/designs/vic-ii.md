@@ -684,6 +684,41 @@ Bauer's 3.11 ([vic-ii-bauer.md](../references/vic-ii-bauer.md), "3.10 DEN, 3.11 
   the input block aims the pulse again; a pen that is not active, or that names no pixel of the frame, pulls nothing.
 - **Registers.** `$D013` reads `VIC_LP_X` and `$D014` reads `VIC_LP_Y`; a write to either is ignored (section 10).
 
+### 17. The sprites' DMA and bus accesses
+
+The rules are Bauer's, 3.8 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)), and the shape is the oracle's
+([virtualc64-vicii.md](../references/virtualc64-vicii.md), "The sprites"). A sprite's pixels, priority and collisions
+are [#6]'s: this section ends at the bytes they are drawn from. Each sprite has MC and MCBASE, 6 bits each, the byte of
+its p-access and the three bytes of its s-accesses; `spriteDma`, `spriteDisplay`, the Y expansion flip-flops `spriteExp`
+and `spriteCrunch` hold one bit per sprite. The marks run in the step of their cycle (section 5):
+
+| Mark | Cycle | The step |
+| --- | --- | --- |
+| `SprCrunch` | 15 | Clears `spriteCrunch`, which a write of `$D017` sets (section 10), so only a write of this cycle reaches the next step (rule 7a) |
+| `MCBASE<-MC` | 16 | A sprite whose flip-flop is set takes MC into MCBASE; with its bit of `spriteCrunch` set, MCBASE's bits 5, 3 and 1 are those MC and MCBASE both have, and its bits 4, 2 and 0 those either has. Its DMA ends where MCBASE is 63 (rule 7) |
+| `SprDma` | 55, 56 | The DMA of an enabled sprite whose Y is the low eight bits of the raster counter turns on, with MCBASE 0 and its flip-flop set (rule 2) |
+| `SprExp` | 56 | After `SprDma`: each flip-flop whose bit of `$D017` is set is inverted (rule 3). The step sees `$D017` as the writes up to cycle 55 left it (Q6) |
+| `SprDisp` | 58 | MC takes MCBASE for every sprite; the display turns on for an enabled sprite whose Y matches, and off for a sprite whose DMA is off (rule 4) |
+
+- **The accesses.** The p-access reads the pointer in the first phase (section 9). The first data byte is read in the
+  second phase of that cycle, the second in the first phase of the next and the third in its second phase, each at
+  `pointer << 6 | MC`, and each counts MC modulo 64. A sprite whose DMA is off reads `$3fff` as its second byte and
+  nothing else.
+- **The second phase.** `cycle()` makes a sprite's first or third access as it begins, before the counters: the CPU's
+  access of that cycle is done, and the oracle makes both at the start of its next cycle's function. A byte that is not
+  read is `busPhi2`, the data bus's: `$ff`, or the byte of the CPU's access to a register of the VIC-II in that cycle.
+- **The first byte** is read only where the VIC-II holds the bus, `holdsBus` as the step of its cycle left it (D6); MC
+  counts either way. So it is not read for sprite 0 where its DMA starts in cycle 56, its p-access being the third cycle
+  of BA low; the oracle reads it there (Q13).
+- **The collision registers.** Nothing sets `spriteCollision` and `dataCollision` until the sprites' pixels. A read sets
+  the register's bit of `collisionClear`, and the end of the next step clears the register: the oracle's delayed action.
+- **Idle sprites.** While no sprite is enabled, has its DMA on or is displayed, the steps of `MCBASE<-MC`, `SprDma` and
+  `SprDisp` change nothing; while no sprite's DMA is on, no pointer and no data byte is kept and no second-phase access
+  is made. The oracle does both always, so the MC and MCBASE of a sprite whose DMA has not started can differ from the
+  oracle's: MCBASE is 63 from power-on where the oracle's is 0 after the first line. Nothing shows the difference: a DMA
+  start zeroes MCBASE, cycle 58 loads MC from it, and a sprite's p-access follows its DMA start. It keeps the step short
+  on a screen without sprites, the benchmark's workload.
+
 ## Security Analysis
 
 | Threat                                                         | Mitigation                                                                                                                                                | What remains                                                                                 |
@@ -789,6 +824,10 @@ Options: keep the sketch of 1,024 bytes and fill it as phases land; lay out only
 Chosen: what is built. A reserved region would be state `flush()` does not write, which ADR-1007 calls a wrong smell,
 and the project is before its first release, so a later phase raises the version freely.
 
+The sprites' shift registers, colour bits and flip-flops are the exception: the block lays them out with the rest of the
+sprites' state at version 6, before the pixels that drive them are built, so that the pixels' story moves no offset.
+They are 0 until then.
+
 ### D11. A step draws the eight pixels 12 behind its cycle
 
 Options: draw the pixels at the X coordinates of the step's own cycle, which a write of the same cycle can still change,
@@ -821,13 +860,14 @@ test or comparison that confirms or overturns it. VICE's test programs are named
 | Q3  | A write in cycle 63 of line 311 with the compare value 312: the oracle sets the latch                                                                                                                                                              | The oracle's: the latch is set (section 7)                               | Settled for the oracle: `c64-vic-compare-312`. The 6569's counter ends at 311 (Bauer 3.4); no VICE test program was checked for a write in that cycle |
 | Q4  | What the reset line does to the VIC-II                                                                                                                                                                                                             | Nothing (section 12)                                                     | Settled for the oracle: `c64-reset` compares across a reset, and the raster counter, the line cycle and `$D019` run on in both; `c64-reset-irq` and `c64-reset-ba` reset where the VIC-II asserts its interrupt and pulls BA |
 | Q5  | The line and cycle of the VIC-II at the trace's cycle 0                                                                                                                                                                                            | Cycle 1 of line 0 in cycle 0, the read of `$FFFC` (section 12)           | Settled: the oracle's offset, set and recorded in [the CPU's design](cpu.md), D8; every comparison of scope `c64` holds it |
-| Q6  | Whether the `SprExp` test of cycle 56 sees a write to `$D017` of the same cycle: Bauer says "in the second phase of cycle 56"                                                                                                                      | Settled for the oracle: a step mark. Its `cycle56` toggles the flip-flop from the written `$D017` before the CPU's access of that cycle, so a write of cycle 56 is not seen ([virtualc64-vicii.md](../references/virtualc64-vicii.md)) | VICE's `VICII/spritedma`, in the sprites story of [#6]                                                               |
+| Q6  | Whether the `SprExp` test of cycle 56 sees a write to `$D017` of the same cycle: Bauer says "in the second phase of cycle 56"                                                                                                                      | Settled for the oracle: a step mark. Its `cycle56` toggles the flip-flop from the written `$D017` before the CPU's access of that cycle, so a write of cycle 56 is not seen ([virtualc64-vicii.md](../references/virtualc64-vicii.md)) | Settled for the oracle by `c64-vic-sprite-dma`, which writes `$D017` in cycle 56. VICE's `VICII/spritedma`, in [#173] |
 | Q7  | The nibble a c-access reads before the VIC-II holds the bus: Bauer's "the lower 4 bits of the opcode after the access to $d011", which both emulators take from RAM at the program counter                                                         | The oracle's (section 14)                                                | VICE's `VICII/colorfetchbug`, by screenshot, in [#6]: its readme says a real C64 shows colour RAM's colours on lines whose bad line starts after cycle 14 ([vice-testprogs.md](../references/vice-testprogs.md))                                                            |
 | Q8  | The light pen: whether ILP pulls the IRQ line when an edge latches it. The oracle sets ILP inside `processDelayedActions`, after that function's update of the line, and the update it asks for is cleared ([virtualc64-vicii.md](../references/virtualc64-vicii.md), "The light pen") | ILP pulls the line in the step that latches it (section 16), as Bauer 3.12 says of every latch bit | The latch is settled for the oracle: `c64-vic-lightpen`, with the interrupt disabled. VICE's `VICII/lp-trigger`, in [#173] |
 | Q9  | Whether an open-bus read in the oracle returns its `dataBusPhi1`                                                                                                                                                                                   | `lastPhi1` (section 9)                                                   | Settled: the oracle's `Memory.cpp` reads it ([virtualc64-memory.md](../references/virtualc64-memory.md))                               |
 | Q10 | The 8565's and the NTSC chips' differences: the counter's reset line, the tables' sprite cycles                                                                                                                                                    | The 6569 only                                                            | E5 ([the lookups' README](../lookups/README.md))                                                                                       |
 | Q11 | Whether the g-access in the cycle after a write that changes BMM reads the written BMM: the oracle's `gAccessAddr65x` reads the written and the delayed BMM together there, and mixes the two addresses when the new one is in the character ROM | BMM is set when the written or the delayed register has it, and the address is mixed where the written mode's is in the character ROM and the other's is not (section 14) | Settled for the oracle: `c64-vic-bmm-charrom`, whose CPU fetches its opcode from the open bus in the step after a write that sets BMM onto the character ROM and reads the mixed address's byte. Settled for VICE by `VICII/split-tests/modesplit` on Commodore's ROMs: `test/vice/modesplit.test.ts` compares the 48 rows of cells whose g-access reads the mixed address after a write that clears BMM onto the character ROM with VICE's reference ([vice-testprogs.md](../references/vice-testprogs.md)) |
 | Q12 | The border flip-flops' power-on values, which the oracle's reset code does not set, and whether Bauer's vertical check in cycle 63 or the oracle's check in every cycle is the chip's | All three bits are clear; the oracle's check | The first frame; VICE's `VICII/border` programs |
+| Q13 | Whether a sprite's first byte is read in the third cycle of BA low, as the oracle's `sAccess1` reads it ([virtualc64-vicii.md](../references/virtualc64-vicii.md), "The sprites") | From the fourth, where `holdsBus` is true (section 17; D6). The two differ for sprite 0 alone, where its DMA starts in cycle 56 | No trace column shows the byte. VICE's `VICII/sprite*` programs, in [#173] |
 
 ## Rollout and Phases
 
@@ -835,7 +875,7 @@ test or comparison that confirms or overturns it. VICE's test programs are named
 | -------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1. The raster and bus timing core                              | [#5](https://github.com/NCodeGroup/c64/issues/5), story [#45] | Sections 1 to 13                    | Unit tests of a frame's raster values, the raster interrupt's cycle, BA on a bad line and the first-phase addresses; the CPU stopped for 43 cycles |
 | 2. The display unit's bus accesses, the machine and the oracle | [#5](https://github.com/NCodeGroup/c64/issues/5)              | Section 14; the trace of section 13 | The whole-machine trace against the oracle in scope `c64`; the boot to READY                                                                       |
-| 3. Pixels, sprites and the border                              | [#6](https://github.com/NCodeGroup/c64/issues/6)              | Section 15                          | VICE's VIC-II test programs by screenshot                                                                                                          |
+| 3. Pixels, sprites and the border                              | [#6](https://github.com/NCodeGroup/c64/issues/6)              | Sections 15 to 17                   | VICE's VIC-II test programs by screenshot                                                                                                          |
 
 The whole-machine oracle compares the VIC-II's `v` group in scope `c64`, so phase 1 is proved by it and by unit tests
 whose expected values come from Bauer and the lookup.
