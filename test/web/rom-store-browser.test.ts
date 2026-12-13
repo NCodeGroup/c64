@@ -3,8 +3,9 @@
 
 // The ROM manager's storage in Chromium (docs/decisions/1035-browser-tests-drive-chromium-through-playwright-core.md):
 // it identifies an image by its SHA-1 there and keeps it and its profile across a reload, in the origin private file
-// system and in IndexedDB; it lists and deletes the images it keeps; it reads an empty store as holding nothing; and
-// it keeps the images in IndexedDB or in memory where the browser lacks or refuses the origin private file system.
+// system and in IndexedDB; it lists and deletes the images it keeps; it reads an empty store as holding nothing, and
+// keeps every image where its index file holds no JSON; and it keeps the images in IndexedDB or in memory where the
+// browser lacks or refuses the origin private file system.
 
 import { createHash } from 'node:crypto';
 import type { Browser, Page } from 'playwright-core';
@@ -22,7 +23,8 @@ interface Harness {
   storedProfile(kind: BackendKind): Promise<RomProfile>;
   storedKernal(kind: BackendKind): Promise<number[] | null>;
   empty(kind: BackendKind, sha1: string): Promise<[unknown, unknown]>;
-  notJson(): Promise<unknown>;
+  notJson(text: string): Promise<unknown>;
+  keptWithoutJson(fill: number, text: string): Promise<string[]>;
   otherError(): Promise<string | null>;
   listed(kind: BackendKind): Promise<string[]>;
   deleted(kind: BackendKind, sha1: string): Promise<unknown>;
@@ -38,6 +40,8 @@ const VIEWPORT = { width: 800, height: 600 };
 const FILL = 7;
 const KERNAL = new Uint8Array(ROM_SIZES.kernal).fill(FILL);
 const KERNAL_SHA1 = createHash('sha1').update(KERNAL).digest('hex');
+/** The text of an index file that holds no JSON, as a write cut short may leave it. */
+const NOT_JSON = 'not JSON';
 /** The table the page identifies against: the KERNAL above, as a known dump. */
 const DUMPS: readonly RomDump[] = [
   {
@@ -183,9 +187,21 @@ describe('the ROM storage in Chromium', () => {
     expect(await page.evaluate(() => (globalThis as HarnessWindow).c64.otherDeleteError())).toBe('TypeError');
   });
 
-  it('reads an index file that holds no JSON as no index', { timeout: BROWSER_TIMEOUT }, async (context) => {
+  it('reads an index file that holds no JSON as its text', { timeout: BROWSER_TIMEOUT }, async (context) => {
     const page = await open(context);
-    expect(await page.evaluate(() => (globalThis as HarnessWindow).c64.notJson())).toBeNull();
+    expect(await page.evaluate((text) => (globalThis as HarnessWindow).c64.notJson(text), NOT_JSON)).toBe(NOT_JSON);
+  });
+
+  it('keeps the images in opfs where the index file holds no JSON', {
+    timeout: BROWSER_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context);
+    expect(
+      await page.evaluate(([fill, text]) => (globalThis as HarnessWindow).c64.keptWithoutJson(fill, text), [
+        FILL,
+        NOT_JSON,
+      ] as const),
+    ).toEqual([KERNAL_SHA1]);
   });
 
   it('passes on an error of the file system other than a missing file', {

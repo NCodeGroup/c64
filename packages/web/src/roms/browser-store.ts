@@ -53,11 +53,13 @@ export class OpfsBackend implements RomBackend {
     if (file === undefined) {
       return undefined;
     }
+    const text = await file.text();
     try {
-      return JSON.parse(await file.text());
+      return JSON.parse(text);
     } catch {
-      // A file that holds no JSON is an index of another shape, which the manager replaces with an empty one.
-      return undefined;
+      // A file that holds no JSON, such as one a failed write cut short, reads as its text, which the manager refuses
+      // as an index it cannot read, deleting no image.
+      return text;
     }
   }
 

@@ -39,6 +39,15 @@
         return null;
       }
 
+      /** Writes `text` as the index file of the origin private file system. */
+      async function writeIndexFile(text) {
+        const root = await navigator.storage.getDirectory();
+        const folder = await root.getDirectoryHandle(ROM_FOLDER, { create: true });
+        const writable = await (await folder.getFileHandle(INDEX_FILE, { create: true })).createWritable();
+        await writable.write(text);
+        await writable.close();
+      }
+
       const SCOPES = {
         noCreateWritable: () => ({ navigator, indexedDB, FileSystemFileHandle: { prototype: {} } }),
         refusedOpfs: () => ({
@@ -66,13 +75,16 @@
           const opened = await backend(kind);
           return [(await opened.readIndex()) ?? null, (await opened.readImage(sha1)) ?? null];
         },
-        async notJson() {
-          const root = await navigator.storage.getDirectory();
-          const folder = await root.getDirectoryHandle(ROM_FOLDER, { create: true });
-          const writable = await (await folder.getFileHandle(INDEX_FILE, { create: true })).createWritable();
-          await writable.write('not JSON');
-          await writable.close();
+        async notJson(text) {
+          await writeIndexFile(text);
           return (await (await backend('opfs')).readIndex()) ?? null;
+        },
+        async keptWithoutJson(fill, text) {
+          await (await RomManager.open(await backend('opfs'))).add('kernal', new Uint8Array(KERNAL_BYTES).fill(fill));
+          await writeIndexFile(text);
+          const opened = await backend('opfs');
+          await RomManager.open(opened).catch(() => undefined);
+          return opened.listImages();
         },
         async otherError() {
           return failure((await backend('opfs')).readImage('..'));
