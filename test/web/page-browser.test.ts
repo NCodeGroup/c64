@@ -5,8 +5,8 @@
 // it plays a .prg on the Open ROMs on the shared-memory path, where the page is cross-origin isolated, and on the
 // transfer path, where it is not; it names the path, says what the browser lacks, shows the Worker's errors and
 // pauses the machine while the page is hidden unless the setting keeps it running; its ROM manager keeps the images
-// across a reload, names and warns about each, and keeps profiles; and it wears NCode's theme, in the brand's
-// typeface from the page's own origin, with the licence of each font in the build.
+// across a reload, names and warns about each, empties a slot, and keeps, renames and deletes profiles; and it
+// wears NCode's theme, in the brand's typeface from the page's own origin, with the licence of each font in the build.
 
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';

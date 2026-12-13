@@ -3,8 +3,8 @@
 
 // The ROM manager's storage in Chromium (docs/decisions/1035-browser-tests-drive-chromium-through-playwright-core.md):
 // it identifies an image by its SHA-1 there and keeps it and its profile across a reload, in the origin private file
-// system and in IndexedDB; it reads an empty store as holding nothing; and it keeps the images in IndexedDB or in
-// memory where the browser lacks or refuses the origin private file system.
+// system and in IndexedDB; it lists and deletes the images it keeps; it reads an empty store as holding nothing; and
+// it keeps the images in IndexedDB or in memory where the browser lacks or refuses the origin private file system.
 
 import { createHash } from 'node:crypto';
 import type { Browser, Page } from 'playwright-core';
