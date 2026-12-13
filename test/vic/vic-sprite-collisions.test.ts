@@ -94,8 +94,11 @@ describe("Vic sprites' collisions", () => {
     expect(ran(rig).dataCollision).toBe(0x00);
   });
 
-  it('sets a bit in $D01F from the first line after the vertical blanking on, under an open border', () => {
-    const bits = [LAST_BLANK_LINE, FIRST_SHOWN_LINE].map((line) => ran(overIdle(line), line).dataCollision);
-    expect(bits).toEqual([0x00, 0x01]);
+  it('sets no bit in $D01F in the last line of the vertical blanking, under an open border', () => {
+    expect(ran(overIdle(LAST_BLANK_LINE), LAST_BLANK_LINE).dataCollision).toBe(0x00);
+  });
+
+  it('sets a bit in $D01F in the first line after the vertical blanking, under an open border', () => {
+    expect(ran(overIdle(FIRST_SHOWN_LINE), FIRST_SHOWN_LINE).dataCollision).toBe(0x01);
   });
 });
