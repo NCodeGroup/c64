@@ -362,7 +362,8 @@ at the X coordinates `8 * (n - 15) + p` modulo the width ([the VIC-II's design](
 crops to the visible window, the rectangle `visibleWindow` of `@ncode-c64/core/protocol` gives per model: on the
 6569, the columns of the X coordinates from `firstVisibleX` to `lastVisibleX` of `VIC_GEOMETRY` in the cycle lookup, 88
 to 492, and the lines between its vertical blanking's, 16 to 299. Bauer counts 403 visible pixels a line, two fewer
-than those X coordinates span ([vic-ii-bauer.md](../references/vic-ii-bauer.md), section 3.4); the window shows all 405.
+than those X coordinates span ([vic-ii-bauer.md](../references/vic-ii-bauer.md), section 3.4); the window shows all 405,
+and [vic-ii-visible-width.md](../references/vic-ii-visible-width.md) lists the widths other sources give.
 
 | Bytes | Content |
 | --- | --- |
