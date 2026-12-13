@@ -4,12 +4,17 @@
 // The ROM manager (docs/designs/emulator-design.md, section 9): it stores each image the user gives it in a backend,
 // identified by its size and SHA-1, keeps profiles of one image per slot and the profile in use, and says what to
 // warn about, never blocking an image. It deletes an image once no profile holds it, and asks for persistent storage
-// when it stores its first image. Nothing it holds leaves the browser (ADR-1011).
+// when it stores its first image. Nothing it holds leaves the browser (ADR-1011). The managers of the page's tabs
+// share the storage: each opens and makes each change under the lock they share where it is given one, on the index
+// the storage keeps then, so no manager deletes an image another stores or writes over a profile another adds.
 
 import { ROM_DUMPS, type RomDump, type RomKind } from '../lookups/roms.ts';
 import { identifyRom, ROM_SLOTS, type RomRecord } from './identify.ts';
 import { emptyIndex, isRomIndex, type RomBackend, type RomIndex, type RomProfile } from './store.ts';
 import { type RomSlots, type RomWarning, romWarnings } from './warnings.ts';
+
+/** Runs `work` while no other manager that shares the lock runs any, as a Web Lock does across an origin's tabs. */
+export type RomLock = <T>(work: () => Promise<T>) => Promise<T>;
 
 export interface RomManagerOptions {
   /** Asks the browser to keep the origin's storage, as `navigator.storage.persist()` does. */
@@ -18,7 +23,12 @@ export interface RomManagerOptions {
   readonly now?: () => Date;
   /** The table of known dumps an image is identified against. */
   readonly dumps?: readonly RomDump[];
+  /** The lock the managers of the storage share; without one, the manager runs its work at once. */
+  readonly lock?: RomLock | undefined;
 }
+
+/** The lock of a manager given none, which runs the work at once. */
+const NO_LOCK: RomLock = (work) => work();
 
 /** The error the manager refuses a stored index it cannot read with, damaged or of a later layout. */
 export const UNREADABLE_INDEX =
@@ -50,6 +60,7 @@ export class RomManager {
   private readonly persist: () => Promise<boolean>;
   private readonly now: () => Date;
   private readonly dumps: readonly RomDump[];
+  private readonly lock: RomLock;
   private state: RomIndex;
   /** The last change asked for, which the next waits for, so each reads the index the one before it wrote. */
   private queue: Promise<unknown> = Promise.resolve();
@@ -60,25 +71,30 @@ export class RomManager {
     this.persist = options.persist ?? (async () => false);
     this.now = options.now ?? (() => new Date());
     this.dumps = options.dumps ?? ROM_DUMPS;
+    this.lock = options.lock ?? NO_LOCK;
   }
 
   /**
    * A manager over `backend`, with the index it keeps, or an empty one where it keeps none. It deletes each image the
    * backend keeps that the index doesn't list, such as one a failure left between writing the index and deleting the
-   * image. It refuses an index it cannot read with UNREADABLE_INDEX, and then deletes nothing.
+   * image, under the lock of `options`, so it never deletes one another manager has stored and not yet listed. It
+   * refuses an index it cannot read with UNREADABLE_INDEX, and then deletes nothing.
    */
   static async open(backend: RomBackend, options: RomManagerOptions = {}): Promise<RomManager> {
-    const index = await storedIndex(backend);
-    const listed = new Set(index.images.map((record) => record.sha1));
-    for (const sha1 of await backend.listImages()) {
-      if (!listed.has(sha1)) {
-        await backend.deleteImage(sha1);
+    const index = await (options.lock ?? NO_LOCK)(async () => {
+      const stored = await storedIndex(backend);
+      const listed = new Set(stored.images.map((record) => record.sha1));
+      for (const sha1 of await backend.listImages()) {
+        if (!listed.has(sha1)) {
+          await backend.deleteImage(sha1);
+        }
       }
-    }
+      return stored;
+    });
     return new RomManager(backend, index, options);
   }
 
-  /** The index as the manager last wrote it. */
+  /** The index as the manager last read or wrote it. */
   get index(): RomIndex {
     return this.state;
   }
@@ -221,11 +237,29 @@ export class RomManager {
     });
   }
 
-  /** Runs `work` once every change asked for before it has run, failed or not. */
+  /**
+   * Runs `work` once every change asked for before it has run, failed or not, and under the lock, on the index the
+   * backend keeps then, which another manager may have written.
+   */
   private serial<T>(work: () => Promise<T>): Promise<T> {
-    const result = this.queue.then(work);
+    const result = this.queue.then(() =>
+      this.lock(async () => {
+        await this.refresh();
+        return work();
+      }),
+    );
     this.queue = result.catch(() => undefined);
     return result;
+  }
+
+  /**
+   * Reads the index the backend keeps, as another manager may have written it, keeping this manager's profile in use
+   * while the index lists it, so a change acts on the profile this manager shows.
+   */
+  private async refresh(): Promise<void> {
+    const stored = await storedIndex(this.backend);
+    const listed = stored.profiles.some((profile) => profile.id === this.state.active);
+    this.state = { ...stored, active: listed ? this.state.active : stored.active };
   }
 
   private async store(slot: RomKind, bytes: Uint8Array<ArrayBuffer>): Promise<RomRecord> {

@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { ROM_SIZES, type RomDump, type RomKind } from '../../packages/web/src/lookups/roms.ts';
-import { RomManager, UNREADABLE_INDEX } from '../../packages/web/src/roms/manager.ts';
+import { type RomLock, RomManager, UNREADABLE_INDEX } from '../../packages/web/src/roms/manager.ts';
 import { emptyIndex, INDEX_VERSION, MemoryBackend, type RomIndex } from '../../packages/web/src/roms/store.ts';
 
 const ADDED_AT = '2026-12-13T00:00:00.000Z';
@@ -49,6 +49,27 @@ class SlowBackend extends MemoryBackend {
     await new Promise((resolve) => setTimeout(resolve, 1));
     await super.writeIndex(index);
   }
+}
+
+/** A lock that runs each work once the work asked for before it has run, as a Web Lock does across an origin's tabs. */
+function sharedLock(): RomLock {
+  let last: Promise<unknown> = Promise.resolve();
+  return (work) => {
+    const result = last.then(work);
+    last = result.catch(() => undefined);
+    return result;
+  };
+}
+
+/** Has `backend` run `then` once it has written an image, before the manager that writes it lists it. */
+function afterImageWrite(backend: MemoryBackend, then: () => void): void {
+  const writeImage = backend.writeImage.bind(backend);
+  Object.assign(backend, {
+    writeImage: async (hash: string, bytes: Uint8Array<ArrayBuffer>) => {
+      await writeImage(hash, bytes);
+      then();
+    },
+  });
 }
 
 /** A manager over `backend` that identifies against DUMPS, adds at ADDED_AT and counts its requests to persist. */
@@ -463,5 +484,68 @@ describe('RomManager.remove', () => {
     await manager.add('kernal', KERNAL);
     await manager.remove('kernal');
     expect(await backend.listImages()).toEqual([sha1(KERNAL)]);
+  });
+});
+
+describe('RomManager beside another manager of the same backend', () => {
+  it('keeps the profiles another manager adds as it changes the index', async () => {
+    const backend = new MemoryBackend();
+    const first = await RomManager.open(backend);
+    const second = await RomManager.open(backend);
+    await first.createProfile();
+    await second.renameProfile('profile-1', NAME);
+    expect(second.index.profiles.map((profile) => profile.id)).toEqual(['profile-1', 'profile-2']);
+  });
+
+  it('stores an image in its own profile in use as another manager puts another in use', async () => {
+    const backend = new MemoryBackend();
+    const first = await RomManager.open(backend);
+    const second = await RomManager.open(backend);
+    await first.createProfile();
+    await second.add('kernal', KERNAL);
+    expect(((await backend.readIndex()) as RomIndex).profiles.map((profile) => profile.slots)).toEqual([
+      { kernal: sha1(KERNAL) },
+      {},
+    ]);
+  });
+
+  it('puts the stored profile in use where another manager deleted its own', async () => {
+    const backend = new MemoryBackend();
+    const first = await RomManager.open(backend);
+    await first.createProfile();
+    const second = await RomManager.open(backend);
+    await first.deleteProfile('profile-2');
+    await second.renameProfile('profile-1', NAME);
+    expect(second.index.active).toBe('profile-1');
+  });
+
+  it('keeps an image another manager stores as it opens under their lock', async () => {
+    const backend = new MemoryBackend();
+    const lock = sharedLock();
+    const first = await RomManager.open(backend, { lock });
+    let opened: Promise<RomManager> | undefined;
+    afterImageWrite(backend, () => {
+      opened = RomManager.open(backend, { lock });
+    });
+    await first.add('kernal', KERNAL);
+    await opened;
+    expect(await backend.listImages()).toEqual([sha1(KERNAL)]);
+  });
+
+  it('keeps the profile another manager adds as it stores an image under their lock', async () => {
+    const backend = new SlowBackend();
+    const lock = sharedLock();
+    const first = await RomManager.open(backend, { lock });
+    const second = await RomManager.open(backend, { lock });
+    let created: Promise<unknown> | undefined;
+    afterImageWrite(backend, () => {
+      created = second.createProfile();
+    });
+    await first.add('kernal', KERNAL);
+    await created;
+    expect(((await backend.readIndex()) as RomIndex).profiles.map((profile) => profile.slots)).toEqual([
+      { kernal: sha1(KERNAL) },
+      {},
+    ]);
   });
 });
