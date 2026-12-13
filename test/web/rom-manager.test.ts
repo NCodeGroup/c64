@@ -215,6 +215,28 @@ describe('RomManager.add', () => {
     expect(calls.persist).toBe(1);
   });
 
+  it('asks for persistent storage after it releases the lock', async () => {
+    let held = false;
+    const lock: RomLock = async (work) => {
+      held = true;
+      try {
+        return await work();
+      } finally {
+        held = false;
+      }
+    };
+    let heldWhenAsked: boolean | undefined;
+    const manager = await RomManager.open(new MemoryBackend(), {
+      lock,
+      persist: async () => {
+        heldWhenAsked = held;
+        return true;
+      },
+    });
+    await manager.add('kernal', KERNAL);
+    expect(heldWhenAsked).toBe(false);
+  });
+
   it('stores the first image where the browser refuses persistent storage', async () => {
     const { manager, backend } = await open(new MemoryBackend(), () => Promise.reject(new Error('refused')));
     await manager.add('kernal', KERNAL);

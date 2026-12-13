@@ -125,10 +125,15 @@ export class RomManager {
    * Stores `bytes` under their SHA-1 and puts them in `slot` of the profile in use, refusing an image of another size
    * than the slot's with the RangeError of `identifyRom`. The index lists an image once, however many slots hold it,
    * and the image the slot held is deleted once no profile holds it. Storing the first image asks for persistent
-   * storage; a refusal changes nothing, since the image is stored either way.
+   * storage after the lock is released, so a prompt the browser shows holds no other manager's change; a refusal
+   * changes nothing, since the image is stored either way.
    */
-  add(slot: RomKind, bytes: Uint8Array<ArrayBuffer>): Promise<RomRecord> {
-    return this.serial(() => this.store(slot, bytes));
+  async add(slot: RomKind, bytes: Uint8Array<ArrayBuffer>): Promise<RomRecord> {
+    const { record, first } = await this.serial(() => this.store(slot, bytes));
+    if (first) {
+      await this.persist().catch(() => false);
+    }
+    return record;
   }
 
   /**
@@ -262,7 +267,8 @@ export class RomManager {
     this.state = { ...stored, active: listed ? this.state.active : stored.active };
   }
 
-  private async store(slot: RomKind, bytes: Uint8Array<ArrayBuffer>): Promise<RomRecord> {
+  /** Stores the image and puts it in `slot`; `first` says it is the first image the index lists. */
+  private async store(slot: RomKind, bytes: Uint8Array<ArrayBuffer>): Promise<{ record: RomRecord; first: boolean }> {
     const identified = await identifyRom(slot, bytes, this.now().toISOString(), this.dumps);
     const listed = this.state.images.find((record) => record.sha1 === identified.sha1);
     const first = this.state.images.length === 0;
@@ -275,10 +281,7 @@ export class RomManager {
         profile.id === active ? { ...profile, slots: { ...profile.slots, [slot]: identified.sha1 } } : profile,
       ),
     });
-    if (first) {
-      await this.persist().catch(() => false);
-    }
-    return listed ?? identified;
+    return { record: listed ?? identified, first };
   }
 
   private async write(index: RomIndex): Promise<void> {
