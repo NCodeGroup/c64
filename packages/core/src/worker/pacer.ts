@@ -6,6 +6,7 @@ export const PACER_TICK_MS = 4;
 
 /** The most time, in milliseconds, one tick makes up after a stall. */
 export const PACER_MAX_CATCH_UP_MS = 100;
+const MS_PER_SECOND = 1000;
 
 /** The clock and timers the Worker's shell runs on; tests replace them with fakes. */
 export interface Timers {
@@ -48,7 +49,7 @@ export class TimerPacer {
   due(nowMs: number): number {
     const elapsed = Math.min(Math.max(nowMs - this.last, 0), PACER_MAX_CATCH_UP_MS);
     this.last = nowMs;
-    this.owed += (elapsed * this.clockHz) / 1000;
+    this.owed += (elapsed * this.clockHz) / MS_PER_SECOND;
     const whole = Math.floor(this.owed);
     this.owed -= whole;
     return whole;

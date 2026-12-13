@@ -41,7 +41,7 @@ export class SharedFrameSink implements FrameSink {
 
   constructor(video: SharedArrayBuffer) {
     this.video = video;
-    this.header = new Int32Array(video, 0, VIDEO_PIXELS_OFFSET / 4);
+    this.header = new Int32Array(video, 0, VIDEO_PIXELS_OFFSET / Int32Array.BYTES_PER_ELEMENT);
     initVideo(this.header);
   }
 

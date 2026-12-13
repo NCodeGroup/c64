@@ -28,7 +28,7 @@ export function slotHeaderIndex(slot: number, word: number): number {
   if (!Number.isInteger(word) || word < 0 || word >= VIDEO_SLOT_HEADER_WORDS) {
     throw new RangeError(`video slot header word ${word} is outside 0 to ${VIDEO_SLOT_HEADER_WORDS - 1}`);
   }
-  return VIDEO_SLOT_HEADERS_OFFSET / 4 + slot * VIDEO_SLOT_HEADER_WORDS + word;
+  return VIDEO_SLOT_HEADERS_OFFSET / Int32Array.BYTES_PER_ELEMENT + slot * VIDEO_SLOT_HEADER_WORDS + word;
 }
 
 /** The byte offset of a slot's pixels in the video buffer. */
