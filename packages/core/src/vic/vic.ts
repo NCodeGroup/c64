@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The VIC-II's raster and bus timing core, its display unit's bus accesses and pixels, its border unit, its light pen
-// and its sprites' DMA, bus accesses and registers on the 6569, as docs/designs/vic-ii.md describes. Its logic is
-// ported from VCCore/Components/VICII/VICII.cpp, VICII.h, VICIICycles.cpp, VICIIMemory.cpp and VICIIDraw.cpp of
-// VirtualC64 v6.2, commit 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a.
+// and its sprites' DMA, bus accesses, registers, pixels and collisions on the 6569, as docs/designs/vic-ii.md
+// describes. Its logic is ported from VCCore/Components/VICII/VICII.cpp, VICII.h, VICIICycles.cpp, VICIIMemory.cpp,
+// VICIIDraw.cpp and VICIISprites.cpp of VirtualC64 v6.2, commit 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a.
 //
 // VirtualC64: Copyright (C) Dirk W. Hoffmann. www.dirkwhoffmann.de
 // Those files are dual-licensed, GPL-3.0-or-later OR MPL-2.0, and are used under GPL-3.0-or-later (ADR-1009).
@@ -95,6 +95,7 @@ import {
   VT_PHI2_C,
   VT_PHI2_SHIFT,
   VT_PHI2_SPRITE0,
+  VT_PHI2_SPRITE2,
   VT_SPRITE_SHIFT,
 } from './vic-table.ts';
 
@@ -183,6 +184,9 @@ const PHI2_SPRITE = VT_PHI2_SPRITE0 << VT_PHI2_SHIFT;
 export const COLLISION_CLEAR_SPRITE = 0x01; // $D01E
 export const COLLISION_CLEAR_DATA = 0x02; // $D01F
 const COLLISION_CLEAR_MASK = COLLISION_CLEAR_SPRITE | COLLISION_CLEAR_DATA;
+// A sprite's shift register (spriteSr of VICII.h): 24 bits of data in a 32-bit word, whose bits 23 and 22 a pixel takes,
+// bit 23 alone as the bits "10" without multicolour. It runs until the word and the colour bits are empty.
+export const SPRITE_SR_TOP = 22;
 // A step's eight pixels as a mask, the leftmost in the highest bit, as a byte of graphics data has them.
 export const PIXELS_ALL = 0xff;
 export const PIXEL_FIRST = 0x80;
@@ -190,6 +194,8 @@ export const PIXEL_LAST = 0x01;
 export const PAIR_HIGH = 0x02; // the high bit of a pixel's two colour bits: the foreground's, and a sprite's own colour
 export const PAIR_HIGH_BITS = 0xaa; // the high bit of each of a byte's four pairs
 export const PIXELS_OPEN_SHIFT = 8; // `draw()` returns the pixels the border leaves open above those of the foreground
+// The pixels a step draws lie this far behind the X coordinate its cycle starts at (Bauer 3.6.3).
+export const DRAW_DELAY = 12;
 /** The data bus's byte in a second phase in which nothing drives it (END_CYCLE of VICII.h). */
 export const BUS_IDLE = 0xff;
 
@@ -368,6 +374,11 @@ export class Vic {
   private readonly regs: Uint8Array;
   /** LPX of a trigger in each cycle, indexed by the cycle: its X coordinate divided by 2 (Bauer 3.11). */
   private readonly lpxOfCycle: Uint8Array;
+  /** The X coordinate of the first pixel each cycle's step draws, indexed by the cycle (section 15 of the design). */
+  private readonly drawX: Uint16Array;
+  // The lines of the vertical blanking, which show no sprite: from the first to the frame's end, and up to the last.
+  private readonly firstVblankLine: number;
+  private readonly lastVblankLine: number;
   /** The registers one step behind `regs`: what the pixels of a step's first part are drawn from. */
   private readonly regsDelayed: Uint8Array;
   // Views on the whole block, indexed by a field's offset divided by the view's element size.
@@ -385,6 +396,11 @@ export class Vic {
     this.linesPerFrame = geometry.lines;
     this.lpxOfCycle = new Uint8Array(geometry.cyclesPerLine + 1);
     for (const row of geometry.cycles) this.lpxOfCycle[row.cycle] = row.x >> 1;
+    const width = geometry.cyclesPerLine * PIXELS_PER_CYCLE;
+    this.drawX = new Uint16Array(geometry.cyclesPerLine + 1);
+    for (const row of geometry.cycles) this.drawX[row.cycle] = (row.x + width - DRAW_DELAY) % width;
+    this.firstVblankLine = geometry.firstVblankLine;
+    this.lastVblankLine = geometry.lastVblankLine;
     this.regs = new Uint8Array(block, VIC_REGS, 64);
     this.regsDelayed = new Uint8Array(block, VIC_REGS_DELAYED, 64);
     this.frameWidth = geometry.cyclesPerLine * PIXELS_PER_CYCLE;
@@ -541,6 +557,7 @@ export class Vic {
     if ((e & BORDER_MARKS) !== 0 || k === 1 || BORDER_COMPARE_LINES[raster] !== 0) {
       this.checkBorder(k, e, mainBefore, verticalBefore);
     }
+    let masks = 0; // the pixels the border leaves open and the foreground's among them: none where the border fills
     if (k < DRAW_FIRST_CYCLE || k > DRAW_LAST_CYCLE) {
       // The blanking shows the border colour, which the presenter crops.
       this.fillBorder(k);
@@ -553,7 +570,11 @@ export class Vic {
       // Nothing of the canvas shows or changes under a closed border: the shift register stays empty.
       this.srColorBits = 0;
       this.fillBorder(k);
-    } else this.draw(k, mainBefore, verticalBefore);
+    } else masks = this.draw(k, mainBefore, verticalBefore);
+    // The sprites, over the canvas and under the border, while one has its DMA on, is displayed or still shifts.
+    if ((this.spriteDma | this.spriteDisplay | this.spriteDisplayDelayed | this.spriteSrActive) !== 0) {
+      this.drawSprites(k, masks);
+    }
     // The g-access results grow one cycle older: gAccessResult of VICII.h, a TimeDelayed of two cycles.
     this.g2 = this.g1;
     this.g1 &= ~G_FRESH;
@@ -732,6 +753,11 @@ export class Vic {
         if ((e & VT_MARK_SPR_DMA) !== 0) {
           // Rule 2: the DMA of such a sprite turns on, with MCBASE 0 and its flip-flop set.
           const rising = match & ~this.spriteDma;
+          if (rising !== 0 && (this.spriteDma | this.spriteDisplay | this.spriteSrActive) === 0) {
+            // No step drew sprites while none had its DMA on, was displayed or shifted: each register takes the bytes
+            // its sprite's cycles left, as the step after them would have loaded them.
+            for (let n = 0; n < VIC_SPRITE_COUNT; n++) this.loadSpriteSr(n);
+          }
           for (let n = 0; n < VIC_SPRITE_COUNT; n++) if ((rising & (1 << n)) !== 0) mcBase[n] = 0;
           this.spriteDma |= rising;
           this.spriteExp |= rising;
@@ -899,6 +925,126 @@ export class Vic {
       open = PIXELS_ALL & ~PIXEL_LAST;
     }
     return (open << PIXELS_OPEN_SHIFT) | (foreground & open);
+  }
+
+  /** Loads sprite `n`'s shift register with its three data bytes, the first in the high bits (loadSpriteShiftRegister). */
+  private loadSpriteSr(n: number): void {
+    const data = this.spriteData;
+    const at = n * SPRITE_BYTES;
+    this.spriteSr[n] = (data[at]! << 16) | (data[at + 1]! << 8) | data[at + 2]!;
+  }
+
+  /**
+   * The sprites' eight pixels of cycle `k` and their collisions (docs/designs/vic-ii.md, section 18), after the step's
+   * canvas and border. `masks` is what `draw()` returned, or 0 where it did not run. Ported from drawSpritesSlowPath,
+   * drawSpritePixel and checkCollisions of VICIISprites.cpp, and SET_SPRITE_PIXEL of VICII.h.
+   */
+  private drawSprites(k: number, masks: number): void {
+    const before = this.table[k === 1 ? this.cyclesPerLine : k - 1]!;
+    const n2 = (before >> VT_SPRITE_SHIFT) & 7;
+    const kind = (before >> VT_PHI2_SHIFT) & 3;
+    // Where the step is in a sprite's DMA: the sprite whose first byte the cycle before read, and the one whose third.
+    const first = kind === VT_PHI2_SPRITE0 ? 1 << n2 : 0;
+    const second = kind === VT_PHI2_SPRITE2 ? 1 << n2 : 0;
+    let active = this.spriteSrActive;
+    let enable = this.spriteDisplayDelayed;
+    if ((active | enable | this.spriteDisplay) === 0) {
+      // No sprite shows or starts: the one whose bytes are complete still takes them.
+      if (second !== 0) this.loadSpriteSr(n2);
+      return;
+    }
+    const regs = this.regs;
+    const delayed = this.regsDelayed;
+    const sr = this.spriteSr;
+    const colorBits = this.spriteColorBits;
+    const frame = this.frame;
+    const p = this.line * this.frameWidth + (k - 1) * PIXELS_PER_CYCLE;
+    const x = this.drawX[k]!;
+    // The vertical blanking shows nothing: no sprite pixel reaches the frame there, and none meets the foreground.
+    const shown = this.line > this.lastVblankLine && this.line < this.firstVblankLine ? masks : 0;
+    const open = shown >> PIXELS_OPEN_SHIFT;
+    const foreground = shown & PIXELS_ALL;
+    // A write of the cycle before: a colour shows from the second pixel, X expansion and the priority from the seventh,
+    // and the multicolour bit at the eighth, where a changed bit clears the sprite's flip-flop.
+    let colors = delayed;
+    let expand = delayed[REG_SPRITE_EXPAND_X]!;
+    let priority = delayed[REG_SPRITE_PRIORITY]!;
+    let multicolor = delayed[REG_SPRITE_MC]!;
+    let freeze = second;
+    let mcFlop = this.spriteMcFlop;
+    let xFlop = this.spriteXFlop;
+    let spriteHits = 0;
+    let dataHits = 0;
+    for (let i = 0; i < PIXELS_PER_CYCLE; i++) {
+      if (i === 1) colors = regs;
+      else if (i === 2) active &= ~second;
+      else if (i === 3) freeze = first | second;
+      else if (i === 4) {
+        if (second !== 0) this.loadSpriteSr(n2);
+        enable = this.spriteDisplay;
+      } else if (i === 6) {
+        expand = regs[REG_SPRITE_EXPAND_X]!;
+        priority = regs[REG_SPRITE_PRIORITY]!;
+      } else if (i === 7) {
+        mcFlop &= ~(multicolor ^ regs[REG_SPRITE_MC]!);
+        multicolor = regs[REG_SPRITE_MC]!;
+        freeze = first;
+      }
+      const todo = enable | active;
+      if (todo === 0) continue;
+      const pixel = PIXEL_FIRST >> i;
+      let drawn = 0; // the sprites that have a pixel here
+      for (let n = 0; n < VIC_SPRITE_COUNT; n++) {
+        const bit = 1 << n;
+        if ((todo & bit) === 0) continue;
+        const frozen = (freeze & bit) !== 0;
+        if ((active & bit) === 0) {
+          // A displayed sprite's register starts where its X is the pixel's, with both flip-flops set.
+          const spriteX = delayed[REG_SPRITE_X + 2 * n]! | (((delayed[REG_SPRITE_X_MSB]! >> n) & 1) << 8);
+          if (frozen || x + i !== spriteX) continue;
+          active |= bit;
+          xFlop |= bit;
+          mcFlop |= bit;
+        }
+        if (!frozen) {
+          if ((xFlop & bit) !== 0) {
+            if ((multicolor & bit) !== 0) {
+              if ((mcFlop & bit) !== 0) colorBits[n] = (sr[n]! >>> SPRITE_SR_TOP) & PAIR_BITS;
+              mcFlop ^= bit;
+            } else colorBits[n] = (sr[n]! >>> SPRITE_SR_TOP) & PAIR_HIGH;
+            sr[n] = sr[n]! << 1;
+            if (sr[n] === 0 && colorBits[n] === 0) active &= ~bit;
+          }
+          // An expanded sprite shifts at every second pixel.
+          xFlop = (xFlop & bit) === 0 || (expand & bit) === 0 ? xFlop | bit : xFlop & ~bit;
+        }
+        const bits = colorBits[n]!;
+        if (bits === 0) continue;
+        // The lowest sprite owns the pixel, and shows where the border is open and the foreground is not in front.
+        if (drawn === 0 && (open & pixel) !== 0 && ((foreground & pixel) === 0 || (priority & bit) === 0)) {
+          const register = bits === PAIR_HIGH ? REG_SPRITE_COLOR + n : bits === 1 ? REG_SPRITE_MC0 : REG_SPRITE_MC1;
+          frame[p + i] = colors[register]! & COLOR_BITS;
+        }
+        drawn |= bit;
+      }
+      if (drawn === 0) continue;
+      if ((drawn & (drawn - 1)) !== 0) spriteHits |= drawn;
+      if ((foreground & pixel) !== 0) dataHits |= drawn;
+    }
+    this.spriteSrActive = active;
+    this.spriteMcFlop = mcFlop;
+    this.spriteXFlop = xFlop;
+    // A collision sets its interrupt's bit only where its register was empty (Bauer 3.8.2 and 3.12).
+    if (spriteHits !== 0) {
+      if (this.spriteCollision === 0) this.irr |= IRR_SPRITE_COLLISION;
+      this.spriteCollision |= spriteHits;
+    }
+    if (dataHits !== 0) {
+      if (this.dataCollision === 0) this.irr |= IRR_DATA_COLLISION;
+      this.dataCollision |= dataHits;
+    }
+    // The step after SprDisp is the one that still enables its first pixels with the display as it was before.
+    if ((before & VT_MARK_SPR_DISP) !== 0) this.spriteDisplayDelayed = this.spriteDisplay;
   }
 
   /**
