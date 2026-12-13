@@ -29,7 +29,7 @@ export const LICENSE_FILE = 'third-party-licenses.md';
  */
 export const FONT_LICENSES: readonly string[] = ['OFL-Instrument-Sans.txt', 'OFL-Martian-Mono.txt'];
 
-/** The folder of the build that Vite writes the fonts to, and the font licences go beside them. */
+/** Vite's `build.assetsDir`: the folder of the build that holds the fonts, and the font licences beside them. */
 export const FONT_FOLDER = 'assets';
 
 /** The name of the plugin that writes the font licences into the build. */
@@ -72,7 +72,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), fontLicenses()],
     worker: { format: 'es' },
-    build: { license: { fileName: LICENSE_FILE } },
+    build: { assetsDir: FONT_FOLDER, license: { fileName: LICENSE_FILE } },
     server: { headers },
     preview: { headers },
   };

@@ -5,7 +5,9 @@ import { readFile } from 'node:fs/promises';
 import type { ConfigEnv, PluginOption, UserConfig } from 'vite';
 import { describe, expect, it } from 'vitest';
 import config, {
+  FONT_FOLDER,
   FONT_LICENSE_PLUGIN,
+  FONT_LICENSES,
   fontLicenseAssets,
   ISOLATION_HEADERS,
   LICENSE_FILE,
@@ -76,22 +78,23 @@ describe("the page's Vite config", () => {
     expect(resolve('production', 'build').build?.license).toEqual({ fileName: LICENSE_FILE });
   });
 
+  it('writes the assets, the fonts among them, to the folder of the font licences', () => {
+    expect(resolve('production', 'build').build?.assetsDir).toBe(FONT_FOLDER);
+  });
+
   it('writes the font licences in a build', () => {
     expect(pluginNames(resolve('production', 'build').plugins ?? [])).toContain(FONT_LICENSE_PLUGIN);
   });
 
   it('puts the licence of each brand font beside the fonts', async () => {
-    expect((await fontLicenseAssets()).map((asset) => asset.fileName)).toEqual([
-      'assets/OFL-Instrument-Sans.txt',
-      'assets/OFL-Martian-Mono.txt',
-    ]);
+    expect((await fontLicenseAssets()).map((asset) => asset.fileName)).toEqual(
+      FONT_LICENSES.map((name) => `${FONT_FOLDER}/${name}`),
+    );
   });
 
   it('ships each font licence as the brand vendors it', async () => {
     const vendored = await Promise.all(
-      ['OFL-Instrument-Sans.txt', 'OFL-Martian-Mono.txt'].map((name) =>
-        readFile(new URL(`${BRAND_FONTS}${name}`, import.meta.url)),
-      ),
+      FONT_LICENSES.map((name) => readFile(new URL(`${BRAND_FONTS}${name}`, import.meta.url))),
     );
     expect((await fontLicenseAssets()).map((asset) => Buffer.from(asset.source))).toEqual(vendored);
   });
