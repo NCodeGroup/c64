@@ -8,17 +8,22 @@
 // `1.ta`, `p.data` and so on. Only the current buffer and the last 2,048 consumed bytes of each side are held, so a
 // trace of any length is compared in constant memory. The entries of the skips file (tools/oracle/skips.json) mask the
 // columns they list on the lines they select; an entry has evidence or the file is refused. The oracle is built by
-// tools/oracle/fetch.mjs, which this tool starts.
+// tools/oracle/fetch.mjs, which this tool starts. With --frame, in scope `c64`, two equal traces are followed by the
+// comparison of the last whole frame of the run, pixel by pixel, from the frame file each runner writes (section 11.5;
+// ADR-1035); no skip masks a pixel.
 // Usage: node tools/trace-compare.mjs <file.start.json> [--skips <file>] [--ours <trace file>] [--oracle <trace file>]
-// [--require-oracle]
-// --ours and --oracle read a stored trace instead of starting that runner.
-// Exit code: 0 when the traces are equal (up to the skips) or the comparison is skipped because the oracle's tools are
-// missing, 1 when they differ, 2 on a usage error, a wrong skips file, headers that do not match or a runner that
-// failed. With --require-oracle, or where CI is `true`, missing tools are exit 2.
+// [--frame] [--ours-frame <frame file>] [--oracle-frame <frame file>] [--require-oracle]
+// --ours and --oracle read a stored trace instead of starting that runner, and --ours-frame and --oracle-frame a stored
+// frame file, either of which also asks for the frames' comparison.
+// Exit code: 0 when the traces are equal (up to the skips), and the frames where they are compared, or the comparison
+// is skipped because the oracle's tools are missing, 1 when the traces or the frames differ, 2 on a usage error, a
+// wrong skips file, headers that do not match, a frame file that is missing or malformed or a runner that failed. With
+// --require-oracle, or where CI is `true`, missing tools are exit 2.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, readFileSync } from 'node:fs';
+import { createReadStream, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LineReader } from './trace-lines.mjs';
@@ -32,6 +37,13 @@ const RUNNER = join(ROOT, '.cache', 'oracle', 'build', 'bin', process.platform =
 const TRACE = join(ROOT, 'tools', 'trace.mjs');
 const HEADER_PREFIX = '#ncode-c64-trace ';
 const LINES_BEFORE = 16;
+// A frame file (docs/designs/emulator-design.md, section 11.5): its header line holds the window's width and height and
+// the frame's line and column of its first pixel, and each row is a list of runs, a palette index as one hexadecimal
+// digit and a count.
+const FRAME_HEADER = /^#ncode-c64-frame (\d+) (\d+) (\d+) (\d+)$/;
+const FRAME_RUN = /^([0-9a-f])\*([1-9][0-9]*)$/;
+// Column c of a row of the frame is X coordinate c - COLUMN_OF_X0 (docs/designs/vic-ii.md, section 15).
+const COLUMN_OF_X0 = 112;
 // A line starts `<cycle> b <k> <addr> <data>`: the offsets of `k` and `data` from the space after the cycle, and the
 // two kinds the count of an instruction's cycles reads (docs/designs/emulator-design.md, section 11.2).
 const KIND_OFFSET = 3;
@@ -326,8 +338,79 @@ async function compare(ours, oracle, startHash, entries) {
   return 0;
 }
 
+// Reads the frame file of `side`, 'ours' or 'oracle': its header's four numbers, its rows as palette indexes and its
+// lines as text.
+function readFrame(path, side) {
+  let lines;
+  try {
+    lines = readFileSync(path, 'utf8').split('\n');
+  } catch (error) {
+    throw new UsageError(`the ${side} frame ${path}: ${describe(error)}`);
+  }
+  const header = FRAME_HEADER.exec(lines[0]);
+  if (header === null) throw new UsageError(`the ${side} frame has no header`);
+  const [width, height, top, left] = header.slice(1).map(Number);
+  // The file ends with a line break, so the piece after the last row is empty.
+  if (lines.length !== height + 2 || lines[height + 1] !== '') {
+    throw new UsageError(`the ${side} frame does not hold ${height} rows`);
+  }
+  const rows = [];
+  for (let r = 0; r < height; r++) {
+    const row = new Uint8Array(width);
+    let x = 0;
+    for (const run of lines[r + 1].split(' ')) {
+      const match = FRAME_RUN.exec(run);
+      const count = match === null ? width + 1 : Number(match[2]);
+      if (x + count > width) throw new UsageError(`line ${top + r} of the ${side} frame is malformed: ${lines[r + 1]}`);
+      row.fill(Number.parseInt(match[1], 16), x, x + count);
+      x += count;
+    }
+    if (x !== width) throw new UsageError(`line ${top + r} of the ${side} frame is malformed: ${lines[r + 1]}`);
+    rows.push(row);
+  }
+  return { header: lines[0], width, height, top, left, rows, lines };
+}
+
+// Compares two frames pixel by pixel and reports the first pixel that differs, in the order of the rows.
+function compareFrames(ours, oracle) {
+  if (ours.header !== oracle.header) {
+    throw new UsageError(`the frame headers differ: ours ${ours.header}, oracle ${oracle.header}`);
+  }
+  let first = -1;
+  let count = 0;
+  for (let i = 0; i < ours.width * ours.height; i++) {
+    const r = Math.floor(i / ours.width);
+    if (ours.rows[r][i % ours.width] === oracle.rows[r][i % ours.width]) continue;
+    if (count++ === 0) first = i;
+  }
+  if (count === 0) {
+    report(`frame equal, ${ours.width} by ${ours.height} pixels`);
+    return 0;
+  }
+  const r = Math.floor(first / ours.width);
+  const x = first % ours.width;
+  const column = ours.left + x;
+  report(
+    `first frame difference at line ${ours.top + r}, column ${column}, X ${column - COLUMN_OF_X0}: ` +
+      `ours ${ours.rows[r][x].toString(16)}, oracle ${oracle.rows[r][x].toString(16)}`,
+  );
+  report(`  ${count} of the frame's ${ours.width * ours.height} pixels differ`);
+  report(`ours:   ${ours.lines[r + 1]}`);
+  report(`oracle: ${oracle.lines[r + 1]}`);
+  return 1;
+}
+
 function parseArgs(args) {
-  const options = { start: '', skips: DEFAULT_SKIPS, ours: '', oracle: '', required: false };
+  const options = {
+    start: '',
+    skips: DEFAULT_SKIPS,
+    ours: '',
+    oracle: '',
+    frame: false,
+    oursFrame: '',
+    oracleFrame: '',
+    required: false,
+  };
   const value = (i, name) => {
     if (args[i + 1] === undefined) throw new UsageError(`${name} needs a file`);
     return args[i + 1];
@@ -337,6 +420,9 @@ function parseArgs(args) {
     if (arg === '--skips') options.skips = resolve(process.cwd(), value(i++, arg));
     else if (arg === '--ours') options.ours = resolve(process.cwd(), value(i++, arg));
     else if (arg === '--oracle') options.oracle = resolve(process.cwd(), value(i++, arg));
+    else if (arg === '--frame') options.frame = true;
+    else if (arg === '--ours-frame') options.oursFrame = resolve(process.cwd(), value(i++, arg));
+    else if (arg === '--oracle-frame') options.oracleFrame = resolve(process.cwd(), value(i++, arg));
     else if (arg === '--require-oracle') options.required = true;
     else if (arg.startsWith('-')) throw new UsageError(`unknown option ${arg}`);
     else if (options.start === '') options.start = resolve(process.cwd(), arg);
@@ -345,14 +431,21 @@ function parseArgs(args) {
   if (options.start === '') {
     throw new UsageError(
       'usage: node tools/trace-compare.mjs <file.start.json> [--skips <file>] [--ours <trace file>] ' +
-        '[--oracle <trace file>] [--require-oracle]',
+        '[--oracle <trace file>] [--frame] [--ours-frame <frame file>] [--oracle-frame <frame file>] [--require-oracle]',
     );
+  }
+  options.frame ||= options.oursFrame !== '' || options.oracleFrame !== '';
+  for (const side of ['ours', 'oracle']) {
+    if (options.frame && options[side] !== '' && options[`${side}Frame`] === '') {
+      throw new UsageError(`--frame with --${side} needs --${side}-frame`);
+    }
   }
   return options;
 }
 
 async function main(args) {
   const runners = [];
+  let frameDir = '';
   try {
     const options = parseArgs(args);
     let bytes;
@@ -383,13 +476,28 @@ async function main(args) {
         return 2;
       }
     }
+    // Each side's frame file: a stored one, or one in a temporary folder that its runner writes.
+    const frames = { ours: options.oursFrame, oracle: options.oracleFrame };
+    const frameArgs = (side) => {
+      if (!options.frame || frames[side] !== '') return [];
+      if (frameDir === '') frameDir = mkdtempSync(join(tmpdir(), 'trace-compare-'));
+      frames[side] = join(frameDir, `${side}.frame.txt`);
+      return ['--frame', frames[side]];
+    };
     const ours =
-      options.ours === '' ? startRunner(process.execPath, [TRACE, '--start', options.start]) : fileSource(options.ours);
+      options.ours === ''
+        ? startRunner(process.execPath, [TRACE, '--start', options.start, ...frameArgs('ours')])
+        : fileSource(options.ours);
     runners.push(ours);
-    const oracle = options.oracle === '' ? startRunner(RUNNER, ['--start', options.start]) : fileSource(options.oracle);
+    const oracle =
+      options.oracle === ''
+        ? startRunner(RUNNER, ['--start', options.start, ...frameArgs('oracle')])
+        : fileSource(options.oracle);
     runners.push(oracle);
     try {
-      return await compare(ours, oracle, startHash, entries);
+      const result = await compare(ours, oracle, startHash, entries);
+      if (result !== 0 || !options.frame) return result;
+      return compareFrames(readFrame(frames.ours, 'ours'), readFrame(frames.oracle, 'oracle'));
     } catch (error) {
       if (!(error instanceof UsageError)) throw error;
       ours.stop();
@@ -405,6 +513,7 @@ async function main(args) {
     return 2;
   } finally {
     for (const runner of runners) runner.stop();
+    if (frameDir !== '') rmSync(frameDir, { recursive: true, force: true });
   }
 }
 

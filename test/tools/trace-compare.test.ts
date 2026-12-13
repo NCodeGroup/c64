@@ -68,6 +68,20 @@ function trace64(lines: string[], model = '6569'): string {
   return write('trace64.txt', `#ncode-c64-trace ${JSON.stringify(head)}\n${lines.map((l) => `${l}\n`).join('')}`);
 }
 
+// A frame file of four columns from column 104, with `rows` as the lines from line 16.
+function frame(rows: string[], head = `#ncode-c64-frame 4 ${rows.length} 16 104`): string {
+  return write('frame.txt', `${head}\n${rows.map((row) => `${row}\n`).join('')}`);
+}
+
+// Compares two equal traces in scope c64 and the frame files `ours` and `oracle`.
+function compareFrames(ours: string, oracle: string) {
+  const lines = [`0 b r fffc e2 00 ${tail()}`];
+  return compare(trace64(lines), trace64(lines), {
+    start: START64,
+    extra: ['--ours-frame', ours, '--oracle-frame', oracle],
+  });
+}
+
 // The `v`, `1`, `2` and `p` groups of a `c64` line, `irqs` and `ta` of the first CIA replaceable.
 function tail(irqs = '70', ta = 'ffff'): string {
   return `v 138 01 ${irqs} 1 ${ta} ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17`;
@@ -468,6 +482,110 @@ describe('tools/trace-compare.mjs', { timeout: NODE_TIMEOUT }, () => {
 
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('skip pla masked 1 lines');
+  });
+
+  it('exits 0 and prints the size of the frame when the frames are equal', () => {
+    const rows = ['e*4', 'e*1 6*3'];
+
+    const result = compareFrames(frame(rows), frame(rows));
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('trace-compare: equal, 1 cycles');
+    expect(result.stdout).toContain('trace-compare: frame equal, 4 by 2 pixels');
+  });
+
+  it("compares a frame's pixels, not how a row's runs are split", () => {
+    const result = compareFrames(frame(['e*4']), frame(['e*1 e*3']));
+
+    expect(result.status).toBe(0);
+  });
+
+  it('reports the first pixel of the frame that differs', () => {
+    const result = compareFrames(frame(['e*4', 'e*1 6*3']), frame(['e*4', 'e*2 6*1 0*1']));
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain(
+      'trace-compare: first frame difference at line 17, column 105, X -7: ours 6, oracle e',
+    );
+  });
+
+  it('counts the pixels of the frame that differ and prints the row of each side', () => {
+    const result = compareFrames(frame(['e*4', 'e*1 6*3']), frame(['e*4', 'e*2 6*1 0*1']));
+
+    const out = result.stdout.split('\n');
+    const at = out.findIndex((line) => line.startsWith('trace-compare: first frame difference'));
+    expect(out.slice(at + 1, at + 4)).toEqual([
+      "trace-compare:   2 of the frame's 8 pixels differ",
+      'trace-compare: ours:   e*1 6*3',
+      'trace-compare: oracle: e*2 6*1 0*1',
+    ]);
+  });
+
+  it('does not compare the frames when the traces differ', () => {
+    const ours = [`0 b r fffc e2 00 ${tail('70')}`];
+    const oracle = [`0 b r fffc e2 00 ${tail('71')}`];
+
+    const result = compare(trace64(ours), trace64(oracle), {
+      start: START64,
+      extra: ['--ours-frame', frame(['e*4']), '--oracle-frame', frame(['6*4'])],
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).not.toContain('frame');
+  });
+
+  const ABSENT = join(dir, 'absent.frame.txt');
+  it.each([
+    ['a file that is missing', ABSENT, `the ours frame ${ABSENT}: ENOENT`],
+    ['no header', write('frame.txt', 'e*4\n'), 'the ours frame has no header'],
+    [
+      'fewer rows than its header names',
+      frame(['e*4'], '#ncode-c64-frame 4 2 16 104'),
+      'the ours frame does not hold 2 rows',
+    ],
+    ['a row that is too short', frame(['e*3']), 'line 16 of the ours frame is malformed: e*3'],
+    ['a row that is too long', frame(['e*5']), 'line 16 of the ours frame is malformed: e*5'],
+    ['a run that is no palette index', frame(['?*4']), 'line 16 of the ours frame is malformed: ?*4'],
+  ])('exits 2 on a frame file with %s', (_label, file, text) => {
+    const result = compareFrames(file, frame(['e*4']));
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(`trace-compare: ${text}`);
+  });
+
+  it('names the oracle when its frame file is the malformed one', () => {
+    const result = compareFrames(frame(['e*4']), frame(['e*3']));
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('trace-compare: line 16 of the oracle frame is malformed: e*3');
+  });
+
+  it('exits 2 when the headers of the two frames differ', () => {
+    const result = compareFrames(frame(['e*4']), frame(['e*4'], '#ncode-c64-frame 4 1 17 104'));
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(
+      'trace-compare: the frame headers differ: ours #ncode-c64-frame 4 1 16 104, oracle #ncode-c64-frame 4 1 17 104',
+    );
+  });
+
+  it.each([
+    ['--ours', '--oracle-frame', '--frame with --ours needs --ours-frame'],
+    ['--oracle', '--ours-frame', '--frame with --oracle needs --oracle-frame'],
+  ])('exits 2 on a stored trace for %s without its frame', (side, other, text) => {
+    const result = spawnSync(process.execPath, [SCRIPT, START, side, trace(plain(2)), other, frame(['e*4'])], {
+      encoding: 'utf8',
+    });
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(`trace-compare: ${text}`);
+  });
+
+  it.each(['--ours-frame', '--oracle-frame'])('exits 2 on %s without a value', (option) => {
+    const result = spawnSync(process.execPath, [SCRIPT, START, option], { encoding: 'utf8' });
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(`${option} needs a file`);
   });
 
   it('exits 2 without an argument', () => {
