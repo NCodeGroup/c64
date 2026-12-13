@@ -37,12 +37,14 @@ describe('ROM_DUMPS', () => {
     }
   });
 
-  it('has two SHA-1 sources exactly for the 7 KERNALs', () => {
-    const kernals = ROM_DUMPS.filter((row) => row.kind === 'kernal');
-    expect(kernals).toHaveLength(7);
-    for (const row of ROM_DUMPS) {
-      expect(row.sha1Sources, row.part).toBe(row.kind === 'kernal' ? 2 : 1);
-    }
+  it('has one SHA-1 source for the 1540 alone', () => {
+    const single = ROM_DUMPS.filter((row) => row.sha1Sources === 1).map((row) => row.part);
+    expect(single).toEqual(['325302+3-01']);
+  });
+
+  it('has one CRC32 source for the C64 Games System KERNAL and the 1540 alone', () => {
+    const single = ROM_DUMPS.filter((row) => row.crc32Sources === 1).map((row) => row.part);
+    expect(single).toEqual(['390852-01', '325302+3-01']);
   });
 
   it('keys the additive checksums by a KERNAL part', () => {
