@@ -1,0 +1,57 @@
+{
+  "version": "0.28.0",
+  "files": {
+    "vendor-brand.mjs": {
+      "source": "vendoring/vendor-brand.mjs",
+      "sha256": "5a3633cc7d697a4d85f4c7cb788a9d6152a1b22242557b796386307afe71f502"
+    },
+    "LICENSE.txt": {
+      "source": "LICENSE.txt",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    "COPYRIGHT.txt": {
+      "source": "COPYRIGHT.txt",
+      "sha256": "338cb619771a00171548c5ec48143f0bbaf7938985699aa9d1486c6c188bed81"
+    },
+    "mui/instrument.json": {
+      "source": "mui/instrument.json",
+      "sha256": "fb6c29cf308ae97896f60d369e78ebe4c36fcf9104ab56d98fdea64f9fdcf79d"
+    },
+    "css/fonts.css": {
+      "source": "css/fonts.css",
+      "sha256": "1c74c5ac0a420f5f1d5bc9608f5fc905e01382ac6e3bf7aefcd7d346c9ff36d8"
+    },
+    "fonts/instrument-sans-latin-wdth-normal.woff2": {
+      "source": "fonts/instrument-sans-latin-wdth-normal.woff2",
+      "sha256": "8b74e9bc6e415d564a5ffd32125c92ffd50b1635043e77543cb871e0a3cfcaf2"
+    },
+    "fonts/instrument-sans-latin-ext-wdth-normal.woff2": {
+      "source": "fonts/instrument-sans-latin-ext-wdth-normal.woff2",
+      "sha256": "f21fc6486d81d72d2f8c389ac41befccf199b9c02367ea8377368321cad3e779"
+    },
+    "fonts/instrument-sans-latin-wdth-italic.woff2": {
+      "source": "fonts/instrument-sans-latin-wdth-italic.woff2",
+      "sha256": "9519d501bfa0407e45c68bae27e014c85754413ea7b68ccd883471bc83c05d0f"
+    },
+    "fonts/instrument-sans-latin-ext-wdth-italic.woff2": {
+      "source": "fonts/instrument-sans-latin-ext-wdth-italic.woff2",
+      "sha256": "d8165a8b1a46021ad3296447cf8ca4e14df5e4f027c91748b06186eeed9ca5dd"
+    },
+    "fonts/martian-mono-latin-wdth-normal.woff2": {
+      "source": "fonts/martian-mono-latin-wdth-normal.woff2",
+      "sha256": "f9c1655c2c9d1ed5bb8b301a57d1169a1123ffef1a588dc50a7a487810f7d732"
+    },
+    "fonts/martian-mono-latin-ext-wdth-normal.woff2": {
+      "source": "fonts/martian-mono-latin-ext-wdth-normal.woff2",
+      "sha256": "21fce7e290a2395b70fb1569e1b2ef65b3a2c0a121f28203e23dd9b17d120ed4"
+    },
+    "fonts/OFL-Instrument-Sans.txt": {
+      "source": "fonts/OFL-Instrument-Sans.txt",
+      "sha256": "c27a3c53c3beed7f5c26853afa15991478ff7145d3754a36b0382f84e10c0d03"
+    },
+    "fonts/OFL-Martian-Mono.txt": {
+      "source": "fonts/OFL-Martian-Mono.txt",
+      "sha256": "bd7d799f6a67b704f9546422ee83d69b4dc5e4ae289d5eabc22581251dd7150a"
+    }
+  }
+}

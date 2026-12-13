@@ -1,0 +1,27 @@
+   Copyright © NCode Group
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+   The names NCode, NCode Group and NCode Identity and the marks are not
+   licensed under it: they are trademarks of NCode Group, and the marks'
+   artwork, every file in logo/, is copyright NCode Group, all rights
+   reserved. TRADEMARKS.md says how you may use them.
+
+   The fonts in fonts/ are copyright their authors and licensed under the
+   SIL Open Font License, Version 1.1, in fonts/OFL-Instrument-Sans.txt
+   and fonts/OFL-Martian-Mono.txt.
+
+   The icons in icons/ that icons/icons.json gives the source "lucide" are
+   copyright Lucide Icons and Contributors, and those Lucide derives from
+   Feather also copyright Cole Bemis: they are licensed under the ISC
+   License and the MIT License, in icons/LICENSE-Lucide.txt.
