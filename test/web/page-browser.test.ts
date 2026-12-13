@@ -6,8 +6,9 @@
 // transfer path, where it is not; it names the path, says what the browser lacks, shows the Worker's errors and
 // pauses the machine while the page is hidden unless the setting keeps it running; its ROM manager keeps the images
 // across a reload, names and warns about each, empties a slot, keeps, renames and deletes profiles, and shows why
-// where it cannot read its stored index; and it wears NCode's theme, in the brand's typeface from the page's own
-// origin, with the licence of each font in the build.
+// where it cannot read its stored index; it keeps the machine running on a profile that lacks an image and runs it
+// from power-on again on one that holds the three; and it wears NCode's theme, in the brand's typeface from the
+// page's own origin, with the licence of each font in the build.
 
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -60,6 +61,13 @@ const FRAMES_WHILE_HIDDEN = 25;
 const HIDDEN_START_MS = 1_000;
 /** How long the frames of a paused machine are watched: a running machine passes `FRAMES_WHILE_HIDDEN` in half of it. */
 const HIDDEN_WATCH_MS = 1_000;
+/** The frames the machine must run past the count read as a profile is put in use: half a second of a PAL machine. */
+const FRAMES_AFTER_SWITCH = 25;
+/**
+ * The frames the machine runs before a test selects the profile that holds the three images again: two seconds of a PAL
+ * machine, so the count a restart starts again from zero stays below it for longer than the page shows a count.
+ */
+const FRAMES_BEFORE_SWITCH = 100;
 const HIDE =
   "Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); " +
   "document.dispatchEvent(new Event('visibilitychange'));";
@@ -229,6 +237,19 @@ describe('the page in Chromium', () => {
 
   async function frames(page: Page): Promise<number> {
     return Number(await page.locator('#status-frames').textContent());
+  }
+
+  /**
+   * Runs the machine on the three images of the first profile, then puts in use a second profile that holds only a
+   * KERNAL, and waits until the page shows it.
+   */
+  async function useKernalOnlyProfile(page: Page): Promise<void> {
+    await chooseRoms(page, zeroRoms());
+    await waitForText(page, 'status-run-state', 'running');
+    await page.click('#rom-new-profile');
+    await waitForText(page, 'rom-kernal-identity', 'empty');
+    await chooseRom(page, 'kernal', zeroRoms().kernal);
+    await waitForText(page, 'rom-kernal-identity', 'unknown dump');
   }
 
   it.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)(
@@ -470,6 +491,37 @@ describe('the page in Chromium', () => {
     await page.selectOption('#rom-profile', 'profile-1');
     await waitForText(page, 'rom-kernal-identity', 'unknown dump');
     expect(await page.locator('#rom-kernal-identity').textContent()).toBe('unknown dump');
+  });
+
+  it('keeps the machine running as a profile that lacks an image is put in use', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await useKernalOnlyProfile(page);
+    const switched = await frames(page);
+    await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeGreaterThan(switched + FRAMES_AFTER_SWITCH);
+    expect(await page.locator('#status-run-state').textContent()).toBe('running');
+  });
+
+  it('shows no error as a profile that lacks an image is put in use', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await useKernalOnlyProfile(page);
+    const switched = await frames(page);
+    await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeGreaterThan(switched + FRAMES_AFTER_SWITCH);
+    expect(await page.locator('#error').count()).toBe(0);
+  });
+
+  it('runs the machine from power-on as a profile that holds the three images is selected again', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await useKernalOnlyProfile(page);
+    await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeGreaterThan(FRAMES_BEFORE_SWITCH);
+    const before = await frames(page);
+    await page.selectOption('#rom-profile', 'profile-1');
+    await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeLessThan(before);
+    await waitForText(page, 'status-run-state', 'running');
+    expect(await page.locator('#status-run-state').textContent()).toBe('running');
   });
 
   it('says the ROM images are kept for the session where the browser keeps nothing', {
