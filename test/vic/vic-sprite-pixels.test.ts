@@ -112,3 +112,39 @@ describe("Vic sprites' shift registers", () => {
     expect(pixels(vic, CELL_X + 7, 4)).toEqual([C[0], C[0], NEW_COLOR, NEW_COLOR]);
   });
 });
+
+// Sprite 0 from X 340, the fifth pixel of the step of cycle 57, with only bit 14 of its first row set, counting from
+// the first bit shown: the bit reaches X 354, the third pixel of the step of cycle 59, which follows sprite 0's first
+// data cycle, 58. The step of cycle 60 follows its last data cycle, 59.
+const BEFORE_DATA_X = 340;
+const BIT_14 = 0x000200;
+const AFTER_FIRST_DATA_X = 352;
+const AFTER_LAST_DATA_X = 360;
+// A row whose first bit is clear and second set.
+const SECOND_BIT = 0x400000;
+
+/** Sprite 0 from X 340, only bit 14 of its first row set, run through line LINE with the right border open. */
+function acrossDataCycles(): V.Vic {
+  const rig = place(spriteRig(), 0, BEFORE_DATA_X, [BIT_14]);
+  ran(rig, R.LINE, AFTER_BORDER_COMPARE).borderMain = 0;
+  return ran(rig);
+}
+
+describe("Vic sprites' data cycles", () => {
+  it('holds the colour bits of a sprite in the last five pixels of the step after its first data cycle', () => {
+    // Bits 12 and 13 are clear and bit 14 is set; from the fourth pixel the register shifts no more, so the clear
+    // bit 15 does not show.
+    expect(pixels(acrossDataCycles(), AFTER_FIRST_DATA_X, 8)).toEqual([B, B, C[0], C[0], C[0], C[0], C[0], C[0]]);
+  });
+
+  it('stops the register of a sprite from the third pixel of the step after its last data cycle', () => {
+    expect(pixels(acrossDataCycles(), AFTER_LAST_DATA_X, 3)).toEqual([C[0], C[0], B]);
+  });
+
+  it('starts a sprite at the eighth pixel of the step after its data cycles with the bytes they read', () => {
+    // Until the load the register holds the bytes of the data bus, $FF00FF, whose first bits are set.
+    const rig = place(spriteRig(), 0, AFTER_LAST_DATA_X + 7, [SECOND_BIT]);
+    ran(rig, R.LINE - 1, AFTER_BORDER_COMPARE).borderMain = 0;
+    expect(pixels(ran(rig, R.LINE - 1), AFTER_LAST_DATA_X + 7, 3, R.LINE - 1)).toEqual([B, C[0], B]);
+  });
+});
