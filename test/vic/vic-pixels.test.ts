@@ -372,7 +372,7 @@ describe('Vic pixels', () => {
     expect(digits(vic.frame, line, NEXT_COLUMN, 8)).toBe(want);
   });
 
-  it('draws text mode from the seventh pixel of the cycle after a write that clears BMM', () => {
+  it('draws text mode from the sixth pixel of the cycle after a write that clears BMM', () => {
     const { vic } = drawn(BITMAP, 0x18);
     const line = 100;
     runTo(vic, line, WRITE_CYCLE);
@@ -387,7 +387,44 @@ describe('Vic pixels', () => {
       const one = (data & (0x80 >> i)) !== 0;
       const text = one ? colorAt(vc) : BACKGROUND;
       const bitmap = one ? char >> 4 : char & 0x0f;
-      want += (i < 6 ? bitmap : text).toString(16);
+      want += (i < 5 ? bitmap : text).toString(16);
+    }
+    expect(digits(vic.frame, line, NEXT_COLUMN, 8)).toBe(want);
+  });
+
+  it('draws ECM text mode from the sixth pixel of the cycle after a write that clears BMM with ECM set', () => {
+    const { vic } = drawn(ECM_BITMAP, 0x18);
+    const line = 100;
+    runTo(vic, line, WRITE_CYCLE);
+    vic.write(0x11, ECM);
+    runTo(vic, line, WRITE_CYCLE + 1);
+    const { vc, rc } = cellAfterWrite(line);
+    // The shift register holds the byte that invalid bitmap mode 1's g-access read; from the sixth pixel ECM text mode
+    // draws it, the video matrix byte's bits 6 and 7 picking the background colour.
+    const data = byteAt(invalidBitmapAddress(vc, rc));
+    const background = [BACKGROUND, BACKGROUND1, BACKGROUND2, BACKGROUND3][byteAt(0x0400 | vc) >> 6]!;
+    let want = '';
+    for (let i = 0; i < 8; i++) {
+      const ecm = (data & (0x80 >> i)) !== 0 ? colorAt(vc) : background;
+      want += (i < 5 ? 0 : ecm).toString(16);
+    }
+    expect(digits(vic.frame, line, NEXT_COLUMN, 8)).toBe(want);
+  });
+
+  it('draws bitmap mode from the seventh pixel of the cycle after a write that clears ECM in bitmap mode', () => {
+    const { vic } = drawn(ECM_BITMAP, 0x18);
+    const line = 100;
+    runTo(vic, line, WRITE_CYCLE);
+    vic.write(0x11, BITMAP);
+    runTo(vic, line, WRITE_CYCLE + 1);
+    const { vc, rc } = cellAfterWrite(line);
+    // From the seventh pixel standard bitmap mode draws the byte that invalid bitmap mode 1's g-access read.
+    const data = byteAt(invalidBitmapAddress(vc, rc));
+    const char = byteAt(0x0400 | vc);
+    let want = '';
+    for (let i = 0; i < 8; i++) {
+      const bitmap = (data & (0x80 >> i)) !== 0 ? char >> 4 : char & 0x0f;
+      want += (i < 6 ? 0 : bitmap).toString(16);
     }
     expect(digits(vic.frame, line, NEXT_COLUMN, 8)).toBe(want);
   });
