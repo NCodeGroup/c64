@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
+import { PIXELS_PER_CYCLE, VIC_GEOMETRY } from '../../packages/core/src/lookups/vic-cycles.ts';
 import {
+  MODEL_6567R8,
+  MODEL_6569,
   V_MAGIC,
   V_PUBLISHED,
   V_READY,
@@ -18,11 +21,13 @@ import {
   VIDEO_SLOT_BYTES,
 } from '../../packages/core/src/protocol/layout.ts';
 import {
+  COLUMN_OF_X0,
   initVideo,
   publishSlot,
   slotHeaderIndex,
   slotPixelsOffset,
   takeSlot,
+  visibleWindow,
 } from '../../packages/core/src/protocol/video.ts';
 
 function makeHeader(): Int32Array {
@@ -110,5 +115,25 @@ describe('video triple buffer', () => {
       steps.push(isPermutation(back, front, (header[V_READY] ?? 0) & 3));
     }
     expect(steps).toEqual([true, true, true, true, true]);
+  });
+});
+
+describe('visibleWindow', () => {
+  const g = VIC_GEOMETRY['6569'];
+
+  it('is the 6569 window of columns 88 to 492 and rows 16 to 299', () => {
+    expect(visibleWindow(MODEL_6569)).toEqual({ left: 88, top: 16, width: 405, height: 284 });
+  });
+
+  it('starts at the column of the first visible X coordinate', () => {
+    expect(visibleWindow(MODEL_6569).left).toBe(g.firstVisibleX + COLUMN_OF_X0 - g.cyclesPerLine * PIXELS_PER_CYCLE);
+  });
+
+  it('is as high as the visible lines of the lookup', () => {
+    expect(visibleWindow(MODEL_6569).height).toBe(g.visibleLines);
+  });
+
+  it('rejects a model other than the 6569', () => {
+    expect(() => visibleWindow(MODEL_6567R8)).toThrow(RangeError);
   });
 });

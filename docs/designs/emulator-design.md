@@ -359,7 +359,10 @@ The pixel of raster line `y`, cycle `n` (1-based, as [vic-ii-bauer.md](../refere
 and position `p` (0–7) within the cycle is byte `y * width + (n - 1) * 8 + p`. Columns follow cycle order, not the
 VIC-II's X coordinate: the VIC-II's step of cycle `n` writes that cycle's eight bytes, which on the 6569 are the pixels
 at the X coordinates `8 * (n - 15) + p` modulo the width ([the VIC-II's design](vic-ii.md), section 15). The presenter
-crops to the visible window with a per-model rectangle from `VIC_GEOMETRY` of the cycle lookup.
+crops to the visible window, the rectangle `visibleWindow` of `@ncode-c64/core/protocol` gives per model: on the
+6569, the columns of the X coordinates from `firstVisibleX` to `lastVisibleX` of `VIC_GEOMETRY` in the cycle lookup, 88
+to 492, and the lines between its vertical blanking's, 16 to 299. Bauer counts 403 visible pixels a line, two fewer
+than those X coordinates span ([vic-ii-bauer.md](../references/vic-ii-bauer.md), section 3.4); the window shows all 405.
 
 | Bytes | Content |
 | --- | --- |
