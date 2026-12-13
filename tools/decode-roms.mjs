@@ -10,7 +10,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { ROM_SIZES } from '../docs/lookups/roms.ts';
+import { ROM_SIZES } from '../packages/web/src/lookups/roms.ts';
 import { ROM_FILES } from './roms.mjs';
 
 const SECRETS = {

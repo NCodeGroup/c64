@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Reads the ROM images the headless runner and the tests run on: Commodore's from the folder C64_ROMS names, outside
-// every repository, each identified by its SHA-1 in docs/lookups/roms.ts (ADR-1011, decisions 4 and 6), and the Open
-// ROMs from the folder tools/fetch-assets.mjs fills, each checked against the SHA-256 in packages/web/assets.lock.json
-// (ADR-1012, ADR-1013).
+// every repository, each identified by its SHA-1 in packages/web/src/lookups/roms.ts (ADR-1011, decisions 4 and 6),
+// and the Open ROMs from the folder tools/fetch-assets.mjs fills, each checked against the SHA-256 in
+// packages/web/assets.lock.json (ADR-1012, ADR-1013).
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ROM_DUMPS, ROM_SIZES } from '../docs/lookups/roms.ts';
+import { ROM_DUMPS, ROM_SIZES } from '../packages/web/src/lookups/roms.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
