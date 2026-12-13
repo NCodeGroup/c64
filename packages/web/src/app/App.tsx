@@ -15,7 +15,7 @@ import { MachineClient, type RomImages } from '../machine/client.ts';
 import { readStatus, type StatusView } from '../machine/status.ts';
 import { HiddenPause } from '../machine/visibility.ts';
 import { Presenter, present } from '../presenter/presenter.ts';
-import { openRomBackend } from '../roms/browser-store.ts';
+import { openRomBackend, romLock } from '../roms/browser-store.ts';
 import { RomManager } from '../roms/manager.ts';
 import { PerformancePanel } from './PerformancePanel.tsx';
 import { RomPanel } from './RomPanel.tsx';
@@ -59,9 +59,15 @@ async function machineImages(roms: RomManager): Promise<RomImages | undefined> {
   return { kernal: kernal.buffer, basic: basic.buffer, chargen: chargen.buffer };
 }
 
-/** The ROM manager over the storage the browser offers; it asks for persistent storage as it stores its first image. */
+/**
+ * The ROM manager over the storage the browser offers, which it changes in turn with the page's other tabs under the
+ * Web Lock they share where the browser has one; it asks for persistent storage as it stores its first image.
+ */
 async function openRoms(): Promise<RomManager> {
-  return RomManager.open(await openRomBackend(), { persist: async () => navigator.storage.persist() });
+  return RomManager.open(await openRomBackend(), {
+    persist: async () => navigator.storage.persist(),
+    lock: romLock(),
+  });
 }
 
 /**

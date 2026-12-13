@@ -713,8 +713,10 @@ The ROM manager is in `packages/web`; the Worker only receives bytes.
   persistent storage when the first ROM is stored. An image is kept while a profile holds it: the manager deletes its
   bytes once no profile does, and, as it opens, those of each stored image its index doesn't list, such as one a
   failure left between writing the index and deleting the bytes. An index the manager cannot read, damaged or of a
-  later layout, it leaves as it is, with every image: it opens no profile, and the page shows why. Nothing is uploaded
-  anywhere.
+  later layout, it leaves as it is, with every image: it opens no profile, and the page shows why. The managers of the
+  page's tabs share the storage: each opens and makes each change under one Web Lock, where the browser has the Web
+  Locks API, on the index the storage keeps then, so no tab deletes an image another stores or writes over a profile
+  another adds, and each keeps its own profile in use while that profile is left. Nothing is uploaded anywhere.
 - **Identification:** by size, then SHA-1 against the table of known dumps, `packages/web/src/lookups/roms.ts`, with
   CRC32 shown for the user. Sizes are 8,192 bytes for a KERNAL or BASIC, 4,096 for a character ROM and 16,384 for a
   1541 ROM; SHA-1 is the key, because two KERNAL revisions share VICE's 16-bit checksum
