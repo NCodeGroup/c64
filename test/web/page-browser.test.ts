@@ -5,8 +5,9 @@
 // it plays a .prg on the Open ROMs on the shared-memory path, where the page is cross-origin isolated, and on the
 // transfer path, where it is not; it names the path, says what the browser lacks, shows the Worker's errors and
 // pauses the machine while the page is hidden unless the setting keeps it running; its ROM manager keeps the images
-// across a reload, names and warns about each, empties a slot, and keeps, renames and deletes profiles; and it
-// wears NCode's theme, in the brand's typeface from the page's own origin, with the licence of each font in the build.
+// across a reload, names and warns about each, empties a slot, keeps, renames and deletes profiles, and shows why
+// where it cannot read its stored index; and it wears NCode's theme, in the brand's typeface from the page's own
+// origin, with the licence of each font in the build.
 
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -22,6 +23,7 @@ import { MODEL_6569 } from '../../packages/core/src/protocol/layout.ts';
 import { visibleWindow } from '../../packages/core/src/protocol/video.ts';
 import { COLOUR_NAMES, DEFAULT_PALETTE, PALETTES } from '../../packages/web/src/lookups/palettes.ts';
 import { letterbox, pixelAspect } from '../../packages/web/src/presenter/geometry.ts';
+import { UNREADABLE_INDEX } from '../../packages/web/src/roms/manager.ts';
 import { KERNAL_WITHOUT_BASIC } from '../../packages/web/src/roms/warnings.ts';
 import { FONT_FOLDER, FONT_LICENSES, ISOLATION_HEADERS } from '../../packages/web/vite.config.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
@@ -75,6 +77,14 @@ const SCREEN_SIZE = "[document.getElementById('screen').width, document.getEleme
 const NO_STORAGE =
   'delete StorageManager.prototype.getDirectory; ' +
   "Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: undefined });";
+/**
+ * Writes an index file that holds no JSON where the ROM manager keeps its index in the origin private file system, the
+ * file `index.json` of the folder `roms`, as `INDEX_FILE` and `ROM_FOLDER` of `browser-store.ts` name them.
+ */
+const WRITE_INDEX_NOT_JSON =
+  "navigator.storage.getDirectory().then((root) => root.getDirectoryHandle('roms', { create: true }))" +
+  ".then((folder) => folder.getFileHandle('index.json', { create: true })).then((file) => file.createWritable())" +
+  ".then(async (writable) => { await writable.write('not JSON'); await writable.close(); })";
 /** The SHA-1 and the CRC32 of a KERNAL image of zeros, which matches no known dump. */
 const ZEROS_SHA1 = createHash('sha1').update(new Uint8Array(ROM_SIZES.kernal)).digest('hex');
 const ZEROS_CRC32 = zlibCrc32(new Uint8Array(ROM_SIZES.kernal)).toString(16).padStart(8, '0');
@@ -401,6 +411,15 @@ describe('the page in Chromium', () => {
     await page.reload();
     await waitForText(page, 'status-run-state', 'running');
     expect(await page.locator('#status-run-state').textContent()).toBe('running');
+  });
+
+  it('shows the error for a stored ROM index it cannot read', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('#rom-kernal:enabled', { state: 'attached', timeout: PAGE_TIMEOUT });
+    await page.evaluate(WRITE_INDEX_NOT_JSON);
+    await page.reload();
+    await page.waitForSelector('#error', { timeout: PAGE_TIMEOUT });
+    expect(await page.locator('#error').textContent()).toBe(UNREADABLE_INDEX);
   });
 
   it('names a chosen image that matches no dump an unknown dump', { timeout: PAGE_TIMEOUT }, async (context) => {

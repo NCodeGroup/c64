@@ -711,8 +711,10 @@ The ROM manager is in `packages/web`; the Worker only receives bytes.
   SHA-1, or one IndexedDB record keyed by it, and an index that lists each image as
   `{ sha1, crc32, size, kind, part, label, addedAt }`, with the profiles and the one in use. The page asks for
   persistent storage when the first ROM is stored. An image is kept while a profile holds it: the manager deletes its
-  bytes once no profile does, and, as it opens, those of each stored image its index doesn't list, such as the images
-  of an index of another shape that it replaced. Nothing is uploaded anywhere.
+  bytes once no profile does, and, as it opens, those of each stored image its index doesn't list, such as one a
+  failure left between writing the index and deleting the bytes. An index the manager cannot read, damaged or of a
+  later layout, it leaves as it is, with every image: it opens no profile, and the page shows why. Nothing is uploaded
+  anywhere.
 - **Identification:** by size, then SHA-1 against the table of known dumps, `packages/web/src/lookups/roms.ts`, with
   CRC32 shown for the user. Sizes are 8,192 bytes for a KERNAL or BASIC, 4,096 for a character ROM and 16,384 for a
   1541 ROM; SHA-1 is the key, because two KERNAL revisions share VICE's 16-bit checksum
@@ -1259,6 +1261,7 @@ checks those runs first.
 | The WebGL context is lost | A blank screen | `webglcontextlost` | The presenter rebuilds; the machine keeps running |
 | The CPU executes a jam opcode | The machine halts, as the real one does ([6510-unintended-opcodes.md](../references/6510-unintended-opcodes.md)) | The "CPU jammed" stop reason | `S_RUN_STATE` 3; the page offers a reset |
 | Browser storage is evicted or unavailable | Stored ROMs are gone | The index is empty or a file is missing | The ROM manager asks for the images again; the Open ROMs profile still works |
+| The stored ROM index is damaged or of a later layout | No stored ROM can be read | The index holds no JSON, or not this layout | The ROM manager deletes nothing and opens no profile, and the page shows why |
 | A ROM is an unknown dump | Possibly wrong behaviour | SHA-1 not in the table | A warning that never blocks |
 | A fetch of pinned data fails or its hash differs | A build or a test cannot run | The fetch script's exit code | The build fails; a test that needs the data fails, never skips |
 | ROM secrets or `C64_ROMS` are missing | ROM tests cannot run | The variable is empty | Those tests are skipped with a message, never failed |
