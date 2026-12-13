@@ -183,3 +183,48 @@ describe("Vic sprites' display", () => {
     ]);
   });
 });
+
+// Every second bit of a row set, the first among them: each pixel of an unexpanded sprite alternates.
+const EVERY_SECOND_BIT = 0xaaaaaa;
+// Bit 14 set, bits 15 and 16 clear and bits 17 to 19 set, counting from the first bit shown.
+const PAIRS_AFTER_BIT_14 = 0x000270;
+const NEXT_CELL_X = CELL_X + 8;
+const PAIR_11 = 0x03;
+
+describe("Vic sprites' register writes", () => {
+  it('stretches the bits of a sprite from the seventh pixel of the step after a write of $D01D', () => {
+    const vic = ran(place(spriteRig(), 0, CELL_X, [EVERY_SECOND_BIT]), R.LINE, STEP_OF_CELL);
+    vic.write(V.REG_SPRITE_EXPAND_X, 0x01);
+    vic.cycle();
+    // Bits 8 to 13 take a pixel each, and bit 14 the seventh and eighth pixels.
+    const c = C[0];
+    expect(pixels(vic, NEXT_CELL_X, 8)).toEqual([c, B, c, B, c, B, c, c]);
+  });
+
+  it('clears the multicolour flip-flop of a sprite at the eighth pixel of the step after a write of $D01C', () => {
+    const vic = ran(place(spriteRig(), 0, CELL_X, [PAIRS_AFTER_BIT_14]), R.LINE, STEP_OF_CELL);
+    vic.write(V.REG_SPRITE_MC, 0x01);
+    vic.cycle();
+    vic.cycle();
+    // The eighth pixel holds the seventh's bit 14 in the sprite's colour, then the next pair, bits 16 and 17, 01, and
+    // the pair after it, bits 18 and 19, 11, show two pixels each.
+    expect(pixels(vic, NEXT_CELL_X + 6, 6)).toEqual([C[0], C[0], R.MC0, R.MC0, R.MC1, R.MC1]);
+  });
+
+  it('keeps the register of an expanded multicolour sprite running on a held pair after its word is empty', () => {
+    const rig = place(spriteRig(), 0, CELL_X, [0]);
+    rig.vic.write(V.REG_SPRITE_EXPAND_X, 0x01);
+    rig.vic.write(V.REG_SPRITE_MC, 0x01);
+    const vic = ran(rig, R.LINE, STEP_OF_CELL);
+    // No program empties the word while a pair is held, since a row's bits stay in the word for eight shifts after it
+    // shows them, so the test sets the register: the word empty, the pair 11 held, and the flip-flops set to shift
+    // without taking a new pair. The pair shows in the first pixel and, the register still running, in the second.
+    vic.spriteSr[0] = 0;
+    vic.spriteColorBits[0] = PAIR_11;
+    vic.spriteMcFlop = 0;
+    vic.spriteXFlop = 0x01;
+    vic.spriteSrActive = 0x01;
+    vic.cycle();
+    expect(pixels(vic, NEXT_CELL_X, 3)).toEqual([R.MC1, R.MC1, B]);
+  });
+});
