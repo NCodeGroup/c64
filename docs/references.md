@@ -88,7 +88,8 @@ copy it read and from where. A value no copy confirms is marked UNCONFIRMED.
 | Colodore | <https://www.colodore.com/> | The page as fetched | None stated | The default palette's model | [palettes.md](references/palettes.md) | Open (4) |
 | Pepto's article on the VIC-II's colours | <https://www.pepto.de/projects/colorvic/> | The page as fetched | None stated | The Pepto palettes' model | [palettes.md](references/palettes.md) | Open (4) |
 | The ROM images VICE ships, and `vice/src/c64/c64rom.h` | <https://github.com/VICE-Team/svn-mirror/tree/main/vice/data> | Head `72b2ec50a890083ab94f228015bf18904d01298d` | The images are Commodore's; only their hashes are used | Part numbers, sizes, SHA-1 and CRC32 of known dumps | [rom-checksums.md](references/rom-checksums.md) | No image is committed or shipped |
-| MEGA65 Open ROMs | <https://github.com/MEGA65/open-roms> | `ad178dbe4d48cd6a317737a8e0e7e662f7e33d32` | LGPL-3.0-or-later; some BASIC files MIT | The free ROM profile ([ADR-1012](decisions/1012-the-site-offers-the-mega65-open-roms-as-a-free-rom-profile.md)) | [open-roms.md](references/open-roms.md) | — |
+| MEGA65 Open ROMs | <https://github.com/MEGA65/open-roms> | `ad178dbe4d48cd6a317737a8e0e7e662f7e33d32`; `bin/kernal_generic.rom` and `src/kernal/init/e5a0.vicii_init.s` again 2026-12-13 | LGPL-3.0-or-later; some BASIC files MIT | The free ROM profile ([ADR-1012](decisions/1012-the-site-offers-the-mega65-open-roms-as-a-free-rom-profile.md)); the VIC-II's registers after its start | [open-roms.md](references/open-roms.md) | — |
+| Michael Steil, c64ref: commented disassemblies of Commodore's BASIC and KERNAL | <https://github.com/mist64/c64ref> | `d9e288a9024d756e3216adc8ad6cba972fcb164e`, read 2026-12-13 | BSD-2-Clause by its `LICENSE`; each listing's comments are those of the authors it names | The bytes KERNAL 901227-03 writes to the VIC-II's registers as it starts | [open-roms.md](references/open-roms.md) | Facts only |
 
 ## File formats
 

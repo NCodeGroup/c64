@@ -43,6 +43,46 @@ Read from `packages/web/public/roms/open-roms/kernal_generic.rom` (the KERNAL's 
 - The check at `$F924`: `a2 05 bd 03 80 dd b6 f7 d0 03 ca d0 f5 60`, that is `LDX #$05`, `LDA $8003,X`, `CMP $F7B6,X`, `BNE` out of the loop, `DEX`, `BNE` back and `RTS`. It compares `$8004` to `$8008` with the five bytes at `$F7B7`, `c3 c2 cd 38 30` ("CBM80", the first three bytes with bit 7 set), and returns with Z set when they are equal.
 - What follows: with `CBM80` at `$8004` the check returns with Z set, the `BNE` is not taken and the routine jumps through `($8000)`. A start state that injects a cartridge image at `$8000` therefore starts the cartridge's code at the address in its first two bytes, in cycle 111 after the read of `$FFFC` (cycle 0 of the trace, `test/trace/c64-jam.start.json` with the cold-start vector `$8009`).
 
+## VIC-II registers after the start
+
+Read 2026-12-13. Commodore's KERNAL 901227-03 from two listings of Michael Steil's c64ref, https://github.com/mist64/c64ref, at commit `d9e288a9024d756e3216adc8ad6cba972fcb164e` (2026-12-01): `src/c64disasm/c64disasm_en.txt`, SHA-256 `441ad98bbf0bfe129609e5069c0c9fb62ec4e2f596ca0b08063310178beec616`, whose header says "The ROM is the 901227-03 version ($FF80 = 3)", and `src/c64disasm/c64disasm_insider.txt`, SHA-256 `caad480d2a3af3611cbcc0e6329238db39dfe565ee0d3c8b897e812299d053b6`, whose header says "The bytes and the disassembly are the ROM's (901226-01, 901227-03)". The two give the same bytes at `$ECB9` to `$ECE7`. No image of Commodore's ROMs was at hand, so these bytes were not compared with a dump. The Open ROMs from the bytes of `packages/web/public/roms/open-roms/kernal_generic.rom`, the file `packages/web/assets.lock.json` pins, and from its source at the pinned commit, `src/kernal/init/e5a0.vicii_init.s`, SHA-256 `44987c0f72f765485d2156d4c02359357288ac0af1745826875db310e566cda0`.
+
+- Commodore's KERNAL: the reset at `$FCE2` loads X with `$FF` and stores it to `$D016` at `$FCEF`, then calls `$FF5B` at `$FCFB`, which calls `$E518`, which calls `$E5A0` (`c64disasm_en.txt` lines 8843 to 8854, 9236 and 5369). The loop at `$E5A8`, `a2 2f bd b8 ec 9d ff cf ca d0 f7`, that is `LDX #$2F`, `LDA $ECB8,X`, `STA $CFFF,X`, `DEX` and `BNE` back, copies the 47 bytes at `$ECB9` to `$ECE7` into `$D000` to `$D02E`, from `$D02E` down (lines 5450 to 5455; the bytes, lines 6423 to 6501). The byte for `$D02E` is the one at `$ECE7`, `$4C`: "sprite 7 colour is actually the first character of "LOAD" ($4C)" (line 6498).
+- Commodore's source text, which c64ref's `src/c64disasm/c64disasm_cbm.txt` lines up with the same ROM, gives the table's second row as `$1B,0,0,0,0,$08,0,$14,0,0,0,0,0,0,0` (line 1457): `$1B` for `$D011`, 0 for `$D012` and 0 for `$D019`, where the bytes of both listings are `$9B`, `$37` and `$0F`. The table below gives the bytes.
+- The listing's other stores to `$D000` to `$D02E` are at `$EB5E` and `$EC58`, to `$D018`, in the routines its comments head "evaluate the SHIFT/CTRL/C= keys" and "check for special character codes", and at `$F892` and `$FC9A`, to `$D011`, in "tape read/write" and "restore everything for STOP".
+- The Open ROMs: the reset stores `$28` to `$D016` at `$FCF4` (`a2 28 8e 16 d0`), then calls `$FF84`, `$FF87`, `$FF8A` and `$FF81`; `$FF81` jumps to `$FF5B` (`4c 5b ff`), which calls `$E518` (`20 18 e5`), which calls `$E5A0` (`20 a0 e5`). The bytes at `$E5A0`, `a9 00 a2 2e 9d 00 d0 ca 10 fa a9 1b 8d 11 d0 a9 c8 8d 16 d0 a9 14 8d 18 d0 a9 0f 8d 19 d0 a9 06 8d 20 d0 8d 21 d0 4c 36 f3`, are `LDA #$00`, `LDX #$2E`, `STA $D000,X`, `DEX` and `BPL` back, which write 0 to `$D000` to `$D02E`, then `$1B` to `$D011`, `$C8` to `$D016`, `$14` to `$D018`, `$0F` to `$D019`, `$06` to `$D020` and `$D021`, and `JMP $F336`. The source says "Clear everything - turn off sprites" and "We use a different colour scheme of white text on all blue by default"; its `$06` is `CONFIG_COLOR_BG` (`src/aliases/,aliases_config.s` line 410).
+- The Open ROMs' other stores to `$D000` to `$D02E` in `src/kernal`, outside the MEGA65's folders `board_m65` and `screen_m65`, are the reset's above and those of its tape, JiffyDOS, panic and BRK routines, and those to `$D018` where `src/kernal/screen/chrout_screen_gfxtxt.s` and `src/kernal/keyboard/eb48.scnkey_set_keytab.s` switch the character set.
+
+Each column gives the byte the start writes to the register last. What a read returns is as section 3.2 of [vic-ii-bauer.md](vic-ii-bauer.md) says, whose names the second column takes: `$D012` reads the raster counter, bit 7 of `$D011` reads its bit 8, `$D019` reads the latched interrupts, and `$D01E` and `$D01F` cannot be written.
+
+| Register | Function | KERNAL 901227-03 | Open ROMs | Differ |
+| --- | --- | --- | --- | --- |
+| `$D000` to `$D00F` | X and Y coordinates of sprites 0 to 7 | `$00` | `$00` | no |
+| `$D010` | MSBs of sprite X coordinates | `$00` | `$00` | no |
+| `$D011` | Control register 1 | `$9B` | `$1B` | yes |
+| `$D012` | Raster counter (write: compare value) | `$37` | `$00` | yes |
+| `$D013` | Light pen X | `$00` | `$00` | no |
+| `$D014` | Light pen Y | `$00` | `$00` | no |
+| `$D015` | Sprite enabled | `$00` | `$00` | no |
+| `$D016` | Control register 2 | `$08` | `$C8` | yes |
+| `$D017` | Sprite Y expansion | `$00` | `$00` | no |
+| `$D018` | Memory pointers | `$14` | `$14` | no |
+| `$D019` | Interrupt register (latch) | `$0F` | `$0F` | no |
+| `$D01A` | Interrupt enabled | `$00` | `$00` | no |
+| `$D01B` to `$D01D` | Sprite data priority, multicolor and X expansion | `$00` | `$00` | no |
+| `$D01E` to `$D01F` | Sprite-sprite and sprite-data collision | `$00` | `$00` | no |
+| `$D020` | Border color | `$0E` | `$06` | yes |
+| `$D021` | Background color 0 | `$06` | `$06` | no |
+| `$D022` | Background color 1 | `$01` | `$00` | yes |
+| `$D023` | Background color 2 | `$02` | `$00` | yes |
+| `$D024` | Background color 3 | `$03` | `$00` | yes |
+| `$D025` | Sprite multicolor 0 | `$04` | `$00` | yes |
+| `$D026` | Sprite multicolor 1 | `$00` | `$00` | no |
+| `$D027` to `$D02D` | Colors of sprites 0 to 6 | `$01` to `$07`, in order | `$00` | yes |
+| `$D02E` | Color of sprite 7 | `$4C` | `$00` | yes |
+
+A comparison of the core's run on the Open ROMs with a reference made on Commodore's ROMs, such as VICE's screenshots, adjusts for each register marked "yes" that the program reads without writing it first, as the local run of modesplit's whole screen wrote `$D022` as 1 after the start for ECM's background colour 1 ([vice-testprogs.md](vice-testprogs.md), "VICII/split-tests/modesplit").
+
 ## Repo layout
 
 `3rdparty/ assets/ bin/ doc/ src/ strings/ testsuite/ tools/`, `CONFIG.md`, `STATUS.md`, `CREDITS.md`, `CONTRIBUTORS.md`, `Makefile`. The toolchain for building the ROMs was not checked (see `doc/Development.md`): UNCONFIRMED.
