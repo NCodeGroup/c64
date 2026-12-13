@@ -214,7 +214,7 @@ describe("Vic sprites' register writes", () => {
     expect(pixels(vic, NEXT_CELL_X + 6, 6)).toEqual([C[0], C[0], R.MC0, R.MC0, R.MC1, R.MC1]);
   });
 
-  it('keeps the register of an expanded multicolour sprite running on a held pair after its word is empty', () => {
+  it("keeps running an expanded multicolour sprite's register set to an empty word and a held pair", () => {
     const rig = place(spriteRig(), 0, CELL_X, [0]);
     rig.vic.write(V.REG_SPRITE_EXPAND_X, 0x01);
     rig.vic.write(V.REG_SPRITE_MC, 0x01);
