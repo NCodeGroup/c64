@@ -207,8 +207,36 @@ checkForRasterIrq();` all immediately, in the CPU's cycle.
   1446) is called in the function of cycle 56 in its part "Phi2.2" (`VICIICycles.cpp` line 563), which runs before the
   CPU's access of that cycle, so a write to `$D017` in cycle 56 is not seen by it.
 
-Not read: `drawCanvasFastPath`, the multicolour and extended colour branches of `drawCanvasPixel`, and the sprites'
-drawing, which their stories read.
+- **The fast path,** `drawCanvasFastPath` (lines 75 to 197), runs where no register write is pending, `drawCanvas`
+  (lines 64 to 72) taking the slow path otherwise: one loop of eight pixels for each of the five valid modes of
+  `reg.delayed.mode`, each loading the shift register at the pixel `reg.delayed.xscroll` and toggling `sr.mcFlop` after
+  every pixel; the three invalid modes take the slow path (lines 191 to 195). Its colours are those of `drawCanvasPixel`
+  below.
+- **One pixel,** `drawCanvasPixel` (lines 276 to 362): it loads the shift register at the pixel `reg.delayed.xscroll`,
+  then takes `mcBit = sr.latchedCol & 0x8`, `multicolorDisplayMode = (mode & 0x10) && ((mode & 0x20) || mcBit)` and
+  `generateMulticolorPixel = (d016 & 0x10) && ((mode & 0x20) || mcBit)`, with the mode bits ECM `0x40`, BMM `0x20` and
+  MCM `0x10` of `mode` and the `$D016` of the argument `d016`. Where it generates a multicolour pixel, `if (sr.mcFlop)
+  sr.colorbits = (sr.data >> 6) >> (multicolorDisplayMode ? 0 : 1)`: two bits at every other pixel, held for the pixel
+  after; elsewhere `sr.colorbits = (sr.data >> 7) << (multicolorDisplayMode ? 1 : 0)`. Then `sr.data <<= 1; sr.mcFlop =
+  !sr.mcFlop;` (lines 288 to 306).
+- **The colour** is the switch on `(mode | mcBit) >> 1 | sr.colorbits` (lines 311 to 351): `0x00` to `0x07`, standard
+  text, and `0x08` to `0x0B`, multicolour text with the MC flag clear, are background colour 0 for a clear bit and
+  `sr.latchedCol` for a set one; `0x0C` to `0x0F`, multicolour text with the flag set, are background colours 0, 1 and 2
+  and `sr.latchedCol & 0x07`; `0x10` to `0x17`, standard bitmap, are the low nibble of `sr.latchedChr` for a clear bit
+  and its high nibble for a set one; `0x18` to `0x1F`, multicolour bitmap, are background colour 0, the high nibble of
+  `sr.latchedChr`, its low nibble and `sr.latchedCol` for the pairs `00`, `01`, `10` and `11`; `0x20` to `0x27`, ECM
+  text, are `reg.delayed.colors[BG_0 + (sr.latchedChr >> 6)]` for a clear bit and `sr.latchedCol` for a set one; every
+  other value, the three invalid modes, is colour 0 (`default`, line 350). A pixel is foreground where
+  `multicolorDisplayMode ? (sr.colorbits & 0x2) : sr.colorbits` (line 354), which the sprites' priority reads.
+- **The multicolour flip-flop,** `sr.mcFlop`, is set by every load (`loadShiftRegister`, line 374) and cleared before
+  pixel 7 of the slow path on a rising edge of MCM in `$D016` (lines 263 to 266); `sr.colorbits` carries the last
+  pixel's bits into the next cycle. In the slow path (lines 200 to 273), MCM of the current `$D016` enters `mode`, and
+  with it the colour switch, at pixel 4 (line 239), while the `d016` that decides `generateMulticolorPixel` stays the
+  delayed register's until pixel 7 (line 265), before that pixel's load.
+- **The g-access in ECM,** `gAccessAddr` (`VICIICycles.cpp` lines 1051 to 1073), holds address lines 9 and 10 low where
+  ECM is set, `if (ecm) addr &= 0xF9FF;` (line 1070), as Bauer's 3.7.3.5 address table gives.
+
+Not read: the sprites' drawing, which their stories read.
 
 ## What this summary did not read
 
