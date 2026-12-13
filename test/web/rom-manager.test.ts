@@ -423,6 +423,18 @@ describe('RomManager.remove', () => {
     expect(manager.index.images).toEqual([]);
   });
 
+  it('writes the index without an image before it deletes the image', async () => {
+    const { manager, backend } = await open();
+    await manager.add('kernal', KERNAL);
+    Object.assign(backend, {
+      deleteImage: async () => {
+        throw new Error('refused');
+      },
+    });
+    await manager.remove('kernal').catch(() => undefined);
+    expect(((await backend.readIndex()) as RomIndex).images).toEqual([]);
+  });
+
   it('keeps the bytes of an image another profile holds', async () => {
     const { manager, backend } = await open();
     await manager.add('kernal', KERNAL);
