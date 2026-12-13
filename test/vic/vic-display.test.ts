@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
+import { ADDRESS_ECM_MASK, ADDRESS_MIX_HIGH, ADDRESS_MIX_LOW } from '../../packages/core/src/vic/vic.ts';
 import { byteAt, colorAt, createVic, OPCODE_NIBBLE, runTo, type VicRig } from './helpers.ts';
 
 interface Access {
@@ -51,6 +52,22 @@ function range(from: number, to: number, map: (n: number) => number): number[] {
   const result: number[] = [];
   for (let n = from; n <= to; n++) result.push(map(n));
   return result;
+}
+
+const MIX_WRITE_CYCLE = 30; // the cycle of the write to $D011 in the tests of the mixed address
+const MIX_VMLI = MIX_WRITE_CYCLE + 1 - 16; // the g-accesses start in cycle 16, so the step after the write reads 15
+
+/**
+ * The address of the g-access in the step after a write of `to` to `$D011` in cycle MIX_WRITE_CYCLE of `line`, with
+ * `$D018` `memptr` and `$D011` `from` before it. The tests' memory has the character ROM at $1000 to $1FFF.
+ */
+function gAfterWrite(memptr: number, from: number, to: number, line: number): number {
+  const rig = createVic();
+  rig.vic.write(0x18, memptr);
+  rig.vic.write(0x11, from);
+  runTo(rig.vic, line, MIX_WRITE_CYCLE);
+  rig.vic.write(0x11, to);
+  return stepOne(rig).phi1;
 }
 
 describe('Vic display unit', () => {
@@ -141,6 +158,40 @@ describe('Vic display unit', () => {
     const after = stepLine(rig, 0x3c);
     expect(cycles(after, 1, 63, (a) => a.phi2)).toEqual(range(1, 63, () => -1));
     expect(cycles(after, 16, 55, (a) => a.phi1)).toEqual(range(16, 55, (k) => 0x2000 | ((40 + k - 16) << 3) | 1));
+  });
+
+  it('mixes the addresses in the step after a write that clears BMM onto the character ROM (Q11)', () => {
+    // Line $34, the second of row 0: the text address $1000 is in the character ROM, the bitmap address $0000 is not.
+    const text = 0x1000 | (byteAt(0x0400 + MIX_VMLI) << 3) | 1;
+    const bitmap = (MIX_VMLI << 3) | 1;
+    expect(gAfterWrite(0x14, 0x3b, 0x1b, 0x34)).toBe((text & ADDRESS_MIX_HIGH) | (bitmap & ADDRESS_MIX_LOW));
+  });
+
+  it('mixes the addresses in the step after a write that sets BMM onto the character ROM (Q11)', () => {
+    // Line $9C, the second of row 13: VC from 520 puts the bitmap address at $1000 and up, the text address is $0800.
+    const vc = 520 + MIX_VMLI;
+    const bitmap = (vc << 3) | 1;
+    const text = 0x0800 | (byteAt(0x0400 + vc) << 3) | 1;
+    expect(gAfterWrite(0x12, 0x1b, 0x3b, 0x9c)).toBe((bitmap & ADDRESS_MIX_HIGH) | (text & ADDRESS_MIX_LOW));
+  });
+
+  it('reads the bitmap address in the step after a write that changes BMM off the character ROM (Q11)', () => {
+    // The written text address $0800 is not in the character ROM, the bitmap address from $1000 is.
+    expect(gAfterWrite(0x12, 0x3b, 0x1b, 0x9c)).toBe(((520 + MIX_VMLI) << 3) | 1);
+  });
+
+  it('reads the bitmap address in the step after a write that changes BMM within the character ROM (Q11)', () => {
+    // Both the text address $1000 and the bitmap address from $1000 are in the character ROM.
+    expect(gAfterWrite(0x14, 0x1b, 0x3b, 0x9c)).toBe(((520 + MIX_VMLI) << 3) | 1);
+  });
+
+  it('holds address lines 9 and 10 low in the mixed address with ECM set (Q11)', () => {
+    // Line $44, the second of row 2: the character's bits 6 and 7 set address lines 9 and 10 of the text address.
+    const vc = 80 + MIX_VMLI;
+    const text = 0x1000 | (byteAt(0x0400 + vc) << 3) | 1;
+    const bitmap = (vc << 3) | 1;
+    const mixed = (text & ADDRESS_MIX_HIGH) | (bitmap & ADDRESS_MIX_LOW);
+    expect([mixed, gAfterWrite(0x14, 0x7b, 0x5b, 0x44)]).toEqual([0x12f9, mixed & ADDRESS_ECM_MASK]);
   });
 
   it('makes a bad line in the middle of a line with a write to $D011 (Bauer 3.7, Q7)', () => {
