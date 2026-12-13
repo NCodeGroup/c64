@@ -85,8 +85,10 @@ import {
   VT_PHI1_POINTER,
   VT_PHI1_REFRESH,
   VT_PHI1_SHIFT,
+  VT_PHI1_SPRITE,
   VT_PHI2_C,
   VT_PHI2_SHIFT,
+  VT_PHI2_SPRITE0,
   VT_SPRITE_SHIFT,
 } from './vic-table.ts';
 
@@ -158,6 +160,8 @@ export const CRUNCH_BOTH = 0x2a;
 export const CRUNCH_EITHER = 0x15;
 // The marks of the cycles in which the sprites' logic runs.
 const SPRITE_MARKS = VT_MARK_SPR_CRUNCH | VT_MARK_MCBASE | VT_MARK_SPR_DMA | VT_MARK_SPR_EXP | VT_MARK_SPR_DISP;
+// The bit both of a sprite's second-phase accesses have in a lookup entry: VT_PHI2_SPRITE0 and VT_PHI2_SPRITE2.
+const PHI2_SPRITE = VT_PHI2_SPRITE0 << VT_PHI2_SHIFT;
 // The bits of `collisionClear`: the collision register a read clears at the end of the next step.
 export const COLLISION_CLEAR_SPRITE = 0x01; // $D01E
 export const COLLISION_CLEAR_DATA = 0x02; // $D01F
@@ -461,6 +465,8 @@ export class Vic {
 
   /** One cycle of the 6569: the counters, the accesses of both phases, the display unit and the IRQ line. */
   cycle(): void {
+    // The second phase of the cycle before, after the CPU's access of that cycle: a sprite's first or third byte.
+    if (this.spriteDma !== 0 && (this.table[this.lineCycle]! & PHI2_SPRITE) !== 0) this.spritePhi2();
     let k = this.lineCycle + 1;
     if (k > this.cyclesPerLine) {
       k = 1;
@@ -518,7 +524,8 @@ export class Vic {
     this.g1 &= ~G_FRESH;
     let address = ADDRESS_IDLE; // the idle access, and a sprite's data while its DMA is off
     let latch = 0; // a g-access's fresh bit, video matrix byte and colour nibble
-    switch ((e >> VT_PHI1_SHIFT) & 7) {
+    const phi1 = (e >> VT_PHI1_SHIFT) & 7;
+    switch (phi1) {
       case VT_PHI1_REFRESH:
         address = 0x3f00 | this.refresh;
         this.refresh = (this.refresh - 1) & 0xff;
@@ -546,11 +553,20 @@ export class Vic {
       case VT_PHI1_POINTER:
         address = ((regs[REG_MEMPTR]! & MEMPTR_VM) << 6) | 0x3f8 | ((e >> VT_SPRITE_SHIFT) & 7);
         break;
+      case VT_PHI1_SPRITE:
+        if (this.spriteDma !== 0) address = this.spriteAddress((e >> VT_SPRITE_SHIFT) & 7);
+        break;
       default:
         break;
     }
     this.lastPhi1 = this.memory.vicRead(address) & 0xff;
     if (latch !== 0) this.g1 = latch | this.lastPhi1;
+    else if (phi1 >= VT_PHI1_POINTER && this.spriteDma !== 0) {
+      // pAccess and sAccess2 of VICIICycles.cpp keep the pointer and the second byte.
+      const n = (e >> VT_SPRITE_SHIFT) & 7;
+      if (phi1 === VT_PHI1_POINTER) this.spritePointer[n] = this.lastPhi1;
+      else this.spriteData[n * SPRITE_BYTES + 1] = this.lastPhi1;
+    }
     if ((e & VT_MARK_VC) !== 0) {
       // Bauer 3.7 rule 2; cycle14 of VICIICycles.cpp.
       this.vc = this.vcBase;
@@ -610,6 +626,33 @@ export class Vic {
       this.collisionClear = 0;
     }
     this.busPhi2 = BUS_IDLE; // END_CYCLE of VICII.h: the CPU's access to a register of this cycle drives it again
+  }
+
+  /**
+   * The address of the data byte of sprite `n` that MC points at, and MC counts on: its pointer times 64 plus MC
+   * with its DMA on, and the idle address without (sAccess1, sAccess2 and sAccess3 of VICIICycles.cpp).
+   */
+  private spriteAddress(n: number): number {
+    if ((this.spriteDma & (1 << n)) === 0) return ADDRESS_IDLE;
+    const address = (this.spritePointer[n]! << 6) | this.spriteMc[n]!;
+    this.spriteMc[n] = (this.spriteMc[n]! + 1) & MC_MASK;
+    return address;
+  }
+
+  /**
+   * A sprite's first or third byte, a second-phase access of the cycle before (docs/designs/vic-ii.md, section 17).
+   * A sprite whose DMA is on reads the third always and the first where the VIC-II holds the bus (Q13), and counts
+   * MC for both; a byte that is not read is the data bus's. Ported from sAccess1 and sAccess3 of VICIICycles.cpp.
+   */
+  private spritePhi2(): void {
+    const e = this.table[this.lineCycle]!;
+    const n = (e >> VT_SPRITE_SHIFT) & 7;
+    const first = ((e >> VT_PHI2_SHIFT) & 3) === VT_PHI2_SPRITE0;
+    if ((this.spriteDma & (1 << n)) !== 0) {
+      const address = this.spriteAddress(n);
+      if (!first || this.holdsBus) this.busPhi2 = this.memory.vicRead(address) & 0xff;
+    }
+    this.spriteData[n * SPRITE_BYTES + (first ? 0 : 2)] = this.busPhi2;
   }
 
   /**
