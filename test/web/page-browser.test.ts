@@ -40,6 +40,22 @@ const RED_BORDER_PRG = [
   0x01, 0x08, 0x0e, 0x08, 0x0a, 0x00, 0x97, 0x35, 0x33, 0x32, 0x38, 0x30, 0x2c, 0x32, 0x00, 0x00, 0x00,
 ];
 const RED_RGB = PALETTES[DEFAULT_PALETTE].rgb[COLOUR_NAMES.indexOf('red')] as number;
+/** A KERNAL image of this many bytes is refused. */
+const SHORT_KERNAL_BYTES = 100;
+/** A PRG of this many bytes is refused: it needs a load address and a byte. */
+const SHORT_PRG_BYTES = 2;
+/**
+ * The frames the machine must run past the count read once the page is hidden: half a second of a PAL machine, more
+ * than it runs between the count and a pause that the page would send as it hides.
+ */
+const FRAMES_WHILE_HIDDEN = 25;
+const HIDE =
+  "Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); " +
+  "document.dispatchEvent(new Event('visibilitychange'));";
+const SHOW =
+  "Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); " +
+  "document.dispatchEvent(new Event('visibilitychange'));";
+const NO_WEBASSEMBLY = 'delete globalThis.WebAssembly;';
 const SCREEN_SIZE = "[document.getElementById('screen').width, document.getElementById('screen').height]";
 
 interface OpenRoms {
@@ -160,6 +176,10 @@ describe('the page in Chromium', () => {
     await page.locator(`#${id}`, { hasText: new RegExp(`^${text}$`) }).waitFor({ timeout: PAGE_TIMEOUT });
   }
 
+  async function frames(page: Page): Promise<number> {
+    return Number(await page.locator('#status-frames').textContent());
+  }
+
   it.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)(
     'plays a .prg on the shared-memory path',
     { timeout: PAGE_TIMEOUT },
@@ -190,5 +210,76 @@ describe('the page in Chromium', () => {
     await chooseRoms(page, zeroRoms());
     await waitForText(page, 'status-run-state', 'running');
     expect(await page.locator('#status-path').textContent()).toBe('transfer fallback');
+  });
+
+  it('says WebAssembly is unavailable where the browser has none', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, NO_WEBASSEMBLY);
+    await page.waitForSelector('#webassembly-unavailable');
+    expect(await page.locator('#webassembly-unavailable').textContent()).toMatch(/^WebAssembly is unavailable/);
+  });
+
+  it('starts no machine where the browser has no WebAssembly', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, NO_WEBASSEMBLY);
+    await page.waitForSelector('#webassembly-unavailable');
+    expect(await page.locator('#screen').count()).toBe(0);
+  });
+
+  it('says shared memory is unavailable on the transfer path', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, {});
+    await page.waitForSelector('#rom-kernal:enabled', { state: 'attached' });
+    expect(await page.locator('#shared-memory-unavailable').textContent()).toMatch(/^Shared memory is unavailable/);
+  });
+
+  it('says nothing of shared memory on the shared-memory path', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('#rom-kernal:enabled', { state: 'attached' });
+    expect(await page.locator('#shared-memory-unavailable').count()).toBe(0);
+  });
+
+  it('shows the error for a ROM image of the wrong size', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await chooseRoms(page, zeroRoms(SHORT_KERNAL_BYTES));
+    await page.waitForSelector('#error');
+    expect(await page.locator('#error').textContent()).toBe(
+      `KERNAL image is ${SHORT_KERNAL_BYTES} bytes, expected ${ROM_SIZES.kernal}`,
+    );
+  });
+
+  it('shows the error for a program too short to load', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await chooseRoms(page, zeroRoms());
+    await chooseProgram(page, new Array<number>(SHORT_PRG_BYTES).fill(0));
+    await page.waitForSelector('#error');
+    expect(await page.locator('#error').textContent()).toBe(`a PRG needs at least 3 bytes, got ${SHORT_PRG_BYTES}`);
+  });
+
+  it('pauses the machine while the page is hidden', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await chooseRoms(page, zeroRoms());
+    await waitForText(page, 'status-run-state', 'running');
+    await page.evaluate(HIDE);
+    await waitForText(page, 'status-run-state', 'paused');
+    expect(await page.locator('#status-run-state').textContent()).toBe('paused');
+  });
+
+  it('runs the machine again once the page is shown', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await chooseRoms(page, zeroRoms());
+    await waitForText(page, 'status-run-state', 'running');
+    await page.evaluate(HIDE);
+    await waitForText(page, 'status-run-state', 'paused');
+    await page.evaluate(SHOW);
+    await waitForText(page, 'status-run-state', 'running');
+    expect(await page.locator('#status-run-state').textContent()).toBe('running');
+  });
+
+  it('keeps the machine running while hidden where the setting says so', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await chooseRoms(page, zeroRoms());
+    await waitForText(page, 'status-run-state', 'running');
+    await page.getByLabel('Keep running while the tab is hidden').check();
+    await page.evaluate(HIDE);
+    const hidden = await frames(page);
+    await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeGreaterThan(hidden + FRAMES_WHILE_HIDDEN);
   });
 });
