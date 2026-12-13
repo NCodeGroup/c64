@@ -39,7 +39,8 @@ const BYTES = /^`\$([0-9A-F]{2})`(?: to `\$([0-9A-F]{2})`, in order)?$/;
 
 /**
  * The KERNAL column's bytes, in the table's order, each with its register's offset from VIC_BASE. A row whose cells
- * don't match REGISTERS and BYTES, or whose bytes in order don't end at the register range's end, gives none.
+ * don't match REGISTERS and BYTES, or whose bytes in order don't end at the register range's end, gives none. The scan
+ * assumes the section holds no fenced code block, as it holds none today: a `## ` line inside one would end it early.
  */
 function kernalColumn(text: string): [number, number][] {
   const start = text.indexOf(`\n${SECTION}\n`);
