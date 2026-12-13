@@ -1,8 +1,9 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The VIC-II's pixels on the 6569: where the frame holds each pixel, the five valid graphics modes, the closed border,
-// and when a register write shows (docs/designs/vic-ii.md, section 15).
+// The VIC-II's pixels on the 6569: where the frame holds each pixel, the five valid graphics modes, the three invalid
+// ones and the colour bits they keep, the closed border, and when a register write shows (docs/designs/vic-ii.md,
+// section 15).
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -31,6 +32,11 @@ const BACKGROUND3 = 7;
 const TEXT = 0x1b; // $D011: DEN, RSEL, YSCROLL 3
 const BITMAP = 0x3b; // the same with BMM
 const ECM = 0x5b; // the same with ECM
+const ECM_BITMAP = 0x7b; // the same with ECM and BMM, an invalid mode
+// ECM holds the g-access's address lines 9 and 10 low (Bauer 3.7.3.5 to 3.7.3.8).
+const ECM_ADDRESS_MASK = 0x39ff;
+// The line the colour bits' tests read: in the tests' memory its characters' last bits and last pairs take every value.
+const COLOR_BITS_LINE = 101;
 const MULTICOLOR = 0x18; // $D016: MCM, CSEL, XSCROLL 0
 // The cycle the timing tests write in, and the first column of the cycle after it.
 const WRITE_CYCLE = 30;
@@ -116,6 +122,49 @@ function cellAfterWrite(line: number): { vc: number; rc: number; data: number } 
   return { vc, rc, data: byteAt(0x1000 | (byteAt(0x0400 | vc) << 3) | rc) };
 }
 
+/**
+ * The colour bits the drawing keeps after each of the 40 steps that load a character of line `line`, cycles 18 to 57:
+ * the bits of each step's last pixel, which the sprites' priority and collisions read (Bauer 3.8.2).
+ */
+function colorBitsOfLine(vic: VicRig['vic'], line: number): number[] {
+  runTo(vic, line, 17);
+  const bits: number[] = [];
+  for (let cycle = 18; cycle <= 57; cycle++) {
+    vic.cycle();
+    bits.push(vic.srColorBits);
+  }
+  return bits;
+}
+
+/**
+ * The colour bits of the last pixel of each character of line `line` with XSCROLL 0: the last pair of the byte that
+ * `address` gives where `pairs` says the character takes two bits a pixel, and its last bit elsewhere.
+ */
+function lastBitsOfLine(
+  line: number,
+  address: (vc: number, rc: number) => number,
+  pairs: (vc: number) => boolean,
+): number[] {
+  const rc = (line - FIRST_LINE) & 7;
+  const bits: number[] = [];
+  for (let column = 0; column < 40; column++) {
+    const vc = 40 * ((line - FIRST_LINE) >> 3) + column;
+    const data = byteAt(address(vc, rc));
+    bits.push(pairs(vc) ? data & 3 : data & 1);
+  }
+  return bits;
+}
+
+/** The g-access's address in invalid text mode: ECM text's, from the character's bits 0 to 5 (Bauer 3.7.3.6). */
+function invalidTextAddress(vc: number, rc: number): number {
+  return (0x1000 | (byteAt(0x0400 | vc) << 3) | rc) & ECM_ADDRESS_MASK;
+}
+
+/** The g-access's address in the invalid bitmap modes: the bitmap's, lines 9 and 10 low (Bauer 3.7.3.7, 3.7.3.8). */
+function invalidBitmapAddress(vc: number, rc: number): number {
+  return (0x2000 | (vc << 3) | rc) & ECM_ADDRESS_MASK;
+}
+
 /** One hexadecimal digit per pixel of `count` pixels of a frame line, from `column`. */
 function digits(frame: Uint8Array, line: number, column: number, count: number): string {
   let text = '';
@@ -191,6 +240,41 @@ describe('Vic pixels', () => {
     const shifted: Pixel = (row, x) => ecmScreen(row, x - 3);
     const after = (lines: string[]) => lines.map((text) => text.slice(3));
     expect(after(windowLines(vic.frame))).toEqual(after(expectedLines((row, x) => (x < 3 ? 0 : shifted(row, x)))));
+  });
+
+  it('draws invalid text mode black (Bauer 3.7.3.6)', () => {
+    const { vic } = drawn(ECM, 0x14, MULTICOLOR);
+    expect(windowLines(vic.frame)).toEqual(expectedLines(() => 0));
+  });
+
+  it('draws invalid bitmap mode 1 black (Bauer 3.7.3.7)', () => {
+    const { vic } = drawn(ECM_BITMAP, 0x18);
+    expect(windowLines(vic.frame)).toEqual(expectedLines(() => 0));
+  });
+
+  it('draws invalid bitmap mode 2 black (Bauer 3.7.3.8)', () => {
+    const { vic } = drawn(ECM_BITMAP, 0x18, MULTICOLOR);
+    expect(windowLines(vic.frame)).toEqual(expectedLines(() => 0));
+  });
+
+  it("keeps invalid text mode's colour bits as multicolour text takes them, by the MC flag (Bauer 3.7.3.6)", () => {
+    const { vic } = drawn(ECM, 0x14, MULTICOLOR);
+    const pairs = (vc: number): boolean => (colorAt(vc) & 0x08) !== 0;
+    expect(colorBitsOfLine(vic, COLOR_BITS_LINE)).toEqual(lastBitsOfLine(COLOR_BITS_LINE, invalidTextAddress, pairs));
+  });
+
+  it("keeps invalid bitmap mode 1's colour bits as standard bitmap takes them, one a pixel (Bauer 3.7.3.7)", () => {
+    const { vic } = drawn(ECM_BITMAP, 0x18);
+    expect(colorBitsOfLine(vic, COLOR_BITS_LINE)).toEqual(
+      lastBitsOfLine(COLOR_BITS_LINE, invalidBitmapAddress, () => false),
+    );
+  });
+
+  it("keeps invalid bitmap mode 2's colour bits as multicolour bitmap takes them, two a pixel (Bauer 3.7.3.8)", () => {
+    const { vic } = drawn(ECM_BITMAP, 0x18, MULTICOLOR);
+    expect(colorBitsOfLine(vic, COLOR_BITS_LINE)).toEqual(
+      lastBitsOfLine(COLOR_BITS_LINE, invalidBitmapAddress, () => true),
+    );
   });
 
   it('draws the border colour in every pixel outside the display window', () => {
@@ -305,6 +389,18 @@ describe('Vic pixels', () => {
       const bitmap = one ? char >> 4 : char & 0x0f;
       want += (i < 6 ? bitmap : text).toString(16);
     }
+    expect(digits(vic.frame, line, NEXT_COLUMN, 8)).toBe(want);
+  });
+
+  it('draws black from the fifth pixel of the cycle after a write that sets ECM in bitmap mode', () => {
+    const { vic } = drawn(BITMAP, 0x18);
+    const line = 100;
+    runTo(vic, line, WRITE_CYCLE);
+    vic.write(0x11, ECM_BITMAP);
+    runTo(vic, line, WRITE_CYCLE + 1);
+    const { vc, rc } = cellAfterWrite(line);
+    let want = '';
+    for (let i = 0; i < 8; i++) want += (i < 4 ? bitmapPixel(vc, rc, i) : 0).toString(16);
     expect(digits(vic.frame, line, NEXT_COLUMN, 8)).toBe(want);
   });
 
