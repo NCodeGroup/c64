@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { KERNAL_ADDITIVE_CHECKSUMS, ROM_DUMPS, ROM_SIZES, type RomKind } from '../../docs/lookups/roms.ts';
+import { KERNAL_ADDITIVE_CHECKSUMS, ROM_DUMPS, ROM_SIZES, type RomKind } from '../../packages/web/src/lookups/roms.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { identifyRom, ROM_FILES, readOpenRoms } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
