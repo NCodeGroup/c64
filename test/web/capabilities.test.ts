@@ -17,6 +17,14 @@ describe('detectCapabilities', () => {
     expect(detectCapabilities({ SharedArrayBuffer, crossOriginIsolated: true }).webAssembly).toBe(false);
   });
 
+  it('finds no WebAssembly where the scope holds null for it', () => {
+    expect(detectCapabilities({ WebAssembly: null }).webAssembly).toBe(false);
+  });
+
+  it('finds no WebAssembly where the scope holds a value other than an object for it', () => {
+    expect(detectCapabilities({ WebAssembly: 'WebAssembly' }).webAssembly).toBe(false);
+  });
+
   it('finds shared memory where the scope is cross-origin isolated', () => {
     expect(detectCapabilities(ISOLATED).sharedMemory).toBe(true);
   });
