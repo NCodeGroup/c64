@@ -199,8 +199,8 @@ describe('the comparison of a screenshot with its reference', () => {
   });
 });
 
-describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)("the screenshot of a VICE program's run", () => {
-  it('takes the frame at the write to $D7FF', { timeout: TIMEOUT }, () => {
+describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)("the screenshot of the test's own program's run", () => {
+  it("takes the frame at the program's write to $D7FF", { timeout: TIMEOUT }, () => {
     const shot = runScreenshot(readOpenRoms(), BLUE_SCREEN, 'old', LIMIT);
     const top = VICE_WINDOW_FIRST_LINE - SCREEN.firstLine;
     const reference = imageOf(384, 272, (x, y) => {
