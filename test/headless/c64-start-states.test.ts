@@ -104,6 +104,16 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[78_623]).toBe('78623 b w d012 38 00 v 137 3f 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
   });
 
+  it('c64-vic-lightpen latches LPX and LPY in the step after the write that pulls PB4 low', () => {
+    const lines = linesOf('c64-vic-lightpen', 140);
+    expect(lines[128]).toBe('128 b w dc01 00 00 v 002 03 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17');
+    expect(lines[129]).toBe(
+      '129 b s 8017 ad 00 c 8017 00 00 00 ff 37 v 002 04 79 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17',
+    );
+    expect(lines[132]).toBe('132 b r d013 d6 00 v 002 07 79 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17');
+    expect(lines[136]).toBe('136 b r d014 02 00 v 002 0b 79 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17');
+  });
+
   it('c64-cia1-timer-irq reads $DC0D in the handler of CIA 1', () => {
     const lines = linesOf('c64-cia1-timer-irq', 300);
     expect(lines[226]).toBe('226 b r dc0d 81 01 v 003 26 71 1 0014 0002 80 01 41 2 ffff ffff 00 00 00 p 2f 35');
@@ -259,7 +269,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[12_501]).toBe(`12501 b r fffa 3b 03 v 0c6 1c 71 ${both}`);
   });
 
-  it('the folder holds exactly the nineteen start states of scope c64', () => {
+  it('the folder holds exactly the twenty start states of scope c64', () => {
     const names = readdirSync(TRACE)
       .filter((name) => C64_START.test(name))
       .sort();
@@ -283,6 +293,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
         'c64-reset-irq',
         'c64-reset',
         'c64-vic-compare-312',
+        'c64-vic-lightpen',
         'c64-vic-raster-irq',
       ].map((name) => `${name}.start.json`),
     );
