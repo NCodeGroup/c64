@@ -82,6 +82,10 @@ const COLOR_BITS = 0x0f;
 const CIA1_PAGE = 0xc; // $DC00-$DCFF: CIA 1, its registers repeating every 16 bytes (virtualc64-memory.md)
 const CIA2_PAGE = 0xd; // $DD00-$DDFF: CIA 2, its registers repeating every 16 bytes (virtualc64-memory.md)
 const VIC_ADDRESS = 0x3fff; // the VIC-II's 14-bit address
+// The VIC-II sees the character ROM where bits 12 to 14 of its address in the bank are CHAR_ROM_PAGES: at $1000 to
+// $1FFF of banks 0 and 2 (Bauer 2.4; VICIIMemory.cpp isCharRomAddr, docs/references/virtualc64-vicii.md).
+const CHAR_ROM_BITS = 0x7000;
+const CHAR_ROM_PAGES = 0x1000;
 /** The debug cartridge's register: a test program writes its exit code here (docs/references/vice-testprogs.md). */
 export const DEBUG_CART_ADDRESS = 0xd7ff;
 // C64::random of the oracle, which fills colour RAM at power-on.
@@ -277,7 +281,15 @@ export class C64Bus implements Bus, VicMemory {
   vicRead(address: number): number {
     const a = this.vicBase | (address & VIC_ADDRESS);
     if (this.ultimax !== 0) return (a & 0x3000) === 0x3000 ? NO_CARTRIDGE : this.ram[a]!;
-    return (a & 0x7000) === 0x1000 ? this.rom[CHARGEN_BASE | (a & 0x0fff)]! : this.ram[a]!;
+    return (a & CHAR_ROM_BITS) === CHAR_ROM_PAGES ? this.rom[CHARGEN_BASE | (a & 0x0fff)]! : this.ram[a]!;
+  }
+
+  /**
+   * True where a 14-bit VIC-II address is at $1000 to $1FFF of bank 0 or 2, the character ROM's place outside Ultimax.
+   * Like the oracle's `isCharRomAddr`, it does not ask whether Ultimax is on (VICIIMemory.cpp lines 684 to 688).
+   */
+  isCharRom(address: number): boolean {
+    return ((this.vicBase | (address & VIC_ADDRESS)) & CHAR_ROM_BITS) === CHAR_ROM_PAGES;
   }
 
   /** The colour RAM's four bits at a 10-bit VIC-II address, in every bank (Bauer 2.4; VICIICycles.cpp cAccess). */
