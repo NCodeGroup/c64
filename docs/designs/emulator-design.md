@@ -776,15 +776,16 @@ The oracle is VirtualC64's core at v6.2, commit `9ca323a3d51a68aa7a888ad7d948fac
 `tools/oracle/fetch.mjs` fetches that commit into `.cache/oracle/` with `git fetch --depth 1`, checks the SHA-256 that
 `tools/oracle/oracle.lock.json` holds (the SHA-256 of the text of one line `<SHA-256 of the file's bytes>  <path>` for
 each file `git ls-files` lists under `VCCore`, sorted), applies `tools/oracle/patches/*.patch`, and builds
-`tools/oracle/src/`, the project's own runner, against the `VCCore` library target with CMake. There are two patches:
+`tools/oracle/src/`, the project's own runner, against the `VCCore` library target with CMake. There are three patches:
 `0001-no-warnings-as-errors.patch` turns off warnings-as-errors
-([ADR-1010](../decisions/1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md)), and
+([ADR-1010](../decisions/1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md)),
 `0002-whole-machine-step.patch` adds a public `C64::oracleCycle()`, which runs one `executeCycle<false, false,
 false>()` and ends the scanline as `C64::execute` does, and a tap in `CPU` that records the one bus access of an armed
-cycle, the processor port's included. `executeCycle` is a private template with no caller the runner could name, so a
-friend declaration would not be enough. `fetch.mjs` keeps a patched checkout: `.cache/oracle/patched.json` holds the
-SHA-256 over the lock file and each patch file, and a checkout whose patches are applied and unchanged is left alone,
-so that CMake recompiles only what changed.
+cycle, the processor port's included, and `0003-stable-frame.patch` adds a public `VICII::oracleFrame()`, the texture of
+the last frame the VIC-II finished, for the frame file of section 11.5. `executeCycle` is a private template with no
+caller the runner could name, so a friend declaration would not be enough. `fetch.mjs` keeps a patched checkout:
+`.cache/oracle/patched.json` holds the SHA-256 over the lock file and each patch file, and a checkout whose patches are
+applied and unchanged is left alone, so that CMake recompiles only what changed.
 The built runner is identified by a fingerprint, the SHA-256 over the lock file, each patch file and each file of
 `tools/oracle/src/`, which `fetch.mjs` writes to `.cache/oracle/stamp.json` after a build. The runner is a program of
 its own beside `VC64Headless`, because that target runs RetroShell scripts on the core's emulator thread and a trace
@@ -829,26 +830,27 @@ Two scopes, selected by the start state:
 Both emulators have the same command line:
 
 ```
-<runner> --start <file.start.json> [--out <trace file>]     # the trace goes to stdout without --out
+<runner> --start <file.start.json> [--out <trace file>] [--frame <frame file>]  # the trace goes to stdout without --out
 ```
 
 `pnpm trace:compare <file.start.json>` (`tools/trace-compare.mjs`) starts both, reads the two streams side by side
 without storing them, and exits 0 when they are equal to the end. On the first difference it prints the cycle, the
 columns that differ with both values, and the 16 lines before it from each side, and exits 1.
 
-The full form is `node tools/trace-compare.mjs <file.start.json> [--skips <file>] [--ours <trace file>]
-[--oracle <trace file>] [--require-oracle]`. It holds only each side's current buffer and its last 2,048 consumed
-bytes, so a trace of any length is never stored; `--ours` and `--oracle` read a stored trace instead of starting that
-runner. The headers' `v`, `scope`, `columns` and `start` must be equal, and `start` must be the SHA-256 of the
-start-state file; `model` is compared when either header has it, and `producer` is not. Exit codes: 0 equal, or
-skipped; 1 a difference; 2 a usage error, a wrong skips file, headers that do not match, or a runner that failed. A
-column is named `<group letter>.<field>`: `b.k`, `b.addr`, `b.data`, `b.lines`, `c.pc`, `c.a`, `c.x`, `c.y`, `c.s`,
-`c.p`, `v.raster`, `v.linecycle`, `v.irqs`, `1.ta`, `1.tb`, `1.icr`, `1.cra`, `1.crb`, the same five for `2`, `p.dir`,
+The full form is `node tools/trace-compare.mjs <file.start.json> [--skips <file>] [--ours <trace file>] [--oracle <trace
+file>] [--frame] [--ours-frame <frame file>] [--oracle-frame <frame file>] [--require-oracle]`; the three frame options
+are section 11.5's. It holds only each side's current buffer and its last 2,048 consumed bytes, so a trace of any length
+is never stored; `--ours` and `--oracle` read a stored trace instead of starting that runner. The headers' `v`, `scope`,
+`columns` and `start` must be equal, and `start` must be the SHA-256 of the start-state file; `model` is compared when
+either header has it, and `producer` is not. Exit codes: 0 equal, or skipped; 1 a difference; 2 a usage error, a wrong
+skips file, headers that do not match, a frame file that is missing or malformed, or a runner that failed. A column is
+named `<group letter>.<field>`: `b.k`, `b.addr`, `b.data`, `b.lines`, `c.pc`, `c.a`, `c.x`, `c.y`, `c.s`, `c.p`,
+`v.raster`, `v.linecycle`, `v.irqs`, `1.ta`, `1.tb`, `1.icr`, `1.cra`, `1.crb`, the same five for `2`, `p.dir`,
 `p.data`, and `cycle` for the line's number. The report names the first differing cycle, one line for each differing
-column (`b.k: ours r, oracle n`), the 16 lines before it from each side, and the two differing lines, then one line
-for each skip entry that masked a line. The comparison builds the oracle by running `fetch.mjs`; when `git`, `cmake`
-or the C++ compiler is missing it prints `trace-compare: skipped: ...` and exits 0, but with `--require-oracle`, or
-where `CI` is `true`, it exits 2 instead.
+column (`b.k: ours r, oracle n`), the 16 lines before it from each side, and the two differing lines, then one line for
+each skip entry that masked a line. The comparison builds the oracle by running `fetch.mjs`; when `git`, `cmake` or the
+C++ compiler is missing it prints `trace-compare: skipped: ...` and exits 0, but with `--require-oracle`, or where `CI`
+is `true`, it exits 2 instead.
 
 Where VirtualC64 fails a VICE test program, the test program wins: `tools/oracle/skips.json`, `{ "v": 1, "skips": [...] }`,
 lists each such behaviour as `{ id, tests, columns, from?, to?, when?, reason, evidence }`. `tests` holds `"*"` or
@@ -1039,8 +1041,8 @@ of them on every push, on Linux and on Windows, on the Open ROMs; each is equal 
 - `c64-vic-raster-irq`: a raster interrupt every three lines, bad lines and the held CPU included.
 - `c64-vic-compare-312`: a write to `$D012` in every cycle of the line, among them cycle 63 of line 311.
 - `c64-vic-side-border`: a loop of 17 cycles that writes `$D016` twice, so that on some lines the write falls in
-  cycle 56 and opens the right border; the trace holds the cycle, the bus and the raster, and the pixels of the
-  opened border are the unit tests'.
+  cycle 56 and opens the right border; the trace holds the cycle, the bus and the raster, and the frame comparison of
+  section 11.5 holds the pixels of the opened border, as the unit tests do.
 - `c64-vic-lightpen`: CIA 1's PB4 pulled low and released in a loop, so the VIC-II latches LPX and LPY in the step after
   a falling edge, once a frame, and latches LPX 209 and LPY 0 in cycle 2 of line 0 where the loop holds LP low across
   the frame's start.
@@ -1099,6 +1101,31 @@ or names what the program needs and is not run: an NTSC VIC-II, the drive, or th
 
 The exact `x64sc` command line is UNCONFIRMED in [vice.md](../references/vice.md); the story that wires the
 differential screenshots runs it first and records the working options.
+
+#### 11.5 The frame comparison
+
+The trace holds no pixel, so a comparison of scope `c64` has a second artifact, the frame file
+([ADR-1035](../decisions/1035-the-oracle-comparison-compares-the-last-whole-frame-of-a-run.md)). With `--frame <frame
+file>` each runner also writes the last whole frame of its run: the frame as it stands after the last cycle of the last
+frame that ends at or before `stop.cycles`, a frame being 312 lines of 63 cycles on the 6569. A run that ends before its
+first frame is complete has none, and the runner exits 1; in scope `cpu`, `--frame` is a usage error.
+
+The file is text. Its first line is `#ncode-c64-frame <width> <height> <first line> <first column>`, and each line after
+it is one row of runs `<index>*<count>` separated by spaces, the palette index as one hexadecimal digit. The window is
+the one the oracle draws, `#ncode-c64-frame 384 284 16 104`: lines 16 to 299 and, of each, the pixels of cycles 14 to
+61, columns 104 to 487 of this project's frame, which `frameText` of `packages/core/src/headless/c64-frame.ts` crops to
+it. `tools/oracle/src/c64-frame.h` reads the texture of VirtualC64's last finished frame through `VICII::oracleFrame()`
+and writes each texel as its place among the 16 colours `VICII::getColor()` returns, or as `?` when it is none of them,
+which no reader accepts ([virtualc64-vicii.md](../references/virtualc64-vicii.md), "The frame's texture").
+
+`pnpm trace:compare <file.start.json> --frame` gives each runner a frame file in a temporary folder and, once the traces
+are equal to the end, compares the two frames pixel by pixel. It prints `trace-compare: frame equal, 384 by 284 pixels`,
+or the first pixel that differs with its line, its column, its X coordinate and both colours, the number of pixels that
+differ and that row of each side, and exits 1. `--ours-frame` and `--oracle-frame` read a stored frame file instead, and
+a stored trace needs its side's stored frame. A frame file that is missing or malformed, and two headers that differ,
+are exit 2. No entry of `tools/oracle/skips.json` masks a pixel. CI's Oracle jobs pass `--frame` for every
+`test/trace/c64-*.start.json` whose run holds a whole frame; `c64-vic-side-border` is one, and the lines of its frame
+whose right border is open equal the oracle's.
 
 ### 12. The benchmark
 
