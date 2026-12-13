@@ -843,6 +843,8 @@
         "CPU/shxy/shxy1.prg": "271d7574d469cd667816056d3a01eb2597a9c444d64b207acd61f097550e901c",
         "CPU/shxy/shyx1.prg": "a12f060b7d279882f758d164ffebf3d17cd57036c7593f4766265404579186af",
         "VICII/rasterirq/rasterirq_hold.prg": "2a1d02f6a70b1a8dd17373426493d5dc29378a1442bda6df15308b8ffd5e1a94",
+        "VICII/split-tests/modesplit/modesplit.prg": "30155e1249056589f4139bbf5f31d138cca723febeac550ef4e44a4a73214a37",
+        "VICII/split-tests/modesplit/references/modesplit.prg.png": "d102212d5e64b8a6736221d6886f8d9784b1aa5f2b88c3e9fb232fddcedfb8f7",
         "interrupts/branchquirk/branchquirk-new.prg": "5c0a86482d8c2b5546b44ddede288be1eed55fedf9c850b598fd14fee7cbc9fd",
         "interrupts/branchquirk/branchquirk-nminew.prg": "08fe3bd2b883a40d3af9696a29ee65b51af942f219ae48b46b4ca7c0eae23e44",
         "interrupts/branchquirk/branchquirk-nmiold.prg": "0d660b207fc81058e469299698e43adae596d79a2bfa1dabb9505f84e24f852b",
