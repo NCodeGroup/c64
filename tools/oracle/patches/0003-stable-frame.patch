@@ -1,0 +1,8 @@
+diff --git a/VCCore/Components/VICII/VICII.h b/VCCore/Components/VICII/VICII.h
+index 98fd7b6..f389e7b 100755
+--- a/VCCore/Components/VICII/VICII.h
++++ b/VCCore/Components/VICII/VICII.h
+@@ -1140,0 +1141,3 @@ public:
++    // The oracle runner's frame (tools/oracle/patches/0003): the texture the latest endFrame() finished
++    const Texture &oracleFrame() const { return getStableBuffer(); }
++

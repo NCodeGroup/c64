@@ -1,6 +1,6 @@
 # 1014. VirtualC64 is the reference oracle, and VICE's test programs overrule it
 
-- **Status:** Accepted (amended by 1018)
+- **Status:** Accepted (amended by 1018 and 1036)
 - **Date:** 2026-12-06
 - **Deciders:** Marcin Polewski
 

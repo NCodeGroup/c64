@@ -6,7 +6,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { traceC64Start } from '../../packages/core/src/headless/c64-headless.ts';
+import { FRAME_WINDOW } from '../../packages/core/src/headless/c64-frame.ts';
+import { traceC64Start, traceC64StartFrame } from '../../packages/core/src/headless/c64-headless.ts';
 import { parseC64StartState } from '../../packages/core/src/headless/c64-start-state.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { readOpenRoms } from '../../tools/roms.mjs';
@@ -290,6 +291,18 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[9_255]).toBe(`9255 b s fce2 78 00 c fce2 19 00 00 fc b5 v 092 3a 71 ${reset}`);
     // The next boot's timer pulls NMI again, and the CPU takes it.
     expect(lines[12_501]).toBe(`12501 b r fffa 3b 03 v 0c6 1c 71 ${both}`);
+  });
+
+  // Where the write to $D016 falls in cycle 56 the right border stays open, so the row ends in the background colour, 1,
+  // not the border's, 0 (docs/designs/emulator-design.md, section 11.5).
+  it('c64-vic-side-border leaves the right border open on seven lines of its last whole frame', () => {
+    const text = readFileSync(resolve(TRACE, 'c64-vic-side-border.start.json'), 'utf8');
+    const { frame } = traceC64StartFrame(parseC64StartState(text, loadTrace), readOpenRoms(), '', { write: () => {} });
+    const open = frame
+      .split('\n')
+      .slice(1)
+      .flatMap((row, i) => (/(^| )1\*\d+$/.test(row) ? [FRAME_WINDOW.top + i] : []));
+    expect(open).toEqual([52, 64, 69, 128, 133, 192, 197]);
   });
 
   it('the folder holds exactly the twenty-three start states of scope c64', () => {

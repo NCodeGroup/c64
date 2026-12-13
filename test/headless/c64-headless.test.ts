@@ -3,7 +3,13 @@
 
 import { describe, expect, it } from 'vitest';
 import { MAGIC } from '../../docs/lookups/opcodes.ts';
-import { HeadlessC64, traceC64Start } from '../../packages/core/src/headless/c64-headless.ts';
+import { frameText } from '../../packages/core/src/headless/c64-frame.ts';
+import {
+  HeadlessC64,
+  NO_FRAME,
+  traceC64Start,
+  traceC64StartFrame,
+} from '../../packages/core/src/headless/c64-headless.ts';
 import { parseC64StartState } from '../../packages/core/src/headless/c64-start-state.ts';
 import type { PreparedC64Start } from '../../packages/core/src/headless/c64-start-state.ts';
 import { C64TraceWriter } from '../../packages/core/src/headless/c64-trace-writer.ts';
@@ -12,6 +18,7 @@ import { STOP_BUDGET, STOP_FRAME, STOP_JAM } from '../../packages/core/src/machi
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { readOpenRoms } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
+import { CYCLES_PER_FRAME } from '../machine-helpers.ts';
 import { OPEN_ROMS_FETCHED } from '../roms.ts';
 
 const SKIP = !OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA;
@@ -121,5 +128,64 @@ describe('HeadlessC64', () => {
     expect(lines).toHaveLength(300);
     expect(lines[111]).toMatch(/^111 b s 8009 02 /);
     for (let c = 112; c < 300; c++) expect(lines[c]).toMatch(new RegExp(`^${c} b j ffff -- `));
+  });
+});
+
+// INC $D020; JMP $8009: the border colour changes every pass, so each frame differs from the one before it.
+const BORDER_LOOP = [0xee, 0x20, 0xd0, 0x4c, 0x09, 0x80];
+const TWO_FRAMES = 2 * CYCLES_PER_FRAME;
+const PAST_TWO_FRAMES = TWO_FRAMES + 10_000;
+
+function framed(cycles: number): { stop: number; frame: string; text: string } {
+  const texts: string[] = [];
+  const result = traceC64StartFrame(prepare({ program: BORDER_LOOP, cycles }), readOpenRoms(), 'abc', {
+    write: (text) => texts.push(text),
+  });
+  return { ...result, text: texts.join('') };
+}
+
+function frameAfter(cycles: number): string {
+  const { machine } = started({ program: BORDER_LOOP, cycles });
+  machine.runTo(cycles);
+  return frameText(machine.vic);
+}
+
+describe('traceC64StartFrame', () => {
+  it.skipIf(SKIP)("returns the frame as it stands after the run's last whole frame", () => {
+    expect(framed(PAST_TWO_FRAMES).frame).toBe(frameAfter(TWO_FRAMES));
+  });
+
+  it.skipIf(SKIP)('returns another frame than the one that stands at a stop inside a frame', () => {
+    expect(framed(PAST_TWO_FRAMES).frame).not.toBe(frameAfter(PAST_TWO_FRAMES));
+  });
+
+  it.skipIf(SKIP)("returns the frame at the stop when the stop is a frame's last cycle", () => {
+    expect(framed(TWO_FRAMES).frame).toBe(frameAfter(TWO_FRAMES));
+  });
+
+  it.skipIf(SKIP)('writes the trace traceC64Start writes', () => {
+    const texts: string[] = [];
+    traceC64Start(prepare({ program: BORDER_LOOP, cycles: PAST_TWO_FRAMES }), readOpenRoms(), 'abc', {
+      write: (text) => texts.push(text),
+    });
+    expect(framed(PAST_TWO_FRAMES).text).toBe(texts.join(''));
+  });
+
+  it.skipIf(SKIP)('returns the stop bits of the end of the run', () => {
+    expect(framed(PAST_TWO_FRAMES).stop).toBe(STOP_BUDGET);
+  });
+
+  it.skipIf(SKIP)('refuses a run that ends before its first frame is complete', () => {
+    expect(NO_FRAME).toBe('the run ends before its first frame is complete');
+    expect(() => framed(CYCLES_PER_FRAME - 1)).toThrow(NO_FRAME);
+  });
+
+  it.skipIf(SKIP)('writes nothing for a run it refuses', () => {
+    const texts: string[] = [];
+    const refused = prepare({ program: BORDER_LOOP, cycles: CYCLES_PER_FRAME - 1 });
+    expect(() => traceC64StartFrame(refused, readOpenRoms(), 'abc', { write: (text) => texts.push(text) })).toThrow(
+      NO_FRAME,
+    );
+    expect(texts).toEqual([]);
   });
 });
