@@ -22,6 +22,11 @@ function sha1(bytes: Uint8Array): string {
 const KERNAL = image('kernal', 1);
 const BASIC = image('basic', 2);
 const CHARGEN = image('chargen', 3);
+/** A second KERNAL, which replaces the first in its slot. */
+const OTHER_KERNAL = image('kernal', 4);
+/** The name a test gives a profile, and that name between blanks. */
+const NAME = 'Commodore';
+const BLANKS = ' \t ';
 /** The table the tests identify against: the KERNAL above, as a known dump. */
 const DUMPS: readonly RomDump[] = [
   {
@@ -77,6 +82,20 @@ describe('RomManager.open', () => {
     Object.assign(backend, { readIndex: async (): Promise<unknown> => ({ version: 0 }) });
     const { manager } = await open(backend);
     expect(manager.index).toEqual(emptyIndex());
+  });
+
+  it('deletes each stored image its index does not list', async () => {
+    const backend = new MemoryBackend();
+    await backend.writeImage(sha1(KERNAL), KERNAL);
+    await open(backend);
+    expect(await backend.listImages()).toEqual([]);
+  });
+
+  it('keeps each stored image its index lists', async () => {
+    const { manager, backend } = await open();
+    await manager.add('kernal', KERNAL);
+    await open(backend);
+    expect(await backend.listImages()).toEqual([sha1(KERNAL)]);
   });
 });
 
@@ -159,6 +178,28 @@ describe('RomManager.add', () => {
     await manager.add('kernal', KERNAL);
     expect(await backend.readImage(sha1(KERNAL))).toEqual(KERNAL);
   });
+
+  it('deletes the bytes of the image it replaces once no profile holds it', async () => {
+    const { manager, backend } = await open();
+    await manager.add('kernal', KERNAL);
+    await manager.add('kernal', OTHER_KERNAL);
+    expect(await backend.listImages()).toEqual([sha1(OTHER_KERNAL)]);
+  });
+
+  it('drops the image it replaces from the index once no profile holds it', async () => {
+    const { manager } = await open();
+    await manager.add('kernal', KERNAL);
+    await manager.add('kernal', OTHER_KERNAL);
+    expect(manager.index.images.map((record) => record.sha1)).toEqual([sha1(OTHER_KERNAL)]);
+  });
+
+  it('keeps the bytes of the image it replaces while another slot holds it', async () => {
+    const { manager, backend } = await open();
+    await manager.add('kernal', KERNAL);
+    await manager.add('basic', KERNAL);
+    await manager.add('kernal', OTHER_KERNAL);
+    expect(await backend.listImages()).toEqual([sha1(KERNAL), sha1(OTHER_KERNAL)]);
+  });
 });
 
 describe('RomManager.slots', () => {
@@ -195,6 +236,14 @@ describe('RomManager.createProfile', () => {
     await manager.add('kernal', KERNAL);
     await manager.createProfile();
     expect(manager.index.profiles[0]?.slots).toEqual({ kernal: sha1(KERNAL) });
+  });
+
+  it('gives a new profile an id no profile has', async () => {
+    const { manager } = await open();
+    await manager.createProfile();
+    await manager.createProfile();
+    await manager.deleteProfile('profile-2');
+    expect((await manager.createProfile()).id).toBe('profile-4');
   });
 });
 
@@ -241,5 +290,145 @@ describe('RomManager.images', () => {
     Object.assign(backend, { readImage: async () => undefined });
     await manager.images();
     expect([manager.index.images, manager.index.profiles.map((profile) => profile.slots)]).toEqual([[], [{}, {}]]);
+  });
+});
+
+describe('RomManager.renameProfile', () => {
+  it('names the profile', async () => {
+    const { manager } = await open();
+    await manager.renameProfile('profile-1', NAME);
+    expect(manager.profile.name).toBe(NAME);
+  });
+
+  it('names the profile without the blanks around the name', async () => {
+    const { manager } = await open();
+    await manager.renameProfile('profile-1', `${BLANKS}${NAME}${BLANKS}`);
+    expect(manager.profile.name).toBe(NAME);
+  });
+
+  it('writes the index with the name', async () => {
+    const { manager, backend } = await open();
+    await manager.renameProfile('profile-1', NAME);
+    expect((await backend.readIndex()) as RomIndex).toEqual(manager.index);
+  });
+
+  it('refuses a name of blanks alone', async () => {
+    const { manager } = await open();
+    await expect(manager.renameProfile('profile-1', BLANKS)).rejects.toEqual(
+      new RangeError('a ROM profile needs a name'),
+    );
+  });
+
+  it('refuses an id the index lacks', async () => {
+    const { manager } = await open();
+    await expect(manager.renameProfile('profile-9', NAME)).rejects.toEqual(
+      new RangeError('no ROM profile has the id profile-9'),
+    );
+  });
+});
+
+describe('RomManager.deleteProfile', () => {
+  it('removes the profile from the index', async () => {
+    const { manager } = await open();
+    await manager.createProfile();
+    await manager.deleteProfile('profile-1');
+    expect(manager.index.profiles.map((profile) => profile.id)).toEqual(['profile-2']);
+  });
+
+  it('puts the first profile left in use as it deletes the profile in use', async () => {
+    const { manager } = await open();
+    await manager.createProfile();
+    await manager.createProfile();
+    await manager.deleteProfile('profile-3');
+    expect(manager.index.active).toBe('profile-1');
+  });
+
+  it('keeps the profile in use as it deletes another', async () => {
+    const { manager } = await open();
+    await manager.createProfile();
+    await manager.deleteProfile('profile-1');
+    expect(manager.index.active).toBe('profile-2');
+  });
+
+  it('deletes the bytes of an image no profile left holds', async () => {
+    const { manager, backend } = await open();
+    await manager.add('kernal', KERNAL);
+    await manager.createProfile();
+    await manager.deleteProfile('profile-1');
+    expect(await backend.listImages()).toEqual([]);
+  });
+
+  it('drops an image no profile left holds from the index', async () => {
+    const { manager } = await open();
+    await manager.add('kernal', KERNAL);
+    await manager.createProfile();
+    await manager.deleteProfile('profile-1');
+    expect(manager.index.images).toEqual([]);
+  });
+
+  it('keeps the bytes of an image a profile left holds', async () => {
+    const { manager, backend } = await open();
+    await manager.add('kernal', KERNAL);
+    await manager.createProfile();
+    await manager.add('kernal', KERNAL);
+    await manager.deleteProfile('profile-1');
+    expect(await backend.listImages()).toEqual([sha1(KERNAL)]);
+  });
+
+  it('refuses the last profile', async () => {
+    const { manager } = await open();
+    await expect(manager.deleteProfile('profile-1')).rejects.toEqual(
+      new RangeError('the last ROM profile cannot be deleted'),
+    );
+  });
+
+  it('refuses an id the index lacks', async () => {
+    const { manager } = await open();
+    await manager.createProfile();
+    await expect(manager.deleteProfile('profile-9')).rejects.toEqual(
+      new RangeError('no ROM profile has the id profile-9'),
+    );
+  });
+});
+
+describe('RomManager.remove', () => {
+  it('empties the slot of the profile in use', async () => {
+    const { manager } = await open();
+    await manager.add('kernal', KERNAL);
+    await manager.add('basic', BASIC);
+    await manager.remove('kernal');
+    expect(manager.profile.slots).toEqual({ basic: sha1(BASIC) });
+  });
+
+  it('leaves the slots of the other profiles as they were', async () => {
+    const { manager } = await open();
+    await manager.add('kernal', KERNAL);
+    await manager.createProfile();
+    await manager.add('kernal', KERNAL);
+    await manager.remove('kernal');
+    expect(manager.index.profiles[0]?.slots).toEqual({ kernal: sha1(KERNAL) });
+  });
+
+  it('deletes the bytes of an image no profile holds any longer', async () => {
+    const { manager, backend } = await open();
+    await manager.add('kernal', KERNAL);
+    await manager.remove('kernal');
+    expect(await backend.listImages()).toEqual([]);
+  });
+
+  it('drops an image no profile holds any longer from the index', async () => {
+    const { manager } = await open();
+    await manager.add('kernal', KERNAL);
+    await manager.remove('kernal');
+    expect(manager.index.images).toEqual([]);
+  });
+
+  it('keeps the bytes of an image another profile holds', async () => {
+    const { manager, backend } = await open();
+    await manager.add('kernal', KERNAL);
+    await manager.createProfile();
+    await manager.add('kernal', KERNAL);
+    await manager.remove('kernal');
+    expect(await backend.listImages()).toEqual([sha1(KERNAL)]);
   });
 });
