@@ -23,8 +23,9 @@ const HZSYNC6_CYCLES_LATER = 153;
 const HZSYNC6_FRAMES_EARLIER = 7;
 const HZSYNC6_FRAMES_LATER = 3;
 /**
- * Room for the test that moves hzsync6's first sync cycle by cycle, 299 replays of its 256 passes, while a full run
- * loads the machine. A conservative bound, not a measurement: see the test-timeout convention in AGENTS.md.
+ * Room for the test that moves hzsync6's first sync cycle by cycle, replaying its PASSES passes at each shift from
+ * HZSYNC6_CYCLES_EARLIER cycles earlier to HZSYNC6_CYCLES_LATER later and at one shift past each end, while a full
+ * run loads the machine. A conservative bound, not a measurement: see the test-timeout convention in AGENTS.md.
  */
 const HZSYNC6_SWEEP_TIMEOUT = 30_000;
 
