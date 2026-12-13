@@ -13,7 +13,7 @@ import path from 'node:path';
 import type { Browser, Page } from 'playwright-core';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
-import { ROM_SIZES } from '../../docs/lookups/roms.ts';
+import { ROM_SIZES } from '../../packages/web/src/lookups/roms.ts';
 import { VICE_WINDOW_FIRST_LINE } from '../../docs/lookups/vice-screens.ts';
 import { MODEL_6569 } from '../../packages/core/src/protocol/layout.ts';
 import { visibleWindow } from '../../packages/core/src/protocol/video.ts';
