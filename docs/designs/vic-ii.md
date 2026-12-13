@@ -158,12 +158,12 @@ ported. Where the two differ, the oracle's behaviour is built and the difference
 
 ### 3. State
 
-The `VIC ` block, layout version 3, 256 bytes ([the whole design](emulator-design.md), section 4.5). The offsets are
+The `VIC ` block, layout version 4, 264 bytes ([the whole design](emulator-design.md), section 4.5). The offsets are
 constants of `packages/core/src/state/layout.ts`.
 
 | Offset | Constant            | Type         | Holds                                                                                                                   |
 | ------ | ------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| 0      | header              | 16 bytes     | FourCC `VIC `, version 3, length 256                                                                                    |
+| 0      | header              | 16 bytes     | FourCC `VIC `, version 4, length 264                                                                                    |
 | 16     | `VIC_RASTER`        | `Uint16`     | The raster counter, 0 to 311; 312 from power-on until the first reset (section 12)                                      |
 | 18     | `VIC_LINE`          | `Uint16`     | The line of the frame, 0 to 311                                                                                         |
 | 20     | `VIC_VC`            | `Uint16`     | VC, the video counter, 10 bits (Bauer 3.7)                                                                              |
@@ -191,7 +191,9 @@ constants of `packages/core/src/state/layout.ts`.
 | 185    | `VIC_G1`            | `Uint8` x 3  | The newest g-access: its byte, the video matrix byte, and a byte of the colour nibble with `G_FRESH` in bit 4           |
 | 188    | `VIC_G2`            | `Uint8` x 3  | The same, one cycle older: what the sequencer loads                                                                     |
 | 191    | `VIC_REGS_DELAYED`  | `Uint8` x 64 | The registers one step behind `VIC_REGS`, a `Uint8Array` view on the block                                              |
-| 255    | —                   | 1 byte       | Padding to a multiple of 8                                                                                              |
+| 255    | `VIC_SR_MC_FLOP`    | `Uint8`      | The multicolour flip-flop: 1 where the next multicolour pixel takes two new bits (section 15)                           |
+| 256    | `VIC_SR_COLOR_BITS` | `Uint8`      | The colour bits of the pixel drawn last, one or two                                                                     |
+| 257    | —                   | 7 bytes      | Padding to a multiple of 8                                                                                              |
 
 - `regs`, `videoMatrix` and `colorLine` are `Uint8Array` views on the block. Every other field is a numeric field of
   the class, written by `flush()` and read by `adopt()` at a cycle boundary (ADR-1007).
@@ -201,8 +203,8 @@ constants of `packages/core/src/state/layout.ts`.
 - `adopt()` refuses a block whose `VIC_LINE` is above 311, whose `VIC_LINE_CYCLE` is outside 1 to 63, whose
   `VIC_RASTER` is above 312, whose `VIC_BA_COUNT` is above 4 or whose `VIC_VMLI` is above 40, and masks every other
   field to its width.
-- A change that adds fields raises the layout version in the same change: phase 2's are at version 2, and the pixels'
-  fields of section 15 at version 3.
+- A change that adds fields raises the layout version in the same change: phase 2's are at version 2, the pixels' fields
+  of section 15 at version 3, and the multicolour flip-flop and colour bits at version 4.
 
 ### 4. How the step reads the lookup
 
@@ -502,9 +504,9 @@ Built by [#60](https://github.com/NCodeGroup/c64/issues/60), a story of [#5], fr
 
 ### 15. Phase 3: pixels
 
-The first story of [#6] draws standard text mode and standard bitmap mode with the border closed. The shape is the
-oracle's, read in [virtualc64-vicii.md](../references/virtualc64-vicii.md), "The drawing functions", and the rules are
-Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
+The stories of [#6] draw the five valid modes, and black in the three invalid ones, with the border closed. The shape is
+the oracle's, read in [virtualc64-vicii.md](../references/virtualc64-vicii.md), "The drawing functions", and the rules
+are Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
 
 - **The frame.** `Vic.frame` is a `Uint8Array` of palette indexes, `frameWidth` by `frameHeight` pixels, 504 by 312 on
   the 6569, laid out as [the whole design](emulator-design.md), section 4.2, gives it: the pixel of line `y`, cycle `n`
@@ -524,8 +526,9 @@ Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
   draws with the value before the write in the delayed registers and the written value in the registers, and the
   oracle's `drawCanvasSlowPath` and `drawBorder` say which of its eight pixels take which: the border colour and
   background colour 0 show from the second pixel; a mode bit the write set in `$D011` shows from the fifth and one it
-  cleared from the seventh; XSCROLL is the delayed register's for all eight. The oracle times a change of MCM in `$D016`
-  at the fifth pixel too; the drawing reads no mode bit of `$D016` yet, so the multicolour story builds that.
+  cleared from the seventh; XSCROLL is the delayed register's for all eight. MCM in `$D016` reaches the colour's mode
+  from the fifth pixel and the pairing of bits from the eighth, before that pixel's load, where a rising MCM also clears
+  the multicolour flip-flop.
 - **The sequencer.** "The heart of the sequencer is an 8-bit shift register that is shifted by 1 bit for every pixel,
   and reloaded with new graphics data after each g-access. With XSCROLL from register $d016 the reloading can be delayed
   by 0-7 pixels" (Bauer 3.7.3). `VIC_G1` holds what the newest g-access read, the byte with the video matrix byte and
@@ -535,30 +538,46 @@ Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
   whose position equals XSCROLL. The g-accesses of cycles 16 to 55 load in cycles 18 to 57, the cycles the oracle's
   `sr.canLoad` allows. A g-access in idle state gives its byte with the video matrix byte and the colour nibble 0: "the
   video matrix data, normally read in the c-accesses, being all "0" bits" (Bauer 3.7.3.9).
-- **The colours.** Standard text mode: a "1" bit is the colour nibble and a "0" bit is `$D021`, "the foreground color is
-  given by the color nybble from the video matrix for each character, the background color is set globally with register
-  $d021" (Bauer 3.7.3.1). Standard bitmap mode: a "1" bit is the video matrix byte's bits 4 to 7 and a "0" bit its bits
-  0 to 3 (Bauer 3.7.3.3). Until their stories build them, MCM and ECM are not read by the drawing: a screen that sets
-  one is drawn as the standard mode BMM selects. YSCROLL moves the display through the bad line condition of section 8
-  and needs nothing of the sequencer.
+- **The colours** are the oracle's `drawCanvasPixel` (virtualc64-vicii.md, "The drawing functions") and Bauer's 3.7.3.1
+  to 3.7.3.5. The mode is ECM and BMM of `$D011` with MCM of `$D016`, and the colour nibble's bit 3 is the MC flag.
+  Standard text mode: a "1" bit is the colour nibble and a "0" bit is `$D021` (3.7.3.1). Multicolour text mode: with the
+  MC flag clear, as standard text, the nibble's colours being 0 to 7; with it set, the pairs "00", "01" and "10" are
+  `$D021`, `$D022` and `$D023`, and "11" is the nibble's bits 0 to 2 (3.7.3.2). Standard bitmap mode: a "1" bit is the
+  video matrix byte's bits 4 to 7 and a "0" bit its bits 0 to 3 (3.7.3.3). Multicolour bitmap mode: "00" is `$D021`,
+  "01" the video matrix byte's bits 4 to 7, "10" its bits 0 to 3 and "11" the colour nibble (3.7.3.4). ECM text mode: a
+  "1" bit is the colour nibble and a "0" bit the one of `$D021` to `$D024` that the video matrix byte's bits 6 and 7
+  pick (3.7.3.5); the g-access holds address lines 9 and 10 low (section 14). The three invalid modes are black, "Of the
+  eight possible bit combinations, three are "invalid" and generate the same output: the color black" (3.7.3), and their
+  story of [#6] tests them. YSCROLL moves the display through the bad line condition of section 8 and needs nothing of
+  the sequencer.
+- **Multicolour pixels.** Where MCM is set and BMM or the MC flag is, two bits of the shift register make one pixel
+  twice as wide (Bauer 3.7.3.2, 3.7.3.4). `VIC_SR_MC_FLOP`, set by each load and toggled after each pixel, takes two new
+  bits where it is set; the pixel after holds them. `VIC_SR_COLOR_BITS` holds the bits of the pixel drawn last, so a
+  pair that starts in a cycle's eighth pixel ends in the next cycle's first, as the oracle's `sr.colorbits` does. The
+  colour index is `((mode | mcFlag) >> 1) | bits`, the oracle's switch, with the mode bits ECM `$40`, BMM `$20` and MCM
+  `$10`.
+- **ECM and XSCROLL.** The video matrix byte that picks the background colour in ECM text mode is the one loaded last,
+  so with XSCROLL above 0 the pixels left of a line's first load take the colour that the line before's last character
+  picked, as the oracle's do.
 - **The border, closed.** Until the border story builds the flip-flops of Bauer 3.9, the border is a fixed window: a
   step draws graphics where `VIC_G2` is fresh and the raster line is 51 to 250, the display window of RSEL and CSEL set
   (Bauer 3.4), and the border colour `$D020` everywhere else, the blanking included, which the presenter crops. Under
-  the border the shift register is emptied. RSEL, CSEL and DEN change nothing in the border; with DEN clear no bad line
-  occurs, so the window shows the idle state's graphics where the chip shows the border.
-- **One character at a time.** A step with XSCROLL 0 and no write pending writes its eight pixels as two 32-bit words
-  from the loaded byte; every other step runs the loop of eight pixels. The two give the same pixels and the same
-  fields, and the unit tests of both compare whole lines.
+  the border the shift register and the colour bits are emptied, and the multicolour flip-flop keeps its state. RSEL,
+  CSEL and DEN change nothing in the border; with DEN clear no bad line occurs, so the window shows the idle state's
+  graphics where the chip shows the border.
+- **One character at a time.** A step with XSCROLL 0, no write pending and one of the five valid modes draws its eight
+  pixels from the loaded byte, as two 32-bit words in a mode of two colours and pair by pair in a multicolour one, as
+  the oracle's `drawCanvasFastPath` does; every other step, the invalid modes' included, runs the loop of eight pixels.
+  The two give the same pixels and the same fields, and the unit tests of both compare whole lines.
 - **Golden frames.** `test/vic/golden/` holds whole frames as text, a header line `#ncode-c64-frame <width> <height>`
   and one line per raster line of runs `<index>*<count>`, the index one hexadecimal digit. A test compares a frame with
   its file through vitest's `toMatchFileSnapshot`, which writes a file that is missing and, where `CI` is set, fails
   instead. A golden frame proves that the frame is unchanged; that it is right is a second test's, which draws the
   screen's memory by the mode's rule and compares the window.
-- **What the later stories of [#6] build on this:** the multicolour and extended colour modes and the invalid modes in
-  the colours' branch, with the mode bits of `$D016`; the border's flip-flops in place of the fixed window; the sprites
-  with `spriteDma`, the second-phase s-accesses and `SprExp` (Q6); the collision registers and their interrupts; the
-  light pen with scheduler slot `LIGHT_PEN`; and the address a g-access reads after a write that sets BMM onto the
-  character ROM (Q11).
+- **What the later stories of [#6] build on this:** the tests of the invalid modes; the border's flip-flops in place of
+  the fixed window; the sprites with `spriteDma`, the second-phase s-accesses and `SprExp` (Q6); the collision registers
+  and their interrupts; the light pen with scheduler slot `LIGHT_PEN`; and the address a g-access reads after a write
+  that sets BMM onto the character ROM (Q11).
 
 ## Security Analysis
 
