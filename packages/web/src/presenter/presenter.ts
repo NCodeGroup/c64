@@ -5,7 +5,7 @@
 // animation frame it takes the newest frame, uploads it as an R8 texture, looks the colours up in a palette texture,
 // crops to the visible window and letterboxes at the model's pixel aspect ratio.
 
-import { type FrameWindow, VIDEO_SLOT_BYTES, visibleWindow } from '@ncode-c64/core/protocol';
+import { type FrameWindow, visibleWindow } from '@ncode-c64/core/protocol';
 import { DEFAULT_PALETTE, PALETTES, type PaletteId } from '../lookups/palettes.ts';
 import type { FrameSource, IndexFrame } from './frames.ts';
 import { letterbox, pixelAspect } from './geometry.ts';
@@ -105,7 +105,6 @@ export class Presenter {
   private readonly canvas: HTMLCanvasElement;
   private palette: PaletteId;
   private resources: Resources | null = null;
-  private readonly lastPixels = new Uint8Array(VIDEO_SLOT_BYTES);
   private last: IndexFrame | null = null;
 
   private readonly onLost = (event: Event): void => {
@@ -134,13 +133,15 @@ export class Presenter {
     return this.resources === null;
   }
 
-  /** Remembers `frame` and draws it; throws for a model the presenter does not support. */
+  /**
+   * Draws `frame` and keeps it, not a copy, to draw again after a lost context, so its pixels must stay as they are
+   * until the next `show`; throws for a model the presenter does not support.
+   */
   show(frame: IndexFrame): void {
     visibleWindow(frame.model);
     pixelAspect(frame.model);
-    this.lastPixels.set(frame.pixels);
-    this.last = { ...frame, pixels: this.lastPixels.subarray(0, frame.pixels.length) };
-    this.upload(this.last);
+    this.last = frame;
+    this.upload(frame);
     this.draw();
   }
 
@@ -299,17 +300,20 @@ export class Presenter {
   }
 }
 
-/** Runs an animation-frame loop that shows each new frame of `source`, and returns the function that stops it. */
+/**
+ * Runs an animation-frame loop that shows each new frame of `source`, and returns the function that stops it. Each tick
+ * asks for the next one first, so a frame the source or the presenter refuses throws to the page and the loop goes on.
+ */
 export function present(presenter: Presenter, source: FrameSource): () => void {
   let handle = 0;
   const tick = (): void => {
+    handle = requestAnimationFrame(tick);
     const frame = source.take();
     if (frame !== null) {
       presenter.show(frame);
     } else {
       presenter.draw();
     }
-    handle = requestAnimationFrame(tick);
   };
   handle = requestAnimationFrame(tick);
   return () => cancelAnimationFrame(handle);

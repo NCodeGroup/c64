@@ -16,6 +16,7 @@ import {
   VIDEO_INITIAL_FRONT,
   VIDEO_PIXELS_OFFSET,
   VIDEO_SLOT_BYTES,
+  visibleWindow,
 } from '@ncode-c64/core/protocol';
 
 /** A frame of colour indices, one byte a pixel, row by row. */
@@ -27,7 +28,10 @@ export interface IndexFrame {
   readonly frameNumber: number;
 }
 
-/** Where the presenter gets frames. The next `take` may overwrite the pixels of the frame it returned earlier. */
+/**
+ * Where the presenter gets frames. The next `take` may overwrite the pixels of the frame it returned earlier, unless it
+ * throws: a frame of a model without a visible window, or of a size no slot holds, is refused before any copy.
+ */
 export interface FrameSource {
   take(): IndexFrame | null;
 }
@@ -67,6 +71,7 @@ export class SharedFrames implements FrameSource {
     const height = word(SH_HEIGHT);
     const model = word(SH_MODEL);
     const frameNumber = word(SH_FRAME);
+    visibleWindow(model);
     const size = frameBytes(width, height);
     this.pixels.set(new Uint8Array(this.video, slotPixelsOffset(taken), size));
     return { pixels: this.pixels.subarray(0, size), width, height, model, frameNumber };
@@ -85,6 +90,7 @@ export class TransferFrames implements FrameSource {
 
   receive(message: FrameMessage): void {
     try {
+      visibleWindow(message.model);
       if (frameBytes(message.width, message.height) > message.buffer.byteLength) {
         throw new RangeError(`a buffer of ${message.buffer.byteLength} bytes is too small for its frame`);
       }

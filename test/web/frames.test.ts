@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { MODEL_6569, VIDEO_BYTES } from '../../packages/core/src/protocol/layout.ts';
+import { MODEL_6567R8, MODEL_6569, VIDEO_BYTES } from '../../packages/core/src/protocol/layout.ts';
 import type { FrameMessage } from '../../packages/core/src/protocol/messages.ts';
 import { SharedFrameSink } from '../../packages/core/src/worker/frame-sink.ts';
 import { SharedFrames, TransferFrames } from '../../packages/web/src/presenter/frames.ts';
@@ -23,13 +23,23 @@ function makeFrame(seed: number): Uint8Array {
 function infoOf(
   frameNumber: number,
   width = WIDTH,
+  model = MODEL_6569,
 ): { frameNumber: number; width: number; height: number; model: number; cycle: number } {
-  return { frameNumber, width, height: HEIGHT, model: MODEL_6569, cycle: CYCLE };
+  return { frameNumber, width, height: HEIGHT, model, cycle: CYCLE };
 }
 
-function messageOf(frame: Uint8Array, buffer: ArrayBuffer, frameNumber: number): FrameMessage {
+function messageOf(frame: Uint8Array, buffer: ArrayBuffer, frameNumber: number, model = MODEL_6569): FrameMessage {
   new Uint8Array(buffer).set(frame);
-  return { type: 'frame', buffer, width: WIDTH, height: HEIGHT, frameNumber, model: MODEL_6569 };
+  return { type: 'frame', buffer, width: WIDTH, height: HEIGHT, frameNumber, model };
+}
+
+/** Runs `action`, which refuses its frame; another case checks the refusal, and this one what follows it. */
+function ignoreRefusal(action: () => unknown): void {
+  try {
+    action();
+  } catch {
+    // The refusal is checked by its own case.
+  }
 }
 
 describe('SharedFrames', () => {
@@ -84,6 +94,29 @@ describe('SharedFrames', () => {
     sink.publish(makeFrame(1), infoOf(7, 1000));
     expect(() => frames.take()).toThrow(RangeError);
   });
+
+  it('throws RangeError for a frame of a model other than the 6569', () => {
+    const { sink, frames } = make();
+    sink.publish(makeFrame(1), infoOf(7, WIDTH, MODEL_6567R8));
+    expect(() => frames.take()).toThrow(RangeError);
+  });
+
+  it('keeps the pixels of the frame taken before a refused one', () => {
+    const { sink, frames } = make();
+    sink.publish(makeFrame(3), infoOf(7));
+    const taken = frames.take();
+    sink.publish(makeFrame(9), infoOf(8, WIDTH, MODEL_6567R8));
+    ignoreRefusal(() => frames.take());
+    expect(taken?.pixels).toEqual(makeFrame(3));
+  });
+
+  it('takes the frame published after a refused one', () => {
+    const { sink, frames } = make();
+    sink.publish(makeFrame(1), infoOf(7, WIDTH, MODEL_6567R8));
+    ignoreRefusal(() => frames.take());
+    sink.publish(makeFrame(2), infoOf(8));
+    expect(frames.take()?.frameNumber).toBe(8);
+  });
 });
 
 describe('TransferFrames', () => {
@@ -134,5 +167,27 @@ describe('TransferFrames', () => {
       // The refusal is the case under test; the buffer returns to the pool.
     }
     expect(given).toEqual([buffer]);
+  });
+
+  it('throws RangeError for a message of a model other than the 6569', () => {
+    const { frames } = make();
+    const message = messageOf(makeFrame(1), new ArrayBuffer(WIDTH * HEIGHT), 7, MODEL_6567R8);
+    expect(() => frames.receive(message)).toThrow(RangeError);
+  });
+
+  it('gives back the buffer of a message of another model', () => {
+    const { given, frames } = make();
+    const buffer = new ArrayBuffer(WIDTH * HEIGHT);
+    ignoreRefusal(() => frames.receive(messageOf(makeFrame(1), buffer, 7, MODEL_6567R8)));
+    expect(given).toEqual([buffer]);
+  });
+
+  it('keeps the pixels of the frame taken before a refused message', () => {
+    const { frames } = make();
+    frames.receive(messageOf(makeFrame(3), new ArrayBuffer(WIDTH * HEIGHT), 7));
+    const taken = frames.take();
+    const refused = messageOf(makeFrame(9), new ArrayBuffer(WIDTH * HEIGHT), 8, MODEL_6567R8);
+    ignoreRefusal(() => frames.receive(refused));
+    expect(taken?.pixels).toEqual(makeFrame(3));
   });
 });
