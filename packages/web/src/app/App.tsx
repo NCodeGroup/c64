@@ -223,6 +223,38 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
     );
   };
 
+  const renameProfile = (id: string, name: string) => {
+    if (roms === null) {
+      return;
+    }
+    roms.renameProfile(id, name).then(
+      () => setRomChanges((count) => count + 1),
+      (failure: unknown) => setError(errorText(failure)),
+    );
+  };
+
+  /** Deletes a profile, then runs the machine on the profile in use, which may be another, once it holds the three. */
+  const deleteProfile = (id: string) => {
+    if (client === null || roms === null) {
+      return;
+    }
+    roms.deleteProfile(id).then(
+      () => restart(client, roms),
+      (failure: unknown) => setError(errorText(failure)),
+    );
+  };
+
+  /** Empties a slot and leaves the machine running on the images it has, as a profile that lacks one of the three does. */
+  const removeRom = (slot: RomKind) => {
+    if (roms === null) {
+      return;
+    }
+    roms.remove(slot).then(
+      () => setRomChanges((count) => count + 1),
+      (failure: unknown) => setError(errorText(failure)),
+    );
+  };
+
   const chooseProgram = (event: ChangeEvent<HTMLInputElement>) => {
     const file = takeFile(event);
     if (file === undefined || client === null) {
@@ -277,6 +309,9 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
             onChoose={chooseRom}
             onCreateProfile={createProfile}
             onSelectProfile={selectProfile}
+            onRenameProfile={renameProfile}
+            onDeleteProfile={deleteProfile}
+            onRemove={removeRom}
           />
         )}
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>

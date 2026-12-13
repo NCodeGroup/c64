@@ -78,6 +78,9 @@ const NO_STORAGE =
 /** The SHA-1 and the CRC32 of a KERNAL image of zeros, which matches no known dump. */
 const ZEROS_SHA1 = createHash('sha1').update(new Uint8Array(ROM_SIZES.kernal)).digest('hex');
 const ZEROS_CRC32 = zlibCrc32(new Uint8Array(ROM_SIZES.kernal)).toString(16).padStart(8, '0');
+/** The name a test gives the profile in use, and a name of blanks alone, which the ROM manager refuses. */
+const PROFILE_NAME = 'Commodore';
+const BLANK_NAME = '   ';
 /** The brand's typeface for the page's text, as `css/fonts.css` names it. */
 const BRAND_FONT = 'Instrument Sans Variable';
 /** Loads the brand's typeface for the page's title and returns the family and status of each face it loaded. */
@@ -464,5 +467,50 @@ describe('the page in Chromium', () => {
     const page = await open(context, ISOLATION_HEADERS);
     await page.waitForSelector('#rom-kernal:enabled', { state: 'attached', timeout: PAGE_TIMEOUT });
     expect(await page.locator('#rom-storage-session').count()).toBe(0);
+  });
+
+  it('empties the slot whose image is removed', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await chooseRom(page, 'kernal', zeroRoms().kernal);
+    await waitForText(page, 'rom-kernal-identity', 'unknown dump');
+    await page.click('#rom-kernal-remove');
+    await waitForText(page, 'rom-kernal-identity', 'empty');
+    expect(await page.locator('#rom-kernal-identity').textContent()).toBe('empty');
+  });
+
+  it('renames the profile in use', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('#rom-rename-profile:enabled', { timeout: PAGE_TIMEOUT });
+    await page.fill('#rom-profile-name', PROFILE_NAME);
+    await page.click('#rom-rename-profile');
+    const option = page.locator('#rom-profile option', { hasText: PROFILE_NAME });
+    await option.waitFor({ state: 'attached', timeout: PAGE_TIMEOUT });
+    expect(await option.getAttribute('value')).toBe('profile-1');
+  });
+
+  it('shows the error for a profile name of blanks', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('#rom-rename-profile:enabled', { timeout: PAGE_TIMEOUT });
+    await page.fill('#rom-profile-name', BLANK_NAME);
+    await page.click('#rom-rename-profile');
+    await page.waitForSelector('#error', { timeout: PAGE_TIMEOUT });
+    expect(await page.locator('#error').textContent()).toBe('a ROM profile needs a name');
+  });
+
+  it('puts the first profile left in use as the profile in use is deleted', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('#rom-new-profile:enabled', { timeout: PAGE_TIMEOUT });
+    await page.click('#rom-new-profile');
+    await page.waitForSelector('#rom-delete-profile:enabled', { timeout: PAGE_TIMEOUT });
+    await page.click('#rom-delete-profile');
+    await expect.poll(() => page.locator('#rom-profile').inputValue(), { timeout: PAGE_TIMEOUT }).toBe('profile-1');
+  });
+
+  it('keeps the only profile from being deleted', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('#rom-new-profile:enabled', { timeout: PAGE_TIMEOUT });
+    expect(await page.locator('#rom-delete-profile').isDisabled()).toBe(true);
   });
 });
