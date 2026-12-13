@@ -12,6 +12,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { ROMS_UNSET } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA, TEST_DATA } from '../cpu/harte-runner.ts';
 import { C64_AT_THE_LIMITS, C64_REJECTS, c64StartText } from '../headless/c64-start-state-cases.ts';
+import { CYCLES_PER_FRAME } from '../machine-helpers.ts';
 import { romsEnv, writeNopRoms } from '../roms.ts';
 
 const EXE = fileURLToPath(
@@ -75,6 +76,19 @@ function resetLines(cycle: number, cycles: number): string[] {
   const result = run(['--start', file]);
   expect(result.status).toBe(0);
   return result.stdout.split('\n').slice(1);
+}
+
+// Writes a start state on the Open ROMs whose program holds `color` in the border colour, $D020, for `cycles` cycles:
+// LDA #color; STA $D020; JMP *, behind the cartridge header that starts it. Returns its path.
+function borderStart(color: number, cycles: number): string {
+  const file = join(dir, `border-${color}-${cycles}.start.json`);
+  const header = [0x09, 0x80, 0x09, 0x80, 0xc3, 0xc2, 0xcd, 0x38, 0x30];
+  const program = [0xa9, color, 0x8d, 0x20, 0xd0, 0x4c, 0x0e, 0x80];
+  writeFileSync(
+    file,
+    c64StartText({ inject: [{ cycle: 0, address: 0x8000, bytes: [...header, ...program] }], stop: { cycles } }),
+  );
+  return file;
 }
 
 function golden(path: string): string {
@@ -278,6 +292,60 @@ describe.skipIf(!existsSync(EXE) && !REQUIRED)('the oracle runner', { timeout: R
     expect(lines).toBe(ours.stdout.slice(ours.stdout.indexOf('\n') + 1));
   });
 
+  it("writes the frame file's header and one row for each of the 284 lines", () => {
+    const frame = join(dir, 'frame-header.txt');
+
+    const result = run(['--start', borderStart(0, 2 * CYCLES_PER_FRAME), '--frame', frame]);
+
+    expect(result.status).toBe(0);
+    const pieces = readFileSync(frame, 'utf8').split('\n');
+    expect(pieces[0]).toBe('#ncode-c64-frame 384 284 16 104');
+    expect(pieces).toHaveLength(286);
+    expect(pieces[285]).toBe('');
+  });
+
+  it.each(Array.from({ length: 16 }, (_, color) => color))('writes border colour %i as its palette index', (color) => {
+    const frame = join(dir, `frame-color-${color}.txt`);
+
+    const result = run(['--start', borderStart(color, 2 * CYCLES_PER_FRAME), '--frame', frame]);
+
+    expect(result.status).toBe(0);
+    expect(readFileSync(frame, 'utf8').split('\n')[1]).toBe(`${color.toString(16)}*384`);
+  });
+
+  it('writes the trace it writes without --frame', () => {
+    const start = borderStart(1, CYCLES_PER_FRAME + 100);
+
+    const plain = run(['--start', start]);
+    const framed = run(['--start', start, '--frame', join(dir, 'frame-trace.txt')]);
+
+    expect(plain.status).toBe(0);
+    expect(framed.stdout).toBe(plain.stdout);
+  });
+
+  it('exits 1 on --frame for a run that ends before its first frame is complete', () => {
+    const result = run(['--start', borderStart(0, CYCLES_PER_FRAME - 1), '--frame', join(dir, 'frame-short.txt')]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('oracle: the run ends before its first frame is complete');
+  });
+
+  it('exits 2 on --frame with a start state of scope cpu', () => {
+    const result = run(['--start', START, '--frame', join(dir, 'frame-cpu.txt')]);
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('oracle: --frame needs a start state of scope c64');
+  });
+
+  it('exits 1 when the --frame file cannot be opened', () => {
+    const frame = join(dir, 'no-such-folder', 'frame.txt');
+
+    const result = run(['--start', borderStart(0, CYCLES_PER_FRAME), '--frame', frame]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`oracle: cannot write ${frame}`);
+  });
+
   // The soft reset zeroes the CPU's line masks, and the runner pulls the VIC-II's bits again
   // (docs/designs/emulator-design.md, section 11.3). The core's lines of the same cycles are held in
   // test/headless/c64-start-states.test.ts.
@@ -337,6 +405,7 @@ describe.skipIf(!existsSync(EXE) && !REQUIRED)('the oracle runner', { timeout: R
     ['no arguments', []],
     ['an unknown option', ['--bogus']],
     ['--start without a value', ['--start']],
+    ['--frame without a value', ['--start', START, '--frame']],
   ] as [string, string[]][])('exits 2 on a usage error: %s', (_label, args) => {
     const result = run(args);
 

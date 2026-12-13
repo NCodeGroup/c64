@@ -4,7 +4,8 @@
 // The oracle's runner: VirtualC64's Peddle CPU (scope `cpu`) or its whole machine (scope `c64`) behind the trace of
 // docs/designs/emulator-design.md, sections 11.1 to 11.3. The trace's first line is its header, which holds the SHA-256
 // of the start-state file.
-// Usage: oracle --start <file.start.json> [--out <trace file>]
+// Usage: oracle --start <file.start.json> [--out <trace file>] [--frame <frame file>]
+// --frame, in scope `c64`, also writes the last frame the run finished as a frame file (section 11.5).
 // Exit code: 0 when the run reaches its stop, 1 when the start state is wrong or a file can't be read or written, 2 on
 // a usage error.
 
@@ -63,13 +64,29 @@ bool readFile(const std::string &path, std::vector<std::uint8_t> &bytes)
     return ok;
 }
 
+// Opens path for writing, or returns null.
+std::FILE *openForWriting(const std::string &path)
+{
+#ifdef _WIN32
+    return std::fopen(path.c_str(), "wb");
+#else
+    // Mode 0644: the file is never world-writable, whatever the umask.
+    const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    std::FILE *file = fd < 0 ? nullptr : ::fdopen(fd, "wb");
+    if (file == nullptr && fd >= 0)
+        ::close(fd);
+    return file;
+#endif
+}
+
 } // namespace
 
 int main(int argc, char **argv)
 {
-    const std::string usage = "usage: oracle --start <file.start.json> [--out <trace file>]";
+    const std::string usage = "usage: oracle --start <file.start.json> [--out <trace file>] [--frame <frame file>]";
     std::string startArg;
     std::string outArg;
+    std::string frameArg;
     for (int i = 1; i < argc; i++)
     {
         const std::string arg = argv[i];
@@ -84,6 +101,12 @@ int main(int argc, char **argv)
             if (i + 1 >= argc)
                 return fail("--out needs a file", 2);
             outArg = argv[++i];
+        }
+        else if (arg == "--frame")
+        {
+            if (i + 1 >= argc)
+                return fail("--frame needs a file", 2);
+            frameArg = argv[++i];
         }
         else if (!arg.empty() && arg[0] == '-')
             return fail("unknown option " + arg, 2);
@@ -100,6 +123,8 @@ int main(int argc, char **argv)
 
     const std::string startText(startBytes.begin(), startBytes.end());
     const bool wholeMachine = startScope(startText) == "c64";
+    if (!frameArg.empty() && !wholeMachine)
+        return fail("--frame needs a start state of scope c64", 2);
     StartState state{};
     C64StartState c64State{};
     try
@@ -128,18 +153,17 @@ int main(int argc, char **argv)
         }
     }
 
+    std::FILE *frameOut = nullptr;
+    if (!frameArg.empty())
+    {
+        frameOut = openForWriting(frameArg);
+        if (frameOut == nullptr)
+            return fail("cannot write " + frameArg, 1);
+    }
     std::FILE *out = stdout;
     if (!outArg.empty())
     {
-#ifdef _WIN32
-        out = std::fopen(outArg.c_str(), "wb");
-#else
-        // Mode 0644: the trace is never world-writable, whatever the umask.
-        const int fd = ::open(outArg.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-        out = fd < 0 ? nullptr : ::fdopen(fd, "wb");
-        if (out == nullptr && fd >= 0)
-            ::close(fd);
-#endif
+        out = openForWriting(outArg);
         if (out == nullptr)
             return fail("cannot write " + outArg, 1);
     }
@@ -160,7 +184,7 @@ int main(int argc, char **argv)
                      ORACLE_PRODUCER, startHash.c_str());
         try
         {
-            runC64Scope(c64State, c64State.envRoms ? &roms : nullptr, out);
+            runC64Scope(c64State, c64State.envRoms ? &roms : nullptr, out, frameOut);
             std::fprintf(stderr, "oracle: stopped after stop.cycles\n");
         }
         catch (const std::exception &error)
@@ -184,5 +208,7 @@ int main(int argc, char **argv)
         code = fail("cannot write the trace", 1);
     if (out != stdout && std::fclose(out) != 0 && code == 0)
         code = fail("cannot write " + outArg, 1);
+    if (frameOut != nullptr && std::fclose(frameOut) != 0 && code == 0)
+        code = fail("cannot write " + frameArg, 1);
     return code;
 }

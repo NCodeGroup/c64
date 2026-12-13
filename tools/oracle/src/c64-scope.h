@@ -93,7 +93,7 @@ inline std::string tail(C64 &c64, u8 lineCycle)
 } // namespace c64_scope_detail
 
 // Runs the start state on roms, or on the Open ROMs where roms is null, and writes the lines after the header.
-inline void runC64Scope(const C64StartState &state, const C64Roms *roms, std::FILE *out)
+inline void runC64Scope(const C64StartState &state, const C64Roms *roms, std::FILE *out, std::FILE *frameOut)
 {
     using namespace c64_scope_detail;
 
@@ -274,4 +274,6 @@ inline void runC64Scope(const C64StartState &state, const C64Roms *roms, std::FI
         }
     }
     held.release("----");
+    if (frameOut != nullptr)
+        writeC64Frame(*c64, frameOut);
 }
