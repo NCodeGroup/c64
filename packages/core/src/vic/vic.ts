@@ -1,10 +1,10 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The VIC-II's raster and bus timing core, its display unit's bus accesses and pixels, its border unit and its light
-// pen on the 6569, as docs/designs/vic-ii.md describes. Its logic is ported from VCCore/Components/VICII/VICII.cpp,
-// VICIICycles.cpp, VICIIMemory.cpp and VICIIDraw.cpp of VirtualC64 v6.2, commit
-// 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a.
+// The VIC-II's raster and bus timing core, its display unit's bus accesses and pixels, its border unit, its light pen
+// and its sprites' DMA, bus accesses and registers on the 6569, as docs/designs/vic-ii.md describes. Its logic is
+// ported from VCCore/Components/VICII/VICII.cpp, VICII.h, VICIICycles.cpp, VICIIMemory.cpp and VICIIDraw.cpp of
+// VirtualC64 v6.2, commit 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a.
 //
 // VirtualC64: Copyright (C) Dirk W. Hoffmann. www.dirkwhoffmann.de
 // Those files are dual-licensed, GPL-3.0-or-later OR MPL-2.0, and are used under GPL-3.0-or-later (ADR-1009).
@@ -74,7 +74,12 @@ import {
   VT_MARK_BRD_L1,
   VT_MARK_BRD_R0,
   VT_MARK_BRD_R1,
+  VT_MARK_MCBASE,
   VT_MARK_RC,
+  VT_MARK_SPR_CRUNCH,
+  VT_MARK_SPR_DISP,
+  VT_MARK_SPR_DMA,
+  VT_MARK_SPR_EXP,
   VT_MARK_VC,
   VT_PHI1_G,
   VT_PHI1_POINTER,
@@ -147,6 +152,12 @@ export const DISPLAY_STATE_MASK = 0x01; // the display state is one bit
 export const MC_MASK = 0x3f;
 export const MC_LAST = 63;
 export const SPRITE_BYTES = 3;
+// The crunch of Bauer 3.8 rule 7a: MCBASE's bits 5, 3 and 1 are those MCBASE and MC both have, and its bits 4, 2 and
+// 0 those either has.
+export const CRUNCH_BOTH = 0x2a;
+export const CRUNCH_EITHER = 0x15;
+// The marks of the cycles in which the sprites' logic runs.
+const SPRITE_MARKS = VT_MARK_SPR_CRUNCH | VT_MARK_MCBASE | VT_MARK_SPR_DMA | VT_MARK_SPR_EXP | VT_MARK_SPR_DISP;
 // The bits of `collisionClear`: the collision register a read clears at the end of the next step.
 export const COLLISION_CLEAR_SPRITE = 0x01; // $D01E
 export const COLLISION_CLEAR_DATA = 0x02; // $D01F
@@ -554,6 +565,7 @@ export class Vic {
       }
       if (this.displayState !== 0) this.rc = (this.rc + 1) & RC_LAST;
     }
+    if ((e & SPRITE_MARKS) !== 0) this.spriteMarks(e);
     const lines = this.lines;
     if ((this.badLine !== 0 && (e & VT_BA_BAD_LINE) !== 0) || (this.spriteDma & e & VT_BA_SPRITES) !== 0) {
       if (this.baCount < 4) this.baCount++;
@@ -598,6 +610,54 @@ export class Vic {
       this.collisionClear = 0;
     }
     this.busPhi2 = BUS_IDLE; // END_CYCLE of VICII.h: the CPU's access to a register of this cycle drives it again
+  }
+
+  /**
+   * The sprites' logic of a step whose lookup entry `e` has one of their marks (Bauer 3.8 rules 2 to 4, 7 and 7a;
+   * docs/designs/vic-ii.md, section 17), before the step's BA and before the CPU's access of the cycle. Ported from
+   * turnSpriteDmaOff, turnSpriteDmaOn, compareSpriteY and turnSpritesOnOrOff of VICII.cpp, toggleExpansionFlipflop of
+   * VICII.h, and cycle15, cycle16, cycle55, cycle56 and cycle58 of VICIICycles.cpp.
+   */
+  private spriteMarks(e: number): void {
+    const regs = this.regs;
+    // While no sprite is enabled, has its DMA on or is displayed, MC and MCBASE stay as they are: nothing shows them.
+    if ((this.spriteDma | this.spriteDisplay | regs[REG_SPRITE_ENABLE]!) !== 0) {
+      const mc = this.spriteMc;
+      const mcBase = this.spriteMcBase;
+      if ((e & VT_MARK_MCBASE) !== 0) {
+        // Rule 7: a sprite whose flip-flop is set takes MC into MCBASE, crunched where a write cleared its MxYE bit
+        // since the step of SprCrunch, and its DMA ends where MCBASE is 63.
+        for (let n = 0; n < VIC_SPRITE_COUNT; n++) {
+          const bit = 1 << n;
+          if ((this.spriteExp & bit) === 0) continue;
+          mcBase[n] =
+            (this.spriteCrunch & bit) !== 0
+              ? (CRUNCH_BOTH & mcBase[n]! & mc[n]!) | (CRUNCH_EITHER & (mcBase[n]! | mc[n]!))
+              : mc[n]!;
+          if (mcBase[n] === MC_LAST) this.spriteDma &= ~bit;
+        }
+      } else if ((e & (VT_MARK_SPR_DMA | VT_MARK_SPR_DISP)) !== 0) {
+        // The enabled sprites whose Y is the low eight bits of the raster counter.
+        const y = this.raster & 0xff;
+        let match = 0;
+        for (let n = 0; n < VIC_SPRITE_COUNT; n++) if (regs[REG_SPRITE_Y + 2 * n] === y) match |= 1 << n;
+        match &= regs[REG_SPRITE_ENABLE]!;
+        if ((e & VT_MARK_SPR_DMA) !== 0) {
+          // Rule 2: the DMA of such a sprite turns on, with MCBASE 0 and its flip-flop set.
+          const rising = match & ~this.spriteDma;
+          for (let n = 0; n < VIC_SPRITE_COUNT; n++) if ((rising & (1 << n)) !== 0) mcBase[n] = 0;
+          this.spriteDma |= rising;
+          this.spriteExp |= rising;
+        } else {
+          // Rule 4: MC takes MCBASE, and the display turns on for such a sprite and off with the DMA.
+          mc.set(mcBase);
+          this.spriteDisplay = (this.spriteDisplay | match) & this.spriteDma;
+        }
+      }
+    }
+    // Rule 3: a set MxYE bit inverts its flip-flop, from the register as the step finds it (Q6).
+    if ((e & VT_MARK_SPR_EXP) !== 0) this.spriteExp ^= regs[REG_SPRITE_EXPAND_Y]!;
+    if ((e & VT_MARK_SPR_CRUNCH) !== 0) this.spriteCrunch = 0;
   }
 
   /**
