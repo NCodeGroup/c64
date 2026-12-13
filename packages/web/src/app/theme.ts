@@ -89,6 +89,8 @@ export function createBrandTheme(): Theme {
     },
     shape: { borderRadius: instrument.shape.borderRadius },
     spacing: instrument.spacing,
+    // The light scheme's shadows serve both schemes: MUI's theme holds one list, and the brand's light and dark
+    // lists differ only from elevation 8 up, where the dark shadow is darker and the page draws nothing.
     shadows: brandShadows(instrument.shadows.light),
   });
 }
