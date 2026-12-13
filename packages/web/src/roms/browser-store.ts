@@ -238,7 +238,8 @@ export interface LockScope {
 
 /**
  * The lock the ROM managers of the origin's tabs share, the Web Lock ROM_LOCK, where `scope` has the Web Locks API, so
- * they change the storage one at a time; undefined where it lacks it, as a manager of the session alone needs none.
+ * they change the storage one at a time; undefined where it lacks it, as in Node. A manager given no lock runs its
+ * work at once, so the tabs of a browser without the API change the storage without one.
  */
 export function romLock(scope: LockScope = globalThis): RomLock | undefined {
   const locks = scope.navigator.locks;
