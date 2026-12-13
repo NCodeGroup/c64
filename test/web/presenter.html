@@ -113,6 +113,19 @@
           presenter.dispose();
           return presenter.lost;
         },
+        otherContext() {
+          const other = document.createElement('canvas');
+          other.getContext('2d');
+          try {
+            presenter = new Presenter(other);
+          } catch (error) {
+            return error.message;
+          }
+          return null;
+        },
+        setPalette(palette) {
+          presenter.setPalette(palette);
+        },
         async lose() {
           loseExtension = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
           const lost = new Promise((resolve) => canvas.addEventListener('webglcontextlost', resolve, { once: true }));

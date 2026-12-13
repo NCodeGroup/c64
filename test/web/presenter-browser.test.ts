@@ -1,8 +1,11 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Reads the canvas back after a frame is shown and checks that it equals the frame's visible window mapped through the
-// palette, in the letterbox of the model's pixel aspect ratio.
+// Reads the canvas back after a frame is shown and checks it against the frame's visible window mapped through the
+// palette, in the letterbox of the model's pixel aspect ratio. Inside the letterbox it compares, exactly, each canvas
+// pixel whose centre lies in the flat middle of a window pixel's sharp-bilinear footprint, where the filter blends in
+// no neighbour, and asserts that every window pixel has such a canvas pixel; the blended canvas pixels between two
+// window pixels are not compared. Each canvas pixel outside the letterbox must be black.
 
 import type { Browser, Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
@@ -28,6 +31,8 @@ interface Harness {
   again(palette: PaletteId, seed: number): Promise<Readback>;
   refuse(): string | null;
   disposed(): boolean;
+  otherContext(): string | null;
+  setPalette(palette: PaletteId): void;
 }
 
 type HarnessWindow = typeof globalThis & { c64: Harness };
@@ -179,5 +184,22 @@ describe('the presenter in Chromium', () => {
   it('gives up its resources when it is disposed', { timeout: BROWSER_TIMEOUT }, async (context) => {
     const page = await open(context);
     expect(await page.evaluate(() => (globalThis as HarnessWindow).c64.disposed())).toBe(true);
+  });
+
+  it('refuses a canvas that already holds another context', { timeout: BROWSER_TIMEOUT }, async (context) => {
+    const page = await open(context);
+    const message = await page.evaluate(() => (globalThis as HarnessWindow).c64.otherContext());
+    expect(message).toBe('the canvas has no WebGL2 context');
+  });
+
+  it('shows a palette set while the context is lost once it is restored', {
+    timeout: BROWSER_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context);
+    await page.evaluate(() => (globalThis as HarnessWindow).c64.shared('colodore'));
+    await page.evaluate(() => (globalThis as HarnessWindow).c64.lose());
+    await page.evaluate(() => (globalThis as HarnessWindow).c64.setPalette('peptoPal'));
+    const readback = await page.evaluate(() => (globalThis as HarnessWindow).c64.restore());
+    expect(compare(readback, 'peptoPal')).toEqual(ALL_COMPARED);
   });
 });
