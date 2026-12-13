@@ -155,6 +155,9 @@ const FOURTH_AFTER_SPR_DISP_X = 355;
 // The byte at $3FFF, which the idle access reads as the second byte of a sprite whose DMA is off.
 const IDLE_ADDRESS = 0x3fff;
 const IDLE_BYTE = 0x0f;
+// Sprite 3 from X 360, the first pixel of the step of cycle 60, which follows SprDisp: its sixteen pixels up to
+// LAST_SHOWN_X are drawn in the line of its Y, before its data cycles, 1 and 2 of the next line.
+const BEFORE_SPRITE_3_DATA_X = 360;
 
 describe("Vic sprites' display", () => {
   it('starts a sprite that SprDisp displays only from the fifth pixel of the step after it', () => {
@@ -166,11 +169,11 @@ describe("Vic sprites' display", () => {
   it('shows the idle bytes in the first line of a sprite whose X is before its data cycles', () => {
     // Sprite 3 reads its bytes in cycles 1 and 2, so in the line of its Y its register holds the bytes of the line
     // before, whose DMA was off: $FF and $FF from the data bus around the idle access's byte, $0F.
-    const rig = place(spriteRig(), 3, AFTER_LAST_DATA_X, [0]);
+    const rig = place(spriteRig(), 3, BEFORE_SPRITE_3_DATA_X, [0]);
     rig.memory.bytes.set(IDLE_ADDRESS, IDLE_BYTE);
     ran(rig, R.LINE - 1, AFTER_BORDER_COMPARE).borderMain = 0;
     const c = C[3];
-    expect(pixels(ran(rig, R.LINE - 1), AFTER_LAST_DATA_X, 16, R.LINE - 1)).toEqual([
+    expect(pixels(ran(rig, R.LINE - 1), BEFORE_SPRITE_3_DATA_X, 16, R.LINE - 1)).toEqual([
       ...new Array(8).fill(c),
       B,
       B,
