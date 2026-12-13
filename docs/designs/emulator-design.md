@@ -209,7 +209,7 @@ The loop keeps four forms of its own:
   [ADR-1029](../decisions/1029-the-time-of-day-counts-the-mains-pulses-through-vices-divider.md),
   [vice-cia-tod.md](../references/vice-cia-tod.md)).
 
-The order is read from the oracle's source, and the twenty-one scope `c64` comparisons of section 11.4 hold it and forms
+The order is read from the oracle's source, and the twenty-two scope `c64` comparisons of section 11.4 hold it and forms
 (a) and (b) over every chip's columns; `c64-cia1-tod` and `c64-cia2-tod` hold the time of day up to its first tenth,
 where (d) leaves the oracle, and `c64-cia1-tod-alarm` and `c64-cia2-tod-alarm` hold its alarm, raised by a write while
 the clock stands still; the CIA's tests and VICE's `CIA/tod` programs hold (d), and (c) holds for the events the machine
@@ -977,7 +977,7 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
 | Oracle comparisons | Trace equality | section 11.1 | Open ROMs or `C64_ROMS` |
 | VICE `x64sc` screenshots | A second opinion where the oracle skips a behaviour | [vice.md](../references/vice.md) | `C64_ROMS`, a VICE install |
 
-The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, twenty-one files. CI runs all
+The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, twenty-two files. CI runs all
 of them on every push, on Linux and on Windows, on the Open ROMs; each is equal to the oracle up to the skip
 `peddle-pla-stack-read`, which the boot meets in cycle 3 of `PLA`, and `c64-cia1-sdr-switch` also up to the skip
 `vice-sdr-switch-flag`:
@@ -1005,6 +1005,10 @@ of them on every push, on Linux and on Windows, on the Open ROMs; each is equal 
 - `c64-vic-lightpen`: CIA 1's PB4 pulled low and released in a loop, so the VIC-II latches LPX and LPY in the step after
   a falling edge, once a frame, and latches LPX 209 and LPY 0 in cycle 2 of line 0 where the loop holds LP low across
   the frame's start.
+- `c64-vic-bmm-charrom`: a write that sets BMM in cycle 22, 25 or 28 of line 157, once a frame, where the bitmap's
+  addresses from `$1000` are in the character ROM and the text's at `$0800` are not, so the g-access of the next cycle
+  reads the mixed address of the oracle's `gAccessAddr65x`; the CPU fetches its next opcode from the open bus at `$DE00`
+  in that cycle, and the byte, `$60` from the Open ROMs' character generator, is `RTS`.
 - `c64-cia1-timer-irq`: CIA 1's timer A and the timer B that counts its underflows, with the IRQ.
 - `c64-cia2-timer-nmi`: the same timers on CIA 2, with the NMI.
 - `c64-cia1-tod`: CIA 1's time of day on a 50 Hz input, started and read through its latch in a loop, up to its

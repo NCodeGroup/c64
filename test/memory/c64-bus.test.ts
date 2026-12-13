@@ -206,6 +206,34 @@ describe('C64Bus', () => {
     expect(bus.vicRead(0x3456)).toBe(0);
   });
 
+  it('says the character ROM is at $1000 to $1FFF of banks 0 and 2', () => {
+    const { bus } = createBusRig();
+    const found: [number, number][] = [];
+    for (let bits = 0; bits < 4; bits++) {
+      bus.setVicBank(bits);
+      for (const address of [0x0fff, 0x1000, 0x1abc, 0x1fff, 0x2000, 0x5abc]) {
+        if (bus.isCharRom(address)) found.push([(3 - bits) * 0x4000, address]);
+      }
+    }
+    expect(found).toEqual([
+      [0x8000, 0x1000],
+      [0x8000, 0x1abc],
+      [0x8000, 0x1fff],
+      [0x8000, 0x5abc],
+      [0x0000, 0x1000],
+      [0x0000, 0x1abc],
+      [0x0000, 0x1fff],
+      [0x0000, 0x5abc],
+    ]);
+  });
+
+  it('says the character ROM is at $1000 to $1FFF in Ultimax too, as the oracle does', () => {
+    const { bus } = createBusRig();
+    bus.setCartridgeLines(0, 1);
+    bus.setVicBank(3);
+    expect([bus.isCharRom(0x1234), bus.isCharRom(0x2345)]).toEqual([true, false]);
+  });
+
   it("gives the VIC-II colour RAM's four bits at a 10-bit address", () => {
     const { bus } = createBusRig();
     bus.colorRam[0x123] = 0xa7;

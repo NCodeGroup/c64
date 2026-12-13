@@ -19,6 +19,11 @@ export function colorAt(address: number): number {
 /** The low four bits of the byte at the CPU's program counter in the tests' memory. */
 export const OPCODE_NIBBLE = 0x0a;
 
+// The tests' memory has the character ROM at VIC-II addresses $1000 to $1FFF, where bank 0 has it (Bauer 2.4): the
+// address bits CHAR_ROM_BITS are CHAR_ROM_PAGES there.
+export const CHAR_ROM_BITS = 0x3000;
+export const CHAR_ROM_PAGES = 0x1000;
+
 export class FakeVicMemory implements VicMemory {
   /** Every address read, in order. */
   readonly addresses: number[] = [];
@@ -40,6 +45,10 @@ export class FakeVicMemory implements VicMemory {
   opcodeNibble(): number {
     this.opcodeReads++;
     return OPCODE_NIBBLE;
+  }
+
+  isCharRom(address: number): boolean {
+    return (address & CHAR_ROM_BITS) === CHAR_ROM_PAGES;
   }
 }
 

@@ -114,6 +114,15 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[136]).toBe('136 b r d014 02 00 v 002 0b 79 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17');
   });
 
+  it('c64-vic-bmm-charrom fetches the mixed g-access byte from the open bus after the write that sets BMM', () => {
+    const lines = linesOf('c64-vic-bmm-charrom', 9_917);
+    expect(lines[9_915]).toBe('9915 b w d011 3b 00 v 09d 19 71 1 ffff ffff 00 00 00 2 d9d0 ffff 00 81 08 p 2f 37');
+    // $60, RTS: the Open ROMs' character generator at $062, row 2 of character $0C, which the mixed address reads.
+    expect(lines[9_916]).toBe(
+      '9916 b s de00 60 00 c de00 3b 00 00 fd 37 v 09d 1a 71 1 ffff ffff 00 00 00 2 d9cf ffff 00 81 08 p 2f 37',
+    );
+  });
+
   it('c64-cia1-timer-irq reads $DC0D in the handler of CIA 1', () => {
     const lines = linesOf('c64-cia1-timer-irq', 300);
     expect(lines[226]).toBe('226 b r dc0d 81 01 v 003 26 71 1 0014 0002 80 01 41 2 ffff ffff 00 00 00 p 2f 35');
@@ -269,7 +278,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[12_501]).toBe(`12501 b r fffa 3b 03 v 0c6 1c 71 ${both}`);
   });
 
-  it('the folder holds exactly the twenty-one start states of scope c64', () => {
+  it('the folder holds exactly the twenty-two start states of scope c64', () => {
     const names = readdirSync(TRACE)
       .filter((name) => C64_START.test(name))
       .sort();
@@ -292,6 +301,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
         'c64-reset-cia',
         'c64-reset-irq',
         'c64-reset',
+        'c64-vic-bmm-charrom',
         'c64-vic-compare-312',
         'c64-vic-lightpen',
         'c64-vic-raster-irq',
