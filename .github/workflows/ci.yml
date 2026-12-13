@@ -166,7 +166,7 @@ jobs:
   # input of the runner's build (tools/oracle/fetch.mjs). A key that differs only in the runner's inputs restores the
   # newest tree with the same libraries, so CMake recompiles only the runner; a new image, lock or patch builds
   # everything. The frame comparison adds the pixels of the last whole frame of each of those start states whose run
-  # holds one (docs/designs/emulator-design.md, section 11.5; ADR-1035).
+  # holds one (docs/designs/emulator-design.md, section 11.5; ADR-1036).
   oracle:
     name: Oracle (${{ matrix.os }})
     strategy:
@@ -246,7 +246,7 @@ jobs:
         if: runner.os == 'Linux'
         run: node tools/trace-compare.mjs test/trace/dormann.start.json --require-oracle
       # Scope c64 on the Open ROMs: the boot, a reset, the keyboard, and one program per chip (ADR-1014), each with
-      # the pixels of its last whole frame where its run holds one (ADR-1035).
+      # the pixels of its last whole frame where its run holds one (ADR-1036).
       - name: Compare the whole machine's start states
         run: |
           $starts = @(Get-ChildItem test/trace/c64-*.start.json | Sort-Object Name)

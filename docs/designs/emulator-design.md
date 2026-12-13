@@ -1105,7 +1105,7 @@ differential screenshots runs it first and records the working options.
 #### 11.5 The frame comparison
 
 The trace holds no pixel, so a comparison of scope `c64` has a second artifact, the frame file
-([ADR-1035](../decisions/1035-the-oracle-comparison-compares-the-last-whole-frame-of-a-run.md)). With `--frame <frame
+([ADR-1036](../decisions/1036-the-oracle-comparison-compares-the-last-whole-frame-of-a-run.md)). With `--frame <frame
 file>` each runner also writes the last whole frame of its run: the frame as it stands after the last cycle of the last
 frame that ends at or before `stop.cycles`, a frame being 312 lines of 63 cycles on the 6569. A run that ends before its
 first frame is complete has none, and the runner exits 1; in scope `cpu`, `--frame` is a usage error.

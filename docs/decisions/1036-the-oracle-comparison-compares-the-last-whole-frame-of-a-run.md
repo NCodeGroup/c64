@@ -1,4 +1,4 @@
-# 1035. The oracle comparison compares the last whole frame of a run
+# 1036. The oracle comparison compares the last whole frame of a run
 
 - **Status:** Accepted
 - **Date:** 2026-12-13

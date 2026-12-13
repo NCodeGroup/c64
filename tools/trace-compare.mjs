@@ -10,7 +10,7 @@
 // columns they list on the lines they select; an entry has evidence or the file is refused. The oracle is built by
 // tools/oracle/fetch.mjs, which this tool starts. With --frame, in scope `c64`, two equal traces are followed by the
 // comparison of the last whole frame of the run, pixel by pixel, from the frame file each runner writes (section 11.5;
-// ADR-1035); no skip masks a pixel.
+// ADR-1036); no skip masks a pixel.
 // Usage: node tools/trace-compare.mjs <file.start.json> [--skips <file>] [--ours <trace file>] [--oracle <trace file>]
 // [--frame] [--ours-frame <frame file>] [--oracle-frame <frame file>] [--require-oracle]
 // --ours and --oracle read a stored trace instead of starting that runner, and --ours-frame and --oracle-frame a stored
