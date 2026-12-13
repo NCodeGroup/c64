@@ -631,6 +631,7 @@ export class Vic {
       let data = this.srData;
       let flop = this.srMcFlop;
       let bits = this.srColorBits;
+      let held = 0; // the pixel before's display: 1 where its bits were a pair of a mode of two bits a pixel
       for (let i = 0; i < PIXELS_PER_CYCLE; i++) {
         // A write of the cycle before: a colour shows from the second pixel, the bits it set in $D011 and MCM's mode
         // from the fifth, BMM it cleared from the sixth (Q14), the other bits it cleared in $D011 from the seventh, and
@@ -660,7 +661,9 @@ export class Vic {
         const display = (pixelMode & CTRL2_MCM) !== 0 && twoBits ? 1 : 0;
         if ((ctrl2 & CTRL2_MCM) !== 0 && twoBits) {
           if (flop !== 0) bits = (data >> 6) >> (1 - display);
+          else if (display < held) bits >>= 1; // a pair held into a mode of one bit a pixel shows its high bit
         } else bits = (data >> 7) << display;
+        held = display;
         data = (data << 1) & 0xff;
         flop ^= 1;
         frame[p + i] = this.pixelColor(((pixelMode | mc) >> 1) | bits, colors);
