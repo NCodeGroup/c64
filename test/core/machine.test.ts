@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { TOD_POWER_PHASE } from '../../packages/core/src/cia/cia.ts';
 import { C64TraceWriter } from '../../packages/core/src/headless/c64-trace-writer.ts';
 import type { Bus, EventHandler, Machine, RomSet } from '../../packages/core/src/index.ts';
+import { BUS_IDLE } from '../../packages/core/src/vic/vic.ts';
 import {
   BASIC_SIZE,
   C64Machine,
@@ -322,6 +323,17 @@ describe('C64Machine', () => {
       expect([traced.cycle, traced.cpu.pc, traced.cpu.s]).toEqual([plain.cycle, plain.cpu.pc, plain.cpu.s]);
     },
   );
+
+  it("reads $D019 for a trace line without driving the VIC-II's data bus", () => {
+    const m = new C64Machine();
+    m.setRoms(roms(PROGRAM));
+    m.powerOn();
+    m.poke(PROGRAM, DISPLAY_PROGRAM);
+    const writer = new C64TraceWriter({ write: () => {} });
+    expect(m.runTraced(1, writer)).toBe(STOP_FRAME | STOP_BUDGET);
+    expect(m.runTraced(30, writer)).toBe(STOP_BUDGET);
+    expect(m.vic.busPhi2).toBe(BUS_IDLE);
+  });
 
   it('writes the reset sequence as x lines and releases held lines with the next read\u2019s address', () => {
     const m = new C64Machine();

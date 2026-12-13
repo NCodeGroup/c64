@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { BA_VIC } from '../../packages/core/src/clock/lines.ts';
 import { VIC_CYCLES_6569 } from '../../packages/core/src/lookups/vic-cycles.ts';
-import { VIC_SPRITE_DMA } from '../../packages/core/src/state/layout.ts';
+import { REG_SPRITE_ENABLE, REG_SPRITE_Y } from '../../packages/core/src/vic/vic.ts';
 import { byteAt, createVic, runTo, type VicRig } from './helpers.ts';
 
 interface CycleView {
@@ -15,8 +15,11 @@ interface CycleView {
   last: number;
 }
 
-/** Runs to the end of the line before `line`, then steps its 63 cycles and returns what each one did. */
-function lineOf(rig: VicRig, line: number): CycleView[] {
+/**
+ * Runs to the end of the line before `line`, then steps its 63 cycles and returns what each one did. `spriteReads` are
+ * the cycles whose step begins with a sprite's second-phase read of the cycle before.
+ */
+function lineOf(rig: VicRig, line: number, spriteReads: readonly number[] = []): CycleView[] {
   const { vic, lines, memory } = rig;
   const before = line === 0 ? 311 : line - 1;
   if (!(vic.line === before && vic.lineCycle === 63)) runTo(vic, before, 63);
@@ -25,12 +28,13 @@ function lineOf(rig: VicRig, line: number): CycleView[] {
     memory.addresses.length = 0;
     memory.colorAddresses.length = 0;
     vic.cycle();
-    expect(memory.addresses.length).toBe(1 + memory.colorAddresses.length);
+    const first = spriteReads.includes(i + 1) ? 1 : 0; // the index of the first-phase read
+    expect(memory.addresses.length).toBe(first + 1 + memory.colorAddresses.length);
     cycles.push({
       ba: (lines.baLow & BA_VIC) !== 0,
       holds: vic.holdsBus,
       bad: vic.badLine,
-      address: memory.addresses[0]!,
+      address: memory.addresses[first]!,
       last: vic.lastPhi1,
     });
   }
@@ -225,11 +229,9 @@ describe('Vic bad lines and BA', () => {
 
   it("pulls BA low in a sprite's cycles when its DMA is on", () => {
     const rig = createVic();
-    runTo(rig.vic, 10, 63);
-    rig.vic.flush();
-    new Uint8Array(rig.vic.block)[VIC_SPRITE_DMA] = 0x01;
-    rig.vic.adopt();
-    const view = lineOf(rig, 11);
+    rig.vic.write(REG_SPRITE_ENABLE, 0x01);
+    rig.vic.write(REG_SPRITE_Y, 11);
+    const view = lineOf(rig, 11, [59, 60]);
     const expected = VIC_CYCLES_6569.filter((row) => row.baSprites.includes(0)).map((row) => row.cycle);
     expect(expected).toEqual(range(55, 59));
     expect(cyclesWhere(view, (c) => c.ba)).toEqual(expected);

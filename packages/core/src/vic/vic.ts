@@ -1,10 +1,10 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The VIC-II's raster and bus timing core, its display unit's bus accesses and pixels, its border unit and its light
-// pen on the 6569, as docs/designs/vic-ii.md describes. Its logic is ported from VCCore/Components/VICII/VICII.cpp,
-// VICIICycles.cpp, VICIIMemory.cpp and VICIIDraw.cpp of VirtualC64 v6.2, commit
-// 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a.
+// The VIC-II's raster and bus timing core, its display unit's bus accesses and pixels, its border unit, its light pen
+// and its sprites' DMA, bus accesses and registers on the 6569, as docs/designs/vic-ii.md describes. Its logic is
+// ported from VCCore/Components/VICII/VICII.cpp, VICII.h, VICIICycles.cpp, VICIIMemory.cpp and VICIIDraw.cpp of
+// VirtualC64 v6.2, commit 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a.
 //
 // VirtualC64: Copyright (C) Dirk W. Hoffmann. www.dirkwhoffmann.de
 // Those files are dual-licensed, GPL-3.0-or-later OR MPL-2.0, and are used under GPL-3.0-or-later (ADR-1009).
@@ -16,7 +16,10 @@ import {
   VIC_BA_COUNT,
   VIC_BAD_LINE,
   VIC_BORDER,
+  VIC_BUS_PHI2,
+  VIC_COLLISION_CLEAR,
   VIC_COLOR_LINE,
+  VIC_DATA_COLLISION,
   VIC_DEN_SEEN,
   VIC_DISPLAY_STATE,
   VIC_FOURCC,
@@ -42,7 +45,17 @@ import {
   VIC_REGS_DELAYED,
   VIC_REGS_PENDING,
   VIC_SIZE,
+  VIC_SPRITE_COLLISION,
+  VIC_SPRITE_COUNT,
+  VIC_SPRITE_CRUNCH,
+  VIC_SPRITE_DATA,
+  VIC_SPRITE_DATA_SIZE,
+  VIC_SPRITE_DISPLAY,
   VIC_SPRITE_DMA,
+  VIC_SPRITE_EXP,
+  VIC_SPRITE_MC,
+  VIC_SPRITE_MC_BASE,
+  VIC_SPRITE_POINTER,
   VIC_SR_CHAR,
   VIC_SR_COLOR,
   VIC_SR_COLOR_BITS,
@@ -61,23 +74,33 @@ import {
   VT_MARK_BRD_L1,
   VT_MARK_BRD_R0,
   VT_MARK_BRD_R1,
+  VT_MARK_MCBASE,
   VT_MARK_RC,
+  VT_MARK_SPR_CRUNCH,
+  VT_MARK_SPR_DISP,
+  VT_MARK_SPR_DMA,
+  VT_MARK_SPR_EXP,
   VT_MARK_VC,
   VT_PHI1_G,
   VT_PHI1_POINTER,
   VT_PHI1_REFRESH,
   VT_PHI1_SHIFT,
+  VT_PHI1_SPRITE,
   VT_PHI2_C,
   VT_PHI2_SHIFT,
+  VT_PHI2_SPRITE0,
   VT_SPRITE_SHIFT,
 } from './vic-table.ts';
 
 // The registers the core reads or writes by number, as offsets from $D000 (Bauer 3.2).
+export const REG_SPRITE_Y = 0x01; // $D001: sprite 0's Y; sprite n's is two registers further for each n
 export const REG_CTRL1 = 0x11; // $D011: RST8, ECM, BMM, DEN, RSEL, YSCROLL
 export const REG_RASTER = 0x12; // $D012
 export const REG_LPX = 0x13; // $D013: the light pen's X
 export const REG_LPY = 0x14; // $D014: the light pen's Y
+export const REG_SPRITE_ENABLE = 0x15; // $D015: MxE, a sprite's enable bit
 export const REG_CTRL2 = 0x16; // $D016
+export const REG_SPRITE_EXPAND_Y = 0x17; // $D017: MxYE, a sprite's Y expansion bit
 export const REG_MEMPTR = 0x18; // $D018
 export const REG_IRR = 0x19; // $D019
 export const REG_IMR = 0x1a; // $D01A
@@ -125,6 +148,26 @@ export const VC_MASK = 0x3ff;
 export const VMLI_MASK = 0x3f;
 export const RC_LAST = 7;
 export const DISPLAY_STATE_MASK = 0x01; // the display state is one bit
+
+// The sprites (Bauer 3.8): MC and MCBASE are 6 bits, and a sprite's DMA ends where MCBASE is 63. A sprite's data is
+// three bytes a line, which `spriteData` holds at three times its number.
+export const MC_MASK = 0x3f;
+export const MC_LAST = 63;
+export const SPRITE_BYTES = 3;
+// The crunch of Bauer 3.8 rule 7a: MCBASE's bits 5, 3 and 1 are those MCBASE and MC both have, and its bits 4, 2 and
+// 0 those either has.
+export const CRUNCH_BOTH = 0x2a;
+export const CRUNCH_EITHER = 0x15;
+// The marks of the cycles in which the sprites' logic runs.
+const SPRITE_MARKS = VT_MARK_SPR_CRUNCH | VT_MARK_MCBASE | VT_MARK_SPR_DMA | VT_MARK_SPR_EXP | VT_MARK_SPR_DISP;
+// The bit both of a sprite's second-phase accesses have in a lookup entry: VT_PHI2_SPRITE0 and VT_PHI2_SPRITE2.
+const PHI2_SPRITE = VT_PHI2_SPRITE0 << VT_PHI2_SHIFT;
+// The bits of `collisionClear`: the collision register a read clears at the end of the next step.
+export const COLLISION_CLEAR_SPRITE = 0x01; // $D01E
+export const COLLISION_CLEAR_DATA = 0x02; // $D01F
+const COLLISION_CLEAR_MASK = COLLISION_CLEAR_SPRITE | COLLISION_CLEAR_DATA;
+/** The data bus's byte in a second phase in which nothing drives it (END_CYCLE of VICII.h). */
+export const BUS_IDLE = 0xff;
 
 // The g-access's addresses (Bauer 3.7): the idle address, and ECM's mask, which holds address lines 9 and 10 low.
 export const ADDRESS_IDLE = 0x3fff;
@@ -235,7 +278,14 @@ export class Vic {
   baCount = 0;
   lastPhi1 = 0;
   refresh = 0;
-  spriteDma = 0;
+  spriteDma = 0; // one bit per sprite whose DMA is on
+  spriteDisplay = 0; // one bit per sprite whose display is on (Bauer 3.8 rule 4)
+  spriteExp = 0xff; // the Y expansion flip-flops, one bit per sprite
+  spriteCrunch = 0; // the bits of $D017 a write cleared whose flip-flops were clear, until the step of SprCrunch
+  spriteCollision = 0; // $D01E
+  dataCollision = 0; // $D01F
+  collisionClear = 0; // COLLISION_CLEAR_SPRITE and COLLISION_CLEAR_DATA, from a read to the end of the next step
+  busPhi2 = 0; // the data bus's byte in the second phase, which a sprite's first and third byte take when not read
   vc = 0; // the video counter VC, 10 bits
   vcBase = 0; // VCBASE, 10 bits
   rc = 0; // the row counter RC, 3 bits
@@ -269,6 +319,14 @@ export class Vic {
   readonly videoMatrix: Uint8Array;
   /** The 40 colour nibbles of the colour line the c-accesses read, a view on the block. */
   readonly colorLine: Uint8Array;
+  /** Each sprite's MC, 6 bits, a view on the block. */
+  readonly spriteMc: Uint8Array;
+  /** Each sprite's MCBASE, 6 bits, a view on the block. */
+  readonly spriteMcBase: Uint8Array;
+  /** The byte each sprite's p-access read, a view on the block. */
+  readonly spritePointer: Uint8Array;
+  /** The three bytes each sprite's s-accesses read, sprite 0's first, a view on the block. */
+  readonly spriteData: Uint8Array;
 
   private readonly lines: LineState;
   private readonly memory: VicMemory;
@@ -303,6 +361,10 @@ export class Vic {
     this.frame32 = new Uint32Array(this.frame.buffer);
     this.videoMatrix = new Uint8Array(block, VIC_MATRIX, VIC_MATRIX_SIZE);
     this.colorLine = new Uint8Array(block, VIC_COLOR_LINE, VIC_MATRIX_SIZE);
+    this.spriteMc = new Uint8Array(block, VIC_SPRITE_MC, VIC_SPRITE_COUNT);
+    this.spriteMcBase = new Uint8Array(block, VIC_SPRITE_MC_BASE, VIC_SPRITE_COUNT);
+    this.spritePointer = new Uint8Array(block, VIC_SPRITE_POINTER, VIC_SPRITE_COUNT);
+    this.spriteData = new Uint8Array(block, VIC_SPRITE_DATA, VIC_SPRITE_DATA_SIZE);
     this.u16 = new Uint16Array(block);
     this.u8 = new Uint8Array(block);
     this.powerOn();
@@ -323,6 +385,18 @@ export class Vic {
     this.lastPhi1 = 0;
     this.refresh = 0xff;
     this.spriteDma = 0;
+    // The sprites as the oracle's _didReset leaves them: MCBASE 63 and the expansion flip-flops set.
+    this.spriteExp = 0xff;
+    this.spriteDisplay = 0;
+    this.spriteCrunch = 0;
+    this.spriteCollision = 0;
+    this.dataCollision = 0;
+    this.collisionClear = 0;
+    this.busPhi2 = 0;
+    this.spriteMcBase.fill(MC_LAST);
+    this.spriteMc.fill(0);
+    this.spritePointer.fill(0);
+    this.spriteData.fill(0);
     this.vc = 0;
     this.vcBase = 0;
     this.rc = 0;
@@ -388,6 +462,8 @@ export class Vic {
 
   /** One cycle of the 6569: the counters, the accesses of both phases, the display unit and the IRQ line. */
   cycle(): void {
+    // The second phase of the cycle before, after the CPU's access of that cycle: a sprite's first or third byte.
+    if (this.spriteDma !== 0 && (this.table[this.lineCycle]! & PHI2_SPRITE) !== 0) this.spritePhi2();
     let k = this.lineCycle + 1;
     if (k > this.cyclesPerLine) {
       k = 1;
@@ -445,7 +521,8 @@ export class Vic {
     this.g1 &= ~G_FRESH;
     let address = ADDRESS_IDLE; // the idle access, and a sprite's data while its DMA is off
     let latch = 0; // a g-access's fresh bit, video matrix byte and colour nibble
-    switch ((e >> VT_PHI1_SHIFT) & 7) {
+    const phi1 = (e >> VT_PHI1_SHIFT) & 7;
+    switch (phi1) {
       case VT_PHI1_REFRESH:
         address = 0x3f00 | this.refresh;
         this.refresh = (this.refresh - 1) & 0xff;
@@ -476,11 +553,20 @@ export class Vic {
       case VT_PHI1_POINTER:
         address = ((regs[REG_MEMPTR]! & MEMPTR_VM) << 6) | 0x3f8 | ((e >> VT_SPRITE_SHIFT) & 7);
         break;
+      case VT_PHI1_SPRITE:
+        if (this.spriteDma !== 0) address = this.spriteAddress((e >> VT_SPRITE_SHIFT) & 7);
+        break;
       default:
         break;
     }
     this.lastPhi1 = this.memory.vicRead(address) & 0xff;
     if (latch !== 0) this.g1 = latch | this.lastPhi1;
+    else if (phi1 >= VT_PHI1_POINTER && this.spriteDma !== 0) {
+      // pAccess and sAccess2 of VICIICycles.cpp keep the pointer and the second byte.
+      const n = (e >> VT_SPRITE_SHIFT) & 7;
+      if (phi1 === VT_PHI1_POINTER) this.spritePointer[n] = this.lastPhi1;
+      else this.spriteData[n * SPRITE_BYTES + 1] = this.lastPhi1;
+    }
     if ((e & VT_MARK_VC) !== 0) {
       // Bauer 3.7 rule 2; cycle14 of VICIICycles.cpp.
       this.vc = this.vcBase;
@@ -495,6 +581,7 @@ export class Vic {
       }
       if (this.displayState !== 0) this.rc = (this.rc + 1) & RC_LAST;
     }
+    if ((e & SPRITE_MARKS) !== 0) this.spriteMarks(e);
     const lines = this.lines;
     if ((this.badLine !== 0 && (e & VT_BA_BAD_LINE) !== 0) || (this.spriteDma & e & VT_BA_SPRITES) !== 0) {
       if (this.baCount < 4) this.baCount++;
@@ -532,6 +619,88 @@ export class Vic {
       this.regsDelayed.set(regs);
       this.regsPending = 0;
     }
+    if (this.collisionClear !== 0) {
+      // processDelayedActions of VICII.cpp: a collision register is cleared at the end of the step after its read.
+      if ((this.collisionClear & COLLISION_CLEAR_SPRITE) !== 0) this.spriteCollision = 0;
+      if ((this.collisionClear & COLLISION_CLEAR_DATA) !== 0) this.dataCollision = 0;
+      this.collisionClear = 0;
+    }
+    this.busPhi2 = BUS_IDLE; // END_CYCLE of VICII.h: the CPU's access to a register of this cycle drives it again
+  }
+
+  /**
+   * The address of the data byte of sprite `n` that MC points at, and MC counts on: its pointer times 64 plus MC
+   * with its DMA on, and the idle address without (sAccess1, sAccess2 and sAccess3 of VICIICycles.cpp).
+   */
+  private spriteAddress(n: number): number {
+    if ((this.spriteDma & (1 << n)) === 0) return ADDRESS_IDLE;
+    const address = (this.spritePointer[n]! << 6) | this.spriteMc[n]!;
+    this.spriteMc[n] = (this.spriteMc[n]! + 1) & MC_MASK;
+    return address;
+  }
+
+  /**
+   * A sprite's first or third byte, a second-phase access of the cycle before (docs/designs/vic-ii.md, section 17).
+   * A sprite whose DMA is on reads the third always and the first where the VIC-II holds the bus (Q15), and counts
+   * MC for both; a byte that is not read is the data bus's. Ported from sAccess1 and sAccess3 of VICIICycles.cpp.
+   */
+  private spritePhi2(): void {
+    const e = this.table[this.lineCycle]!;
+    const n = (e >> VT_SPRITE_SHIFT) & 7;
+    const first = ((e >> VT_PHI2_SHIFT) & 3) === VT_PHI2_SPRITE0;
+    if ((this.spriteDma & (1 << n)) !== 0) {
+      const address = this.spriteAddress(n);
+      if (!first || this.holdsBus) this.busPhi2 = this.memory.vicRead(address) & 0xff;
+    }
+    this.spriteData[n * SPRITE_BYTES + (first ? 0 : 2)] = this.busPhi2;
+  }
+
+  /**
+   * The sprites' logic of a step whose lookup entry `e` has one of their marks (Bauer 3.8 rules 2 to 4, 7 and 7a;
+   * docs/designs/vic-ii.md, section 17), before the step's BA and before the CPU's access of the cycle. Ported from
+   * turnSpriteDmaOff, turnSpriteDmaOn, compareSpriteY and turnSpritesOnOrOff of VICII.cpp, toggleExpansionFlipflop of
+   * VICII.h, and cycle15, cycle16, cycle55, cycle56 and cycle58 of VICIICycles.cpp.
+   */
+  private spriteMarks(e: number): void {
+    const regs = this.regs;
+    // While no sprite is enabled, has its DMA on or is displayed, MC and MCBASE stay as they are: nothing shows them.
+    if ((this.spriteDma | this.spriteDisplay | regs[REG_SPRITE_ENABLE]!) !== 0) {
+      const mc = this.spriteMc;
+      const mcBase = this.spriteMcBase;
+      if ((e & VT_MARK_MCBASE) !== 0) {
+        // Rule 7: a sprite whose flip-flop is set takes MC into MCBASE, crunched where a write cleared its MxYE bit
+        // since the step of SprCrunch, and its DMA ends where MCBASE is 63.
+        for (let n = 0; n < VIC_SPRITE_COUNT; n++) {
+          const bit = 1 << n;
+          if ((this.spriteExp & bit) === 0) continue;
+          mcBase[n] =
+            (this.spriteCrunch & bit) !== 0
+              ? (CRUNCH_BOTH & mcBase[n]! & mc[n]!) | (CRUNCH_EITHER & (mcBase[n]! | mc[n]!))
+              : mc[n]!;
+          if (mcBase[n] === MC_LAST) this.spriteDma &= ~bit;
+        }
+      } else if ((e & (VT_MARK_SPR_DMA | VT_MARK_SPR_DISP)) !== 0) {
+        // The enabled sprites whose Y is the low eight bits of the raster counter.
+        const y = this.raster & 0xff;
+        let match = 0;
+        for (let n = 0; n < VIC_SPRITE_COUNT; n++) if (regs[REG_SPRITE_Y + 2 * n] === y) match |= 1 << n;
+        match &= regs[REG_SPRITE_ENABLE]!;
+        if ((e & VT_MARK_SPR_DMA) !== 0) {
+          // Rule 2: the DMA of such a sprite turns on, with MCBASE 0 and its flip-flop set.
+          const rising = match & ~this.spriteDma;
+          for (let n = 0; n < VIC_SPRITE_COUNT; n++) if ((rising & (1 << n)) !== 0) mcBase[n] = 0;
+          this.spriteDma |= rising;
+          this.spriteExp |= rising;
+        } else {
+          // Rule 4: MC takes MCBASE, and the display turns on for such a sprite and off with the DMA.
+          mc.set(mcBase);
+          this.spriteDisplay = (this.spriteDisplay | match) & this.spriteDma;
+        }
+      }
+    }
+    // Rule 3: a set MxYE bit inverts its flip-flop, from the register as the step finds it (Q6).
+    if ((e & VT_MARK_SPR_EXP) !== 0) this.spriteExp ^= regs[REG_SPRITE_EXPAND_Y]!;
+    if ((e & VT_MARK_SPR_CRUNCH) !== 0) this.spriteCrunch = 0;
   }
 
   /**
@@ -794,7 +963,21 @@ export class Vic {
     else this.checkRaster(this.raster + 1);
   }
 
+  /**
+   * A read by the CPU (peek of VICIIMemory.cpp): the byte `peek()` returns, which the read leaves on the data bus,
+   * and a read of `$D01E` or `$D01F` clears that register at the end of the next step.
+   */
   read(register: number): number {
+    const r = register & 0x3f;
+    const value = this.peek(r);
+    if (r === REG_SPRITE_COLLISION) this.collisionClear |= COLLISION_CLEAR_SPRITE;
+    else if (r === REG_DATA_COLLISION) this.collisionClear |= COLLISION_CLEAR_DATA;
+    this.busPhi2 = value;
+    return value;
+  }
+
+  /** What a read of `register` returns, without a read's side effects (spypeek of VICIIMemory.cpp). */
+  peek(register: number): number {
     const r = register & 0x3f;
     const regs = this.regs;
     switch (r) {
@@ -807,8 +990,9 @@ export class Vic {
       case REG_LPY:
         return this.lpY;
       case REG_SPRITE_COLLISION:
+        return this.spriteCollision;
       case REG_DATA_COLLISION:
-        return 0;
+        return this.dataCollision;
       case REG_CTRL2:
         return regs[REG_CTRL2]! | 0xc0;
       case REG_MEMPTR:
@@ -827,7 +1011,16 @@ export class Vic {
   write(register: number, value: number): void {
     const r = register & 0x3f;
     const v = value & 0xff;
+    this.busPhi2 = v; // poke of VICIIMemory.cpp: a write to any register leaves its byte on the data bus
     switch (r) {
+      case REG_SPRITE_EXPAND_Y:
+        // poke of VICIIMemory.cpp: a cleared MxYE bit sets its flip-flop, and is remembered for the crunch of Bauer
+        // 3.8 rule 7a where the flip-flop was clear.
+        this.regs[REG_SPRITE_EXPAND_Y] = v;
+        this.regsPending = 1;
+        this.spriteCrunch = ~v & ~this.spriteExp & 0xff;
+        this.spriteExp |= ~v & 0xff;
+        break;
       case REG_CTRL1:
         this.regs[REG_CTRL1] = v;
         this.regsPending = 1;
@@ -872,6 +1065,13 @@ export class Vic {
     this.u8[VIC_LAST_PHI1] = this.lastPhi1;
     this.u8[VIC_REFRESH] = this.refresh;
     this.u8[VIC_SPRITE_DMA] = this.spriteDma;
+    this.u8[VIC_SPRITE_DISPLAY] = this.spriteDisplay;
+    this.u8[VIC_SPRITE_EXP] = this.spriteExp;
+    this.u8[VIC_SPRITE_CRUNCH] = this.spriteCrunch;
+    this.u8[VIC_SPRITE_COLLISION] = this.spriteCollision;
+    this.u8[VIC_DATA_COLLISION] = this.dataCollision;
+    this.u8[VIC_COLLISION_CLEAR] = this.collisionClear;
+    this.u8[VIC_BUS_PHI2] = this.busPhi2;
     this.u16[VIC_VC / 2] = this.vc;
     this.u16[VIC_VC_BASE / 2] = this.vcBase;
     this.u8[VIC_RC] = this.rc;
@@ -913,6 +1113,12 @@ export class Vic {
     if (raster > this.linesPerFrame) throw new Error(`'VIC ' block holds raster ${raster}`);
     if (baCount > 4) throw new Error(`'VIC ' block holds BA count ${baCount}`);
     if (vmli > VIC_MATRIX_SIZE) throw new Error(`'VIC ' block holds VMLI ${vmli}`);
+    for (let n = 0; n < VIC_SPRITE_COUNT; n++) {
+      if (this.spriteMc[n]! > MC_MASK) throw new Error(`'VIC ' block holds MC ${this.spriteMc[n]} of sprite ${n}`);
+      if (this.spriteMcBase[n]! > MC_MASK) {
+        throw new Error(`'VIC ' block holds MCBASE ${this.spriteMcBase[n]} of sprite ${n}`);
+      }
+    }
     this.raster = raster;
     this.line = line;
     this.lineCycle = lineCycle;
@@ -925,6 +1131,13 @@ export class Vic {
     this.lastPhi1 = this.u8[VIC_LAST_PHI1]!;
     this.refresh = this.u8[VIC_REFRESH]!;
     this.spriteDma = this.u8[VIC_SPRITE_DMA]!;
+    this.spriteDisplay = this.u8[VIC_SPRITE_DISPLAY]!;
+    this.spriteExp = this.u8[VIC_SPRITE_EXP]!;
+    this.spriteCrunch = this.u8[VIC_SPRITE_CRUNCH]!;
+    this.spriteCollision = this.u8[VIC_SPRITE_COLLISION]!;
+    this.dataCollision = this.u8[VIC_DATA_COLLISION]!;
+    this.collisionClear = this.u8[VIC_COLLISION_CLEAR]! & COLLISION_CLEAR_MASK;
+    this.busPhi2 = this.u8[VIC_BUS_PHI2]!;
     this.vc = this.u16[VIC_VC / 2]! & VC_MASK;
     this.vcBase = this.u16[VIC_VC_BASE / 2]! & VC_MASK;
     this.rc = this.u8[VIC_RC]! & RC_LAST;

@@ -77,7 +77,7 @@ export class C64TraceWriter {
       (lines.baLow !== 0 ? 4 : 0) |
       (vic.holdsBus ? 8 : 0);
     const tail =
-      ` v ${vic.raster.toString(16).padStart(3, '0')} ${hex2(vic.lineCycle)} ${hex2(vic.read(VIC_IRR))}` +
+      ` v ${vic.raster.toString(16).padStart(3, '0')} ${hex2(vic.lineCycle)} ${hex2(vic.peek(VIC_IRR))}` +
       ` 1 ${hex4(cia1.counterA)} ${hex4(cia1.counterB)} ${hex2(cia1.icr)} ${hex2(cia1.cra & ~CIA_STROBE)}` +
       ` ${hex2(cia1.crb & ~CIA_STROBE)}` +
       ` 2 ${hex4(cia2.counterA)} ${hex4(cia2.counterB)} ${hex2(cia2.icr)} ${hex2(cia2.cra & ~CIA_STROBE)}` +

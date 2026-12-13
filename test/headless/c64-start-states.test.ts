@@ -124,6 +124,20 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     );
   });
 
+  it('c64-vic-sprite-dma holds the CPU for sprite 0 after a bad line, and for sprite 7 after a crunch', () => {
+    const lines = linesOf('c64-vic-sprite-dma', 6_627);
+    const tail = '1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35';
+    // Line $33 is a bad line and that of sprite 0's Y: the VIC-II holds the bus to cycle 59.
+    expect(lines[3_271]).toBe(`3271 b h 802b -- 0c v 033 3b 71 ${tail}`);
+    expect(lines[3_272]).toBe(`3272 b s 802b a9 00 c 802b 00 ff 00 ff 37 v 033 3c 71 ${tail}`);
+    // Both collision registers read 0.
+    expect(lines[3_287]).toBe(`3287 b r d01e 00 00 v 034 0c 71 ${tail}`);
+    expect(lines[3_291]).toBe(`3291 b r d01f 00 00 v 034 10 71 ${tail}`);
+    // The write of cycle 15 of line $68 crunches sprite 7's MCBASE, so its DMA holds the CPU in line $69.
+    expect(lines[6_566]).toBe(`6566 b w d017 00 00 v 068 0f 71 ${tail}`);
+    expect(lines[6_624]).toBe(`6624 b h 8031 -- 0c v 069 0a 71 ${tail}`);
+  });
+
   it('c64-cia1-timer-irq reads $DC0D in the handler of CIA 1', () => {
     const lines = linesOf('c64-cia1-timer-irq', 300);
     expect(lines[226]).toBe('226 b r dc0d 81 01 v 003 26 71 1 0014 0002 80 01 41 2 ffff ffff 00 00 00 p 2f 35');
@@ -291,7 +305,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(open).toEqual([52, 64, 69, 128, 133, 192, 197]);
   });
 
-  it('the folder holds exactly the twenty-two start states of scope c64', () => {
+  it('the folder holds exactly the twenty-three start states of scope c64', () => {
     const names = readdirSync(TRACE)
       .filter((name) => C64_START.test(name))
       .sort();
@@ -319,6 +333,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
         'c64-vic-lightpen',
         'c64-vic-raster-irq',
         'c64-vic-side-border',
+        'c64-vic-sprite-dma',
       ].map((name) => `${name}.start.json`),
     );
   });

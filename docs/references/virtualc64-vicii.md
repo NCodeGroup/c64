@@ -15,7 +15,8 @@
     | `VICIIMemory.cpp`                | register reads, register writes, `memAccess`                                                              | `0187be68df03c62163c35e8737a4792fd3232a558e529c783ccf6ad08a9a5fcc`                                                                     |
     | `VICIITable.cpp`                 | the table of cycle functions per revision                                                                 | `c089bcdabca82b2727070af71bc199ee4b7d81337b7c674a66701b34374c26a4`                                                                     |
     | `VICIITypes.h`                   | the `delay` bits                                                                                          | `21e360829caba86ee59277e7068d79bcc8c93f06e4442402dae4f7ae3e79ef29`                                                                     |
-    | `VICIISprites.cpp`, `BusTypes.h` | fetched, not summarised: sprites are [#6]'s                                                               | `9fa25fd4aa17d13bfc2c9bbb9026134fe0ab03b01d9df6f8f160753369e60092`, `fa8675be311e4ecb4e3119ebe47f1d7078c5972842616416af67c0039ee61728` |
+    | `VICIISprites.cpp`               | the sprites' drawing and their collisions                                                                 | `9fa25fd4aa17d13bfc2c9bbb9026134fe0ab03b01d9df6f8f160753369e60092`                                                                     |
+    | `BusTypes.h`                     | fetched, not summarised                                                                                   | `fa8675be311e4ecb4e3119ebe47f1d7078c5972842616416af67c0039ee61728`                                                                     |
 
 - The loop that calls these functions, and how the CPU reads the lines they drive, are in
   [virtualc64-c64-loop.md](virtualc64-c64-loop.md) and [virtualc64-c64-interrupts.md](virtualc64-c64-interrupts.md); this
@@ -29,6 +30,9 @@
   `vice/src/viciisc/vicii-lightpen.c` at tag `3.10.0`, commit `4d283a2e7dd59b7e378524878e81ecc7826b700c`
   ([vice.md](vice.md)), SHA-256 `13df6db43bddfc563a759043335952192d119c6e2aaab029267e2c0af15e2d80`, for the section on
   the light pen below.
+- `VICIISprites.cpp`, 353 lines, was read 2026-12-13 at the same pin and with the SHA-256 above, with the sprites' state
+  and functions of the four files above, line 58 of `VICIITypes.h` and `VCCore/Infrastructure/TimeDelayed.h`, SHA-256
+  `af91f8b1f4a4ffc8382da69f7542224abc7db78663d4a4dec1dc3d3c5b648720`, for the section on the sprites below.
 - `VICII.h` and `VICII.cpp` were read again 2026-12-13, at the same pin and with the SHA-256 above, for the section on
   the frame's texture below, with these files of `VCCore/`: `Components/VICII/Texture.h`, SHA-256
   `cd30d567fba861a97427d122abb652dd18dfc820dca17dfd6f4659c50ab9ac93`; `Infrastructure/Constants.h`,
@@ -309,11 +313,50 @@ Not read: the sprites' drawing, which their stories read.
   (`Constants.h` lines 55, 49 and 50), of `numVisibleLines()` lines (`VICII.h` line 1117), 284 for each PAL revision
   (lines 178, 190 and 202).
 
+## The sprites, `VICII.cpp`, `VICIICycles.cpp`, `VICIIMemory.cpp` and `VICIISprites.cpp`
+
+- **State.** `SpriteSR` (`VICII.h` lines 92 to 115) holds a sprite's 24-bit shift register `data`, the bytes `chunk1` to
+  `chunk3`, `mcFlop`, `expFlop` and `colBits`. Lines 486 to 498 and 595 to 624 hold `spriteSr[8]`, `spriteSrActive`, the
+  two collision registers, `mc[8]`, `mcbase[8]`, `spritePtr[8]`, `spriteDisplay`, `spriteDisplayDelayed`,
+  `spriteDmaOnOff`, `expansionFF` and `cleared_bits_in_d017`. A hard reset sets `mcbase[i]` to `0x3F` on the 656x
+  (`VICII.cpp` line 58).
+- **The marks** (`VICII.cpp`). `turnSpriteDmaOff()` (lines 589 to 616), in `cycle16`, takes each sprite whose bit of
+  `expansionFF` is set, its DMA on or off: `mcbase[i] = mc[i]`, or `(0b101010 & (mcbase[i] & mc[i])) | (0b010101 &
+  (mcbase[i] | mc[i]))` where its bit of `cleared_bits_in_d017` is set, which `cycle15` clears (`VICIICycles.cpp` line
+  426); it clears the DMA bit where `mcbase[i] == 63`. `turnSpriteDmaOn()` (lines 619 to 636), in `cycle55` and
+  `cycle56`, takes `risingEdges = ~spriteDmaOnOff & (reg.current.sprEnable & compareSpriteY())`, where
+  `compareSpriteY()` (lines 577 to 586) compares each `sprY[i]` with `yCounter & 0xFF`: it sets `mcbase[i] = 0` for each
+  and ORs them into `spriteDmaOnOff` and `expansionFF`. `turnSpritesOnOrOff()` (lines 639 to 653), in `cycle58`, sets
+  `mc[i] = mcbase[i]` for every sprite, ORs `reg.current.sprEnable & compareSpriteY()` into `spriteDisplay` and ANDs it
+  with `spriteDmaOnOff`.
+- **The accesses** (`VICIICycles.cpp`). `pAccess` stores the pointer always (line 1082). `sAccess1` (line 826) runs at
+  the start of the function of the cycle after the p-access: with the DMA on it reads `spritePtr[sprite] | mc[sprite]`
+  into `dataBusPhi2` only `if (BApulledDownForAtLeastThreeCycles())` (line 834) and increments `mc` modulo 64 either
+  way; then `chunk1 = dataBusPhi2`, DMA on or off. `sAccess2` (line 850) reads into `dataBusPhi1` and increments `mc`
+  with the DMA on, reads `0x3FFF` without, and sets `chunk2`. `sAccess3` (line 877), at the start of the next function,
+  does as `sAccess1` without the BA test and sets `chunk3`. A byte that is not read is `dataBusPhi2` as `END_CYCLE` or
+  the CPU's access to a VIC-II register left it (`peek` line 301, `poke` line 460).
+- **The third cycle of BA low.** `baLine.delayed()` (`TimeDelayed.h` lines 137 to 144) returns the value written last
+  once the CPU's clock (`VICII.cpp` line 40) is 3 or more past the write, which `updateBA` makes in the function of the
+  first cycle of BA low. So it is not 0 from the function three cycles later: the fourth cycle of BA low for `cAccess`,
+  made in its own cycle's function, and the third for `sAccess1`, made in the function of the cycle after the p-access.
+  Bauer has "After 3 cycles, AEC stays low during the second clock phase" ([vic-ii-bauer.md](vic-ii-bauer.md), 2.4.3),
+  and VICE counts "3 cycles before allowing any Phi2 accesses" ([vic-ii-models.md](vic-ii-models.md)).
+- **The registers** (`VICIIMemory.cpp`). `peek` of `$D01E` and of `$D01F` returns the collision register and sets its
+  bit of `delay` (lines 236 to 246); `processDelayedActions()` then clears the register (`VICII.cpp` lines 774 to 779),
+  at the end of the function of the cycle after the read. `spypeek` sets no bit (lines 400 to 406), and `poke` returns
+  at once for both (lines 584 to 587). `poke` of `$D017` (lines 541 to 550) is `reg.current.sprExpandY = value;
+  cleared_bits_in_d017 = (~value) & (~expansionFF);`, then `expansionFF |= ~value;`.
+- **Drawing and collisions** (`VICIISprites.cpp`). `drawSpritesSlowPath()` calls `updateSpriteShiftRegisters()` (line
+  181), which loads `data` from the three chunks for the sprite of `isSecondDMAcycle` (`VICII.cpp` lines 655 to 674).
+  `checkCollisions()` (lines 325 to 351) sets a sprite-background collision only where the pixel's `zBuffer` has bit
+  `0x10`, which a foreground pixel of the graphics alone sets (`DEPTH_FG`, `VICIITypes.h` line 58). Its other bodies are
+  not summarised: the sprites' pixels ([#6]) read them.
+
 ## What this summary did not read
 
-- The cycle functions' bodies for the sprite cycles 59 to 65 and `VICIISprites.cpp`'s bodies (E3's), `Memory.cpp`'s use
-  of `dataBusPhi1` for an open-bus read, and `TimeDelayed.h`'s `delayed()` for a depth of 3 (the depth-1 case is in
-  [virtualc64-c64-interrupts.md](virtualc64-c64-interrupts.md)).
+- The cycle functions' bodies for the sprite cycles 59 to 65, the bodies of `drawSpriteNr` and `drawSpritePixel` of
+  `VICIISprites.cpp`, which the sprites' pixels read, and `Memory.cpp`'s use of `dataBusPhi1` for an open-bus read.
 - Whether `VICII::cycle1` runs at the first or the last cycle of a line relative to the C64's `rasterCycle` counter beyond
   the loop of [virtualc64-c64-loop.md](virtualc64-c64-loop.md): `endScanline()` sets `rasterCycle = 1`, and `cycle1` is the
   function at index 1.

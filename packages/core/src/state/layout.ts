@@ -72,10 +72,10 @@ export const CPU_JAMMED = 42;
 export const CPU_KIND = 43;
 export const CPU_DATA = 44;
 
-// The `VIC ` block, layout version 5 (docs/designs/vic-ii.md section 3).
+// The `VIC ` block, layout version 6 (docs/designs/vic-ii.md section 3).
 export const VIC_FOURCC = 0x56494320;
-export const VIC_VERSION = 5;
-export const VIC_SIZE = 264;
+export const VIC_VERSION = 6;
+export const VIC_SIZE = 368;
 export const VIC_RASTER = 16; // Uint16
 export const VIC_LINE = 18; // Uint16
 export const VIC_VC = 20; // Uint16
@@ -112,6 +112,26 @@ export const VIC_LP_Y = 259; // Uint8: LPY, $D014, the low 8 bits of its latched
 export const VIC_LP_LINES = 260; // Uint8: the sources that pull LP low, LP_CIA1 and LP_PEN of vic.ts
 export const VIC_LP_EDGE = 261; // Uint8: 1 from a falling edge of LP to the end of the next step
 export const VIC_LP_TRIGGERED = 262; // Uint8: 1 from the frame's light pen trigger to the end of the frame
+export const VIC_SPRITE_COUNT = 8;
+export const VIC_SPRITE_MC = 263; // Uint8 x 8: each sprite's MC, 6 bits
+export const VIC_SPRITE_MC_BASE = 271; // Uint8 x 8: each sprite's MCBASE, 6 bits
+export const VIC_SPRITE_POINTER = 279; // Uint8 x 8: the byte each sprite's p-access read
+export const VIC_SPRITE_DATA = 287; // Uint8 x 24: the three bytes each sprite's s-accesses read, sprite 0's first
+export const VIC_SPRITE_DATA_SIZE = 24;
+export const VIC_SPRITE_SR = 311; // Uint8 x 32: each sprite's shift register, four bytes with the lowest first
+export const VIC_SPRITE_SR_SIZE = 32;
+export const VIC_SPRITE_COLOR_BITS = 343; // Uint8 x 8: the colour bits of the pixel each sprite drew last
+export const VIC_SPRITE_SR_ACTIVE = 351; // Uint8: one bit per sprite whose shift register runs
+export const VIC_SPRITE_MC_FLOP = 352; // Uint8: one bit per sprite, its multicolour flip-flop
+export const VIC_SPRITE_X_FLOP = 353; // Uint8: one bit per sprite, its X expansion flip-flop
+export const VIC_SPRITE_DISPLAY = 354; // Uint8: one bit per sprite whose display is on
+export const VIC_SPRITE_DISPLAY_DELAYED = 355; // Uint8: VIC_SPRITE_DISPLAY one step behind
+export const VIC_SPRITE_EXP = 356; // Uint8: one bit per sprite, its Y expansion flip-flop
+export const VIC_SPRITE_CRUNCH = 357; // Uint8: the bits of $D017 a write cleared whose flip-flops were clear
+export const VIC_SPRITE_COLLISION = 358; // Uint8: $D01E, the sprite-sprite collisions
+export const VIC_DATA_COLLISION = 359; // Uint8: $D01F, the sprite-data collisions
+export const VIC_COLLISION_CLEAR = 360; // Uint8: the collision registers a read clears at the end of the next step
+export const VIC_BUS_PHI2 = 361; // Uint8: the byte on the data bus in the second phase
 
 // The `MEM ` block, layout version 1 (docs/designs/cpu.md section 8): RAM, colour RAM, the processor port, the
 // cartridge port's GAME and EXROM lines and the VIC-II's bank bits.
