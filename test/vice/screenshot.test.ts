@@ -9,6 +9,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { PIXELS_PER_CYCLE, VIC_GEOMETRY } from '../../packages/core/src/index.ts';
 import { PALETTES, SCREENSHOT_PALETTE } from '../../packages/web/src/lookups/palettes.ts';
 import { VICE_SCREENS, VICE_WINDOW_FIRST_LINE, VICE_WINDOW_WIDTH } from '../../docs/lookups/vice-screens.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
@@ -28,8 +29,10 @@ import {
 
 const TIMEOUT = 60_000;
 const LIMIT = 4_000_000; // cycles from power-on: the boot and the program's two frames end well before it
-const FRAME_WIDTH = 504; // the 6569's 63 cycles of eight pixels (docs/designs/vic-ii.md, section 15)
-const FRAME_LINES = 312; // its lines (docs/lookups/vic-cycles.ts)
+// The 6569's cycles of eight pixels (docs/designs/vic-ii.md, section 15).
+const FRAME_WIDTH = VIC_GEOMETRY['6569'].cyclesPerLine * PIXELS_PER_CYCLE;
+// Its lines (packages/core/src/lookups/vic-cycles.ts).
+const FRAME_LINES = VIC_GEOMETRY['6569'].lines;
 const SCREEN = VICE_SCREENS[SCREENSHOT_MODEL];
 const LEFT = WINDOW_COLUMN - SCREEN.leftBorder; // the frame's column of the screenshot's first pixel
 const RGB = PALETTES[SCREENSHOT_PALETTE].rgb;
