@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { readFile } from 'node:fs/promises';
 import type { ConfigEnv, PluginOption, UserConfig } from 'vite';
 import { describe, expect, it } from 'vitest';
 import config, { ISOLATION_HEADERS, LICENSE_FILE, TRANSFER_MODE } from '../../packages/web/vite.config.ts';
@@ -20,6 +21,18 @@ function pluginNames(option: PluginOption): string[] {
     return [option.name];
   }
   return [];
+}
+
+/** The `vite` that the `package.json` at `file`, a path from this folder, pins among its dev dependencies. */
+async function vitePin(file: string): Promise<string> {
+  const manifest = JSON.parse(await readFile(new URL(file, import.meta.url), 'utf8')) as {
+    devDependencies?: Record<string, string>;
+  };
+  const pin = manifest.devDependencies?.vite;
+  if (pin === undefined) {
+    throw new Error(`${file} pins no vite`);
+  }
+  return pin;
 }
 
 describe("the page's Vite config", () => {
@@ -59,5 +72,11 @@ describe("the page's Vite config", () => {
     expect(
       pluginNames(resolve('production', 'build').plugins ?? []).some((name) => name.startsWith(REACT_PLUGIN)),
     ).toBe(true);
+  });
+});
+
+describe('the Vite pins', () => {
+  it('pins the same Vite for the page and for the tests that build it', async () => {
+    expect(await vitePin('../../package.json')).toBe(await vitePin('../../packages/web/package.json'));
   });
 });
