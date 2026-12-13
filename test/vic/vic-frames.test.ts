@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Whole frames of the machine against golden frames (docs/designs/vic-ii.md, section 15): the Open ROMs' start
-// screen in standard text mode, and a bitmap screen, a multicolour text screen and a multicolour bitmap screen on a
-// machine whose KERNAL is one jump to itself. Each screen is also compared with its memory drawn by the mode's rule,
-// which holds whoever wrote the golden frame.
+// screen in standard text mode, and a bitmap screen, a multicolour text screen, a multicolour bitmap screen and an ECM
+// text screen on a machine whose KERNAL is one jump to itself. Each screen is also compared with its memory drawn by
+// the mode's rule, which holds whoever wrote the golden frame.
 
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -154,6 +154,18 @@ function mcBitmapScreen(): C64Machine {
   });
 }
 
+/**
+ * ECM text: 64 characters of patterns, each cell's screen code seven times its number, so all four background colours
+ * show, and its colour from 0 to 15.
+ */
+function ecmScreen(): C64Machine {
+  return idleScreen(0x5b, 0x08, (m, cell) => {
+    m.bus.ram[SCREEN + cell] = (cell * 7) & 0xff;
+    m.bus.colorRam[cell] = cell % 16;
+    if (cell < 64) for (let y = 0; y < 8; y++) m.bus.ram[CHARS + cell * 8 + y] = PATTERNS[(cell + y) % 6]!;
+  });
+}
+
 describe('the frame of a text screen', () => {
   const skip = !OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA;
 
@@ -227,5 +239,22 @@ describe('the frame of a multicolour bitmap screen', () => {
   it('draws the golden frame of the multicolour bitmap screen', async () => {
     const m = mcBitmapScreen();
     await expect(frameText(m)).toMatchFileSnapshot(`${GOLDEN}mc-bitmap.frame.txt`);
+  });
+});
+
+describe('the frame of an ECM text screen', () => {
+  it("draws ECM text as its characters' bits 0 to 5, their bits 6 and 7 and the colours give it", () => {
+    const m = ecmScreen();
+    const want = drawnBy((cell, y, bit) => {
+      const char = m.bus.ram[SCREEN + cell]!;
+      const data = m.bus.ram[CHARS + ((char & 0x3f) << 3) + y]!;
+      return (data & (0x80 >> bit)) !== 0 ? m.bus.colorRam[cell]! & 0x0f : BACKGROUNDS[char >> 6]!;
+    });
+    expect(windowLines(m)).toEqual(want);
+  });
+
+  it('draws the golden frame of the ECM text screen', async () => {
+    const m = ecmScreen();
+    await expect(frameText(m)).toMatchFileSnapshot(`${GOLDEN}ecm-text.frame.txt`);
   });
 });
