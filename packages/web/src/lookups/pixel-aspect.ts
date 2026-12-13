@@ -5,8 +5,9 @@
 //
 // Source: docs/references/pixel-aspect-ratio.md, from VICE's vicii_get_pixel_aspect() in vice/src/viciisc/vicii.c at
 // tag 3.10.0, commit 4d283a2e7dd59b7e378524878e81ecc7826b700c. That file is GPL-2.0-or-later by its header; the numbers
-// are copied as facts about VICE's output and no code is copied. The page VICE cites as its basis no longer exists, so
-// the values rest on VICE alone. Which standard each chip runs comes from docs/references/vice-testprogs.md.
+// are copied as facts about VICE's output and no code is copied. Each value equals the square pixels a line of its
+// video standard over the chip's pixels a line, rounded to eight decimals, as the summary's section "Derivation"
+// derives it from the standards' line timing. Each chip's standard comes from docs/references/vice-testprogs.md.
 
 /** The video standards of VICE's `MachineVideoStandard`, without the `MACHINE_SYNC_` prefix. */
 export type VideoSync = 'PAL' | 'PALN' | 'NTSC' | 'NTSCOLD';
