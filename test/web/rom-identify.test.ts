@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { crc32 as zlibCrc32 } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { ROM_SIZES, type RomDump, type RomKind } from '../../packages/web/src/lookups/roms.ts';
-import { identifyRom, ROM_SLOTS, sha1Hex, sizeError } from '../../packages/web/src/roms/identify.ts';
+import { identifyRom, ROM_SLOTS, romIdentity, sha1Hex, sizeError } from '../../packages/web/src/roms/identify.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { ROM_FILES } from '../../tools/roms.mjs';
 import { NEEDS_ROMS, type RomSet, requireRoms } from '../roms.ts';
@@ -99,5 +99,29 @@ describe('the local ROM folder', () => {
         image.dump?.crc32 ?? crc32,
       ]);
     }
+  });
+});
+
+describe('romIdentity', () => {
+  const record = {
+    sha1: ZEROS_SHA1,
+    crc32: ZEROS_CRC32,
+    size: ROM_SIZES.kernal,
+    kind: 'kernal',
+    addedAt: ADDED_AT,
+  } as const;
+
+  it('names a known dump by its part number and name', () => {
+    expect(romIdentity({ ...record, part: '901227-03', label: 'KERNAL revision 3' })).toBe(
+      '901227-03, KERNAL revision 3',
+    );
+  });
+
+  it('names an image that matches no dump an unknown dump', () => {
+    expect(romIdentity({ ...record, part: null, label: null })).toBe('unknown dump');
+  });
+
+  it('names an empty slot', () => {
+    expect(romIdentity(undefined)).toBe('empty');
   });
 });

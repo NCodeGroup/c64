@@ -72,3 +72,11 @@ export async function identifyRom(
     addedAt,
   };
 }
+
+/** What the page says of the image in a slot: its dump's part number and name, an unknown dump, or an empty slot. */
+export function romIdentity(image: RomRecord | undefined): string {
+  if (image === undefined) {
+    return 'empty';
+  }
+  return image.part === null ? 'unknown dump' : `${image.part}, ${image.label}`;
+}
