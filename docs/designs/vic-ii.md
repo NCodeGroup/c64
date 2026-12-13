@@ -487,7 +487,7 @@ CPU's access. It does not (D2):
 | `vc`, `vcBase`, `rc`, `vmli`, `displayState`                            | 0       | The oracle's hard reset                                                                 |
 | `videoMatrix`, `colorLine`                                              | 0       | The oracle's hard reset clears the video matrix and the colour line                     |
 | `refresh`                                                               | `$ff`   | Bauer 3.13                                                                              |
-| `spriteMcBase` | 63 | The oracle's hard reset: `0x3F` on the 656x |
+| `spriteMcBase` | 63 | The oracle's hard reset: `0x3F` on the 6569 (Q10 covers the other models) |
 | `spriteExp` | `$ff` | The oracle's hard reset |
 | The sprites' other fields | 0 | The oracle's hard reset; `busPhi2` is `$ff` from the end of the first step |
 | The VIC-II's bits of `irqLine` and `baLow`                              | 0       |                                                                                         |
