@@ -3,10 +3,10 @@
 
 // The ROM manager's storage in Chromium (docs/decisions/1035-browser-tests-drive-chromium-through-playwright-core.md):
 // it identifies an image by its SHA-1 there and keeps it and its profile across a reload, in the origin private file
-// system and in IndexedDB; it lists and deletes the images it keeps; it reads an empty store as holding nothing, and
-// keeps every image where its index file holds no JSON; two managers of one origin keep each other's images and
-// profiles under the Web Lock they share; and it keeps the images in IndexedDB or in memory where the browser lacks or
-// refuses the origin private file system.
+// system and in IndexedDB; it lists and deletes the images it keeps; it reads an empty store, and an index file with
+// no text, as holding nothing, and keeps every image where its index file holds no JSON; two managers of one origin
+// keep each other's images and profiles under the Web Lock they share; and it keeps the images in IndexedDB or in
+// memory where the browser lacks or refuses the origin private file system.
 
 import { createHash } from 'node:crypto';
 import type { Browser, Page } from 'playwright-core';
@@ -47,6 +47,8 @@ const KERNAL = new Uint8Array(ROM_SIZES.kernal).fill(FILL);
 const KERNAL_SHA1 = createHash('sha1').update(KERNAL).digest('hex');
 /** The text of an index file that holds no JSON, as a write cut short may leave it. */
 const NOT_JSON = 'not JSON';
+/** The text of an index file nothing was written to, as the first write leaves it where the tab closes early. */
+const NO_TEXT = '';
 /** The Web Lock the ROM managers take around each change, as ROM_LOCK of browser-store.ts names it. */
 const ROM_LOCK = 'ncode-c64-roms';
 /** The table the page identifies against: the KERNAL above, as a known dump. */
@@ -197,6 +199,11 @@ describe('the ROM storage in Chromium', () => {
   it('reads an index file that holds no JSON as its text', { timeout: BROWSER_TIMEOUT }, async (context) => {
     const page = await open(context);
     expect(await page.evaluate((text) => (globalThis as HarnessWindow).c64.notJson(text), NOT_JSON)).toBe(NOT_JSON);
+  });
+
+  it('reads an index file with no text as no index', { timeout: BROWSER_TIMEOUT }, async (context) => {
+    const page = await open(context);
+    expect(await page.evaluate((text) => (globalThis as HarnessWindow).c64.notJson(text), NO_TEXT)).toBeNull();
   });
 
   it('keeps the images in opfs where the index file holds no JSON', {

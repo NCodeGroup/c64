@@ -57,6 +57,11 @@ export class OpfsBackend implements RomBackend {
       return undefined;
     }
     const text = await file.text();
+    if (text === '') {
+      // A file with no text holds no index yet, as the first write leaves it where the tab closes before `close`
+      // commits the index: it reads as a missing file does.
+      return undefined;
+    }
     try {
       return JSON.parse(text);
     } catch {
