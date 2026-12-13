@@ -21,6 +21,7 @@ import {
   RUN_OFF,
   RUN_PAUSED,
   RUN_RUNNING,
+  S_FRAME,
   S_MODEL,
   S_PACER,
   S_PATH,
@@ -31,6 +32,7 @@ import {
 import type { ErrorCode, FromWorkerMessage, TransportMode } from '../protocol/messages.ts';
 import { PROTOCOL_VERSION } from '../protocol/messages.ts';
 import { STOP_DEBUG_CART, STOP_FRAME, STOP_JAM } from '../machine.ts';
+import { type FrameSink, SharedFrameSink, TransferFrameSink } from './frame-sink.ts';
 import { createC64ShellMachine, type ShellMachine } from './machine.ts';
 import { PACER_TICK_MS, systemTimers, type Timers, TimerPacer } from './pacer.ts';
 import { StatusBlock } from './status.ts';
@@ -63,7 +65,7 @@ const UNSUPPORTED_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** The command types a later step serves; until then they answer `unsupported` too. */
-const PENDING_TYPES: ReadonlySet<string> = new Set(['loadProgram', 'input', 'frameReturn']);
+const PENDING_TYPES: ReadonlySet<string> = new Set(['loadProgram', 'input']);
 
 class ShellError extends Error {
   readonly code: ErrorCode;
@@ -86,6 +88,9 @@ export class WorkerShell {
   private statusTimer: unknown;
   private pacer: TimerPacer | undefined;
   private tickTimer: unknown;
+  private sink: FrameSink | undefined;
+  private frameNumber = 0;
+  private lastFrameCycle = 0;
   private runState = RUN_OFF;
   private disposed = false;
 
@@ -168,6 +173,9 @@ export class WorkerShell {
       case 'pause':
         this.pause();
         break;
+      case 'frameReturn':
+        this.frameReturn(message);
+        break;
       default:
         if (UNSUPPORTED_TYPES.has(type) || PENDING_TYPES.has(type)) {
           throw new ShellError('unsupported', `${type} is not served yet`);
@@ -208,6 +216,8 @@ export class WorkerShell {
     this.stopTick();
     if (on) {
       this.machine?.powerOn();
+      this.frameNumber = 0;
+      this.lastFrameCycle = this.machine?.cycle ?? 0;
       this.setRunState(RUN_PAUSED);
     } else {
       this.setRunState(RUN_OFF);
@@ -254,6 +264,7 @@ export class WorkerShell {
   private refreshStatus(): void {
     if (this.status !== undefined && this.machine !== undefined) {
       this.status.set(S_RUN_STATE, this.runState);
+      this.status.set(S_FRAME, this.frameNumber);
       this.status.setCycle(this.machine.cycle);
     }
   }
@@ -311,7 +322,38 @@ export class WorkerShell {
   }
 
   private onFrame(): void {
-    // Step 13 publishes the frame.
+    const machine = this.machine;
+    if (machine === undefined || this.sink === undefined || this.status === undefined) {
+      return;
+    }
+    const delta = machine.cycle - this.lastFrameCycle;
+    this.lastFrameCycle = machine.cycle;
+    if (delta < machine.frameCycles) {
+      return;
+    }
+    this.frameNumber++;
+    this.status.set(S_FRAME, this.frameNumber);
+    this.status.setCycle(machine.cycle);
+    this.sink.publish(machine.frame, {
+      frameNumber: this.frameNumber,
+      width: machine.frameWidth,
+      height: machine.frameHeight,
+      model: machine.model,
+      cycle: machine.cycle,
+    });
+  }
+
+  private frameReturn(message: Fields): void {
+    if (!(this.sink instanceof TransferFrameSink)) {
+      throw new ShellError('state', 'frames are shared, there is nothing to return');
+    }
+    const buffer = message.buffer;
+    if (!(buffer instanceof ArrayBuffer)) {
+      throw new ShellError('message', 'frameReturn needs buffer as an ArrayBuffer');
+    }
+    if (!this.sink.give(buffer)) {
+      throw new ShellError('message', 'not a buffer this Worker sent');
+    }
   }
 
   private ok(requestId: number | undefined): void {
@@ -365,6 +407,10 @@ export class WorkerShell {
     }
     this.status = status;
     this.mode = mode;
+    this.sink =
+      mode === 'shared'
+        ? new SharedFrameSink((message.buffers as Fields).video as SharedArrayBuffer)
+        : new TransferFrameSink((frame, transfer) => this.post(frame, transfer));
     status.set(S_PATH, mode === 'shared' ? PATH_SHARED : PATH_TRANSFER);
     status.set(S_PACER, PACER_TIMER);
     status.set(S_MODEL, this.machine.model);

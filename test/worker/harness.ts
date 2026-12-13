@@ -10,7 +10,13 @@ import {
   CTL_BYTES,
   CTL_STATUS_FIRST,
   CTL_STATUS_WORDS,
+  SH_FRAME,
+  SH_HEIGHT,
+  SH_MODEL,
+  SH_WIDTH,
   VIDEO_BYTES,
+  VIDEO_INITIAL_FRONT,
+  VIDEO_PIXELS_OFFSET,
 } from '../../packages/core/src/protocol/layout.ts';
 import type {
   FromWorkerMessage,
@@ -19,6 +25,7 @@ import type {
   TransportMode,
 } from '../../packages/core/src/protocol/messages.ts';
 import { PROTOCOL_VERSION } from '../../packages/core/src/protocol/messages.ts';
+import { slotHeaderIndex, slotPixelsOffset, takeSlot } from '../../packages/core/src/protocol/video.ts';
 import { serveWorker, type WorkerPort, type WorkerShell } from '../../packages/core/src/worker/shell.ts';
 import type { FakeMachine } from './fake-machine.ts';
 import type { FakeTimers } from './fake-timers.ts';
@@ -33,6 +40,8 @@ export interface FrameCopy {
   height: number;
   model: number;
   pixels: Uint8Array;
+  /** The slot's header words, as the shared path publishes them; empty on the transfer path. */
+  header: Int32Array;
 }
 
 export interface HostOptions {
@@ -59,6 +68,8 @@ export class Host {
   private readonly port: MessagePort;
   private readonly otherPort: MessagePort | undefined;
   private readonly consumed = new Set<number>();
+  private readonly consumedFrames = new Set<number>();
+  private front = VIDEO_INITIAL_FRONT;
 
   private constructor(options: HostOptions) {
     this.mode = options.mode;
@@ -154,6 +165,45 @@ export class Host {
       }
     }
     return new Int32Array(CTL_STATUS_WORDS);
+  }
+
+  /** The newest frame published since the last call, or undefined; the transfer path takes the next one and returns it. */
+  takeFrame(): FrameCopy | undefined {
+    if (this.buffers !== undefined) {
+      const header = new Int32Array(this.buffers.video, 0, VIDEO_PIXELS_OFFSET / 4);
+      const slot = takeSlot(header, this.front);
+      if (slot === this.front) {
+        return undefined;
+      }
+      this.front = slot;
+      const words = (word: number) => header[slotHeaderIndex(slot, word)] as number;
+      return {
+        frameNumber: words(SH_FRAME),
+        width: words(SH_WIDTH),
+        height: words(SH_HEIGHT),
+        model: words(SH_MODEL),
+        pixels: new Uint8Array(this.buffers.video, slotPixelsOffset(slot), words(SH_WIDTH) * words(SH_HEIGHT)).slice(),
+        header: header.slice(),
+      };
+    }
+    for (let i = 0; i < this.messages.length; i++) {
+      const message = this.messages[i] as FromWorkerMessage;
+      if (message.type !== 'frame' || this.consumedFrames.has(i)) {
+        continue;
+      }
+      this.consumedFrames.add(i);
+      const copy: FrameCopy = {
+        frameNumber: message.frameNumber,
+        width: message.width,
+        height: message.height,
+        model: message.model,
+        pixels: new Uint8Array(message.buffer, 0, message.width * message.height).slice(),
+        header: new Int32Array(0),
+      };
+      this.post({ type: 'frameReturn', buffer: message.buffer }, [message.buffer]);
+      return copy;
+    }
+    return undefined;
   }
 
   async close(): Promise<void> {
