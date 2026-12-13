@@ -455,12 +455,15 @@ export class Vic {
         break;
       case VT_PHI1_G: {
         // gAccess and gAccessAddr65x of VICIICycles.cpp: BMM is set when the register has it or had it a step ago,
-        // the address is mixed in the step after a write that changes BMM, and ECM is the register's
-        // (docs/designs/vic-ii.md, section 14; Q11).
+        // and the address is mixed in the step after a write that changes BMM. In display state ECM is set the same
+        // way, as VICE's reference screenshot of VICII/split-tests/modesplit shows; the idle access reads the
+        // register's (docs/designs/vic-ii.md, section 14; Q11 and Q13).
         const ctrl1 = regs[REG_CTRL1]!;
+        let ecm = ctrl1;
         latch = G_FRESH;
         if (this.displayState !== 0) {
           const delayed = this.regsDelayed[REG_CTRL1]!;
+          ecm |= delayed;
           address =
             ((ctrl1 | delayed) & CTRL1_BMM) !== 0
               ? ((regs[REG_MEMPTR]! & MEMPTR_CB13) << 10) | (this.vc << 3) | this.rc
@@ -470,7 +473,7 @@ export class Vic {
           this.vc = (this.vc + 1) & VC_MASK;
           this.vmli = (this.vmli + 1) & VMLI_MASK;
         }
-        if ((ctrl1 & CTRL1_ECM) !== 0) address &= ADDRESS_ECM_MASK;
+        if ((ecm & CTRL1_ECM) !== 0) address &= ADDRESS_ECM_MASK;
         break;
       }
       case VT_PHI1_POINTER:
