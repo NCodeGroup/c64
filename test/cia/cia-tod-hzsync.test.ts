@@ -24,8 +24,7 @@ const HZSYNC6_FRAMES_EARLIER = 7;
 const HZSYNC6_FRAMES_LATER = 3;
 /**
  * Room for the test that moves hzsync6's first sync cycle by cycle, 299 replays of its 256 passes, while a full run
- * loads the machine: alone it takes about 250 ms, and on 2026-12-13 a full local run on Windows took 5.8 s for it, past
- * vitest's 5,000 ms default.
+ * loads the machine. A conservative bound, not a measurement: see the test-timeout convention in AGENTS.md.
  */
 const HZSYNC6_SWEEP_TIMEOUT = 30_000;
 
