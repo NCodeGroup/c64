@@ -317,4 +317,14 @@ describe('the page in Chromium', () => {
     await page.waitForSelector('#error');
     expect(await page.locator('#error').textContent()).toBe('the canvas has no WebGL2 context');
   });
+
+  it('keeps running while hidden where the setting was on at the start', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.getByLabel('Keep running while the tab is hidden').check();
+    await chooseRoms(page, zeroRoms());
+    await waitForText(page, 'status-run-state', 'running');
+    await page.evaluate(HIDE);
+    const hidden = await frames(page);
+    await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeGreaterThan(hidden + FRAMES_WHILE_HIDDEN);
+  });
 });
