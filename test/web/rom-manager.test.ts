@@ -177,3 +177,67 @@ describe('RomManager.warnings', () => {
     expect(manager.warnings().map((warning) => warning.code)).toEqual(['kernal-without-basic']);
   });
 });
+
+describe('RomManager.createProfile', () => {
+  it('adds an empty profile named after its number and puts it in use', async () => {
+    const { manager } = await open();
+    const profile = await manager.createProfile();
+    expect([profile, manager.profile]).toEqual([
+      { id: 'profile-2', name: 'Profile 2', slots: {} },
+      { id: 'profile-2', name: 'Profile 2', slots: {} },
+    ]);
+  });
+
+  it('leaves the slots of the profile it leaves as they were', async () => {
+    const { manager } = await open();
+    await manager.add('kernal', KERNAL);
+    await manager.createProfile();
+    expect(manager.index.profiles[0]?.slots).toEqual({ kernal: sha1(KERNAL) });
+  });
+});
+
+describe('RomManager.selectProfile', () => {
+  it('puts the profile in use in the index it writes', async () => {
+    const { manager, backend } = await open();
+    await manager.createProfile();
+    await manager.selectProfile('profile-1');
+    expect((await backend.readIndex()) as RomIndex).toMatchObject({ active: 'profile-1' });
+  });
+
+  it('refuses an id the index lacks', async () => {
+    const { manager } = await open();
+    await expect(manager.selectProfile('profile-9')).rejects.toEqual(
+      new RangeError('no ROM profile has the id profile-9'),
+    );
+  });
+});
+
+describe('RomManager.images', () => {
+  it('gives the bytes of each image of the profile in use', async () => {
+    const { manager } = await open();
+    await manager.add('kernal', KERNAL);
+    await manager.add('chargen', CHARGEN);
+    expect(await manager.images()).toEqual({ kernal: KERNAL, chargen: CHARGEN });
+  });
+
+  it('leaves out an image the backend no longer keeps', async () => {
+    const { manager, backend } = await open();
+    await manager.add('kernal', KERNAL);
+    await manager.add('basic', BASIC);
+    const readImage = backend.readImage.bind(backend);
+    Object.assign(backend, {
+      readImage: async (hash: string) => (hash === sha1(KERNAL) ? undefined : readImage(hash)),
+    });
+    expect(await manager.images()).toEqual({ basic: BASIC });
+  });
+
+  it('drops an image the backend no longer keeps from the index and every profile', async () => {
+    const { manager, backend } = await open();
+    await manager.add('kernal', KERNAL);
+    await manager.createProfile();
+    await manager.add('kernal', KERNAL);
+    Object.assign(backend, { readImage: async () => undefined });
+    await manager.images();
+    expect([manager.index.images, manager.index.profiles.map((profile) => profile.slots)]).toEqual([[], [{}, {}]]);
+  });
+});

@@ -80,6 +80,56 @@ export class RomManager {
     return this.serial(() => this.store(slot, bytes));
   }
 
+  /** Adds an empty profile, named after its number, and puts it in use. */
+  createProfile(): Promise<RomProfile> {
+    return this.serial(async () => {
+      const number = this.state.profiles.length + 1;
+      const profile: RomProfile = { id: `profile-${number}`, name: `Profile ${number}`, slots: {} };
+      await this.write({ ...this.state, profiles: [...this.state.profiles, profile], active: profile.id });
+      return profile;
+    });
+  }
+
+  /** Puts the profile `id` in use, refusing an id the index lacks with a RangeError. */
+  selectProfile(id: string): Promise<void> {
+    return this.serial(async () => {
+      if (!this.state.profiles.some((profile) => profile.id === id)) {
+        throw new RangeError(`no ROM profile has the id ${id}`);
+      }
+      await this.write({ ...this.state, active: id });
+    });
+  }
+
+  /**
+   * The bytes of each image of the profile in use, by slot. An image the backend no longer keeps, as after the browser
+   * evicts the origin's storage, leaves the index and every profile, so the page asks for it again.
+   */
+  images(): Promise<Partial<Record<RomKind, Uint8Array<ArrayBuffer>>>> {
+    return this.serial(async () => {
+      const images: Partial<Record<RomKind, Uint8Array<ArrayBuffer>>> = {};
+      const lost = new Set<string>();
+      for (const [slot, record] of Object.entries(this.slots()) as [RomKind, RomRecord][]) {
+        const bytes = await this.backend.readImage(record.sha1);
+        if (bytes === undefined) {
+          lost.add(record.sha1);
+        } else {
+          images[slot] = bytes;
+        }
+      }
+      if (lost.size > 0) {
+        await this.write({
+          ...this.state,
+          images: this.state.images.filter((record) => !lost.has(record.sha1)),
+          profiles: this.state.profiles.map((profile) => ({
+            ...profile,
+            slots: Object.fromEntries(Object.entries(profile.slots).filter(([, sha1]) => !lost.has(sha1))),
+          })),
+        });
+      }
+      return images;
+    });
+  }
+
   /** Runs `work` once every change asked for before it has run, failed or not. */
   private serial<T>(work: () => Promise<T>): Promise<T> {
     const result = this.queue.then(work);
