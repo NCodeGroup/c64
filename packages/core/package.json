@@ -5,6 +5,10 @@
   "description": "The emulator: the machine, the Worker's shell, the headless runner and the trace writer. No DOM.",
   "license": "GPL-3.0-or-later",
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts",
+    "./protocol": "./src/protocol/index.ts",
+    "./worker": "./src/worker/entry.ts"
+  },
   "scripts": { "build": "tsc --project tsconfig.json" }
 }
