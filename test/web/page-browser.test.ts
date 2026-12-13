@@ -28,7 +28,7 @@ import { FONT_FOLDER, FONT_LICENSES, ISOLATION_HEADERS } from '../../packages/we
 import { readOpenRoms } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
 import { OPEN_ROMS_FETCHED } from '../roms.ts';
-import { ORIGIN, ROOT, routeBuild, startChromium } from './browser.ts';
+import { BROWSER_TIMEOUT, ORIGIN, ROOT, routeBuild, startChromium } from './browser.ts';
 
 const WEB = path.join(ROOT, 'packages', 'web');
 /** Building the page and starting Chromium. */
@@ -151,7 +151,7 @@ describe('the page in Chromium', () => {
       await browser.close();
     }
     await rm(site, { recursive: true, force: true });
-  });
+  }, BROWSER_TIMEOUT);
 
   /** Opens the built page with `headers` on every response, running `initScript` first where one is given. */
   async function open(context: TestContext, headers: Readonly<Record<string, string>>, initScript = ''): Promise<Page> {
