@@ -13,6 +13,7 @@
 #include "Emulator.h"
 #include "C64.h"
 
+#include "c64-frame.h"
 #include "c64-roms.h"
 #include "c64-start-state.h"
 
