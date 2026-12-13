@@ -165,7 +165,8 @@ jobs:
   # runner image, whose compiler the tree records, the lock and patches the VCCore libraries depend on, and every
   # input of the runner's build (tools/oracle/fetch.mjs). A key that differs only in the runner's inputs restores the
   # newest tree with the same libraries, so CMake recompiles only the runner; a new image, lock or patch builds
-  # everything.
+  # everything. The frame comparison adds the pixels of the last whole frame of each of those start states whose run
+  # holds one (docs/designs/emulator-design.md, section 11.5; ADR-1035).
   oracle:
     name: Oracle (${{ matrix.os }})
     strategy:

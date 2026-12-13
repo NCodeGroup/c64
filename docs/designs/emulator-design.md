@@ -1001,10 +1001,10 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
   opcode's address, such as `JMP *` or a branch to itself, or of an interrupt sequence whose vector is the address of
   the last opcode fetched, and the trace's last line is that cycle's. Both runners test it from cycle 2, the first
   opcode fetch, never in cycles 0 and 1, which read the reset vector.
-- **The runner:** `node tools/trace.mjs --start <file.start.json> [--out <trace file>]` for both scopes, the command
-  line of section 11.1. Before cycle 0 it runs reset's first five cycles untraced, so that cycle 0 is the read of
-  `$FFFC` (in scope `c64`, `C64Machine.powerOn()` runs them with no other chip stepped and the master counter at 0,
-  [the CPU design](cpu.md), D8), and in scope `cpu` it sets both magic constants to `$EE`
+- **The runner:** `node tools/trace.mjs --start <file.start.json> [--out <trace file>] [--frame <frame file>]` for both
+  scopes, the command line of section 11.1. Before cycle 0 it runs reset's first five cycles untraced, so that cycle 0
+  is the read of `$FFFC` (in scope `c64`, `C64Machine.powerOn()` runs them with no other chip stepped and the master
+  counter at 0, [the CPU design](cpu.md), D8), and in scope `cpu` it sets both magic constants to `$EE`
   ([ADR-1021](../decisions/1021-the-ane-and-lxa-magic-constants-are-ef-in-the-product-and-ee-under-test.md)).
 
 #### 11.4 The test suites
@@ -1015,7 +1015,7 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
 | Dormann's functional test | Documented opcodes, whole program; passes when the program counter stays at `$3469` | [dormann-functional-test.md](../references/dormann-functional-test.md); GPL-3.0 | nothing |
 | Lorenz 2.15 | CPU, port, banking, CIA on the whole machine | [lorenz-suite.md](../references/lorenz-suite.md); public domain by its own headers | Commodore's KERNAL |
 | VICE test programs | Every chip; exit code at `$D7FF` (`$00` pass, `$FF` fail) or a reference screenshot | [vice-testprogs.md](../references/vice-testprogs.md); no licence file | per test |
-| Oracle comparisons | Trace equality | section 11.1 | Open ROMs or `C64_ROMS` |
+| Oracle comparisons | Trace equality, and with `--frame` the pixels of the last whole frame | sections 11.1 and 11.5 | Open ROMs or `C64_ROMS` |
 | VICE `x64sc` screenshots | A second opinion where the oracle skips a behaviour | [vice.md](../references/vice.md) | `C64_ROMS`, a VICE install |
 
 The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, twenty-two files. CI runs all
