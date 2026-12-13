@@ -105,7 +105,7 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
   const [status, setStatus] = useState<StatusView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [roms, setRoms] = useState<RomManager | null>(null);
-  // Counts the ROM manager's changes, so the page shows its index again after each.
+  // Counts the ROM manager's changes, a count nothing reads: `showRomChange` sets it so React renders the page again.
   const [, setRomChanges] = useState(0);
   const [running, setRunning] = useState(false);
   // The machine has run since its ROM images were set: the pause while the page is hidden starts only then, since a
@@ -172,11 +172,14 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
     };
   }, [client, started]);
 
+  /** Renders the page again on the ROM manager's index, which it keeps outside React's state, after a change. */
+  const showRomChange = () => setRomChanges((count) => count + 1);
+
   /** Shows the ROM manager's change, then runs the machine on the profile in use once it holds the three images. */
   const restart = (machine: MachineClient, manager: RomManager) => {
     machineImages(manager)
       .then(async (images) => {
-        setRomChanges((count) => count + 1);
+        showRomChange();
         if (images === undefined) {
           return;
         }
@@ -203,7 +206,7 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
         if (MACHINE_SLOTS.includes(slot)) {
           restart(client, roms);
         } else {
-          setRomChanges((count) => count + 1);
+          showRomChange();
         }
       })
       .catch((failure: unknown) => setError(errorText(failure)));
@@ -234,7 +237,7 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
       return;
     }
     roms.renameProfile(id, name).then(
-      () => setRomChanges((count) => count + 1),
+      () => showRomChange(),
       (failure: unknown) => setError(errorText(failure)),
     );
   };
@@ -258,7 +261,7 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
       return;
     }
     roms.remove(slot).then(
-      () => setRomChanges((count) => count + 1),
+      () => showRomChange(),
       (failure: unknown) => setError(errorText(failure)),
     );
   };
