@@ -183,6 +183,13 @@ const PHI2_SPRITE = VT_PHI2_SPRITE0 << VT_PHI2_SHIFT;
 export const COLLISION_CLEAR_SPRITE = 0x01; // $D01E
 export const COLLISION_CLEAR_DATA = 0x02; // $D01F
 const COLLISION_CLEAR_MASK = COLLISION_CLEAR_SPRITE | COLLISION_CLEAR_DATA;
+// A step's eight pixels as a mask, the leftmost in the highest bit, as a byte of graphics data has them.
+export const PIXELS_ALL = 0xff;
+export const PIXEL_FIRST = 0x80;
+export const PIXEL_LAST = 0x01;
+export const PAIR_HIGH = 0x02; // the high bit of a pixel's two colour bits: the foreground's, and a sprite's own colour
+export const PAIR_HIGH_BITS = 0xaa; // the high bit of each of a byte's four pairs
+export const PIXELS_OPEN_SHIFT = 8; // `draw()` returns the pixels the border leaves open above those of the foreground
 /** The data bus's byte in a second phase in which nothing drives it (END_CYCLE of VICII.h). */
 export const BUS_IDLE = 0xff;
 
@@ -592,11 +599,17 @@ export class Vic {
     }
     this.lastPhi1 = this.memory.vicRead(address) & 0xff;
     if (latch !== 0) this.g1 = latch | this.lastPhi1;
-    else if (phi1 >= VT_PHI1_POINTER && this.spriteDma !== 0) {
-      // pAccess and sAccess2 of VICIICycles.cpp keep the pointer and the second byte.
+    else if (phi1 >= VT_PHI1_POINTER) {
+      // pAccess and sAccess2 of VICIICycles.cpp keep the pointer and the second byte. The byte of this cycle's second
+      // phase is the idle data bus's until an access of the CPU or of the sprite's DMA drives it.
       const n = (e >> VT_SPRITE_SHIFT) & 7;
-      if (phi1 === VT_PHI1_POINTER) this.spritePointer[n] = this.lastPhi1;
-      else this.spriteData[n * SPRITE_BYTES + 1] = this.lastPhi1;
+      if (phi1 === VT_PHI1_POINTER) {
+        this.spritePointer[n] = this.lastPhi1;
+        this.spriteData[n * SPRITE_BYTES] = BUS_IDLE;
+      } else {
+        this.spriteData[n * SPRITE_BYTES + 1] = this.lastPhi1;
+        this.spriteData[n * SPRITE_BYTES + 2] = BUS_IDLE;
+      }
     }
     if ((e & VT_MARK_VC) !== 0) {
       // Bauer 3.7 rule 2; cycle14 of VICIICycles.cpp.
@@ -800,7 +813,7 @@ export class Vic {
    * drawBorder55, drawCanvasFastPath, drawCanvasSlowPath, drawCanvasPixel and loadShiftRegister of VICIIDraw.cpp.
    * `mainBefore` and `verticalBefore` are the flip-flops as the cycle began.
    */
-  private draw(k: number, mainBefore: number, verticalBefore: number): void {
+  private draw(k: number, mainBefore: number, verticalBefore: number): number {
     const regs = this.regs;
     const delayed = this.regsDelayed;
     const p = this.line * this.frameWidth + (k - 1) * PIXELS_PER_CYCLE;
@@ -813,13 +826,14 @@ export class Vic {
     const cutLeft = k === BORDER_CUT_LEFT_CYCLE && mainBefore !== 0 && mainNow === 0;
     const xscroll = delayed[REG_CTRL2]! & CTRL2_XSCROLL;
     const mode = graphicsMode(regs[REG_CTRL1]!, regs[REG_CTRL2]!);
+    let foreground = 0; // the pixels of the foreground: a set bit, or a pair whose high bit is set (Bauer 3.8.2)
     if (
       xscroll === 0 &&
       this.regsPending === 0 &&
       (loads || this.srData === 0) &&
       (mode === ECM_TEXT || (mode & CTRL1_ECM) === 0)
     ) {
-      this.drawFast(p, q, g, mode, loads);
+      foreground = this.drawFast(p, q, g, mode, loads);
     } else {
       let ctrl1 = delayed[REG_CTRL1]!;
       let ctrl2 = delayed[REG_CTRL2]!;
@@ -867,19 +881,24 @@ export class Vic {
         data = (data << 1) & 0xff;
         flop ^= 1;
         frame[p + i] = this.pixelColor(((pixelMode | mc) >> 1) | bits, colors);
+        if ((display !== 0 ? bits & PAIR_HIGH : bits) !== 0) foreground |= PIXEL_FIRST >> i;
       }
       this.srData = data;
       this.srMcFlop = flop;
       this.srColorBits = bits;
     }
     // The border overlays the canvas: the whole cycle, or the cut part of the cycle that has an edge of 38 columns.
+    let open = PIXELS_ALL;
     if (mainBefore !== 0) {
       frame[p] = delayed[REG_BORDER]! & COLOR_BITS;
       const count = cutLeft ? BORDER_CUT_LEFT_PIXELS : PIXELS_PER_CYCLE;
       for (let i = 1; i < count; i++) frame[p + i] = regs[REG_BORDER]! & COLOR_BITS;
+      open = cutLeft ? PIXEL_LAST : 0;
     } else if (k === BORDER_CUT_RIGHT_CYCLE && mainNow !== 0) {
       frame[p + PIXELS_PER_CYCLE - 1] = delayed[REG_BORDER]! & COLOR_BITS;
+      open = PIXELS_ALL & ~PIXEL_LAST;
     }
+    return (open << PIXELS_OPEN_SHIFT) | (foreground & open);
   }
 
   /**
@@ -898,7 +917,7 @@ export class Vic {
    * a valid mode: two colours a cycle, or four colours in pairs of pixels where the mode takes two bits a pixel
    * (drawCanvasFastPath of VICIIDraw.cpp). `loads` is true when the sequencer loads in this step.
    */
-  private drawFast(p: number, q: number, g: number, mode: number, loads: boolean): void {
+  private drawFast(p: number, q: number, g: number, mode: number, loads: boolean): number {
     const regs = this.regs;
     if (loads) {
       this.srChar = (g >> G_CHAR_SHIFT) & 0xff;
@@ -917,7 +936,8 @@ export class Vic {
         frame[p + i + 1] = pixel;
       }
       this.srColorBits = data & PAIR_BITS;
-      return;
+      const high = data & PAIR_HIGH_BITS;
+      return high | (high >> 1);
     }
     let one = color;
     let zero = regs[REG_BACKGROUND0]! & COLOR_BITS;
@@ -930,6 +950,7 @@ export class Vic {
     this.frame32[q] = base ^ (flip & NIBBLE_MASKS[data >> 4]!);
     this.frame32[q + 1] = base ^ (flip & NIBBLE_MASKS[data & 0x0f]!);
     this.srColorBits = data & 1;
+    return data;
   }
 
   /**
@@ -1003,8 +1024,21 @@ export class Vic {
     const value = this.peek(r);
     if (r === REG_SPRITE_COLLISION) this.collisionClear |= COLLISION_CLEAR_SPRITE;
     else if (r === REG_DATA_COLLISION) this.collisionClear |= COLLISION_CLEAR_DATA;
-    this.busPhi2 = value;
+    this.driveBus(value);
     return value;
+  }
+
+  /**
+   * The CPU's access to a register leaves `value` on the data bus of the cycle's second phase, which is also the
+   * first or third byte of a sprite whose cycle this is until the sprite's DMA reads the byte itself.
+   */
+  private driveBus(value: number): void {
+    this.busPhi2 = value;
+    const e = this.table[this.lineCycle]!;
+    if ((e & PHI2_SPRITE) !== 0) {
+      const third = ((e >> VT_PHI2_SHIFT) & 3) === VT_PHI2_SPRITE0 ? 0 : 2;
+      this.spriteData[((e >> VT_SPRITE_SHIFT) & 7) * SPRITE_BYTES + third] = value;
+    }
   }
 
   /** What a read of `register` returns, without a read's side effects (spypeek of VICIIMemory.cpp). */
@@ -1042,7 +1076,7 @@ export class Vic {
   write(register: number, value: number): void {
     const r = register & 0x3f;
     const v = value & 0xff;
-    this.busPhi2 = v; // poke of VICIIMemory.cpp: a write to any register leaves its byte on the data bus
+    this.driveBus(v); // poke of VICIIMemory.cpp: a write to any register leaves its byte on the data bus
     switch (r) {
       case REG_SPRITE_EXPAND_Y:
         // poke of VICIIMemory.cpp: a cleared MxYE bit sets its flip-flop, and is remembered for the crunch of Bauer
