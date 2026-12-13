@@ -31,7 +31,10 @@ export interface RomIndex {
 export interface RomBackend {
   /** Where it keeps them: the origin private file system, IndexedDB, or memory for the session. */
   readonly kind: 'opfs' | 'indexeddb' | 'memory';
-  /** The index as it was written, or undefined where none is kept; the manager checks it with `isRomIndex`. */
+  /**
+   * The index as it was written, or undefined where none is kept. The manager checks it with `isRomIndex` and refuses a
+   * value of another shape, such as the text of an index file that holds no JSON.
+   */
   readIndex(): Promise<unknown>;
   writeIndex(index: RomIndex): Promise<void>;
   /** The image with SHA-1 `sha1`, or undefined where none is kept, as after the browser evicts it. */

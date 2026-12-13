@@ -20,9 +20,29 @@ export interface RomManagerOptions {
   readonly dumps?: readonly RomDump[];
 }
 
+/** The error the manager refuses a stored index it cannot read with, damaged or of a later layout. */
+export const UNREADABLE_INDEX =
+  'the stored ROM index is damaged or of a later version of the page, so the ROM manager leaves it and every stored ' +
+  'image as they are';
+
 /** The id of the profile numbered `number`, as the first profile's, `profile-1`. */
 function profileId(number: number): string {
   return `profile-${number}`;
+}
+
+/**
+ * The index `backend` keeps, or an empty one where it keeps none. An index of another shape, damaged or of a later
+ * layout, is refused with UNREADABLE_INDEX, so that nothing deletes the images it lists.
+ */
+async function storedIndex(backend: RomBackend): Promise<RomIndex> {
+  const stored = await backend.readIndex();
+  if (stored === undefined) {
+    return emptyIndex();
+  }
+  if (!isRomIndex(stored)) {
+    throw new Error(UNREADABLE_INDEX);
+  }
+  return stored;
 }
 
 export class RomManager {
@@ -43,12 +63,12 @@ export class RomManager {
   }
 
   /**
-   * A manager over `backend`, with the index it keeps, or an empty one where it keeps none or one of another shape. It
-   * deletes each image the backend keeps that the index doesn't list, such as those of an index it replaced.
+   * A manager over `backend`, with the index it keeps, or an empty one where it keeps none. It deletes each image the
+   * backend keeps that the index doesn't list, such as one a failure left between writing the index and deleting the
+   * image. It refuses an index it cannot read with UNREADABLE_INDEX, and then deletes nothing.
    */
   static async open(backend: RomBackend, options: RomManagerOptions = {}): Promise<RomManager> {
-    const stored = await backend.readIndex();
-    const index = isRomIndex(stored) ? stored : emptyIndex();
+    const index = await storedIndex(backend);
     const listed = new Set(index.images.map((record) => record.sha1));
     for (const sha1 of await backend.listImages()) {
       if (!listed.has(sha1)) {

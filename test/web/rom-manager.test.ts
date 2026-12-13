@@ -4,8 +4,8 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { ROM_SIZES, type RomDump, type RomKind } from '../../packages/web/src/lookups/roms.ts';
-import { RomManager } from '../../packages/web/src/roms/manager.ts';
-import { emptyIndex, MemoryBackend, type RomIndex } from '../../packages/web/src/roms/store.ts';
+import { RomManager, UNREADABLE_INDEX } from '../../packages/web/src/roms/manager.ts';
+import { emptyIndex, INDEX_VERSION, MemoryBackend, type RomIndex } from '../../packages/web/src/roms/store.ts';
 
 const ADDED_AT = '2026-12-13T00:00:00.000Z';
 const SHORT_BYTES = 100;
@@ -27,6 +27,8 @@ const OTHER_KERNAL = image('kernal', 4);
 /** The name a test gives a profile, and that name between blanks. */
 const NAME = 'Commodore';
 const BLANKS = ' \t ';
+/** An index of a later layout than the manager reads. */
+const LATER_INDEX = { ...emptyIndex(), version: INDEX_VERSION + 1 };
 /** The table the tests identify against: the KERNAL above, as a known dump. */
 const DUMPS: readonly RomDump[] = [
   {
@@ -77,11 +79,30 @@ describe('RomManager.open', () => {
     expect(manager.index).toEqual(index);
   });
 
-  it('starts from an empty index where the backend keeps one of another shape', async () => {
+  it('refuses an index of a later layout', async () => {
     const backend = new MemoryBackend();
-    Object.assign(backend, { readIndex: async (): Promise<unknown> => ({ version: 0 }) });
-    const { manager } = await open(backend);
-    expect(manager.index).toEqual(emptyIndex());
+    Object.assign(backend, { readIndex: async (): Promise<unknown> => LATER_INDEX });
+    await expect(open(backend)).rejects.toEqual(new Error(UNREADABLE_INDEX));
+  });
+
+  it('deletes no stored image where its index is of a later layout', async () => {
+    const backend = new MemoryBackend();
+    await backend.writeImage(sha1(KERNAL), KERNAL);
+    Object.assign(backend, { readIndex: async (): Promise<unknown> => LATER_INDEX });
+    await open(backend).catch(() => undefined);
+    expect(await backend.listImages()).toEqual([sha1(KERNAL)]);
+  });
+
+  it('deletes no stored image where the backend fails to read its index', async () => {
+    const backend = new MemoryBackend();
+    await backend.writeImage(sha1(KERNAL), KERNAL);
+    Object.assign(backend, {
+      readIndex: async () => {
+        throw new Error('refused');
+      },
+    });
+    await open(backend).catch(() => undefined);
+    expect(await backend.listImages()).toEqual([sha1(KERNAL)]);
   });
 
   it('deletes each stored image its index does not list', async () => {
