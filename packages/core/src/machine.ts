@@ -12,7 +12,7 @@ import type { EventHandler } from './clock/clock.ts';
 import { RESET_CYCLES_BEFORE_VECTOR } from './cpu/cpu-states.ts';
 import { Cpu6510 } from './cpu/cpu.ts';
 import type { C64TraceWriter } from './headless/c64-trace-writer.ts';
-import { Input } from './input/input.ts';
+import { INPUT_PEN, Input, PEN_ACTIVE, PEN_X, PEN_Y, PEN_Y_SHIFT } from './input/input.ts';
 import { C64Bus } from './memory/c64-bus.ts';
 import { createBlock } from './state/block.ts';
 import {
@@ -34,6 +34,7 @@ import {
   MEM_SIZE,
   MEM_VERSION,
   SLOT_INPUT_LATCH,
+  SLOT_LIGHT_PEN,
   SLOT_PORT_FADE6,
   SLOT_PORT_FADE7,
   SLOT_TOD1,
@@ -42,7 +43,7 @@ import {
   VIC_SIZE,
   VIC_VERSION,
 } from './state/layout.ts';
-import { Vic } from './vic/vic.ts';
+import { LP_PEN, PIXELS_PER_CYCLE, Vic } from './vic/vic.ts';
 
 export const STOP_BUDGET = 1; // the cycle budget is spent
 export const STOP_FRAME = 2; // frame complete
@@ -106,6 +107,7 @@ export class C64Machine implements Machine, EventHandler {
     this.bus.attachCpu(this.cpu);
     this.bus.attachCia1(this.cia1);
     this.bus.attachCia2(this.cia2);
+    this.cia1.attachLightPen(this.vic);
     this.powerOn();
   }
 
@@ -251,6 +253,10 @@ export class C64Machine implements Machine, EventHandler {
     switch (slot) {
       case SLOT_INPUT_LATCH:
         this.input.latch();
+        this.aimLightPen(cycle);
+        break;
+      case SLOT_LIGHT_PEN:
+        this.lightPenEvent(cycle);
         break;
       // The time-of-day events run before the VIC-II steps this cycle, so cyclesToNextLine() counts from the cycle before
       // this one (ADR-1025).
@@ -267,5 +273,36 @@ export class C64Machine implements Machine, EventHandler {
       default:
         throw new Error(`scheduler slot ${slot} has no handler (cycle ${cycle})`);
     }
+  }
+
+  /**
+   * The light pen's pulse: LP low for the one step that draws the pixel the latched I_PEN word names, then high
+   * again, and the next pulse a frame later (docs/designs/emulator-design.md, section 4.3; docs/designs/vic-ii.md,
+   * section 16).
+   */
+  private lightPenEvent(cycle: number): void {
+    if ((this.vic.lpLines & LP_PEN) === 0) {
+      this.vic.setLp(LP_PEN, true);
+      this.clock.schedule(SLOT_LIGHT_PEN, cycle + 1);
+    } else {
+      this.vic.setLp(LP_PEN, false);
+      this.aimLightPen(cycle);
+    }
+  }
+
+  /**
+   * Schedules the light pen's next pulse at the step that draws the pixel I_PEN names, or cancels it while the pen is
+   * off the screen or names no pixel of the frame. While the pulse holds LP low, its end aims the next one.
+   */
+  private aimLightPen(cycle: number): void {
+    if ((this.vic.lpLines & LP_PEN) !== 0) return;
+    const word = this.input.words[INPUT_PEN]!;
+    const x = word & PEN_X;
+    const y = (word >> PEN_Y_SHIFT) & PEN_Y;
+    if ((word & PEN_ACTIVE) === 0 || x >= this.vic.frameWidth || y >= this.vic.frameHeight) {
+      this.clock.cancel(SLOT_LIGHT_PEN);
+      return;
+    }
+    this.clock.schedule(SLOT_LIGHT_PEN, cycle + this.vic.cyclesUntil(y, Math.floor(x / PIXELS_PER_CYCLE) + 1));
   }
 }
