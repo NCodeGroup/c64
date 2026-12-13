@@ -1,0 +1,218 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The screenshot harness of VICE's programs: the crop and the palette on frames the tests fill, the comparison and the
+// three images it writes, and a run on the Open ROMs to a program's write to $D7FF (docs/references/vice-testprogs.md,
+// "Reference screenshots").
+
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { PALETTES, SCREENSHOT_PALETTE } from '../../docs/lookups/palettes.ts';
+import { VICE_SCREENS, VICE_WINDOW_FIRST_LINE, VICE_WINDOW_WIDTH } from '../../docs/lookups/vice-screens.ts';
+// @ts-expect-error the tools are plain JavaScript modules without type declarations
+import { readOpenRoms } from '../../tools/roms.mjs';
+import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
+import { OPEN_ROMS_FETCHED } from '../roms.ts';
+import { decodePng, type Rgba } from './png.ts';
+import {
+  compareScreenshot,
+  DIFFERENT,
+  runScreenshot,
+  SAME,
+  SCREENSHOT_MODEL,
+  screenshotOf,
+  WINDOW_COLUMN,
+} from './screenshot.ts';
+
+const TIMEOUT = 60_000;
+const LIMIT = 4_000_000; // cycles from power-on: the boot and the program's two frames end well before it
+const FRAME_WIDTH = 504; // the 6569's 63 cycles of eight pixels (docs/designs/vic-ii.md, section 15)
+const FRAME_LINES = 312; // its lines (docs/lookups/vic-cycles.ts)
+const SCREEN = VICE_SCREENS[SCREENSHOT_MODEL];
+const LEFT = WINDOW_COLUMN - SCREEN.leftBorder; // the frame's column of the screenshot's first pixel
+const RGB = PALETTES[SCREENSHOT_PALETTE].rgb;
+const RED = 2;
+const BLUE = 6;
+// The load address $0801, then the suite's BASIC line 2016 SYS02062 and the end of the program (lorenz-suite.md).
+const STUB = [0x01, 0x08, 0x0b, 0x08, 0xe0, 0x07, 0x9e, 0x30, 0x32, 0x30, 0x36, 0x32, 0x00, 0x00, 0x00];
+// At $080E: SEI; a red border ($D020) and blue background ($D021); blue in all of colour RAM, so the text is blue on
+// blue; then a whole frame from raster line $FF to line $FF again, and $00 to $D7FF; JMP to itself.
+const BLUE_SCREEN = Uint8Array.from([
+  ...STUB,
+  ...[0x78, 0xa9, RED, 0x8d, 0x20, 0xd0, 0xa9, BLUE, 0x8d, 0x21, 0xd0],
+  ...[0xa2, 0x00, 0x9d, 0x00, 0xd8, 0x9d, 0x00, 0xd9, 0x9d, 0x00, 0xda, 0x9d, 0xe8, 0xda, 0xe8, 0xd0, 0xf1],
+  ...[0xa9, 0xff, 0xcd, 0x12, 0xd0, 0xd0, 0xfb, 0xcd, 0x12, 0xd0, 0xf0, 0xfb, 0xcd, 0x12, 0xd0, 0xd0, 0xfb],
+  ...[0xa9, 0x00, 0x8d, 0xff, 0xd7, 0x4c, 0x40, 0x08],
+]);
+const WINDOW_LINES = 200; // the display window's lines with RSEL set (docs/references/vic-ii-bauer.md, section 3.4)
+
+/** The 6569's frame with every pixel `index`. */
+function frameOf(index: number): Uint8Array {
+  return new Uint8Array(FRAME_WIDTH * FRAME_LINES).fill(index);
+}
+
+/** The bytes of pixel (`x`, `y`) of `image`. */
+function pixel(image: Rgba, x: number, y: number): number[] {
+  const at = (y * image.width + x) * 4;
+  return [...image.pixels.subarray(at, at + 4)];
+}
+
+/** The four bytes of `rgb`, 0xRRGGBB, opaque. */
+function bytesOf(rgb: number): number[] {
+  return [rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff, 0xff];
+}
+
+/** An image of `width` by `height` pixels whose pixel (`x`, `y`) is `color(x, y)`, 0xRRGGBB. */
+function imageOf(width: number, height: number, color: (x: number, y: number) => number): Rgba {
+  const pixels = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) pixels.set(bytesOf(color(x, y)), (y * width + x) * 4);
+  return { width, height, pixels };
+}
+
+describe('the screenshot of a frame', () => {
+  it("is as large as VICE's screen of the 6569, 384 by 272", () => {
+    const image = screenshotOf(frameOf(0), FRAME_WIDTH);
+    expect([image.width, image.height]).toEqual([384, 272]);
+  });
+
+  it("starts at the frame's column 104 and line 16", () => {
+    const frame = frameOf(0);
+    frame[SCREEN.firstLine * FRAME_WIDTH + LEFT] = 1;
+    frame[SCREEN.firstLine * FRAME_WIDTH + LEFT - 1] = RED; // left of the screen
+    frame[(SCREEN.firstLine - 1) * FRAME_WIDTH + LEFT] = RED; // above it
+    const image = screenshotOf(frame, FRAME_WIDTH);
+    expect([LEFT, SCREEN.firstLine, pixel(image, 0, 0)]).toEqual([104, 16, bytesOf(RGB[1]!)]);
+  });
+
+  it("ends at the frame's column 487 and line 287", () => {
+    const frame = frameOf(0);
+    const right = LEFT + 383;
+    frame[SCREEN.lastLine * FRAME_WIDTH + right] = 1;
+    frame[SCREEN.lastLine * FRAME_WIDTH + right + 1] = RED; // right of the screen
+    frame[(SCREEN.lastLine + 1) * FRAME_WIDTH + right] = RED; // below it
+    const image = screenshotOf(frame, FRAME_WIDTH);
+    expect([right, SCREEN.lastLine, pixel(image, 383, 271)]).toEqual([487, 287, bytesOf(RGB[1]!)]);
+  });
+
+  it('maps each of the sixteen colours through the Pepto PAL palette', () => {
+    const frame = frameOf(0);
+    for (let i = 0; i < 16; i++) frame[SCREEN.firstLine * FRAME_WIDTH + LEFT + i] = i;
+    const image = screenshotOf(frame, FRAME_WIDTH);
+    const row = Array.from({ length: 16 }, (_, i) => pixel(image, i, 0));
+    expect(row).toEqual(PALETTES.peptoPal.rgb.map(bytesOf));
+  });
+
+  it('refuses a frame narrower than the screen', () => {
+    expect(() => screenshotOf(new Uint8Array(400 * FRAME_LINES), 400)).toThrow(
+      'a frame 400 pixels wide of 124800 pixels holds no screen of 384 by 272',
+    );
+  });
+
+  it('refuses a frame with fewer lines than the screen', () => {
+    expect(() => screenshotOf(new Uint8Array(FRAME_WIDTH * 200), FRAME_WIDTH)).toThrow(
+      'a frame 504 pixels wide of 100800 pixels holds no screen of 384 by 272',
+    );
+  });
+});
+
+describe('the comparison of a screenshot with its reference', () => {
+  let folder = '';
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'screenshots-'));
+  });
+  afterEach(() => {
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  /** The written file `name` of the folder, decoded. */
+  const read = (name: string) => decodePng(new Uint8Array(readFileSync(join(folder, name))));
+
+  it('passes on a reference that matches, writing nothing', () => {
+    const image = screenshotOf(frameOf(BLUE), FRAME_WIDTH);
+    const result = compareScreenshot(
+      image,
+      imageOf(384, 272, () => RGB[BLUE]!),
+      folder,
+      'blue',
+    );
+    expect([result.differences, result.written, readdirSync(folder)]).toEqual([0, [], []]);
+  });
+
+  it("fails on a reference that doesn't match, writing the three images", () => {
+    const image = screenshotOf(frameOf(BLUE), FRAME_WIDTH);
+    const result = compareScreenshot(
+      image,
+      imageOf(384, 272, (x, y) => RGB[x === 5 && y === 7 ? RED : BLUE]!),
+      folder,
+      'one',
+    );
+    expect([result.differences, readdirSync(folder).sort()]).toEqual([
+      1,
+      ['one.actual.png', 'one.diff.png', 'one.reference.png'],
+    ]);
+  });
+
+  it('names the three images it writes', () => {
+    const image = screenshotOf(frameOf(BLUE), FRAME_WIDTH);
+    const result = compareScreenshot(
+      image,
+      imageOf(384, 272, () => RGB[RED]!),
+      folder,
+      'red',
+    );
+    expect(result.written).toEqual(['red.actual.png', 'red.reference.png', 'red.diff.png'].map((f) => join(folder, f)));
+  });
+
+  it('writes the screenshot and the reference as they are', () => {
+    const image = screenshotOf(frameOf(BLUE), FRAME_WIDTH);
+    const reference = imageOf(384, 272, (x, y) => RGB[x === 5 && y === 7 ? RED : BLUE]!);
+    compareScreenshot(image, reference, folder, 'one');
+    expect([read('one.actual.png'), read('one.reference.png')]).toEqual([image, reference]);
+  });
+
+  it('marks the pixels that differ in magenta and the others in black', () => {
+    const image = screenshotOf(frameOf(BLUE), FRAME_WIDTH);
+    compareScreenshot(
+      image,
+      imageOf(384, 272, (x, y) => RGB[x === 5 && y === 7 ? RED : BLUE]!),
+      folder,
+      'one',
+    );
+    expect(read('one.diff.png')).toEqual(imageOf(384, 272, (x, y) => (x === 5 && y === 7 ? DIFFERENT : SAME)));
+  });
+
+  it('counts each pixel one image lacks as a difference', () => {
+    const image = screenshotOf(frameOf(BLUE), FRAME_WIDTH);
+    const result = compareScreenshot(
+      image,
+      imageOf(384, 270, () => RGB[BLUE]!),
+      folder,
+      'short',
+    );
+    expect([result.differences, read('short.diff.png')]).toEqual([
+      2 * 384,
+      imageOf(384, 272, (_, y) => (y >= 270 ? DIFFERENT : SAME)),
+    ]);
+  });
+});
+
+describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)("the screenshot of a VICE program's run", () => {
+  it('takes the frame at the write to $D7FF', { timeout: TIMEOUT }, () => {
+    const shot = runScreenshot(readOpenRoms(), BLUE_SCREEN, 'old', LIMIT);
+    const top = VICE_WINDOW_FIRST_LINE - SCREEN.firstLine;
+    const reference = imageOf(384, 272, (x, y) => {
+      const inWindow = x >= SCREEN.leftBorder && x < SCREEN.leftBorder + VICE_WINDOW_WIDTH;
+      return RGB[inWindow && y >= top && y < top + WINDOW_LINES ? BLUE : RED]!;
+    });
+    const folder = mkdtempSync(join(tmpdir(), 'screenshots-'));
+    try {
+      const result = compareScreenshot(shot.image, reference, folder, 'blue-screen');
+      expect([shot.run.ended, shot.run.exit, result.differences]).toEqual(['exit', 0, 0]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});
