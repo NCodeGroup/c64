@@ -1,0 +1,179 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { ROM_SIZES, type RomDump, type RomKind } from '../../packages/web/src/lookups/roms.ts';
+import { RomManager } from '../../packages/web/src/roms/manager.ts';
+import { emptyIndex, MemoryBackend, type RomIndex } from '../../packages/web/src/roms/store.ts';
+
+const ADDED_AT = '2026-12-13T00:00:00.000Z';
+const SHORT_BYTES = 100;
+
+/** An image of `kind` whose every byte is `fill`. */
+function image(kind: RomKind, fill: number): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(ROM_SIZES[kind]).fill(fill);
+}
+
+function sha1(bytes: Uint8Array): string {
+  return createHash('sha1').update(bytes).digest('hex');
+}
+
+const KERNAL = image('kernal', 1);
+const BASIC = image('basic', 2);
+const CHARGEN = image('chargen', 3);
+/** The table the tests identify against: the KERNAL above, as a known dump. */
+const DUMPS: readonly RomDump[] = [
+  {
+    kind: 'kernal',
+    part: 'test-01',
+    label: 'KERNAL of ones',
+    size: ROM_SIZES.kernal,
+    sha1: sha1(KERNAL),
+    crc32: '00000000',
+    sha1Sources: 1,
+    crc32Sources: 1,
+  },
+];
+
+/** A backend that writes its index a moment after it is asked to, as the browser's storage does. */
+class SlowBackend extends MemoryBackend {
+  override async writeIndex(index: RomIndex): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    await super.writeIndex(index);
+  }
+}
+
+/** A manager over `backend` that identifies against DUMPS, adds at ADDED_AT and counts its requests to persist. */
+async function open(backend = new MemoryBackend(), persist = async () => true) {
+  const calls = { persist: 0 };
+  const manager = await RomManager.open(backend, {
+    dumps: DUMPS,
+    now: () => new Date(ADDED_AT),
+    persist: () => {
+      calls.persist++;
+      return persist();
+    },
+  });
+  return { backend, manager, calls };
+}
+
+describe('RomManager.open', () => {
+  it('starts from an empty index where the backend keeps none', async () => {
+    const { manager } = await open();
+    expect(manager.index).toEqual(emptyIndex());
+  });
+
+  it('starts from the index the backend keeps', async () => {
+    const backend = new MemoryBackend();
+    const index: RomIndex = { ...emptyIndex(), profiles: [{ id: 'mine', name: 'Mine', slots: {} }], active: 'mine' };
+    await backend.writeIndex(index);
+    const { manager } = await open(backend);
+    expect(manager.index).toEqual(index);
+  });
+
+  it('starts from an empty index where the backend keeps one of another shape', async () => {
+    const backend = new MemoryBackend();
+    Object.assign(backend, { readIndex: async (): Promise<unknown> => ({ version: 0 }) });
+    const { manager } = await open(backend);
+    expect(manager.index).toEqual(emptyIndex());
+  });
+});
+
+describe('RomManager.add', () => {
+  it('identifies the image it adds', async () => {
+    const { manager } = await open();
+    expect(await manager.add('kernal', KERNAL)).toEqual({
+      sha1: sha1(KERNAL),
+      crc32: '4cb181fe',
+      size: ROM_SIZES.kernal,
+      kind: 'kernal',
+      part: 'test-01',
+      label: 'KERNAL of ones',
+      addedAt: ADDED_AT,
+    });
+  });
+
+  it('puts the image in the slot of the profile in use', async () => {
+    const { manager } = await open();
+    await manager.add('basic', BASIC);
+    expect(manager.profile.slots).toEqual({ basic: sha1(BASIC) });
+  });
+
+  it('writes the image under its SHA-1', async () => {
+    const { manager, backend } = await open();
+    await manager.add('chargen', CHARGEN);
+    expect(await backend.readImage(sha1(CHARGEN))).toEqual(CHARGEN);
+  });
+
+  it('writes the index that lists the image', async () => {
+    const { manager, backend } = await open();
+    await manager.add('chargen', CHARGEN);
+    expect(await backend.readIndex()).toEqual(manager.index);
+  });
+
+  it('lists an image once, however many slots hold it', async () => {
+    const { manager } = await open();
+    await manager.add('kernal', KERNAL);
+    await manager.add('basic', KERNAL);
+    expect(manager.index.images.map((record) => record.sha1)).toEqual([sha1(KERNAL)]);
+  });
+
+  it('stores images added at once one after another', async () => {
+    const { manager } = await open(new SlowBackend());
+    await Promise.all([manager.add('kernal', KERNAL), manager.add('basic', BASIC), manager.add('chargen', CHARGEN)]);
+    expect(manager.profile.slots).toEqual({ kernal: sha1(KERNAL), basic: sha1(BASIC), chargen: sha1(CHARGEN) });
+  });
+
+  it("refuses an image of another size than its slot's and stores nothing", async () => {
+    const { manager, backend } = await open();
+    await expect(manager.add('chargen', new Uint8Array(SHORT_BYTES))).rejects.toEqual(
+      new RangeError(`character ROM image is ${SHORT_BYTES} bytes, expected 4096`),
+    );
+    expect(await backend.readIndex()).toBeUndefined();
+  });
+
+  it('stores an image added after one it refused', async () => {
+    const { manager } = await open();
+    const refused = manager.add('kernal', new Uint8Array(SHORT_BYTES)).catch(() => undefined);
+    await manager.add('basic', BASIC);
+    await refused;
+    expect(manager.profile.slots).toEqual({ basic: sha1(BASIC) });
+  });
+
+  it('asks for persistent storage when it stores its first image', async () => {
+    const { manager, calls } = await open();
+    await manager.add('kernal', KERNAL);
+    expect(calls.persist).toBe(1);
+  });
+
+  it('asks for persistent storage only once', async () => {
+    const { manager, calls } = await open();
+    await manager.add('kernal', KERNAL);
+    await manager.add('basic', BASIC);
+    expect(calls.persist).toBe(1);
+  });
+
+  it('stores the first image where the browser refuses persistent storage', async () => {
+    const { manager, backend } = await open(new MemoryBackend(), () => Promise.reject(new Error('refused')));
+    await manager.add('kernal', KERNAL);
+    expect(await backend.readImage(sha1(KERNAL))).toEqual(KERNAL);
+  });
+});
+
+describe('RomManager.slots', () => {
+  it('gives the image of each slot of the profile in use', async () => {
+    const { manager } = await open();
+    const kernal = await manager.add('kernal', KERNAL);
+    const chargen = await manager.add('chargen', CHARGEN);
+    expect(manager.slots()).toEqual({ kernal, chargen });
+  });
+});
+
+describe('RomManager.warnings', () => {
+  it('warns about the profile in use', async () => {
+    const { manager } = await open();
+    await manager.add('kernal', KERNAL);
+    expect(manager.warnings().map((warning) => warning.code)).toEqual(['kernal-without-basic']);
+  });
+});
