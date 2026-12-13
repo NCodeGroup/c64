@@ -23,6 +23,12 @@
 - `VICIIDraw.cpp`, 378 lines, SHA-256 `75e81f3cf17b9d64783b922711ecaae68900c5ec6dd4d80a58727eb4aadd00d1`, was read
   2026-12-12 from the same address at the same pin, with the calls into it of `VICIICycles.cpp`, `VICII.h`, `VICII.cpp`
   and `VICIIMemory.cpp`, for the section on the drawing functions below.
+- `VICII.cpp`, `VICII.h`, `VICIICycles.cpp` and `VICIIMemory.cpp` were read again 2026-12-13, at the same pin and with
+  the SHA-256 above, for the light pen, with `VCCore/Components/CIA/CIA.cpp`, SHA-256
+  `45e240606fd623f30ec8269556e0cd03cf496f13f0fcc76471ef151a154904a8`, for `CIA1::updatePB`, and VICE's
+  `vice/src/viciisc/vicii-lightpen.c` at tag `3.10.0`, commit `4d283a2e7dd59b7e378524878e81ecc7826b700c`
+  ([vice.md](vice.md)), SHA-256 `13df6db43bddfc563a759043335952192d119c6e2aaab029267e2c0af15e2d80`, for the section on
+  the light pen below.
 
 ## Licence and headers
 
@@ -237,6 +243,42 @@ checkForRasterIrq();` all immediately, in the CPU's cycle.
   ECM is set, `if (ecm) addr &= 0xF9FF;` (line 1070), as Bauer's 3.7.3.5 address table gives.
 
 Not read: the sprites' drawing, which their stories read.
+
+## The light pen, `VICII.cpp`, `VICIICycles.cpp` and `CIA.cpp`
+
+- `CIA1::updatePB` (`CIA.cpp` lines 674 to 680) computes port B and calls `vic.setLP(GET_BIT(PB, 4) != 0)`: LP follows
+  bit 4 of CIA 1's port B, as the CIA drives it and the keyboard and joystick lines pull it.
+- `setLP(value)` (`VICII.cpp` lines 493 to 502) returns where the line keeps its level, sets `VICLpTransition`, bit 1 of
+  `delay` (`VICIITypes.h` line 64), on a falling edge, and stores `lpLine = value`. The CPU's access of cycle `c` comes
+  after the VIC-II's function of `c` and its `processDelayedActions`, so the bit is first seen at the end of the
+  function of cycle `c + 1`, which calls `checkForLightpenIrq()` (lines 766 to 768) with `c64.rasterCycle` at `c + 1`.
+- `checkForLightpenIrq()` (lines 504 to 526) returns where `lpIrqHasOccurred` is set, and in the last line of the PAL
+  frame, `yCounter == 311`, unless the cycle is 1; it then latches `latchedLPX = (u8)(lightpenX() / 2)` and `latchedLPY
+  = (u8)(lightpenY())`, `yCounter`'s low eight bits, calls `triggerIrq(8)` unless the revision delays light pen
+  interrupts, which the 6569 R3 does not (`.delayedLpIrqs = false`, `VICII.h` line 192), and sets `lpIrqHasOccurred`.
+- `lightpenX()` (lines 457 to 485) is `4 + (cycle < 14 ? 392 + (8 * cycle) : (cycle - 14) * 8)` on the 6569 R1 and R3,
+  with `cycle = c64.rasterCycle`. Halved, it is the X coordinate that `docs/lookups/vic-cycles.ts` gives the 6569's
+  cycle `cycle`, shifted right by one, for each of the 63 cycles: a write of PB4 in cycle 20 latches in cycle 21, whose
+  X coordinate is `$03c`, and LPX is `$1e`, Bauer's example (3.11). `$D013` and `$D014` read `latchedLPX` and
+  `latchedLPY` (`VICIIMemory.cpp` lines 180 to 188); the `poke` of either changes nothing.
+- **The frame's start.** `beginScanline()` calls `beginFrame()` in line 0 (lines 791 to 795), which clears
+  `lpIrqHasOccurred` (line 696); `cycle2` then calls `checkForLightpenIrqAtStartOfFrame()` in line 0 where `!lpLine`
+  (`VICIICycles.cpp` lines 75 to 77), which latches LPX 209 and LPY 0 on the PAL chips, "values according to VICE 3.1",
+  calls `triggerIrq(8)` and sets `lpIrqHasOccurred` (`VICII.cpp` lines 528 to 560). So LP held low across the frame's
+  start triggers in cycle 2 of line 0 once a frame, with no new edge.
+- **The interrupt line.** `triggerIrq(source)` (lines 449 to 455) sets `irr |= source` and `VICUpdateIrqLine`, bit 0 of
+  `delay`. From `checkForLightpenIrq()`, inside `processDelayedActions()`, it comes after that function's own check of
+  `VICUpdateIrqLine` (lines 747 to 753) and before `delay = (delay << 1) & VICClearanceMask` (line 782), which clears
+  bits 0 to 8 after the shift (`VICIITypes.h` lines 72 to 81): the oracle sets ILP in `$D019` but does not pull the IRQ
+  line for it, which follows at the next event that updates the line. From `checkForLightpenIrqAtStartOfFrame()`, in the
+  cycle function, it pulls the line at that cycle's end as a raster interrupt does.
+- **VICE** (`vicii-lightpen.c`): `vicii_set_light_pen` delays a trigger from the CIA by one cycle and sets
+  `x_extra_bits`, 1 on a chip without colour latency, which `vicii_trigger_light_pen_internal` adds to the halved X
+  coordinate (lines 38 to 47 and 78); that function sets `triggered` before its check of the last line (lines 62 to 73),
+  so an edge there after the line's first cycle uses up the frame's trigger; its retrigger at the frame's start latches
+  X `0xd1`, 209, on a chip of 63 cycles a line (lines 81 to 98); and it sets the interrupt with
+  `vicii_irq_lightpen_set()` (lines 105 to 107), in another file this summary did not read. This summary did not compare
+  VICE's X coordinate with the oracle's; VICE's `VICII/lp-trigger` programs check it.
 
 ## What this summary did not read
 
