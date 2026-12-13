@@ -195,6 +195,40 @@ raster_irq_triggered = 1; } } else raster_irq_triggered = 0;`, in every call.
 - **Power-up and reset** (`vicii.c`). `vicii_powerup()` (line 330) clears the registers, `irq_status`, the compare
   line and `allow_bad_lines`, and calls `vicii_reset()`. `vicii_reset()` (line 286, "Reset the VIC-II chip") sets `raster_line = 0`, `raster_cycle = 6`, `raster_irq_triggered = 0` and `regs[0x1a] = 0`.
 
+## The graphics pipeline at VICE's tag 3.10.0
+
+Read 2026-12-13 at tag `3.10.0`, commit `4d283a2e7dd59b7e378524878e81ecc7826b700c` ([vice.md](vice.md)), from
+`https://raw.githubusercontent.com/VICE-Team/svn-mirror/4d283a2e7dd59b7e378524878e81ecc7826b700c/vice/src/viciisc/<file>`.
+Line numbers are of the files at that tag. SHA-256: `vicii-draw-cycle.c`
+`78f70f99f77d26c507d7ebb2dba46ea5e8d2083f71c28d1c4c56420486dafaf6`, `vicii-fetch.c`
+`83fe621bfd6c3f9aadfe7c725f02392ba04db70c36248cdfea88d79883bb21d0`, and `vicii-cycle.c` as in the section above. Each
+file's header says "either version 2 of the License, or (at your option) any later version". The 6569's `color_latency`
+is 1 (section "Grey dots").
+
+- **The mode bits of `$D011` in the drawing.** `draw_graphics8` (`vicii-draw-cycle.c` lines 227 to 295) draws a cycle's
+  eight pixels with `draw_graphics(0)` to `draw_graphics(7)`. With `color_latency` set, before pixel 4 it sets the bits
+  a write set, `vmode11_pipe |= ( vicii.regs[0x11] & 0x60 ) >> 2;` (line 246), and before pixel 6 it clears the bits a
+  write cleared, `vmode11_pipe &= ( vicii.regs[0x11] & 0x60 ) >> 2;` (line 254): ECM and BMM alike, from the fifth and
+  from the seventh pixel. MCM's colour mode, `vmode16_pipe`, follows `$D016` before pixel 4 (line 243), and its pairing,
+  `vmode16_pipe2`, before pixel 7, where a rising MCM clears `gbuf_mc_flop` (lines 258 to 261).
+
+- **A held pair's colour.** `draw_graphics` (lines 144 to 225) takes the pixel's bits `px` by the pairing,
+  `vmode16_pipe2`: where it is set and the pixel takes two bits, a new pair, `gbuf_reg >> 6`, only where `gbuf_mc_flop`
+  is set, so the pixel after holds the pair (lines 164 to 169); a pixel of one bit is 3 or 0 (lines 172 and 185). The
+  colour is `colors[vmode | px]` (line 197), with the colour mode `vmode = vmode11_pipe | vmode16_pipe` (line 195), and
+  the table `colors` (lines 133 to 142) gives each mode of one bit a pixel one colour for `px` 0 and 1 and one for 2 and
+  3, such as `COL_D021, COL_D021, COL_CBUF, COL_CBUF` for standard text mode and
+  `COL_VBUF_L, COL_VBUF_L, COL_VBUF_H, COL_VBUF_H` for standard bitmap mode: there a held pair's high bit picks the
+  colour.
+
+- **ECM in the g-access.** `vicii_fetch_graphics` (`vicii-fetch.c` lines 234 to 273) builds the address, with
+  `color_latency` set, as `g_fetch_addr((uint8_t)(vicii.regs[0x11] | (vicii.reg11_delay & 0x20)))` (line 240): BMM of
+  the written or the delayed `$D011`, ECM of the written one. `g_fetch_addr` (lines 163 to 182) masks the address with
+  `0x39ff` where its mode has ECM, `0x40` (lines 177 to 179). `reg11_delay` is `$D011` one cycle behind:
+  `vicii.reg11_delay = vicii.regs[0x11];` near the end of `vicii_cycle()`, after its fetches, "delay video mode for
+  fetches by one cycle" (`vicii-cycle.c` lines 607 and 608). The idle access, `vicii_fetch_idle_gfx` (lines 213 to 232),
+  reads `0x39ff` or `0x3fff` by ECM of the written register.
+
 ## Open items
 
 - Verify NTSC R56A vs R8 sprite offsets with test programs (VICE `testprogs/VICII`).

@@ -191,6 +191,12 @@ describe('Vic display unit', () => {
     expect(gAfterWrite(0x14, 0x7b, 0x5b, 0x44)).toBe(0x10f9);
   });
 
+  it('holds address lines 9 and 10 low in the step after a write that clears ECM (Q13)', () => {
+    // Line $44, the second of row 2 (RC 1), VC 80 + 15 = $5F, in bitmap mode with $D018 $18: the bitmap address,
+    // $2000 | $5F << 3 | 1 = $22F9, with ECM's mask, $39FF, since the delayed $D011 has ECM: $20F9.
+    expect(gAfterWrite(0x18, 0x7b, 0x3b, 0x44)).toBe(0x20f9);
+  });
+
   it('makes a bad line in the middle of a line with a write to $D011 (Bauer 3.7, Q7)', () => {
     const rig = createVic();
     const { vic, memory } = rig;
