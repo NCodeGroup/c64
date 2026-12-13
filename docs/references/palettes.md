@@ -10,7 +10,7 @@ Retrieved 2026-12-06 (WebFetch + `gh api`).
 
 ## Pin
 
-`VICE-Team/svn-mirror` branch `main`; `vice/data/C64/colodore.vpl` last changed in commit `120a9957e260908e6ccf046e0802396e6cec32da`. The repository head when read was `72b2ec50a890083ab94f228015bf18904d01298d` (2026-12-06). The data files are read as of the head; per-file pins for the other `.vpl` files are UNCONFIRMED.
+`VICE-Team/svn-mirror` branch `main`; `vice/data/C64/colodore.vpl` last changed in commit `120a9957e260908e6ccf046e0802396e6cec32da`. The repository head when read was `72b2ec50a890083ab94f228015bf18904d01298d` (2026-12-06). The data files are read as of the head; per-file pins for the other `.vpl` files are UNCONFIRMED, except `pepto-ntsc.vpl`, read again at VICE's tag 3.10.0, commit `4d283a2e7dd59b7e378524878e81ecc7826b700c`, on 2026-12-13: SHA-256 `10763039b2282e24f737c6ffae40c92e68407e13a5eda76acfd67612591d2365`, with the sixteen values of the Pepto (NTSC) column below.
 
 ## Licence and terms of reuse
 

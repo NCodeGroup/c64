@@ -1,7 +1,9 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { PIXELS_PER_CYCLE, VIC_GEOMETRY } from '../lookups/vic-cycles.ts';
 import {
+  MODEL_6569,
   V_MAGIC,
   V_PUBLISHED,
   V_READY,
@@ -62,4 +64,36 @@ export function takeSlot(header: Int32Array, front: number): number {
   const ready = Atomics.exchange(header, V_READY, front) & V_READY_SLOT_MASK;
   Atomics.add(header, V_TAKEN, 1);
   return ready;
+}
+
+/** A rectangle of a frame: its first column and row, and its width and height in pixels. */
+export interface FrameWindow {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The frame's column of the 6569's X coordinate 0: column `c` is X coordinate `c - 112` (docs/designs/vic-ii.md). */
+export const COLUMN_OF_X0 = 112;
+
+/**
+ * The visible window of a frame (docs/designs/emulator-design.md, section 4.2): the columns of the X coordinates from
+ * `firstVisibleX` to `lastVisibleX` of the cycle lookup's VIC_GEOMETRY, and the lines after `lastVblankLine` and before
+ * `firstVblankLine`. The machine builds the 6569 only, so another model throws.
+ */
+export function visibleWindow(model: number): FrameWindow {
+  if (model !== MODEL_6569) {
+    throw new RangeError(`VIC-II model ${model} has no visible window: the machine builds the 6569 only`);
+  }
+  const g = VIC_GEOMETRY['6569'];
+  const frameWidth = g.cyclesPerLine * PIXELS_PER_CYCLE;
+  const left = (g.firstVisibleX + COLUMN_OF_X0) % frameWidth;
+  const right = (g.lastVisibleX + COLUMN_OF_X0) % frameWidth;
+  return {
+    left,
+    top: g.lastVblankLine + 1,
+    width: right - left + 1,
+    height: g.firstVblankLine - g.lastVblankLine - 1,
+  };
 }

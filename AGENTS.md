@@ -24,6 +24,7 @@ Run from the repository root in PowerShell 7.6 or later.
 - Build: `pnpm run build`
 - Test: `pnpm run test`
 - Assets: a new clone or plan worktree has no Open ROMs, since Git ignores `packages/web/public/roms/`, so run `node tools/fetch-assets.mjs` there once after `pnpm install`. Without them, `node tools/trace.mjs` stops on a start state in scope `c64` with `trace: Open ROMs: roms/open-roms/kernal_generic.rom is missing; run node tools/fetch-assets.mjs`, `pnpm bench` stops on the same missing file, and the tests that run on them, such as those in `test/headless/`, are skipped, or fail where `CI` is `true`: a Done-when command that runs such a test passes without it unless it requires the test to have passed, as Conventions says.
+- Browsers: the browser tests in `test/web/` start the Chromium headless shell of the `playwright-core` version `package.json` pins. Install it once with `pnpm exec playwright-core install --only-shell chromium`, adding `--with-deps` on Linux for its system libraries, or set `C64_CHROMIUM` to the path of a Chromium or headless shell already on the machine, such as `/opt/pw-browsers/chromium_headless_shell` in a Claude Code cloud session. Without one they skip, or fail where `CI` is `true` (ADR-1035).
 - Models: planning and re-planning run on Opus and every other stage on Sonnet, so start a coordinating command, such as `/run-issues`, on Sonnet (ADR-0097 in `docs/decisions/project-template/`).
 
 ## Landing

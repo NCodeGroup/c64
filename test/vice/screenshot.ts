@@ -8,7 +8,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PALETTES, SCREENSHOT_PALETTE } from '../../docs/lookups/palettes.ts';
+import { PALETTES, SCREENSHOT_PALETTE } from '../../packages/web/src/lookups/palettes.ts';
 import { VICE_SCREENS, VICE_WINDOW_WIDTH, type ViceScreenModel } from '../../docs/lookups/vice-screens.ts';
 import type { RomSet } from '../../packages/core/src/index.ts';
 import { encodePng, type Rgba } from './png.ts';

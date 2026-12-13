@@ -251,6 +251,9 @@ export const VIC_CYCLES_6567R56A: readonly VicCycle[] = [
   vc(64, 0x194, 's2.1', 's2.2', false, [2, 3, 4]),
 ];
 
+/** The pixels of one cycle: "8 pixels make one clock cycle" (docs/references/vic-ii-bauer.md, section 3.4). */
+export const PIXELS_PER_CYCLE = 8;
+
 /**
  * Lines, cycles and the visible window of each chip, from the tables of section 3.4 of Bauer's article
  * (docs/references/vic-ii-bauer.md). X coordinates are the chip's own, not columns of the core's frame.

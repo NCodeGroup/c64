@@ -1,0 +1,101 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Serves the repository to Chromium and starts it, for the browser tests
+// (docs/decisions/1035-browser-tests-drive-chromium-through-playwright-core.md).
+
+import { readFile } from 'node:fs/promises';
+import { stripTypeScriptTypes } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { type Browser, chromium, type Page } from 'playwright-core';
+
+export const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+export const ORIGIN = 'https://c64.test';
+
+/** The headers that make the page cross-origin isolated, so it has `SharedArrayBuffer`. */
+export const ISOLATION = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'require-corp',
+};
+
+export const BROWSER_TIMEOUT = 60_000;
+/** Where CI has Chromium, a test that cannot start it fails instead of skipping. */
+export const REQUIRE_BROWSER = process.env.CI === 'true';
+export const CHROMIUM_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+
+const OK = 200;
+const NOT_FOUND = 404;
+const SERVER_ERROR = 500;
+/** The `code` of the error `readFile` throws for a path where nothing is. */
+const MISSING = 'ENOENT';
+const CONTENT_TYPES: Record<string, string> = { '.ts': 'text/javascript', '.html': 'text/html' };
+
+export interface Served {
+  status: number;
+  contentType: string;
+  body: string;
+}
+
+const NOT_SERVED: Served = { status: NOT_FOUND, contentType: 'text/plain', body: 'not found' };
+
+/**
+ * What the server answers for `url`: a `.ts` or `.html` file under `root`, not found where there is none, or a server
+ * error naming the path and the error where reading it fails otherwise.
+ */
+export async function serve(url: string, root = ROOT): Promise<Served> {
+  const parsed = new URL(url);
+  if (parsed.origin !== ORIGIN) {
+    return NOT_SERVED;
+  }
+  const relative = path.relative(root, path.resolve(root, `.${decodeURIComponent(parsed.pathname)}`));
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    return NOT_SERVED;
+  }
+  const extension = path.extname(relative);
+  const contentType = CONTENT_TYPES[extension];
+  if (contentType === undefined) {
+    return NOT_SERVED;
+  }
+  let text: string;
+  try {
+    text = await readFile(path.join(root, relative), 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === MISSING) {
+      return NOT_SERVED;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    return { status: SERVER_ERROR, contentType: 'text/plain', body: `${relative}: ${message}` };
+  }
+  return { status: OK, contentType, body: extension === '.ts' ? stripTypeScriptTypes(text) : text };
+}
+
+/** Starts Chromium; where it does not start, returns why, or throws when `required`. */
+export async function startChromium(
+  executablePath = process.env.C64_CHROMIUM ?? '',
+  required = REQUIRE_BROWSER,
+): Promise<Browser | string> {
+  const options = { args: CHROMIUM_ARGS, timeout: BROWSER_TIMEOUT };
+  try {
+    return await chromium.launch({ ...options, ...(executablePath === '' ? {} : { executablePath }) });
+  } catch (error) {
+    if (required) {
+      throw error;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    return `Chromium does not start: ${message.split('\n')[0]}`;
+  }
+}
+
+/** Answers every request to the origin from the repository, with the isolation headers. */
+export async function routeRepository(page: Page): Promise<void> {
+  await page.route(`${ORIGIN}/**`, async (route) => {
+    const served = await serve(route.request().url());
+    await route.fulfill({
+      status: served.status,
+      contentType: served.contentType,
+      body: served.body,
+      headers: ISOLATION,
+    });
+  });
+}
