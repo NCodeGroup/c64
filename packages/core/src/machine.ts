@@ -13,6 +13,7 @@ import { RESET_CYCLES_BEFORE_VECTOR } from './cpu/cpu-states.ts';
 import { Cpu6510 } from './cpu/cpu.ts';
 import type { C64TraceWriter } from './headless/c64-trace-writer.ts';
 import { INPUT_PEN, Input, PEN_ACTIVE, PEN_X, PEN_Y, PEN_Y_SHIFT } from './input/input.ts';
+import { PIXELS_PER_CYCLE } from './lookups/vic-cycles.ts';
 import { C64Bus } from './memory/c64-bus.ts';
 import { createBlock } from './state/block.ts';
 import {
@@ -43,7 +44,7 @@ import {
   VIC_SIZE,
   VIC_VERSION,
 } from './state/layout.ts';
-import { LP_PEN, PIXELS_PER_CYCLE, Vic } from './vic/vic.ts';
+import { LP_PEN, Vic } from './vic/vic.ts';
 
 export const STOP_BUDGET = 1; // the cycle budget is spent
 export const STOP_FRAME = 2; // frame complete

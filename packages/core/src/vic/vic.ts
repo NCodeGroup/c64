@@ -154,9 +154,6 @@ function graphicsMode(ctrl1: number, ctrl2: number): number {
   return (ctrl1 & MODE_BITS) | (ctrl2 & CTRL2_MCM);
 }
 
-// The frame (docs/designs/emulator-design.md, section 4.2; docs/designs/vic-ii.md, section 15): a cycle is eight
-// pixels wide (Bauer 3.4), as the cycle lookup's PIXELS_PER_CYCLE says.
-export { PIXELS_PER_CYCLE };
 // The cycles whose step draws the canvas and the border: the oracle's cycle functions 14 to 61 draw, and the other
 // steps show the border colour, which the presenter crops (docs/designs/vic-ii.md, section 15).
 export const DRAW_FIRST_CYCLE = 14;
