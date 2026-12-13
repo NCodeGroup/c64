@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Whole frames of the machine against golden frames (docs/designs/vic-ii.md, section 15): the Open ROMs' start
-// screen in standard text mode, and a bitmap screen, a multicolour text screen, a multicolour bitmap screen and an ECM
-// text screen on a machine whose KERNAL is one jump to itself. Each screen is also compared with its memory drawn by
-// the mode's rule, which holds whoever wrote the golden frame.
-
+// screen in standard text mode, and a bitmap screen, a multicolour text screen, a multicolour bitmap screen, an ECM
+// text screen and a screen in each of the three invalid modes on a machine whose KERNAL is one jump to itself. Each
+// screen is also compared with its memory drawn by the mode's rule, which holds whoever wrote the golden frame.
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { C64Machine, RomSet } from '../../packages/core/src/index.ts';
@@ -143,27 +142,48 @@ function mcTextScreen(): C64Machine {
   });
 }
 
-/** Multicolour bitmap: a bitmap of patterns, its colours from the video matrix and colour RAM. */
-function mcBitmapScreen(): C64Machine {
-  return idleScreen(0x3b, 0x18, (m, cell) => {
-    const row = Math.floor(cell / COLUMNS);
-    const column = cell % COLUMNS;
-    m.bus.ram[SCREEN + cell] = (((column % 15) + 1) << 4) | (row % 16);
-    m.bus.colorRam[cell] = (column + row) % 16;
-    for (let y = 0; y < 8; y++) m.bus.ram[BITMAP + cell * 8 + y] = PATTERNS[(column + row + y) % 6]!;
-  });
+/** A cell of a multicolour bitmap: a bitmap of patterns, its colours from the video matrix and colour RAM. */
+function mcBitmapCell(m: C64Machine, cell: number): void {
+  const row = Math.floor(cell / COLUMNS);
+  const column = cell % COLUMNS;
+  m.bus.ram[SCREEN + cell] = (((column % 15) + 1) << 4) | (row % 16);
+  m.bus.colorRam[cell] = (column + row) % 16;
+  for (let y = 0; y < 8; y++) m.bus.ram[BITMAP + cell * 8 + y] = PATTERNS[(column + row + y) % 6]!;
 }
 
 /**
- * ECM text: 64 characters of patterns, each cell's screen code seven times its number, so all four background colours
- * show, and its colour from 0 to 15.
+ * A cell of ECM text: 64 characters of patterns, each cell's screen code seven times its number, so all four background
+ * colours show, and its colour from 0 to 15, half of them with the MC flag.
  */
+function ecmCell(m: C64Machine, cell: number): void {
+  m.bus.ram[SCREEN + cell] = (cell * 7) & 0xff;
+  m.bus.colorRam[cell] = cell % 16;
+  if (cell < 64) for (let y = 0; y < 8; y++) m.bus.ram[CHARS + cell * 8 + y] = PATTERNS[(cell + y) % 6]!;
+}
+
+/** Multicolour bitmap: a bitmap of patterns, its colours from the video matrix and colour RAM. */
+function mcBitmapScreen(): C64Machine {
+  return idleScreen(0x3b, 0x18, mcBitmapCell);
+}
+
+/** ECM text: the cells of `ecmCell`. */
 function ecmScreen(): C64Machine {
-  return idleScreen(0x5b, 0x08, (m, cell) => {
-    m.bus.ram[SCREEN + cell] = (cell * 7) & 0xff;
-    m.bus.colorRam[cell] = cell % 16;
-    if (cell < 64) for (let y = 0; y < 8; y++) m.bus.ram[CHARS + cell * 8 + y] = PATTERNS[(cell + y) % 6]!;
-  });
+  return idleScreen(0x5b, 0x08, ecmCell);
+}
+
+/** Invalid text mode, ECM and MCM: the ECM text screen's memory, which the mode draws black (Bauer 3.7.3.6). */
+function invalidTextScreen(): C64Machine {
+  return idleScreen(0x5b, 0x18, ecmCell);
+}
+
+/** Invalid bitmap mode 1, ECM and BMM: the multicolour bitmap's memory, which the mode draws black (Bauer 3.7.3.7). */
+function invalidBitmap1Screen(): C64Machine {
+  return idleScreen(0x7b, 0x08, mcBitmapCell);
+}
+
+/** Invalid bitmap mode 2, ECM, BMM and MCM: the same memory, which the mode draws black (Bauer 3.7.3.8). */
+function invalidBitmap2Screen(): C64Machine {
+  return idleScreen(0x7b, 0x18, mcBitmapCell);
 }
 
 describe('the frame of a text screen', () => {
@@ -256,5 +276,38 @@ describe('the frame of an ECM text screen', () => {
   it('draws the golden frame of the ECM text screen', async () => {
     const m = ecmScreen();
     await expect(frameText(m)).toMatchFileSnapshot(`${GOLDEN}ecm-text.frame.txt`);
+  });
+});
+
+describe('the frame of an invalid text screen', () => {
+  it('draws invalid text black, whatever its characters and colours', () => {
+    expect(windowLines(invalidTextScreen())).toEqual(drawnBy(() => 0));
+  });
+
+  it('draws the golden frame of the invalid text screen', async () => {
+    const m = invalidTextScreen();
+    await expect(frameText(m)).toMatchFileSnapshot(`${GOLDEN}invalid-text.frame.txt`);
+  });
+});
+
+describe('the frame of an invalid bitmap 1 screen', () => {
+  it('draws invalid bitmap 1 black, whatever its bitmap and colours', () => {
+    expect(windowLines(invalidBitmap1Screen())).toEqual(drawnBy(() => 0));
+  });
+
+  it('draws the golden frame of the invalid bitmap 1 screen', async () => {
+    const m = invalidBitmap1Screen();
+    await expect(frameText(m)).toMatchFileSnapshot(`${GOLDEN}invalid-bitmap1.frame.txt`);
+  });
+});
+
+describe('the frame of an invalid bitmap 2 screen', () => {
+  it('draws invalid bitmap 2 black, whatever its bitmap and colours', () => {
+    expect(windowLines(invalidBitmap2Screen())).toEqual(drawnBy(() => 0));
+  });
+
+  it('draws the golden frame of the invalid bitmap 2 screen', async () => {
+    const m = invalidBitmap2Screen();
+    await expect(frameText(m)).toMatchFileSnapshot(`${GOLDEN}invalid-bitmap2.frame.txt`);
   });
 });
