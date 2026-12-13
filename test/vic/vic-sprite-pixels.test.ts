@@ -1,0 +1,114 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { describe, expect, it } from 'vitest';
+import * as V from '../../packages/core/src/vic/vic.ts';
+import * as R from './sprite-rig.ts';
+import { openBorder, pixels, place, ran, spriteRig } from './sprite-rig.ts';
+
+const [B, E, F, C] = [R.BACKGROUND, R.BORDER, R.FOREGROUND, R.COLORS];
+// A cell of the character $F0 starts at X 96, which the step of cycle 27 draws: the foreground in its first four
+// pixels, the background in the others.
+const HALF_CELLS = 0xf0;
+const CELL_X = 96;
+const STEP_OF_CELL = 27;
+const BYTE = 0xff0000;
+const NIBBLE = 0xf00000;
+// The vertical blanking's last line and the first line after it.
+const LAST_BLANK_LINE = 15;
+const FIRST_SHOWN_LINE = 16;
+// The right border's comparisons are in cycles 56 and 57, and cycle 61, which draws X 368 to 375, is the last one the
+// frame takes pixels in. Sprite 0's data cycles are 58 and 59, so the step of cycle 60 is the one after its last byte.
+const AFTER_BORDER_COMPARE = 58;
+const AFTER_LAST_BYTE = 60;
+const LAST_SHOWN_X = 375;
+const NEW_COLOR = 9;
+
+describe("Vic sprites' pixels", () => {
+  it("draws a single colour sprite's set bits in its colour from its X, 24 pixels a row", () => {
+    const vic = ran(place(spriteRig(), 0, 100, [0xa50003]));
+    const c = C[0];
+    expect(pixels(vic, 99, 26)).toEqual([B, c, B, c, B, B, c, B, c, ...new Array(14).fill(B), c, c, B]);
+  });
+
+  it('draws each bit of an X-expanded sprite two pixels wide', () => {
+    const rig = place(spriteRig(), 0, 100, [0xa00001]);
+    rig.vic.write(V.REG_SPRITE_EXPAND_X, 0x01);
+    expect(pixels(ran(rig), 100, 8)).toEqual([C[0], C[0], B, B, C[0], C[0], B, B]);
+  });
+
+  it('draws each row of a Y-expanded sprite in two lines', () => {
+    const rig = place(spriteRig(), 0, 100, [0x800000, 0x400000]);
+    rig.vic.write(V.REG_SPRITE_EXPAND_Y, 0x01);
+    const vic = ran(rig, R.LINE + 3);
+    expect([0, 1, 2, 3].map((i) => pixels(vic, 100, 2, R.LINE + i))).toEqual([
+      [C[0], B],
+      [C[0], B],
+      [B, C[0]],
+      [B, C[0]],
+    ]);
+  });
+
+  it("draws a multicolour sprite's pairs two pixels wide: 01 multicolour 0, 10 its colour, 11 multicolour 1", () => {
+    const rig = place(spriteRig(), 2, 100, [0x1b0000]);
+    rig.vic.write(V.REG_SPRITE_MC, 0x04);
+    expect(pixels(ran(rig), 100, 9)).toEqual([B, B, R.MC0, R.MC0, C[2], C[2], R.MC1, R.MC1, B]);
+  });
+
+  it('draws a sprite whose priority bit is clear in front of the foreground', () => {
+    const vic = ran(place(spriteRig(HALF_CELLS), 0, CELL_X, [BYTE]));
+    expect(pixels(vic, CELL_X, 8)).toEqual(new Array(8).fill(C[0]));
+  });
+
+  it('draws a sprite whose priority bit is set behind the foreground and in front of the background', () => {
+    const rig = place(spriteRig(HALF_CELLS), 0, CELL_X, [BYTE]);
+    rig.vic.write(V.REG_SPRITE_PRIORITY, 0x01);
+    expect(pixels(ran(rig), CELL_X, 8)).toEqual([F, F, F, F, C[0], C[0], C[0], C[0]]);
+  });
+
+  it('draws the sprite with the lower number where two sprites have a pixel', () => {
+    const rig = place(place(spriteRig(), 5, 100, [BYTE]), 3, 104, [NIBBLE]);
+    expect(pixels(ran(rig), 100, 8)).toEqual([C[5], C[5], C[5], C[5], C[3], C[3], C[3], C[3]]);
+  });
+
+  it("hides a sprite's pixels under the border", () => {
+    const vic = ran(place(spriteRig(), 0, 20, [BYTE]));
+    expect(pixels(vic, 20, 8)).toEqual([E, E, E, E, C[0], C[0], C[0], C[0]]);
+  });
+
+  it('draws no sprite in a line of the vertical blanking, under an open border', () => {
+    const rig = openBorder(place(spriteRig(), 0, 100, [NIBBLE], LAST_BLANK_LINE), LAST_BLANK_LINE);
+    expect(pixels(ran(rig, LAST_BLANK_LINE), 100, 4, LAST_BLANK_LINE)).toEqual([B, B, B, B]);
+  });
+
+  it('draws a sprite in the first line after the vertical blanking, under an open border', () => {
+    const rig = openBorder(place(spriteRig(), 0, 100, [NIBBLE], FIRST_SHOWN_LINE), FIRST_SHOWN_LINE);
+    expect(pixels(ran(rig, FIRST_SHOWN_LINE), 100, 4, FIRST_SHOWN_LINE)).toEqual(new Array(4).fill(C[0]));
+  });
+
+  it('draws no sprite after the last cycle the frame takes pixels in, under an open border', () => {
+    const rig = place(spriteRig(), 3, LAST_SHOWN_X - 1, [NIBBLE]);
+    ran(rig, R.LINE, AFTER_BORDER_COMPARE).borderMain = 0;
+    expect(pixels(ran(rig), LAST_SHOWN_X - 1, 4)).toEqual([C[3], C[3], E, E]);
+  });
+});
+
+describe("Vic sprites' shift registers", () => {
+  it('shifts a row until the 32 bits of the register are empty, eight pixels past its 24', () => {
+    // From X 97, the 31st shift is the last pixel of the fourth step and the 32nd the first of the fifth.
+    const rig = place(spriteRig(), 0, CELL_X + 1, [0x000001]);
+    const before = ran(rig, R.LINE, STEP_OF_CELL + 3).spriteSrActive;
+    expect([before, ran(rig, R.LINE, STEP_OF_CELL + 4).spriteSrActive]).toEqual([0x01, 0x00]);
+  });
+
+  it('starts a sprite whose X is the last pixel of the step after its last data byte, in the line of its Y', () => {
+    expect(ran(place(spriteRig(), 0, 367, [0xffffff]), R.LINE - 1, AFTER_LAST_BYTE).spriteSrActive).toBe(0x01);
+  });
+
+  it("shows a write to a sprite's colour from the second pixel of the next step", () => {
+    const vic = ran(place(spriteRig(), 0, CELL_X, [0xffffff]), R.LINE, STEP_OF_CELL);
+    vic.write(V.REG_SPRITE_COLOR, NEW_COLOR);
+    vic.cycle();
+    expect(pixels(vic, CELL_X + 7, 4)).toEqual([C[0], C[0], NEW_COLOR, NEW_COLOR]);
+  });
+});

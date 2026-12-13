@@ -208,13 +208,13 @@ constants of `packages/core/src/state/layout.ts`.
 | 271    | `VIC_SPRITE_MC_BASE` | `Uint8` x 8  | Each sprite's MCBASE, 6 bits                                                                                            |
 | 279    | `VIC_SPRITE_POINTER` | `Uint8` x 8  | The byte each sprite's p-access read                                                                                    |
 | 287    | `VIC_SPRITE_DATA`   | `Uint8` x 24 | The three bytes each sprite's s-accesses read, sprite 0's first                                                         |
-| 311    | `VIC_SPRITE_SR`     | `Uint8` x 32 | Each sprite's shift register, four bytes with the lowest first; 0 until the sprites' pixels ([#6])                      |
-| 343    | `VIC_SPRITE_COLOR_BITS` | `Uint8` x 8  | The colour bits of the pixel each sprite drew last; 0 until the sprites' pixels ([#6])                                  |
-| 351    | `VIC_SPRITE_SR_ACTIVE` | `Uint8`      | One bit per sprite whose shift register runs; 0 until the sprites' pixels ([#6])                                        |
-| 352    | `VIC_SPRITE_MC_FLOP` | `Uint8`      | One bit per sprite, its multicolour flip-flop; 0 until the sprites' pixels ([#6])                                       |
-| 353    | `VIC_SPRITE_X_FLOP` | `Uint8`      | One bit per sprite, its X expansion flip-flop; 0 until the sprites' pixels ([#6])                                       |
+| 311    | `VIC_SPRITE_SR`     | `Uint8` x 32 | Each sprite's shift register, four bytes with the lowest first; set by `drawSprites()`, section 18                      |
+| 343    | `VIC_SPRITE_COLOR_BITS` | `Uint8` x 8  | The colour bits of the pixel each sprite drew last; set by `drawSprites()`, section 18                                  |
+| 351    | `VIC_SPRITE_SR_ACTIVE` | `Uint8`      | One bit per sprite whose shift register runs; set by `drawSprites()`, section 18                                        |
+| 352    | `VIC_SPRITE_MC_FLOP` | `Uint8`      | One bit per sprite, its multicolour flip-flop; set by `drawSprites()`, section 18                                       |
+| 353    | `VIC_SPRITE_X_FLOP` | `Uint8`      | One bit per sprite, its X expansion flip-flop; set by `drawSprites()`, section 18                                       |
 | 354    | `VIC_SPRITE_DISPLAY` | `Uint8`      | One bit per sprite whose display is on                                                                                  |
-| 355    | `VIC_SPRITE_DISPLAY_DELAYED` | `Uint8`      | `VIC_SPRITE_DISPLAY` one step behind; 0 until the sprites' pixels ([#6])                                                |
+| 355    | `VIC_SPRITE_DISPLAY_DELAYED` | `Uint8`      | `VIC_SPRITE_DISPLAY` one step behind; set by `drawSprites()`, section 18                                                |
 | 356    | `VIC_SPRITE_EXP`    | `Uint8`      | One bit per sprite, its Y expansion flip-flop                                                                           |
 | 357    | `VIC_SPRITE_CRUNCH` | `Uint8`      | The bits of `$D017` a write cleared whose flip-flops were clear                                                         |
 | 358    | `VIC_SPRITE_COLLISION` | `Uint8`      | `$D01E`, the sprite-sprite collisions                                                                                   |
@@ -235,8 +235,8 @@ constants of `packages/core/src/state/layout.ts`.
   of section 15 at version 3, the border unit's byte at version 4 and the multicolour flip-flop, the colour bits and
   the light pen's fields of section 16 at version 5.
 - The sprites' fields are at version 6 (section 17): `spriteMc`, `spriteMcBase`, `spritePointer` and `spriteData` are
-  views on the block too, `adopt()` also refuses an MC or an MCBASE above 63, and no code reads or writes the fields the
-  table marks "0 until the sprites' pixels" (D10).
+  views on the block too, `adopt()` also refuses an MC or an MCBASE above 63, and `flush()` and `adopt()` carry the
+  shift registers of section 18, each as four bytes with the lowest first, their colour bits and their flip-flops (D10).
 
 ### 4. How the step reads the lookup
 
@@ -665,9 +665,9 @@ are Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
   its file through vitest's `toMatchFileSnapshot`, which writes a file that is missing and, where `CI` is set, fails
   instead. A golden frame proves that the frame is unchanged; that it is right is a second test's, which draws the
   screen's memory by the mode's rule and compares the window.
-- **What the later stories of [#6] build on this:** the sprites' pixels, from the bytes and the display bits of section
-  17, also in the opened border; and the sprites' priority, the collisions that set `$D01E` and `$D01F` and their
-  interrupts, which read the foreground of the graphics from the colour bits, in the invalid modes too.
+- **What the sprites build on this:** `draw()` returns the step's pixels the border leaves open and the foreground's
+  among them, read from the colour bits, in the invalid modes too; section 18 draws the sprites over them, also in the
+  opened border, and finds the collisions that set `$D01E` and `$D01F`.
 
 ### 16. The light pen
 
@@ -701,9 +701,9 @@ Bauer's 3.11 ([vic-ii-bauer.md](../references/vic-ii-bauer.md), "3.10 DEN, 3.11 
 
 The rules are Bauer's, 3.8 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)), and the shape is the oracle's
 ([virtualc64-vicii.md](../references/virtualc64-vicii.md), "The sprites"). A sprite's pixels, priority and collisions
-are [#6]'s: this section ends at the bytes they are drawn from. Each sprite has MC and MCBASE, 6 bits each, the byte of
-its p-access and the three bytes of its s-accesses; `spriteDma`, `spriteDisplay`, the Y expansion flip-flops `spriteExp`
-and `spriteCrunch` hold one bit per sprite. The marks run in the step of their cycle (section 5):
+are section 18's: this section ends at the bytes they are drawn from. Each sprite has MC and MCBASE, 6 bits each, the
+byte of its p-access and the three bytes of its s-accesses; `spriteDma`, `spriteDisplay`, the Y expansion flip-flops
+`spriteExp` and `spriteCrunch` hold one bit per sprite. The marks run in the step of their cycle (section 5):
 
 | Mark | Cycle | The step |
 | --- | --- | --- |
@@ -723,14 +723,55 @@ and `spriteCrunch` hold one bit per sprite. The marks run in the step of their c
 - **The first byte** is read only where the VIC-II holds the bus, `holdsBus` as the step of its cycle left it (D6); MC
   counts either way. So it is not read for sprite 0 where its DMA starts in cycle 56, its p-access being the third cycle
   of BA low; the oracle reads it there (Q15).
-- **The collision registers.** Nothing sets `spriteCollision` and `dataCollision` until the sprites' pixels. A read sets
-  the register's bit of `collisionClear`, and the end of the next step clears the register: the oracle's delayed action.
+- **The collision registers.** Section 18 sets `spriteCollision` and `dataCollision`. A read sets the register's bit of
+  `collisionClear`, and the end of the next step clears the register: the oracle's delayed action.
 - **Idle sprites.** While no sprite is enabled, has its DMA on or is displayed, the steps of `MCBASE<-MC`, `SprDma` and
-  `SprDisp` change nothing; while no sprite's DMA is on, no pointer and no data byte is kept and no second-phase access
-  is made. The oracle does both always, so the MC and MCBASE of a sprite whose DMA has not started can differ from the
-  oracle's: MCBASE is 63 from power-on where the oracle's is 0 after the first line. Nothing shows the difference: a DMA
-  start zeroes MCBASE, cycle 58 loads MC from it, and a sprite's p-access follows its DMA start. It keeps the step short
-  on a screen without sprites, the benchmark's workload.
+  `SprDisp` change nothing, and while no sprite's DMA is on, no second-phase access is made. The oracle does both
+  always, so the MC and MCBASE of a sprite whose DMA has not started can differ from the oracle's: MCBASE is 63 from
+  power-on where the oracle's is 0 after the first line. Nothing shows the difference: a DMA start zeroes MCBASE, cycle
+  58 loads MC from it, and a sprite's p-access follows its DMA start. It keeps the step short on a screen without
+  sprites, the benchmark's workload. The bytes of a sprite whose DMA is off are section 18's.
+
+### 18. The sprites' pixels and collisions
+
+The rules are Bauer's, 3.8.1 and 3.8.2, and the shape is the slow path of the oracle's `VICIISprites.cpp`
+([virtualc64-vicii.md](../references/virtualc64-vicii.md), "The sprites"). After a step's canvas and border,
+`drawSprites()` draws the sprites' eight pixels and finds their collisions; `cycle()` calls it only while a sprite has
+its DMA on, is displayed, was displayed a step ago or still shifts.
+
+- **The shift register.** `spriteSr` holds a sprite's 24 bits of data in a 32-bit word and `spriteColorBits` the colour
+  bits of its last pixel; `spriteSrActive`, `spriteXFlop` and `spriteMcFlop` hold a bit per sprite. The word takes the
+  sprite's three bytes at the fifth pixel of the step after its last data cycle.
+- **Start.** A displayed sprite whose register is not active starts it, with both flip-flops set, at the pixel whose X
+  coordinate is the sprite's nine bits of X as the step before left them. In the first four pixels of the step after
+  `SprDisp` the display is `spriteDisplayDelayed`, the one before that mark.
+- **Shift.** An active register shifts at each pixel where its X flip-flop is set: at every pixel, or at every second
+  one with X expansion. A shift takes bit 23 as the colour bits "10" or "00", and with multicolour the bits 23 and 22
+  where the multicolour flip-flop is set, which toggles at each shift.
+- **Stop.** The register is inactive once the word and the colour bits are 0, 32 shifts after its start for a row whose
+  last bit is set, and from the third pixel of the step after its sprite's last data cycle.
+- **Freeze.** A register neither starts nor shifts in the last five pixels of the step after its sprite's first data
+  cycle and in the first seven of the step after its last; the lookup entry of the cycle before names both. Its colour
+  bits still show there.
+- **Register writes.** A step's first pixel takes the sprites' colours as the step before left them; X expansion and the
+  priority change from the seventh pixel, and the multicolour bit at the eighth, where a changed bit clears its sprite's
+  multicolour flip-flop.
+- **Depth.** A pixel belongs to the lowest sprite whose colour bits are not 0 there. It reaches the frame where the
+  border leaves the pixel open and either the pixel is not foreground or the sprite's bit of `$D01B` is clear, so the
+  foreground also hides a higher sprite in front of it where a lower one is behind. The foreground is a set bit of the
+  graphics, or a pair whose high bit is set (section 15). The colour is `$D025` for the bits "01", the sprite's own for
+  "10" and `$D026` for "11".
+- **Collisions.** A pixel where two or more sprites have colour bits sets their bits in `$D01E`, under the border too. A
+  foreground pixel the border leaves open sets in `$D01F` the bit of every sprite with colour bits there, whatever its
+  priority. Each sets its bit of `$D019`, IMMC or IMBC, only where its register was 0, and the interrupt pulls IRQ as a
+  raster interrupt does (section 7).
+- **The frame's window.** No pixel is open or foreground outside cycles 14 to 61 of the lines 16 to 299: no sprite shows
+  or meets the foreground there, and two sprites still meet (Q16).
+- **A sprite whose DMA is off.** Its p-access and the idle access after it are made in every line, so its pointer and
+  second byte are always kept, and its first and third bytes are the data bus's of their cycles: `$ff`, or the byte of
+  the CPU's access to a register of the VIC-II. A displayed sprite shows them in its first line where its X comes before
+  its data cycles. While `drawSprites()` does not run, the step that turns a DMA on loads every register from its
+  sprite's bytes.
 
 ## Security Analysis
 
@@ -837,9 +878,8 @@ Options: keep the sketch of 1,024 bytes and fill it as phases land; lay out only
 Chosen: what is built. A reserved region would be state `flush()` does not write, which ADR-1007 calls a wrong smell,
 and the project is before its first release, so a later phase raises the version freely.
 
-The sprites' shift registers, colour bits and flip-flops are the exception: the block lays them out with the rest of the
-sprites' state at version 6, before the pixels that drive them are built, so that the pixels' story moves no offset.
-They are 0 until then.
+The sprites' shift registers, colour bits and flip-flops are in the block at version 6 with the rest of the sprites'
+state, and section 18 drives them.
 
 ### D11. A step draws the eight pixels 12 behind its cycle
 
@@ -882,7 +922,8 @@ test or comparison that confirms or overturns it. VICE's test programs are named
 | Q12 | The border flip-flops' power-on values, which the oracle's reset code does not set, and whether Bauer's vertical check in cycle 63 or the oracle's check in every cycle is the chip's | All three bits are clear; the oracle's check | The first frame; VICE's `VICII/border` programs |
 | Q13 | Whether the g-access in the step after a write that clears ECM reads with ECM's mask: the oracle's `gAccessAddr65x` and VICE's `vicii_fetch_graphics` read the written ECM alone, and VICE's reference screenshot of `VICII/split-tests/modesplit` shows the bitmap's address read with lines 9 and 10 low after a write of `$3B` over `$5B` ([vice-testprogs.md](../references/vice-testprogs.md)) | In display state ECM is set when the written or the delayed register has it; the idle access reads the written ECM (section 14) | Settled for VICE by `VICII/split-tests/modesplit` on Commodore's ROMs, `test/vice/modesplit.test.ts`. The oracle's trace would differ from the core's where the CPU reads the open bus in that step, which no start state does |
 | Q14 | The pixel from which a write that clears BMM shows: the oracle's `drawCanvasSlowPath` and VICE's `draw_graphics8` clear every mode bit of `$D011` from the seventh pixel, while VICE's reference screenshot of `VICII/split-tests/modesplit` shows ECM text mode from the sixth after a write of `$5B` over `$7B`, and keeps the sixth pixel black after a write of `$3B` over `$5B` with MCM set ([vice-testprogs.md](../references/vice-testprogs.md)) | BMM from the sixth pixel, ECM from the seventh (section 15) | Settled for VICE with ECM set by `VICII/split-tests/modesplit` on Commodore's ROMs, `test/vice/modesplit.test.ts`. A write that clears BMM with ECM clear is in no test program read yet: VICE's other VIC-II programs, [#173] |
-| Q15 | Whether a sprite's first byte is read in the third cycle of BA low, as the oracle's `sAccess1` reads it ([virtualc64-vicii.md](../references/virtualc64-vicii.md), "The sprites") | From the fourth, where `holdsBus` is true (section 17; D6). The two differ for sprite 0 alone, where its DMA starts in cycle 56 | No trace column shows the byte. VICE's `VICII/sprite*` programs, in [#173] |
+| Q15 | Whether a sprite's first byte is read in the third cycle of BA low, as the oracle's `sAccess1` reads it ([virtualc64-vicii.md](../references/virtualc64-vicii.md), "The sprites") | From the fourth, where `holdsBus` is true (section 17; D6). The two differ for sprite 0 alone, where its DMA starts in cycle 56 | The byte shows in the sprite's pixels and collisions (section 18), but no start state starts sprite 0's DMA in cycle 56. VICE's `VICII/sprite*` programs, in [#173] |
+| Q16 | Whether a sprite meets the foreground, for `$D01F`, in a line of the vertical blanking or outside cycles 14 to 61, where the oracle draws no canvas | It does not, and two sprites still meet there, for `$D01E` (section 18) | VICE's `VICII/sprite*` programs, in [#173] |
 
 ## Rollout and Phases
 
@@ -890,7 +931,7 @@ test or comparison that confirms or overturns it. VICE's test programs are named
 | -------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1. The raster and bus timing core                              | [#5](https://github.com/NCodeGroup/c64/issues/5), story [#45] | Sections 1 to 13                    | Unit tests of a frame's raster values, the raster interrupt's cycle, BA on a bad line and the first-phase addresses; the CPU stopped for 43 cycles |
 | 2. The display unit's bus accesses, the machine and the oracle | [#5](https://github.com/NCodeGroup/c64/issues/5)              | Section 14; the trace of section 13 | The whole-machine trace against the oracle in scope `c64`; the boot to READY                                                                       |
-| 3. Pixels, sprites and the border                              | [#6](https://github.com/NCodeGroup/c64/issues/6)              | Sections 15 to 17                   | VICE's VIC-II test programs by screenshot                                                                                                          |
+| 3. Pixels, sprites and the border                              | [#6](https://github.com/NCodeGroup/c64/issues/6)              | Sections 15 to 18                   | VICE's VIC-II test programs by screenshot                                                                                                          |
 
 The whole-machine oracle compares the VIC-II's `v` group in scope `c64`, so phase 1 is proved by it and by unit tests
 whose expected values come from Bauer and the lookup.

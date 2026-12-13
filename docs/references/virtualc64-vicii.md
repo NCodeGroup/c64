@@ -350,15 +350,14 @@ Not read: the sprites' drawing, which their stories read.
 - **Drawing and collisions** (`VICIISprites.cpp`). `drawSpritesSlowPath()` calls `updateSpriteShiftRegisters()` (line
   181), which loads `data` from the three chunks for the sprite of `isSecondDMAcycle` (`VICII.cpp` lines 655 to 674).
   `checkCollisions()` (lines 325 to 351) sets a sprite-background collision only where the pixel's `zBuffer` has bit
-  `0x10`, which a foreground pixel of the graphics alone sets (`DEPTH_FG`, `VICIITypes.h` line 58). Its other bodies are
-  not summarised: the sprites' pixels ([#6]) read them.
+  `0x10`, which a foreground pixel of the graphics alone sets (`DEPTH_FG`, `VICIITypes.h` line 58). Section 18 of
+  [vic-ii.md](../designs/vic-ii.md) ports `drawSpritesSlowPath()` (lines 145 to 232), `drawSpritePixel()` (lines 235 to
+  322) and `SET_SPRITE_PIXEL` (`VICII.h` lines 1627 to 1632), read 2026-12-13.
 
 ## What this summary did not read
 
-- The cycle functions' bodies for the sprite cycles 59 to 65, the bodies of `drawSpriteNr` and `drawSpritePixel` of
-  `VICIISprites.cpp`, which the sprites' pixels read, and `Memory.cpp`'s use of `dataBusPhi1` for an open-bus read.
+- The cycle functions' bodies for the sprite cycles 59 to 65, `drawSpritesFastPath` and `drawSpriteNr` of
+  `VICIISprites.cpp`, and `Memory.cpp`'s use of `dataBusPhi1` for an open-bus read.
 - Whether `VICII::cycle1` runs at the first or the last cycle of a line relative to the C64's `rasterCycle` counter beyond
   the loop of [virtualc64-c64-loop.md](virtualc64-c64-loop.md): `endScanline()` sets `rasterCycle = 1`, and `cycle1` is the
   function at index 1.
-
-[#6]: https://github.com/NCodeGroup/c64/issues/6
