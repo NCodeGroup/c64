@@ -4,8 +4,8 @@
 // The frame file of scope `c64` (docs/designs/emulator-design.md, section 11.5): the window of the frame that the
 // oracle draws, as text. Its twin is writeC64Frame in tools/oracle/src/c64-frame.h.
 
-import { VIC_GEOMETRY } from '../lookups/vic-cycles.ts';
-import { DRAW_FIRST_CYCLE, DRAW_LAST_CYCLE, PIXELS_PER_CYCLE } from '../vic/vic.ts';
+import { PIXELS_PER_CYCLE, VIC_GEOMETRY } from '../lookups/vic-cycles.ts';
+import { DRAW_FIRST_CYCLE, DRAW_LAST_CYCLE } from '../vic/vic.ts';
 import type { Vic } from '../vic/vic.ts';
 
 /** The first word of a frame file's header line. */

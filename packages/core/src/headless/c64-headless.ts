@@ -5,10 +5,10 @@
 // events applied in the cycle they name, as `docs/designs/emulator-design.md` sections 11.1 to 11.3 define it.
 
 import { INPUT_KEYS_HI, INPUT_KEYS_LO } from '../input/input.ts';
+import { PIXELS_PER_CYCLE } from '../lookups/vic-cycles.ts';
 import { C64Machine } from '../machine.ts';
 import type { RomSet } from '../machine.ts';
 import { INP_WORD_COUNT, SLOT_INJECT, SLOT_INPUT_LATCH } from '../state/layout.ts';
-import { PIXELS_PER_CYCLE } from '../vic/vic.ts';
 import { frameText } from './c64-frame.ts';
 import type { PreparedC64Start } from './c64-start-state.ts';
 import { C64TraceWriter } from './c64-trace-writer.ts';
