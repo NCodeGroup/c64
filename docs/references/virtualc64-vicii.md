@@ -29,6 +29,12 @@
   `vice/src/viciisc/vicii-lightpen.c` at tag `3.10.0`, commit `4d283a2e7dd59b7e378524878e81ecc7826b700c`
   ([vice.md](vice.md)), SHA-256 `13df6db43bddfc563a759043335952192d119c6e2aaab029267e2c0af15e2d80`, for the section on
   the light pen below.
+- `VICII.h` and `VICII.cpp` were read again 2026-12-13, at the same pin and with the SHA-256 above, for the section on
+  the frame's texture below, with these files of `VCCore/`: `Components/VICII/Texture.h`, SHA-256
+  `cd30d567fba861a97427d122abb652dd18dfc820dca17dfd6f4659c50ab9ac93`; `Infrastructure/Constants.h`,
+  `45d5d16fcf3f30713b6c4c100e0d9c43e2bb81be2c031dc08879be1583f8f6b7`; `Ports/VideoPort.cpp`,
+  `e2a4cf6bb7fbe491858b80e32eba1a5478c6316ed412f14143f50ec7bef07548`; and `Components/C64.cpp`,
+  `a7c2853a506410cbce544089d61239f240a80931db650ea5d155d3066bf5bd1d`.
 
 ## Licence and headers
 
@@ -285,6 +291,23 @@ Not read: the sprites' drawing, which their stories read.
   X `0xd1`, 209, on a chip of 63 cycles a line (lines 81 to 98); and it sets the interrupt with
   `vicii_irq_lightpen_set()` (lines 105 to 107), in another file this summary did not read. This summary did not compare
   VICE's X coordinate with the oracle's; VICE's `VICII/lp-trigger` programs check it.
+
+## The frame's texture, `VICII.h` and `VICII.cpp`
+
+- **The textures.** The VIC-II holds a ring `emuTex[NUM_TEXTURES]` (`VICII.h` lines 740 and 756) of `Texture`s, each 520
+  by 312 `u32` texels (`Constants.h` lines 106 and 103, `Texture.h` lines 20 and 52). A pixel is stored in the active
+  one as `rgbaTable[color]` (`COLORIZE`, `VICII.h` lines 1605 and 1606), one of the 16 RGBA colours that the public
+  `getColor(isize nr)` returns (lines 743 and 1135).
+- **The last finished frame.** `C64::endFrame()` adds 1 to `C64::frame` and calls `vic.endFrame()` (`C64.cpp` lines 1306
+  to 1310), which, unless the frame ran headless (`VICII.cpp` line 715), makes the next texture the active one:
+  `activeBuffer = (activeBuffer + 1) % NUM_TEXTURES` (line 729). `getStableBuffer(isize offset = 0)` returns the texture
+  before the active one (lines 282 to 285). It is declared under `private:` (`VICII.h` lines 1141 and 1145), and
+  `VideoPort`, a friend (line 155), returns it from `getTexture()` only `if (isPoweredOn())` (`VideoPort.cpp` lines 106
+  to 123).
+- **The window.** The cycle functions draw only in cycles 14 to 61 of lines 16 to 299 ("The drawing functions" above):
+  the window that `PAL::FIRST_VISIBLE_LINE`, 16, `PAL::FIRST_VISIBLE_PIXEL`, 104, and `PAL::VISIBLE_PIXELS`, 384, name
+  (`Constants.h` lines 55, 49 and 50), of `numVisibleLines()` lines (`VICII.h` line 1117), 284 for each PAL revision
+  (lines 178, 190 and 202).
 
 ## What this summary did not read
 
