@@ -16,6 +16,8 @@ const MISSING_CHROMIUM = '/c64-test/no-chromium-here';
 const BUILD_FOLDER = 'folder.js';
 const INDEX_TEXT = '<!doctype html><title>site</title>';
 const SCRIPT_TEXT = 'export const site = 1;';
+/** A script both in the site's root and in the folder that holds the site, which a path that leaves the site reaches. */
+const OUTSIDE = 'outside.js';
 
 describe('serve', () => {
   it('serves a .ts file as text/javascript', async () => {
@@ -83,10 +85,15 @@ describe('serve, for a path it cannot read', () => {
 });
 
 describe('serveBuild', () => {
+  let base = '';
   let site = '';
 
   beforeAll(async () => {
-    site = await mkdtemp(path.join(tmpdir(), 'c64-site-'));
+    base = await mkdtemp(path.join(tmpdir(), 'c64-site-'));
+    site = path.join(base, 'site');
+    await mkdir(site);
+    await writeFile(path.join(base, OUTSIDE), SCRIPT_TEXT);
+    await writeFile(path.join(site, OUTSIDE), SCRIPT_TEXT);
     await writeFile(path.join(site, 'index.html'), INDEX_TEXT);
     await mkdir(path.join(site, 'assets'));
     await writeFile(path.join(site, 'assets', 'page.js'), SCRIPT_TEXT);
@@ -95,7 +102,7 @@ describe('serveBuild', () => {
   });
 
   afterAll(async () => {
-    await rm(site, { recursive: true, force: true });
+    await rm(base, { recursive: true, force: true });
   });
 
   it('answers the origin root with index.html', async () => {
@@ -113,8 +120,13 @@ describe('serveBuild', () => {
     expect(served.status).toBe(NOT_FOUND);
   });
 
+  it('serves a script in the site that has the name of the one outside it', async () => {
+    const served = await serveBuild(`${ORIGIN}/${OUTSIDE}`, site);
+    expect(served.status).toBe(200);
+  });
+
   it('refuses a path that leaves the site', async () => {
-    const served = await serveBuild(`${ORIGIN}/..%2f..%2fetc%2fhostname.js`, site);
+    const served = await serveBuild(`${ORIGIN}/..%2f${OUTSIDE}`, site);
     expect(served.status).toBe(NOT_FOUND);
   });
 

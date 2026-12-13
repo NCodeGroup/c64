@@ -39,24 +39,49 @@ export interface Served {
 
 const NOT_SERVED: Served = { status: NOT_FOUND, contentType: 'text/plain', body: 'not found' };
 
+/** A file a request names below a server's root, and the content type it is sent with. */
+interface Located {
+  relative: string;
+  contentType: string;
+}
+
+/**
+ * The file below `root` that `url` names, with `index` added to a path that ends in `/` where one is given, and its
+ * content type from `types`; `undefined` for another origin, a path that leaves `root` or a type `types` lacks.
+ */
+function locate(
+  url: string,
+  root: string,
+  types: Readonly<Record<string, string>>,
+  index?: string,
+): Located | undefined {
+  const parsed = new URL(url);
+  if (parsed.origin !== ORIGIN) {
+    return undefined;
+  }
+  const pathname = decodeURIComponent(parsed.pathname);
+  const wanted = index !== undefined && pathname.endsWith('/') ? `${pathname}${index}` : pathname;
+  const relative = path.relative(root, path.resolve(root, `.${wanted}`));
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    return undefined;
+  }
+  const contentType = types[path.extname(relative)];
+  if (contentType === undefined) {
+    return undefined;
+  }
+  return { relative, contentType };
+}
+
 /**
  * What the server answers for `url`: a `.ts` or `.html` file under `root`, not found where there is none, or a server
  * error naming the path and the error where reading it fails otherwise.
  */
 export async function serve(url: string, root = ROOT): Promise<Served> {
-  const parsed = new URL(url);
-  if (parsed.origin !== ORIGIN) {
+  const located = locate(url, root, CONTENT_TYPES);
+  if (located === undefined) {
     return NOT_SERVED;
   }
-  const relative = path.relative(root, path.resolve(root, `.${decodeURIComponent(parsed.pathname)}`));
-  if (relative.startsWith('..') || path.isAbsolute(relative)) {
-    return NOT_SERVED;
-  }
-  const extension = path.extname(relative);
-  const contentType = CONTENT_TYPES[extension];
-  if (contentType === undefined) {
-    return NOT_SERVED;
-  }
+  const { relative, contentType } = located;
   let text: string;
   try {
     text = await readFile(path.join(root, relative), 'utf8');
@@ -67,7 +92,7 @@ export async function serve(url: string, root = ROOT): Promise<Served> {
     const message = error instanceof Error ? error.message : String(error);
     return { status: SERVER_ERROR, contentType: 'text/plain', body: `${relative}: ${message}` };
   }
-  return { status: OK, contentType, body: extension === '.ts' ? stripTypeScriptTypes(text) : text };
+  return { status: OK, contentType, body: path.extname(relative) === '.ts' ? stripTypeScriptTypes(text) : text };
 }
 
 /** Starts Chromium; where it does not start, returns why, or throws when `required`. */
@@ -125,20 +150,11 @@ export interface ServedBytes {
  */
 export async function serveBuild(url: string, root: string): Promise<ServedBytes> {
   const notFound = { status: NOT_FOUND, contentType: 'text/plain', body: Buffer.from('not found') };
-  const parsed = new URL(url);
-  if (parsed.origin !== ORIGIN) {
+  const located = locate(url, root, BUILD_TYPES, INDEX);
+  if (located === undefined) {
     return notFound;
   }
-  const pathname = decodeURIComponent(parsed.pathname);
-  const wanted = pathname.endsWith('/') ? `${pathname}${INDEX}` : pathname;
-  const relative = path.relative(root, path.resolve(root, `.${wanted}`));
-  if (relative.startsWith('..') || path.isAbsolute(relative)) {
-    return notFound;
-  }
-  const contentType = BUILD_TYPES[path.extname(relative)];
-  if (contentType === undefined) {
-    return notFound;
-  }
+  const { relative, contentType } = located;
   try {
     return { status: OK, contentType, body: await readFile(path.join(root, relative)) };
   } catch (error) {
