@@ -11,6 +11,7 @@ import {
   C_VERSION,
   CTL_BYTES,
   CTL_LAYOUT_VERSION,
+  CTL_INPUT_WORDS,
   CTL_MAGIC,
   CTL_STATUS_FIRST,
   CTL_STATUS_WORDS,
@@ -34,6 +35,7 @@ import {
   VIDEO_BYTES,
   WARN_SLOW,
 } from '../protocol/layout.ts';
+import { readInput } from '../protocol/input.ts';
 import type { ErrorCode, FromWorkerMessage, TransportMode } from '../protocol/messages.ts';
 import { PROTOCOL_VERSION } from '../protocol/messages.ts';
 import { STOP_DEBUG_CART, STOP_FRAME, STOP_JAM } from '../machine.ts';
@@ -70,7 +72,7 @@ const UNSUPPORTED_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** The command types a later step serves; until then they answer `unsupported` too. */
-const PENDING_TYPES: ReadonlySet<string> = new Set(['loadProgram', 'input']);
+const PENDING_TYPES: ReadonlySet<string> = new Set(['loadProgram']);
 
 class ShellError extends Error {
   readonly code: ErrorCode;
@@ -106,6 +108,10 @@ export class WorkerShell {
   private lastStatusTime = 0;
   private lastStatusCycle = 0;
   private runState = RUN_OFF;
+  private ctlWords: Int32Array | undefined;
+  private readonly lastInput = new Int32Array(CTL_INPUT_WORDS);
+  private readonly scratch = new Int32Array(CTL_INPUT_WORDS);
+  private pendingInput: Int32Array | undefined;
   private disposed = false;
 
   constructor(port: WorkerPort, options: ShellOptions = {}) {
@@ -189,6 +195,9 @@ export class WorkerShell {
         break;
       case 'frameReturn':
         this.frameReturn(message);
+        break;
+      case 'input':
+        this.input(message);
         break;
       default:
         if (UNSUPPORTED_TYPES.has(type) || PENDING_TYPES.has(type)) {
@@ -313,11 +322,49 @@ export class WorkerShell {
     if (this.pacer === undefined) {
       return;
     }
+    this.applyInput();
     this.runCycles(this.pacer.due(this.timers.now()));
     this.refreshStatus();
     if (this.runState === RUN_RUNNING) {
       this.armTick();
     }
+  }
+
+  private applyInput(): void {
+    if (this.ctlWords !== undefined) {
+      if (readInput(this.ctlWords, this.scratch)) {
+        this.applyBlock(this.scratch);
+      }
+    } else if (this.pendingInput !== undefined) {
+      const words = this.pendingInput;
+      this.pendingInput = undefined;
+      this.applyBlock(words);
+    }
+  }
+
+  private applyBlock(words: Int32Array): void {
+    let changed = false;
+    for (let i = 1; i < CTL_INPUT_WORDS; i++) {
+      if (words[i] !== this.lastInput[i]) {
+        changed = true;
+        break;
+      }
+    }
+    if (changed) {
+      this.machine?.setInput(words.slice());
+      this.lastInput.set(words);
+    }
+  }
+
+  private input(message: Fields): void {
+    if (this.mode === 'shared') {
+      throw new ShellError('state', 'the input block is shared');
+    }
+    const words = message.words;
+    if (!(words instanceof Int32Array) || words.length !== CTL_INPUT_WORDS) {
+      throw new ShellError('message', `input needs words as an Int32Array of ${CTL_INPUT_WORDS} words`);
+    }
+    this.pendingInput = words.slice();
   }
 
   private runCycles(budget: number): void {
@@ -426,6 +473,7 @@ export class WorkerShell {
     let status: StatusBlock;
     if (ctl !== undefined) {
       const words = new Int32Array(ctl);
+      this.ctlWords = words;
       Atomics.store(words, C_MAGIC, CTL_MAGIC);
       Atomics.store(words, C_VERSION, CTL_LAYOUT_VERSION);
       status = new StatusBlock(new Int32Array(ctl, CTL_STATUS_FIRST * 4, CTL_STATUS_WORDS));
