@@ -146,7 +146,7 @@ Source: `VICIIDraw.cpp`, `VICIICycles.cpp`, `VICII.h`, `VICII.cpp` and `VICIIMem
   ```
 
 ### docs/designs/vic-ii.md
-Sources: the two summaries above, and `docs/lookups/vic-cycles.ts` for the X coordinate of cycle 16.
+Sources: the two summaries above, and `packages/core/src/lookups/vic-cycles.ts` for the X coordinate of cycle 16.
 
 - Section 3, the rows that take the padding row's place:
 

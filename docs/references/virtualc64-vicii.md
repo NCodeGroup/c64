@@ -267,9 +267,9 @@ Not read: the sprites' drawing, which their stories read.
   = (u8)(lightpenY())`, `yCounter`'s low eight bits, calls `triggerIrq(8)` unless the revision delays light pen
   interrupts, which the 6569 R3 does not (`.delayedLpIrqs = false`, `VICII.h` line 192), and sets `lpIrqHasOccurred`.
 - `lightpenX()` (lines 457 to 485) is `4 + (cycle < 14 ? 392 + (8 * cycle) : (cycle - 14) * 8)` on the 6569 R1 and R3,
-  with `cycle = c64.rasterCycle`. Halved, it is the X coordinate that `docs/lookups/vic-cycles.ts` gives the 6569's
-  cycle `cycle`, shifted right by one, for each of the 63 cycles: a write of PB4 in cycle 20 latches in cycle 21, whose
-  X coordinate is `$03c`, and LPX is `$1e`, Bauer's example (3.11). `$D013` and `$D014` read `latchedLPX` and
+  with `cycle = c64.rasterCycle`. Halved, it is the X coordinate that `packages/core/src/lookups/vic-cycles.ts` gives
+  the 6569's cycle `cycle`, shifted right by one, for each of the 63 cycles: a write of PB4 in cycle 20 latches in cycle
+  21, whose X coordinate is `$03c`, and LPX is `$1e`, Bauer's example (3.11). `$D013` and `$D014` read `latchedLPX` and
   `latchedLPY` (`VICIIMemory.cpp` lines 180 to 188); the `poke` of either changes nothing.
 - **The frame's start.** `beginScanline()` calls `beginFrame()` in line 0 (lines 791 to 795), which clears
   `lpIrqHasOccurred` (line 696); `cycle2` then calls `checkForLightpenIrqAtStartOfFrame()` in line 0 where `!lpLine`
