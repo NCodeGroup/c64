@@ -82,18 +82,18 @@ describe('tools/bench-ab.mjs', { timeout: NODE_TIMEOUT }, () => {
   });
 
   it.each([
-    { args: [] },
-    { args: ['--base-dir'] },
-    { args: ['--workload'] },
-    { args: ['--base-dir', '.', '--rounds', '0'] },
-    { args: ['--base-dir', '.', '--frames', 'x'] },
-    { args: ['--base-dir', '.', '--rounds'] },
-    { args: ['--base-dir', '.', '--bogus'] },
-    { args: ['--base-dir', '.', 'stray'] },
-  ])('exits 2 on a usage error: $args', ({ args }) => {
+    { args: [], message: '--base-dir is required' },
+    { args: ['--base-dir'], message: '--base-dir needs a folder' },
+    { args: ['--workload'], message: '--workload needs a folder' },
+    { args: ['--base-dir', '.', '--rounds', '0'], message: '--rounds 0 is not a positive integer' },
+    { args: ['--base-dir', '.', '--frames', 'x'], message: '--frames x is not a positive integer' },
+    { args: ['--base-dir', '.', '--rounds'], message: '--rounds needs a number' },
+    { args: ['--base-dir', '.', '--bogus'], message: 'unknown option --bogus' },
+    { args: ['--base-dir', '.', 'stray'], message: 'unexpected argument stray' },
+  ])('exits 2 with "$message" on $args', ({ args, message }) => {
     const result = run(args);
 
     expect(result.status).toBe(2);
-    expect(result.stderr).toContain('bench-ab:');
+    expect(result.stderr).toContain(`bench-ab: ${message}\n`);
   });
 });
