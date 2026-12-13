@@ -60,6 +60,11 @@ class TestMachine implements Bus, VicMemory {
     return this.ram[this.cpu.pc & 0xffff]! & 0x0f;
   }
 
+  /** This machine's VIC-II reads RAM alone, as `vicRead` does: no address is the character ROM's. */
+  isCharRom(_address: number): boolean {
+    return false;
+  }
+
   /** The loop's order: the VIC-II, then the CPU. */
   step(): void {
     this.vic.cycle();

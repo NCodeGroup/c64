@@ -213,6 +213,11 @@ export interface VicMemory {
    * VIC-II keeps the low four bits, so an implementer may return the whole byte.
    */
   opcodeNibble(): number;
+  /**
+   * True where the byte at a 14-bit VIC-II address is the character ROM's in the implementer's bank, as the oracle's
+   * `isCharRomAddr` says: the g-access in the step after a write that changes BMM asks it of both modes' addresses.
+   */
+  isCharRom(address: number): boolean;
 }
 
 export class Vic {
