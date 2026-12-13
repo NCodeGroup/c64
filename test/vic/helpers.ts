@@ -31,15 +31,21 @@ export class FakeVicMemory implements VicMemory {
   readonly colorAddresses: number[] = [];
   /** How many times the opcode's nibble was read. */
   opcodeReads = 0;
+  /** The bytes single addresses hold in place of the pattern. */
+  readonly bytes = new Map<number, number>();
+  /** The byte every other address holds in place of the pattern; null keeps the pattern. */
+  fill: number | null = null;
+  /** The colour every colour RAM address holds in place of the pattern; null keeps the pattern. */
+  color: number | null = null;
 
   vicRead(address: number): number {
     this.addresses.push(address);
-    return byteAt(address);
+    return this.bytes.get(address) ?? this.fill ?? byteAt(address);
   }
 
   vicColor(address: number): number {
     this.colorAddresses.push(address);
-    return colorAt(address);
+    return this.color ?? colorAt(address);
   }
 
   opcodeNibble(): number {
