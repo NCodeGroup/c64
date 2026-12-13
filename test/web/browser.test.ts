@@ -1,17 +1,21 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ORIGIN, serve, startChromium } from './browser.ts';
+import { ORIGIN, serve, serveBuild, startChromium } from './browser.ts';
 
 const NOT_FOUND = 404;
 const SERVER_ERROR = 500;
 /** A folder whose name ends in `.ts`, which `serve` takes for a file and fails to read. */
 const FOLDER = 'folder.ts';
 const MISSING_CHROMIUM = '/c64-test/no-chromium-here';
+/** A folder whose name ends in `.js`, which `serveBuild` takes for a file and fails to read. */
+const BUILD_FOLDER = 'folder.js';
+const INDEX_TEXT = '<!doctype html><title>site</title>';
+const SCRIPT_TEXT = 'export const site = 1;';
 
 describe('serve', () => {
   it('serves a .ts file as text/javascript', async () => {
@@ -75,6 +79,63 @@ describe('serve, for a path it cannot read', () => {
   it('names the path and the error', async () => {
     const served = await serve(`${ORIGIN}/${FOLDER}`, root);
     expect(served.body.split(': ').slice(0, 2)).toEqual([FOLDER, 'EISDIR']);
+  });
+});
+
+describe('serveBuild', () => {
+  let site = '';
+
+  beforeAll(async () => {
+    site = await mkdtemp(path.join(tmpdir(), 'c64-site-'));
+    await writeFile(path.join(site, 'index.html'), INDEX_TEXT);
+    await mkdir(path.join(site, 'assets'));
+    await writeFile(path.join(site, 'assets', 'page.js'), SCRIPT_TEXT);
+    await writeFile(path.join(site, 'site.json'), '{}');
+    await mkdir(path.join(site, BUILD_FOLDER));
+  });
+
+  afterAll(async () => {
+    await rm(site, { recursive: true, force: true });
+  });
+
+  it('answers the origin root with index.html', async () => {
+    const served = await serveBuild(`${ORIGIN}/`, site);
+    expect([served.status, served.contentType, served.body.toString()]).toEqual([200, 'text/html', INDEX_TEXT]);
+  });
+
+  it('serves a .js file as text/javascript, as it is', async () => {
+    const served = await serveBuild(`${ORIGIN}/assets/page.js`, site);
+    expect([served.status, served.contentType, served.body.toString()]).toEqual([200, 'text/javascript', SCRIPT_TEXT]);
+  });
+
+  it('refuses another origin', async () => {
+    const served = await serveBuild('https://example.com/assets/page.js', site);
+    expect(served.status).toBe(NOT_FOUND);
+  });
+
+  it('refuses a path that leaves the site', async () => {
+    const served = await serveBuild(`${ORIGIN}/..%2f..%2fetc%2fhostname.js`, site);
+    expect(served.status).toBe(NOT_FOUND);
+  });
+
+  it('refuses a file of another type', async () => {
+    const served = await serveBuild(`${ORIGIN}/site.json`, site);
+    expect(served.status).toBe(NOT_FOUND);
+  });
+
+  it('refuses a file that does not exist', async () => {
+    const served = await serveBuild(`${ORIGIN}/assets/no-such-file.js`, site);
+    expect(served.status).toBe(NOT_FOUND);
+  });
+
+  it('answers a server error for a path it cannot read', async () => {
+    const served = await serveBuild(`${ORIGIN}/${BUILD_FOLDER}`, site);
+    expect(served.status).toBe(SERVER_ERROR);
+  });
+
+  it('names the path and the error it cannot read', async () => {
+    const served = await serveBuild(`${ORIGIN}/${BUILD_FOLDER}`, site);
+    expect(served.body.toString().split(': ').slice(0, 2)).toEqual([BUILD_FOLDER, 'EISDIR']);
   });
 });
 

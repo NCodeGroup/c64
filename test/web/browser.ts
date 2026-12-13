@@ -99,3 +99,61 @@ export async function routeRepository(page: Page): Promise<void> {
     });
   });
 }
+
+/** The content types `serveBuild` sends, by extension. */
+const BUILD_TYPES: Record<string, string> = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.md': 'text/markdown',
+  '.svg': 'image/svg+xml',
+};
+
+/** The file a request for a folder, such as the origin's root, is answered with. */
+const INDEX = 'index.html';
+
+export interface ServedBytes {
+  status: number;
+  contentType: string;
+  body: Buffer;
+}
+
+/**
+ * What the server answers for `url` from a built site in `root`: a file of a type `BUILD_TYPES` names, as it is,
+ * `index.html` for a path that ends in `/`, not found where there is none, or a server error naming the path and the
+ * error where reading it fails otherwise.
+ */
+export async function serveBuild(url: string, root: string): Promise<ServedBytes> {
+  const notFound = { status: NOT_FOUND, contentType: 'text/plain', body: Buffer.from('not found') };
+  const parsed = new URL(url);
+  if (parsed.origin !== ORIGIN) {
+    return notFound;
+  }
+  const pathname = decodeURIComponent(parsed.pathname);
+  const wanted = pathname.endsWith('/') ? `${pathname}${INDEX}` : pathname;
+  const relative = path.relative(root, path.resolve(root, `.${wanted}`));
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    return notFound;
+  }
+  const contentType = BUILD_TYPES[path.extname(relative)];
+  if (contentType === undefined) {
+    return notFound;
+  }
+  try {
+    return { status: OK, contentType, body: await readFile(path.join(root, relative)) };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === MISSING) {
+      return notFound;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    return { status: SERVER_ERROR, contentType: 'text/plain', body: Buffer.from(`${relative}: ${message}`) };
+  }
+}
+
+/** Answers every request to the origin, from the page's and its Worker's alike, from a built site in `root`. */
+export async function routeBuild(page: Page, root: string, headers: Record<string, string>): Promise<void> {
+  await page.route(`${ORIGIN}/**`, async (route) => {
+    const served = await serveBuild(route.request().url(), root);
+    await route.fulfill({ status: served.status, contentType: served.contentType, body: served.body, headers });
+  });
+}
