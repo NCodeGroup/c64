@@ -61,6 +61,13 @@ const vicFields: readonly Field[] = [
   ['VIC_G2', L.VIC_G2, 188, 3, 1],
   ['VIC_REGS_DELAYED', L.VIC_REGS_DELAYED, 191, 64, 1],
   ['VIC_BORDER', L.VIC_BORDER, 255, 1],
+  ['VIC_SR_MC_FLOP', L.VIC_SR_MC_FLOP, 256, 1],
+  ['VIC_SR_COLOR_BITS', L.VIC_SR_COLOR_BITS, 257, 1],
+  ['VIC_LP_X', L.VIC_LP_X, 258, 1],
+  ['VIC_LP_Y', L.VIC_LP_Y, 259, 1],
+  ['VIC_LP_LINES', L.VIC_LP_LINES, 260, 1],
+  ['VIC_LP_EDGE', L.VIC_LP_EDGE, 261, 1],
+  ['VIC_LP_TRIGGERED', L.VIC_LP_TRIGGERED, 262, 1],
 ];
 
 const memFields: readonly Field[] = [
@@ -211,9 +218,9 @@ describe('the state layout', () => {
   });
 
   it('lays out the VIC block as vic-ii.md section 3 does', () => {
-    expect(L.VIC_SIZE).toBe(256);
+    expect(L.VIC_SIZE).toBe(264);
     expect(L.VIC_SIZE % 8).toBe(0);
-    expect(L.VIC_VERSION).toBe(4);
+    expect(L.VIC_VERSION).toBe(5);
     expect(L.VIC_REGS + 64).toBe(L.VIC_LINE_CYCLE);
     expect(L.VIC_MATRIX_SIZE).toBe(40);
     expect(L.VIC_MATRIX + L.VIC_MATRIX_SIZE).toBe(L.VIC_COLOR_LINE);

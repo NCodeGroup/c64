@@ -79,7 +79,11 @@ export function startVice(roms: RomSet, prg: Uint8Array, cia: ViceCia): C64Machi
 
 /** Runs `prg` as `startVice` starts it until it writes $D7FF, the CPU jams or the master counter reaches `limit`. */
 export function runVice(roms: RomSet, prg: Uint8Array, cia: ViceCia, limit: number): ViceRun {
-  const m = startVice(roms, prg, cia);
+  return runStarted(startVice(roms, prg, cia), limit);
+}
+
+/** Runs `m`, as `startVice` leaves it, until its program writes $D7FF, the CPU jams or the counter reaches `limit`. */
+export function runStarted(m: C64Machine, limit: number): ViceRun {
   let stop = 0;
   while (stop === 0 && m.cycle < limit) stop = m.run(limit - m.cycle) & EARLY_STOPS;
   const ended: ViceEnd = (stop & STOP_DEBUG_CART) !== 0 ? 'exit' : (stop & STOP_JAM) !== 0 ? 'jam' : 'limit';

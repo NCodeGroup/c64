@@ -22,6 +22,13 @@ export const INPUT_POT1 = 6; // port 1's paddles or mouse
 export const INPUT_POT2 = 7; // port 2's
 export const INPUT_PEN = 8; // the light pen
 
+// I_PEN (docs/designs/emulator-design.md, section 4.3): the frame column and line the light pen sees, and whether it
+// is on the screen.
+export const PEN_X = 0xffff; // bits 0 to 15: the frame column
+export const PEN_Y_SHIFT = 16; // bits 16 to 30: the frame line
+export const PEN_Y = 0x7fff;
+export const PEN_ACTIVE = 1 << 31; // bit 31: the pen sees the screen
+
 export const SPECIAL_RESTORE = 1; // I_SPECIAL bit 0
 export const SPECIAL_SHIFT_LOCK = 2; // I_SPECIAL bit 1
 

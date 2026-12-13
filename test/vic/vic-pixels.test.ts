@@ -1,11 +1,17 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The VIC-II's pixels on the 6569: where the frame holds each pixel, standard text mode and standard bitmap mode, the
-// closed border, and when a register write shows (docs/designs/vic-ii.md, section 15).
+// The VIC-II's pixels on the 6569: where the frame holds each pixel, the five valid graphics modes, the closed border,
+// and when a register write shows (docs/designs/vic-ii.md, section 15).
 
 import { describe, expect, it } from 'vitest';
-import { VIC_G1, VIC_REGS_PENDING, VIC_SR_COLOR } from '../../packages/core/src/state/layout.ts';
+import {
+  VIC_G1,
+  VIC_REGS_PENDING,
+  VIC_SR_COLOR,
+  VIC_SR_COLOR_BITS,
+  VIC_SR_MC_FLOP,
+} from '../../packages/core/src/state/layout.ts';
 import { byteAt, colorAt, createVic, runTo, type VicRig } from './helpers.ts';
 
 const WIDTH = 504; // 63 cycles of 8 pixels
@@ -18,8 +24,14 @@ const WINDOW_WIDTH = 320;
 const WINDOW_HEIGHT = 200;
 const BORDER = 14;
 const BACKGROUND = 6;
+// Background colours 1 to 3, $D022 to $D024.
+const BACKGROUND1 = 2;
+const BACKGROUND2 = 5;
+const BACKGROUND3 = 7;
 const TEXT = 0x1b; // $D011: DEN, RSEL, YSCROLL 3
 const BITMAP = 0x3b; // the same with BMM
+const ECM = 0x5b; // the same with ECM
+const MULTICOLOR = 0x18; // $D016: MCM, CSEL, XSCROLL 0
 // The cycle the timing tests write in, and the first column of the cycle after it.
 const WRITE_CYCLE = 30;
 const NEXT_COLUMN = WRITE_CYCLE * 8;
@@ -38,6 +50,9 @@ function drawn(d011: number, d018: number, d016 = 0x08): VicRig {
   rig.vic.write(0x16, d016);
   rig.vic.write(0x20, BORDER);
   rig.vic.write(0x21, BACKGROUND);
+  rig.vic.write(0x22, BACKGROUND1);
+  rig.vic.write(0x23, BACKGROUND2);
+  rig.vic.write(0x24, BACKGROUND3);
   runTo(rig.vic, HEIGHT - 1, 63);
   runTo(rig.vic, HEIGHT - 1, 63);
   return rig;
@@ -56,8 +71,50 @@ function bitmapPixel(vc: number, rc: number, bit: number): number {
   return (data & (0x80 >> bit)) !== 0 ? char >> 4 : char & 0x0f;
 }
 
+/**
+ * A pixel of multicolour text mode: a character whose colour nibble has bit 3, the MC flag, set takes two bits a pixel
+ * for background colours 0 to 2 or the nibble's bits 0 to 2; any other is drawn as in standard text mode.
+ */
+function mcTextPixel(vc: number, rc: number, bit: number, background1 = BACKGROUND1): number {
+  const data = byteAt(0x1000 | (byteAt(0x0400 | vc) << 3) | rc);
+  const color = colorAt(vc);
+  if ((color & 0x08) === 0) return textPixel(vc, rc, bit);
+  return [BACKGROUND, background1, BACKGROUND2, color & 0x07][(data >> (6 - (bit & 6))) & 3]!;
+}
+
+/**
+ * A pixel of multicolour bitmap mode: two bits a pixel for background colour 0, the video matrix byte's high or low
+ * nibble, or the colour nibble.
+ */
+function mcBitmapPixel(vc: number, rc: number, bit: number): number {
+  const data = byteAt(0x2000 | (vc << 3) | rc);
+  const char = byteAt(0x0400 | vc);
+  return [BACKGROUND, char >> 4, char & 0x0f, colorAt(vc)][(data >> (6 - (bit & 6))) & 3]!;
+}
+
+/**
+ * A pixel of ECM text mode: the character's bits 6 and 7 pick background colour 0 to 3, and the g-access reads with
+ * address lines 9 and 10 low, so it reads the character's bits 0 to 5 only.
+ */
+function ecmPixel(vc: number, rc: number, bit: number): number {
+  const char = byteAt(0x0400 | vc);
+  const data = byteAt((0x1000 | (char << 3) | rc) & 0x39ff);
+  const backgrounds = [BACKGROUND, BACKGROUND1, BACKGROUND2, BACKGROUND3];
+  return (data & (0x80 >> bit)) !== 0 ? colorAt(vc) : backgrounds[char >> 6]!;
+}
+
 const textScreen: Pixel = (row, x) => textPixel(40 * (row >> 3) + (x >> 3), row & 7, x & 7);
 const bitmapScreen: Pixel = (row, x) => bitmapPixel(40 * (row >> 3) + (x >> 3), row & 7, x & 7);
+const mcTextScreen: Pixel = (row, x) => mcTextPixel(40 * (row >> 3) + (x >> 3), row & 7, x & 7);
+const mcBitmapScreen: Pixel = (row, x) => mcBitmapPixel(40 * (row >> 3) + (x >> 3), row & 7, x & 7);
+const ecmScreen: Pixel = (row, x) => ecmPixel(40 * (row >> 3) + (x >> 3), row & 7, x & 7);
+
+/** The character of the cycle after a write in line `line`, its row counter and its byte of the character generator. */
+function cellAfterWrite(line: number): { vc: number; rc: number; data: number } {
+  const vc = 40 * ((line - FIRST_LINE) >> 3) + ((NEXT_COLUMN - FIRST_COLUMN) >> 3);
+  const rc = (line - FIRST_LINE) & 7;
+  return { vc, rc, data: byteAt(0x1000 | (byteAt(0x0400 | vc) << 3) | rc) };
+}
 
 /** One hexadecimal digit per pixel of `count` pixels of a frame line, from `column`. */
 function digits(frame: Uint8Array, line: number, column: number, count: number): string {
@@ -98,6 +155,42 @@ describe('Vic pixels', () => {
   it('draws the 320 by 200 pixels of standard bitmap mode in the display window (Bauer 3.7.3.3)', () => {
     const { vic } = drawn(BITMAP, 0x18);
     expect(windowLines(vic.frame)).toEqual(expectedLines(bitmapScreen));
+  });
+
+  it('draws multicolour text mode, two bits a pixel where a character has the MC flag (Bauer 3.7.3.2)', () => {
+    const { vic } = drawn(TEXT, 0x14, MULTICOLOR);
+    expect(windowLines(vic.frame)).toEqual(expectedLines(mcTextScreen));
+  });
+
+  it('delays multicolour text by XSCROLL pixels, its pairs from the load', () => {
+    const { vic } = drawn(TEXT, 0x14, MULTICOLOR | 3);
+    const shifted: Pixel = (row, x) => (x < 3 ? BACKGROUND : mcTextScreen(row, x - 3));
+    expect(windowLines(vic.frame)).toEqual(expectedLines(shifted));
+  });
+
+  it('draws multicolour bitmap mode, two bits a pixel (Bauer 3.7.3.4)', () => {
+    const { vic } = drawn(BITMAP, 0x18, MULTICOLOR);
+    expect(windowLines(vic.frame)).toEqual(expectedLines(mcBitmapScreen));
+  });
+
+  it('delays multicolour bitmap mode by XSCROLL pixels, its pairs from the load', () => {
+    const { vic } = drawn(BITMAP, 0x18, MULTICOLOR | 5);
+    const shifted: Pixel = (row, x) => (x < 5 ? BACKGROUND : mcBitmapScreen(row, x - 5));
+    expect(windowLines(vic.frame)).toEqual(expectedLines(shifted));
+  });
+
+  it("draws ECM text mode, the background colour picked by a character's bits 6 and 7 (Bauer 3.7.3.5)", () => {
+    const { vic } = drawn(ECM, 0x14);
+    expect(windowLines(vic.frame)).toEqual(expectedLines(ecmScreen));
+  });
+
+  it('delays ECM text mode by XSCROLL pixels', () => {
+    const { vic } = drawn(ECM, 0x14, 0x0b);
+    // The first three pixels of a line are the emptied shift register's, on the background colour that the character
+    // loaded last picks, the last of the line before; the test compares the pixels after them.
+    const shifted: Pixel = (row, x) => ecmScreen(row, x - 3);
+    const after = (lines: string[]) => lines.map((text) => text.slice(3));
+    expect(after(windowLines(vic.frame))).toEqual(after(expectedLines((row, x) => (x < 3 ? 0 : shifted(row, x)))));
   });
 
   it('draws the border colour in every pixel outside the display window', () => {
@@ -215,6 +308,80 @@ describe('Vic pixels', () => {
     expect(digits(vic.frame, line, NEXT_COLUMN, 8)).toBe(want);
   });
 
+  it('draws multicolour colours from the fifth pixel of the cycle after a write that sets MCM', () => {
+    const { vic } = drawn(TEXT, 0x14);
+    const line = 100;
+    runTo(vic, line, WRITE_CYCLE);
+    vic.write(0x16, MULTICOLOR);
+    runTo(vic, line, WRITE_CYCLE + 1);
+    const { vc, data } = cellAfterWrite(line);
+    // The character has the MC flag. From the fifth pixel the mode is multicolour, but the shift register still shifts
+    // one bit a pixel, so a pixel's bit picks background colour 0 or 2; the eighth pixel shifts by MCM's pairs, and its
+    // flip-flop, cleared by the rising MCM, keeps the seventh pixel's bits.
+    expect(colorAt(vc) & 0x08).toBe(0x08);
+    let want = '';
+    for (let i = 0; i < 8; i++) {
+      const one = (data & (0x80 >> Math.min(i, 6))) !== 0;
+      want += (i < 4 ? (one ? colorAt(vc) : BACKGROUND) : one ? BACKGROUND2 : BACKGROUND).toString(16);
+    }
+    expect(digits(vic.frame, line, NEXT_COLUMN, 8)).toBe(want);
+  });
+
+  it('draws multicolour text in the whole cycle two cycles after a write that sets MCM', () => {
+    const { vic } = drawn(TEXT, 0x14);
+    const line = 100;
+    runTo(vic, line, WRITE_CYCLE);
+    vic.write(0x16, MULTICOLOR);
+    runTo(vic, line, WRITE_CYCLE + 2);
+    const x = NEXT_COLUMN + CYCLE_WIDTH - FIRST_COLUMN;
+    expect(digits(vic.frame, line, NEXT_COLUMN + CYCLE_WIDTH, 8)).toBe(
+      expectedLines((r, i) => mcTextScreen(r, x + i), line - FIRST_LINE, line - FIRST_LINE)[0]!.slice(0, 8),
+    );
+  });
+
+  it('keeps pixel pairs to the seventh pixel of the cycle after a write that clears MCM', () => {
+    const { vic } = drawn(TEXT, 0x14, MULTICOLOR);
+    const line = 100;
+    runTo(vic, line, WRITE_CYCLE);
+    vic.write(0x16, 0x08);
+    runTo(vic, line, WRITE_CYCLE + 1);
+    const { vc, rc, data } = cellAfterWrite(line);
+    // The first four pixels are multicolour. From the fifth the mode is text, but the shift register shifts by pairs
+    // to the seventh pixel, so the fifth and sixth both show bit 3; the eighth shifts one bit and shows bit 0.
+    const bits = [3, 3, 1, 0];
+    let want = '';
+    for (let i = 0; i < 8; i++) {
+      const pixel = i < 4 ? mcTextPixel(vc, rc, i) : (data & (1 << bits[i - 4]!)) !== 0 ? colorAt(vc) : BACKGROUND;
+      want += pixel.toString(16);
+    }
+    expect(digits(vic.frame, line, NEXT_COLUMN, 8)).toBe(want);
+  });
+
+  it('clears the multicolour flip-flop before the eighth pixel of the cycle after a write that sets MCM', () => {
+    const { vic } = drawn(TEXT, 0x14, 0x09);
+    const line = 100;
+    runTo(vic, line, WRITE_CYCLE);
+    vic.write(0x16, MULTICOLOR | 1);
+    runTo(vic, line, WRITE_CYCLE + 1);
+    const { data } = cellAfterWrite(line);
+    // With XSCROLL 1 the load at the second pixel sets the flip-flop, so it would be set at the eighth; the rising MCM
+    // clears it, and the eighth pixel keeps the seventh's bits: bit 2 of the character, on background colour 0 or 2.
+    const seventh = ((data & 0x04) !== 0 ? BACKGROUND2 : BACKGROUND).toString(16);
+    expect(digits(vic.frame, line, NEXT_COLUMN + 6, 2)).toBe(seventh + seventh);
+  });
+
+  it('shows background colour 1 from the second pixel of the cycle after its write', () => {
+    const { vic } = drawn(TEXT, 0x14, MULTICOLOR);
+    const line = 100;
+    runTo(vic, line, WRITE_CYCLE);
+    vic.write(0x22, 9);
+    runTo(vic, line, 63);
+    const row = line - FIRST_LINE;
+    const split: Pixel = (r, x) =>
+      mcTextPixel(40 * (r >> 3) + (x >> 3), r & 7, x & 7, FIRST_COLUMN + x <= NEXT_COLUMN ? BACKGROUND1 : 9);
+    expect(windowLines(vic.frame, row, row)).toEqual(expectedLines(split, row, row));
+  });
+
   it('reads the bitmap in the g-access of the cycle after a write that clears BMM, and the characters after it', () => {
     const { vic, memory } = drawn(BITMAP, 0x18);
     const line = 100;
@@ -256,11 +423,31 @@ describe('Vic pixels', () => {
     expect([vic.regsPending, vic.srColor, vic.g1]).toEqual([0, 5, 0x1f0000]);
   });
 
+  it('masks the multicolour flip-flop and the colour bits it adopts', () => {
+    const { vic } = createVic();
+    vic.flush();
+    const view = new DataView(vic.block);
+    view.setUint8(VIC_SR_MC_FLOP, 0xfe);
+    view.setUint8(VIC_SR_COLOR_BITS, 0xff);
+    vic.adopt();
+    expect([vic.srMcFlop, vic.srColorBits]).toEqual([0, 3]);
+  });
+
   it('clears the frame and the pixel pipeline at power-on', () => {
-    const { vic } = drawn(TEXT, 0x14, 0x0b);
+    const { vic } = drawn(TEXT, 0x14, MULTICOLOR | 3);
     runTo(vic, 100, WRITE_CYCLE);
     vic.powerOn();
-    expect([vic.regsPending, vic.srData, vic.srChar, vic.srColor, vic.g1, vic.g2]).toEqual([0, 0, 0, 0, 0, 0]);
+    const fields = [
+      vic.regsPending,
+      vic.srData,
+      vic.srChar,
+      vic.srColor,
+      vic.srMcFlop,
+      vic.srColorBits,
+      vic.g1,
+      vic.g2,
+    ];
+    expect(fields).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
     expect(vic.frame.every((pixel) => pixel === 0)).toBe(true);
   });
 });

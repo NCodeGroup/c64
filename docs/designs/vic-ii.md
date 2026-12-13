@@ -158,12 +158,12 @@ ported. Where the two differ, the oracle's behaviour is built and the difference
 
 ### 3. State
 
-The `VIC ` block, layout version 4, 256 bytes ([the whole design](emulator-design.md), section 4.5). The offsets are
+The `VIC ` block, layout version 5, 264 bytes ([the whole design](emulator-design.md), section 4.5). The offsets are
 constants of `packages/core/src/state/layout.ts`.
 
 | Offset | Constant            | Type         | Holds                                                                                                                   |
 | ------ | ------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| 0      | header              | 16 bytes     | FourCC `VIC `, version 4, length 256                                                                                    |
+| 0      | header              | 16 bytes     | FourCC `VIC `, version 5, length 264                                                                                    |
 | 16     | `VIC_RASTER`        | `Uint16`     | The raster counter, 0 to 311; 312 from power-on until the first reset (section 12)                                      |
 | 18     | `VIC_LINE`          | `Uint16`     | The line of the frame, 0 to 311                                                                                         |
 | 20     | `VIC_VC`            | `Uint16`     | VC, the video counter, 10 bits (Bauer 3.7)                                                                              |
@@ -192,6 +192,14 @@ constants of `packages/core/src/state/layout.ts`.
 | 188    | `VIC_G2`            | `Uint8` x 3  | The same, one cycle older: what the sequencer loads                                                                     |
 | 191    | `VIC_REGS_DELAYED`  | `Uint8` x 64 | The registers one step behind `VIC_REGS`, a `Uint8Array` view on the block                                              |
 | 255    | `VIC_BORDER`        | `Uint8`      | The border unit: bit 0 the main flip-flop, bit 1 the vertical one, bit 2 its set condition (section 15)                 |
+| 256    | `VIC_SR_MC_FLOP`    | `Uint8`      | The multicolour flip-flop: 1 where the next multicolour pixel takes two new bits (section 15)                           |
+| 257    | `VIC_SR_COLOR_BITS` | `Uint8`      | The colour bits of the pixel drawn last, one or two                                                                     |
+| 258    | `VIC_LP_X`          | `Uint8`      | LPX, `$D013`: the light pen's latched X coordinate, shifted right by one (section 16)                                   |
+| 259    | `VIC_LP_Y`          | `Uint8`      | LPY, `$D014`: the low eight bits of its latched raster line                                                             |
+| 260    | `VIC_LP_LINES`      | `Uint8`      | The sources that pull LP low: bit 0 `LP_CIA1`, CIA 1's PB4; bit 1 `LP_PEN`, the input block's light pen                 |
+| 261    | `VIC_LP_EDGE`       | `Uint8`      | 1 from a falling edge of LP to the end of the next step, which latches it                                               |
+| 262    | `VIC_LP_TRIGGERED`  | `Uint8`      | 1 from the frame's light pen trigger to the frame's end: one trigger a frame                                            |
+| 263    | —                   | 1 byte       | Padding to a multiple of 8                                                                                              |
 
 - `regs`, `videoMatrix` and `colorLine` are `Uint8Array` views on the block. Every other field is a numeric field of
   the class, written by `flush()` and read by `adopt()` at a cycle boundary (ADR-1007).
@@ -201,8 +209,9 @@ constants of `packages/core/src/state/layout.ts`.
 - `adopt()` refuses a block whose `VIC_LINE` is above 311, whose `VIC_LINE_CYCLE` is outside 1 to 63, whose
   `VIC_RASTER` is above 312, whose `VIC_BA_COUNT` is above 4 or whose `VIC_VMLI` is above 40, and masks every other
   field to its width.
-- A change that adds fields raises the layout version in the same change: phase 2's are at version 2, the pixels'
-  fields of section 15 at version 3 and the border unit's byte at version 4.
+- A change that adds fields raises the layout version in the same change: phase 2's are at version 2, the pixels' fields
+  of section 15 at version 3, the border unit's byte at version 4 and the multicolour flip-flop, the colour bits and
+  the light pen's fields of section 16 at version 5.
 
 ### 4. How the step reads the lookup
 
@@ -383,7 +392,9 @@ first-phase access, and its byte is stored in `lastPhi1`:
 | `$12`                      | `raster & $ff`                                    |
 | `$19`                      | `irr \| $70`, and `$80` when `irr & imr` is not 0 |
 | `$1A`                      | `imr \| $f0`                                      |
-| `$13`, `$14`, `$1E`, `$1F` | 0: the light pen and the collisions are [#6]'s    |
+| `$13`                      | `VIC_LP_X` (section 16)                           |
+| `$14`                      | `VIC_LP_Y`                                        |
+| `$1E`, `$1F`               | 0: the collisions are [#6]'s                      |
 | `$16`                      | `regs \| $c0`                                     |
 | `$18`                      | `regs \| $01`                                     |
 | `$20` to `$2E`             | `regs \| $f0`                                     |
@@ -502,9 +513,9 @@ Built by [#60](https://github.com/NCodeGroup/c64/issues/60), a story of [#5], fr
 
 ### 15. Phase 3: pixels
 
-The first story of [#6] draws standard text mode and standard bitmap mode with the border closed. The shape is the
-oracle's, read in [virtualc64-vicii.md](../references/virtualc64-vicii.md), "The drawing functions", and the rules are
-Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
+The stories of [#6] draw the five valid modes, and black in the three invalid ones, with the border closed. The shape is
+the oracle's, read in [virtualc64-vicii.md](../references/virtualc64-vicii.md), "The drawing functions", and the rules
+are Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
 
 - **The frame.** `Vic.frame` is a `Uint8Array` of palette indexes, `frameWidth` by `frameHeight` pixels, 504 by 312 on
   the 6569, laid out as [the whole design](emulator-design.md), section 4.2, gives it: the pixel of line `y`, cycle `n`
@@ -524,8 +535,9 @@ Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
   draws with the value before the write in the delayed registers and the written value in the registers, and the
   oracle's `drawCanvasSlowPath` and `drawBorder` say which of its eight pixels take which: the border colour and
   background colour 0 show from the second pixel; a mode bit the write set in `$D011` shows from the fifth and one it
-  cleared from the seventh; XSCROLL is the delayed register's for all eight. The oracle times a change of MCM in `$D016`
-  at the fifth pixel too; the drawing reads no mode bit of `$D016` yet, so the multicolour story builds that.
+  cleared from the seventh; XSCROLL is the delayed register's for all eight. MCM in `$D016` reaches the colour's mode
+  from the fifth pixel and the pairing of bits from the eighth, before that pixel's load, where a rising MCM also clears
+  the multicolour flip-flop.
 - **The sequencer.** "The heart of the sequencer is an 8-bit shift register that is shifted by 1 bit for every pixel,
   and reloaded with new graphics data after each g-access. With XSCROLL from register $d016 the reloading can be delayed
   by 0-7 pixels" (Bauer 3.7.3). `VIC_G1` holds what the newest g-access read, the byte with the video matrix byte and
@@ -535,12 +547,27 @@ Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
   whose position equals XSCROLL. The g-accesses of cycles 16 to 55 load in cycles 18 to 57, the cycles the oracle's
   `sr.canLoad` allows. A g-access in idle state gives its byte with the video matrix byte and the colour nibble 0: "the
   video matrix data, normally read in the c-accesses, being all "0" bits" (Bauer 3.7.3.9).
-- **The colours.** Standard text mode: a "1" bit is the colour nibble and a "0" bit is `$D021`, "the foreground color is
-  given by the color nybble from the video matrix for each character, the background color is set globally with register
-  $d021" (Bauer 3.7.3.1). Standard bitmap mode: a "1" bit is the video matrix byte's bits 4 to 7 and a "0" bit its bits
-  0 to 3 (Bauer 3.7.3.3). Until their stories build them, MCM and ECM are not read by the drawing: a screen that sets
-  one is drawn as the standard mode BMM selects. YSCROLL moves the display through the bad line condition of section 8
-  and needs nothing of the sequencer.
+- **The colours** are the oracle's `drawCanvasPixel` (virtualc64-vicii.md, "The drawing functions") and Bauer's 3.7.3.1
+  to 3.7.3.5. The mode is ECM and BMM of `$D011` with MCM of `$D016`, and the colour nibble's bit 3 is the MC flag.
+  Standard text mode: a "1" bit is the colour nibble and a "0" bit is `$D021` (3.7.3.1). Multicolour text mode: with the
+  MC flag clear, as standard text, the nibble's colours being 0 to 7; with it set, the pairs "00", "01" and "10" are
+  `$D021`, `$D022` and `$D023`, and "11" is the nibble's bits 0 to 2 (3.7.3.2). Standard bitmap mode: a "1" bit is the
+  video matrix byte's bits 4 to 7 and a "0" bit its bits 0 to 3 (3.7.3.3). Multicolour bitmap mode: "00" is `$D021`,
+  "01" the video matrix byte's bits 4 to 7, "10" its bits 0 to 3 and "11" the colour nibble (3.7.3.4). ECM text mode: a
+  "1" bit is the colour nibble and a "0" bit the one of `$D021` to `$D024` that the video matrix byte's bits 6 and 7
+  pick (3.7.3.5); the g-access holds address lines 9 and 10 low (section 14). The three invalid modes are black, "Of the
+  eight possible bit combinations, three are "invalid" and generate the same output: the color black" (3.7.3), and their
+  story, [#167], tests them. YSCROLL moves the display through the bad line condition of section 8 and needs nothing of
+  the sequencer.
+- **Multicolour pixels.** Where MCM is set and BMM or the MC flag is, two bits of the shift register make one pixel
+  twice as wide (Bauer 3.7.3.2, 3.7.3.4). `VIC_SR_MC_FLOP`, set by each load and toggled after each pixel, takes two new
+  bits where it is set; the pixel after holds them. `VIC_SR_COLOR_BITS` holds the bits of the pixel drawn last, so a
+  pair that starts in a cycle's eighth pixel ends in the next cycle's first, as the oracle's `sr.colorbits` does. The
+  colour index is `((mode | mcFlag) >> 1) | bits`, the oracle's switch, with the mode bits ECM `$40`, BMM `$20` and MCM
+  `$10`.
+- **ECM and XSCROLL.** The video matrix byte that picks the background colour in ECM text mode is the one loaded last,
+  so with XSCROLL above 0 the pixels left of a line's first load take the colour that the line before's last character
+  picked, as the oracle's do.
 - **The border unit.** The main and the vertical flip-flop and the vertical one's set condition of Bauer 3.9 are three
   bits of the byte `VIC_BORDER`. `checkBorder()` ports `checkVerticalFrameFF`, `checkFrameFlipflopsLeft`,
   `checkFrameFlipflopsRight`, `setVerticalFrameFF` and `setMainFrameFF` of VICII.cpp. It runs in the frame logic, before
@@ -557,21 +584,51 @@ Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
   main flip-flop, as the cycle began, is set: the first pixel in the colour of `$D020` one step behind and the rest in
   the current one. In cycle 18 a cleared flip-flop leaves the last pixel to the canvas, the cut of 38 columns, and in
   cycle 56 a set one takes the last pixel for the border. The other cycles show the border colour, which the presenter
-  crops. The sequencer loads only while the vertical flip-flop is clear, and stays empty under the main flip-flop. FLI
-  and VSP have no code of their own: they follow from the bad line condition of section 8, which `$D011` changes
-  mid-line, and the unit tests of `test/vic/vic-border.test.ts` draw both.
-- **One character at a time.** A step with XSCROLL 0 and no write pending writes its eight pixels as two 32-bit words
-  from the loaded byte; every other step runs the loop of eight pixels. The two give the same pixels and the same
-  fields, and the unit tests of both compare whole lines.
+  crops. The sequencer loads only while the vertical flip-flop is clear, and its shift register and the colour bits stay
+  empty under the main flip-flop, where the multicolour flip-flop keeps its state. FLI and VSP have no code of their
+  own: they follow from the bad line condition of section 8, which `$D011` changes mid-line, and the unit tests of
+  `test/vic/vic-border.test.ts` draw both.
+- **One character at a time.** A step with XSCROLL 0, no write pending, one of the five valid modes and either a load or
+  an empty shift register draws its eight pixels from the loaded byte, as two 32-bit words in a mode of two colours and
+  pair by pair in a multicolour one, as the oracle's `drawCanvasFastPath` does; every other step, the invalid modes'
+  included, runs the loop of eight pixels. The two give the same pixels and the same fields, and the unit tests of both
+  compare whole lines.
 - **Golden frames.** `test/vic/golden/` holds whole frames as text, a header line `#ncode-c64-frame <width> <height>`
   and one line per raster line of runs `<index>*<count>`, the index one hexadecimal digit. A test compares a frame with
   its file through vitest's `toMatchFileSnapshot`, which writes a file that is missing and, where `CI` is set, fails
   instead. A golden frame proves that the frame is unchanged; that it is right is a second test's, which draws the
   screen's memory by the mode's rule and compares the window.
-- **What the later stories of [#6] build on this:** the multicolour and extended colour modes and the invalid modes in
-  the colours' branch, with the mode bits of `$D016`; the sprites with `spriteDma`, the second-phase s-accesses and
-  `SprExp` (Q6), also in the opened border; the collision registers and their interrupts; the light pen with scheduler
-  slot `LIGHT_PEN`; and the address a g-access reads after a write that sets BMM onto the character ROM (Q11).
+- **What the later stories of [#6] build on this:** the tests of the invalid modes ([#167]); the sprites with
+  `spriteDma`, the second-phase s-accesses and `SprExp` (Q6), also in the opened border; the collision registers and
+  their interrupts; and the address a g-access reads after a write that sets BMM onto the character ROM (Q11).
+
+### 16. The light pen
+
+The light pen is the oracle's, read in [virtualc64-vicii.md](../references/virtualc64-vicii.md), "The light pen", and
+Bauer's 3.11 ([vic-ii-bauer.md](../references/vic-ii-bauer.md), "3.10 DEN, 3.11 Light pen, 3.12 IRQ, 3.13 refresh").
+
+- **The input.** LP is low while any of its sources pulls it. `VIC_LP_LINES` holds a bit for each: `LP_CIA1` for bit 4
+  of CIA 1's port B, which `Cia1` sets through `setLp` each time it computes port B, as the oracle's `CIA1::updatePB`
+  does, the keyboard and joystick lines included; and `LP_PEN` for the input block's light pen. `setLp(source, low)`
+  sets `VIC_LP_EDGE` where LP falls: where the first source pulls it.
+- **The latch.** The step after the edge's cycle latches it at its end, as the oracle's `processDelayedActions` does,
+  unless `VIC_LP_TRIGGERED` is set or the line is the frame's last, 311, and the cycle not its first: LPX is the
+  lookup's X coordinate of the step's cycle shifted right by one, LPY the raster's low eight bits, and the latch sets
+  ILP in `$D019` and `VIC_LP_TRIGGERED`. A write of PB4 in cycle 20 latches in cycle 21, whose X coordinate is `$03c`,
+  so LPX is `$1e`, Bauer's example.
+- **The frame's start.** The step of cycle 1 of line 0 clears `VIC_LP_TRIGGERED`: "The trigger is not released until the
+  start of the next frame" (Bauer 3.11). The step of cycle 2 of line 0 latches LPX 209 and LPY 0, `LPX_FRAME_START` and
+  `LPY_FRAME_START`, and sets ILP where LP is low, as the oracle's `checkForLightpenIrqAtStartOfFrame` does, so LP held
+  low triggers once a frame with no new edge.
+- **The interrupt.** ILP pulls the IRQ line in the step that sets it where `$D01A` enables it, as a raster interrupt
+  does and as Bauer 3.12 says of every latch bit. The oracle sets the bit from an edge but loses its update of the line
+  (Q8); the trace's `irqs` shows the bit either way.
+- **The pen.** The machine's scheduler slot `LIGHT_PEN`, `SLOT_LIGHT_PEN`, pulls `LP_PEN` low for one step where the
+  input block's `I_PEN` ([the whole design](emulator-design.md), section 4.3) names a pixel of the frame, X its column
+  and Y its line: the step that draws that pixel, of cycle `floor(X / 8) + 1` in line Y (section 15), which latches the
+  edge, once a frame. `cyclesUntil(line, cycle)` gives the cycles from the step about to run to that step. A latch of
+  the input block aims the pulse again; a pen that is not active, or that names no pixel of the frame, pulls nothing.
+- **Registers.** `$D013` reads `VIC_LP_X` and `$D014` reads `VIC_LP_Y`; a write to either is ignored (section 10).
 
 ## Security Analysis
 
@@ -695,8 +752,7 @@ Options: the flip-flops of Bauer 3.9 as rules of the specification, with the ver
 oracle's functions, which compare in every cycle and change a flip-flop only against its `delayed` value.
 
 Chosen: the oracle's. It is the reference of the comparison in scope `c64`, and VICE's `VICII/border` programs, which
-decide between them where they differ, are a later story's (Q12). The three bits share the block's spare byte 255, so
-`VIC_SIZE` stays 256, and the layout version is 4.
+decide between them where they differ, are a later story's (Q12). The three bits share the block's byte 255.
 
 ## Open Questions
 
@@ -713,7 +769,7 @@ test or comparison that confirms or overturns it. VICE's test programs are named
 | Q5  | The line and cycle of the VIC-II at the trace's cycle 0                                                                                                                                                                                            | Cycle 1 of line 0 in cycle 0, the read of `$FFFC` (section 12)           | Settled: the oracle's offset, set and recorded in [the CPU's design](cpu.md), D8; every comparison of scope `c64` holds it |
 | Q6  | Whether the `SprExp` test of cycle 56 sees a write to `$D017` of the same cycle: Bauer says "in the second phase of cycle 56"                                                                                                                      | Settled for the oracle: a step mark. Its `cycle56` toggles the flip-flop from the written `$D017` before the CPU's access of that cycle, so a write of cycle 56 is not seen ([virtualc64-vicii.md](../references/virtualc64-vicii.md)) | VICE's `VICII/spritedma`, in the sprites story of [#6]                                                               |
 | Q7  | The nibble a c-access reads before the VIC-II holds the bus: Bauer's "the lower 4 bits of the opcode after the access to $d011", which both emulators take from RAM at the program counter                                                         | The oracle's (section 14)                                                | VICE's `VICII/colorfetchbug`, by screenshot, in [#6]: its readme says a real C64 shows colour RAM's colours on lines whose bad line starts after cycle 14 ([vice-testprogs.md](../references/vice-testprogs.md))                                                            |
-| Q8  | The light pen: `$D013`, `$D014`, ILP and the trigger through CIA 1                                                                                                                                                                                 | Reads 0, never triggers                                                  | A story of [#6]; VICE's `VICII/lp-trigger`                                                                                             |
+| Q8  | The light pen: whether ILP pulls the IRQ line when an edge latches it. The oracle sets ILP inside `processDelayedActions`, after that function's update of the line, and the update it asks for is cleared ([virtualc64-vicii.md](../references/virtualc64-vicii.md), "The light pen") | ILP pulls the line in the step that latches it (section 16), as Bauer 3.12 says of every latch bit | The latch is settled for the oracle: `c64-vic-lightpen`, with the interrupt disabled. VICE's `VICII/lp-trigger`, in [#173] |
 | Q9  | Whether an open-bus read in the oracle returns its `dataBusPhi1`                                                                                                                                                                                   | `lastPhi1` (section 9)                                                   | Settled: the oracle's `Memory.cpp` reads it ([virtualc64-memory.md](../references/virtualc64-memory.md))                               |
 | Q10 | The 8565's and the NTSC chips' differences: the counter's reset line, the tables' sprite cycles                                                                                                                                                    | The 6569 only                                                            | E5 ([the lookups' README](../lookups/README.md))                                                                                       |
 | Q11 | Whether the g-access in the cycle after a write that changes BMM reads the written BMM: the oracle's `gAccessAddr65x` reads the written and the delayed BMM together there, and mixes the two addresses when the new one is in the character ROM | BMM is set when the written or the delayed register has it (section 14); the mixed address is not built | The oracle's trace in scope `c64`; VICE's `VICII/split-tests/modesplit`, in a story of [#6] that also builds the mixed address, for which `VicMemory` must say whether an address is in the character ROM |
@@ -749,3 +805,5 @@ whose expected values come from Bauer and the lookup.
 [#5]: https://github.com/NCodeGroup/c64/issues/5
 [#6]: https://github.com/NCodeGroup/c64/issues/6
 [#45]: https://github.com/NCodeGroup/c64/issues/45
+[#167]: https://github.com/NCodeGroup/c64/issues/167
+[#173]: https://github.com/NCodeGroup/c64/issues/173
