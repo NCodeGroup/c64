@@ -94,6 +94,13 @@ jobs:
         run: |
           node tools/fetch-assets.mjs
           if ($LASTEXITCODE) { exit 1 }
+      # The Chromium headless shell of the playwright-core version pnpm-lock.yaml pins, with the system libraries it
+      # needs: the browser tests in test/web/ drive it, and where CI is true they fail when it doesn't start (ADR-1035).
+      - name: Install Chromium
+        if: hashFiles('package.json') != ''
+        run: |
+          pnpm exec playwright-core install --with-deps --only-shell chromium
+          if ($LASTEXITCODE) { exit 1 }
       - name: Test
         if: hashFiles('package.json') != ''
         run: |

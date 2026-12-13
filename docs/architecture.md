@@ -14,9 +14,9 @@ A pnpm workspace. [The design](designs/emulator-design.md) describes what each p
 | --- | --- |
 | `packages/core` | The emulator, in TypeScript with no DOM. It exports its version. |
 | `packages/sid-wasm` | The SID's package. It holds a manifest. |
-| `packages/web` | The page's package. Its entry module is empty. |
+| `packages/web` | The page's package: the WebGL2 presenter, which draws the machine's frames on a canvas, the sources it takes them from on either path, and, in `src/lookups/`, the palettes and the pixel aspect ratios. |
 | `packages/embed` | The embedding client's package. Its entry module is empty. |
-| `docs/lookups/` | Data tables with their sources: opcodes, VIC-II cycles, the keyboard, palettes, ROM checksums, cartridge types and file formats. |
+| `docs/lookups/` | Data tables with their sources: opcodes, the keyboard, VICE's screenshot borders, ROM checksums, cartridge types and file formats. A table a package reads at run time lives in that package's `src/lookups/`, as [the lookups' README](lookups/README.md) says. |
 | `test/` | The tests: `test/lookups/` checks each table, `test/core/` the core. |
 
 ## Design Rules

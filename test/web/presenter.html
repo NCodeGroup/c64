@@ -1,0 +1,183 @@
+<!doctype html>
+<!-- Copyright © NCode Group -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The page test/web/presenter-browser.test.ts drives. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Presenter</title>
+    <script type="importmap">
+      { "imports": { "@ncode-c64/core/protocol": "/packages/core/src/protocol/index.ts" } }
+    </script>
+    <style>
+      html, body { margin: 0; background: #808080; } canvas { display: block; width: 1300px; height: 852px; }
+    </style>
+  </head>
+  <body>
+    <canvas id="screen"></canvas>
+    <script type="module">
+      import { MODEL_6567R8, MODEL_6569, VIDEO_BYTES } from '@ncode-c64/core/protocol';
+      import { SharedFrameSink, TransferFrameSink } from '/packages/core/src/worker/frame-sink.ts';
+      import { Presenter, present, SharedFrames, TransferFrames } from '/packages/web/src/index.ts';
+      import { paletteTexels } from '/packages/web/src/presenter/presenter.ts';
+
+      const WIDTH = 504;
+      const HEIGHT = 312;
+      const INFO = { frameNumber: 1, width: WIDTH, height: HEIGHT, model: MODEL_6569, cycle: 0 };
+      const REFUSED = { ...INFO, model: MODEL_6567R8 };
+      const canvas = document.getElementById('screen');
+      const errors = [];
+      let presenter = null;
+      let loseExtension = null;
+
+      window.addEventListener('error', (event) => errors.push(event.error?.name ?? null));
+
+      function pattern(seed = 0) {
+        const frame = new Uint8Array(WIDTH * HEIGHT);
+        for (let y = 0; y < HEIGHT; y++) {
+          for (let x = 0; x < WIDTH; x++) {
+            frame[y * WIDTH + x] = (x * 5 + y * 3 + seed) & 15;
+          }
+        }
+        return frame;
+      }
+
+      function read() {
+        const gl = canvas.getContext('webgl2');
+        const width = gl.drawingBufferWidth;
+        const height = gl.drawingBufferHeight;
+        const pixels = new Uint8Array(width * height * 4);
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        return { width, height, rgba: pixels.toBase64() };
+      }
+
+      function presentFrom(source, palette, publish) {
+        presenter = new Presenter(canvas, palette);
+        return new Promise((resolve) => {
+          const show = presenter.show.bind(presenter);
+          let stop = () => {};
+          presenter.show = (frame) => {
+            show(frame);
+            stop();
+            resolve(read());
+          };
+          stop = present(presenter, source);
+          publish();
+        });
+      }
+
+      function indexFrame(seed, model = MODEL_6569) {
+        return { pixels: pattern(seed), width: WIDTH, height: HEIGHT, model, frameNumber: 1 };
+      }
+
+      function sharedSource() {
+        const video = new SharedArrayBuffer(VIDEO_BYTES);
+        return { sink: new SharedFrameSink(video), source: new SharedFrames(video) };
+      }
+
+      window.c64 = {
+        attributes() {
+          presenter = new Presenter(canvas);
+          return canvas.getContext('webgl2').getContextAttributes();
+        },
+        shared(palette) {
+          const video = new SharedArrayBuffer(VIDEO_BYTES);
+          const sink = new SharedFrameSink(video);
+          return presentFrom(new SharedFrames(video), palette, () => sink.publish(pattern(), INFO));
+        },
+        transfer(palette) {
+          let source = null;
+          const sink = new TransferFrameSink((message) => source.receive(message));
+          source = new TransferFrames((buffer) => sink.give(buffer));
+          return presentFrom(source, palette, () => sink.publish(pattern(), INFO));
+        },
+        texels(palette) {
+          return Array.from(paletteTexels(palette));
+        },
+        recolour(from, to) {
+          presenter = new Presenter(canvas, from);
+          presenter.show(indexFrame(0));
+          presenter.setPalette(to);
+          presenter.draw();
+          return read();
+        },
+        again(palette, seed) {
+          presenter = new Presenter(canvas, palette);
+          presenter.show(indexFrame(0));
+          presenter.show(indexFrame(seed));
+          return read();
+        },
+        refuse() {
+          presenter = new Presenter(canvas);
+          try {
+            presenter.show(indexFrame(0, MODEL_6567R8));
+          } catch (error) {
+            return error.name;
+          }
+          return null;
+        },
+        disposed() {
+          presenter = new Presenter(canvas);
+          presenter.show(indexFrame(0));
+          presenter.dispose();
+          return presenter.lost;
+        },
+        otherContext() {
+          const other = document.createElement('canvas');
+          other.getContext('2d');
+          try {
+            presenter = new Presenter(other);
+          } catch (error) {
+            return error.message;
+          }
+          return null;
+        },
+        setPalette(palette) {
+          presenter.setPalette(palette);
+        },
+        afterRefused(palette, seed) {
+          const { sink, source } = sharedSource();
+          const take = source.take.bind(source);
+          let first = true;
+          source.take = () => {
+            try {
+              return take();
+            } finally {
+              if (first) {
+                first = false;
+                sink.publish(pattern(seed), INFO);
+              }
+            }
+          };
+          return presentFrom(source, palette, () => sink.publish(pattern(), REFUSED));
+        },
+        async refuseShown(palette, seed) {
+          const { sink, source } = sharedSource();
+          await presentFrom(source, palette, () => sink.publish(pattern(), INFO));
+          sink.publish(pattern(seed), REFUSED);
+          try {
+            source.take();
+          } catch {
+            // The source refuses the frame; the test checks the frame shown before it.
+          }
+        },
+        errors() {
+          return errors;
+        },
+        async lose() {
+          loseExtension = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+          const lost = new Promise((resolve) => canvas.addEventListener('webglcontextlost', resolve, { once: true }));
+          loseExtension.loseContext();
+          await lost;
+          return presenter.lost;
+        },
+        restore() {
+          return new Promise((resolve) => {
+            canvas.addEventListener('webglcontextrestored', () => resolve(read()), { once: true });
+            loseExtension.restoreContext();
+          });
+        },
+      };
+    </script>
+  </body>
+</html>

@@ -9,7 +9,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PALETTES, SCREENSHOT_PALETTE } from '../../docs/lookups/palettes.ts';
+import { PALETTES, SCREENSHOT_PALETTE } from '../../packages/web/src/lookups/palettes.ts';
 import { VICE_SCREENS, VICE_WINDOW_FIRST_LINE, VICE_WINDOW_WIDTH } from '../../docs/lookups/vice-screens.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { readOpenRoms } from '../../tools/roms.mjs';

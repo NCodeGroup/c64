@@ -45,3 +45,9 @@ jobs:
         if: hashFiles('pnpm-lock.yaml') != ''
         shell: pwsh
         run: pnpm install --frozen-lockfile
+      # The Chromium headless shell the browser tests in test/web/ drive, so the agent's pnpm run test runs them too
+      # (ADR-1035).
+      - name: Install Chromium
+        if: hashFiles('pnpm-lock.yaml') != ''
+        shell: pwsh
+        run: pnpm exec playwright-core install --with-deps --only-shell chromium

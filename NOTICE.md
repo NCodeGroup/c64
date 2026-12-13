@@ -61,8 +61,9 @@ entry here, in the same pull request. The site's build writes `licenses.txt` fro
   cartridge's contract; the tables its files and manual publish, re-expressed in `docs/lookups/`.
 - **Files from it:** the serial register of `packages/core/src/cia/cia.ts`, ported from `vice/src/core/ciacore.c`
   (written by Andre Fachat, with patches by Ettore Perazzoli, Andreas Boose, Alexander Bluhm and Olaf Seibert), used
-  under GPL-3.0-or-later. `packages/core/src/lookups/vic-cycles.ts`, `docs/lookups/roms.ts`,
-  `docs/lookups/cartridge-types.ts` and `docs/lookups/file-formats.ts` hold facts read from its sources and manual.
+  under GPL-3.0-or-later. `packages/core/src/lookups/vic-cycles.ts`, `packages/web/src/lookups/pixel-aspect.ts`,
+  `docs/lookups/roms.ts`, `docs/lookups/cartridge-types.ts` and `docs/lookups/file-formats.ts` hold facts read from its
+  sources and manual.
 
 The copyright notice in `vice/README` at that tag, in full:
 
@@ -208,7 +209,7 @@ The copyright notice in `vice/README` at that tag, in full:
   `pepto-pal.vpl`, `pepto-ntsc.vpl` and `vice.vpl`, from which the values are read.
 - **Licence:** none of the three states terms for the values. They are copied as facts and credited here
   ([ADR-1020](docs/decisions/1020-the-palettes-rgb-values-are-copied-as-facts.md)).
-- **Files from it:** `docs/lookups/palettes.ts`.
+- **Files from it:** `packages/web/src/lookups/palettes.ts`.
 
 ### ROM checksums
 

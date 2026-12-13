@@ -4,9 +4,9 @@
 // The machine the Worker's shell drives: the part of the `Machine` API it needs, with the frame and the clock that the
 // shell publishes and paces by. Tests replace it with a fake.
 
+import { PIXELS_PER_CYCLE } from '../lookups/vic-cycles.ts';
 import { C64Machine, type RomSet } from '../machine.ts';
 import { MODEL_6569 } from '../protocol/layout.ts';
-import { PIXELS_PER_CYCLE } from '../vic/vic.ts';
 
 /** The nominal phi2 clock of the 6569, in hertz (docs/references/clocks-and-video-standards.md, "phi2"). */
 export const PAL_PHI2_HZ = 17_734_475 / 18;

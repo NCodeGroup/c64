@@ -18,9 +18,10 @@ choice", and Pepto's article states none ([palettes.md](../references/palettes.m
 
 ## Decision
 
-The sixteen RGB values of each palette are copied as facts into [the palette lookup](../lookups/palettes.ts), from
-the table in [palettes.md](../references/palettes.md), and `NOTICE.md` credits Colodore, Pepto and VICE for them.
-No code of the project computes a palette from the colour model.
+The sixteen RGB values of each palette are copied as facts into
+[the palette lookup](../../packages/web/src/lookups/palettes.ts), from the table in
+[palettes.md](../references/palettes.md), and `NOTICE.md` credits Colodore, Pepto and VICE for them. No code of the
+project computes a palette from the colour model.
 
 Each palette in the lookup names its source and its credit, and the lookup's test holds the summary's table as text
 and compares every value with it.
