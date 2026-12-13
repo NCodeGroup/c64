@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { FRAME_WINDOW } from '../../packages/core/src/headless/c64-frame.ts';
 import { traceC64Start, traceC64StartFrame } from '../../packages/core/src/headless/c64-headless.ts';
 import { parseC64StartState } from '../../packages/core/src/headless/c64-start-state.ts';
+import { COLUMN_OF_X0 } from '../../packages/core/src/protocol/video.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { readOpenRoms } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
@@ -17,6 +18,7 @@ import { OPEN_ROMS_FETCHED } from '../roms.ts';
 const TRACE = fileURLToPath(new URL('../trace/', import.meta.url));
 const CI = fileURLToPath(new URL('../../.github/workflows/ci.yml', import.meta.url));
 const C64_START = /^c64-.*\.start\.json$/; // a start state of scope c64 in TRACE
+const SECOND_FRAME_END = 39_312; // the cycles of two frames of 312 lines of 63 cycles
 
 /** The bytes of `test/trace/<path>`, a file a start state there names: the loader `parseC64StartState` takes. */
 function loadTrace(path: string): Uint8Array {
@@ -136,6 +138,21 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     // The write of cycle 15 of line $68 crunches sprite 7's MCBASE, so its DMA holds the CPU in line $69.
     expect(lines[6_566]).toBe(`6566 b w d017 00 00 v 068 0f 71 ${tail}`);
     expect(lines[6_624]).toBe(`6624 b h 8031 -- 0c v 069 0a 71 ${tail}`);
+  });
+
+  // Line 59 of the second frame, which the first loop leaves as the program's table sets it: white (1) sprite 0 from
+  // X 100, in front of the text's black (0) and purple (4) foreground, and light red (a) sprite 3 behind it from X 200.
+  it('c64-vic-sprite-pixels shows a sprite in front of the text and one behind it in its second frame', () => {
+    const text = readFileSync(resolve(TRACE, 'c64-vic-sprite-pixels.start.json'), 'utf8');
+    const start = { ...parseC64StartState(text, loadTrace), stopCycles: SECOND_FRAME_END };
+    const { frame } = traceC64StartFrame(start, readOpenRoms(), '', { write: () => {} });
+    const runs = frame.split('\n')[1 + 59 - FRAME_WINDOW.top]!.trim().split(' ');
+    const row = runs.map((run) => run[0]!.repeat(Number(run.slice(2)))).join('');
+    const from = (x: number, count: number) => row.slice(x + COLUMN_OF_X0 - FRAME_WINDOW.left).slice(0, count);
+    expect([from(100, 48), from(200, 24)]).toEqual([
+      '1144006611440066bb440011114411111144006611440066',
+      '0066ab44006aab440066ab44',
+    ]);
   });
 
   it('c64-cia1-timer-irq reads $DC0D in the handler of CIA 1', () => {
@@ -305,7 +322,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(open).toEqual([52, 64, 69, 128, 133, 192, 197]);
   });
 
-  it('the folder holds exactly the twenty-three start states of scope c64', () => {
+  it('the folder holds exactly the twenty-four start states of scope c64', () => {
     const names = readdirSync(TRACE)
       .filter((name) => C64_START.test(name))
       .sort();
@@ -334,6 +351,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
         'c64-vic-raster-irq',
         'c64-vic-side-border',
         'c64-vic-sprite-dma',
+        'c64-vic-sprite-pixels',
       ].map((name) => `${name}.start.json`),
     );
   });
