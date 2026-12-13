@@ -452,7 +452,7 @@ export class Vic {
           address =
             ((ctrl1 | delayed) & CTRL1_BMM) !== 0
               ? ((regs[REG_MEMPTR]! & MEMPTR_CB13) << 10) | (this.vc << 3) | this.rc
-              : ((regs[REG_MEMPTR]! & MEMPTR_CB) << 10) | (this.videoMatrix[this.vmli]! << 3) | this.rc;
+              : this.textAddress();
           if (((ctrl1 ^ delayed) & CTRL1_BMM) !== 0) address = this.changedBmmAddress(ctrl1, address);
           latch |= (this.videoMatrix[this.vmli]! << G_CHAR_SHIFT) | (this.colorLine[this.vmli]! << G_COLOR_SHIFT);
           this.vc = (this.vc + 1) & VC_MASK;
@@ -523,6 +523,15 @@ export class Vic {
   }
 
   /**
+   * The g-access's address in display state with BMM clear, before ECM's mask: the character base of `$D018`, the
+   * video matrix byte of the cell VMLI points at, and RC, as gAccessAddr of VICIICycles.cpp builds it
+   * (docs/designs/vic-ii.md, section 14). The g-access and `changedBmmAddress` both read it here.
+   */
+  private textAddress(): number {
+    return ((this.regs[REG_MEMPTR]! & MEMPTR_CB) << 10) | (this.videoMatrix[this.vmli]! << 3) | this.rc;
+  }
+
+  /**
    * The g-access's address in display state in the step after a write that changed BMM, the written `$D011` being
    * `ctrl1`, where `bitmap` is the address with BMM set, as gAccessAddr65x of VICIICycles.cpp builds it on the 6569
    * (docs/designs/vic-ii.md, section 14): where the written mode's address is in the character ROM and the other
@@ -531,7 +540,7 @@ export class Vic {
    * bits read.
    */
   private changedBmmAddress(ctrl1: number, bitmap: number): number {
-    const text = ((this.regs[REG_MEMPTR]! & MEMPTR_CB) << 10) | (this.videoMatrix[this.vmli]! << 3) | this.rc;
+    const text = this.textAddress();
     const set = (ctrl1 & CTRL1_BMM) !== 0;
     const written = set ? bitmap : text;
     const before = set ? text : bitmap;
