@@ -86,11 +86,14 @@ import {
 } from './vic-table.ts';
 
 // The registers the core reads or writes by number, as offsets from $D000 (Bauer 3.2).
+export const REG_SPRITE_Y = 0x01; // $D001: sprite 0's Y; sprite n's is two registers further for each n
 export const REG_CTRL1 = 0x11; // $D011: RST8, ECM, BMM, DEN, RSEL, YSCROLL
 export const REG_RASTER = 0x12; // $D012
 export const REG_LPX = 0x13; // $D013: the light pen's X
 export const REG_LPY = 0x14; // $D014: the light pen's Y
+export const REG_SPRITE_ENABLE = 0x15; // $D015: MxE, a sprite's enable bit
 export const REG_CTRL2 = 0x16; // $D016
+export const REG_SPRITE_EXPAND_Y = 0x17; // $D017: MxYE, a sprite's Y expansion bit
 export const REG_MEMPTR = 0x18; // $D018
 export const REG_IRR = 0x19; // $D019
 export const REG_IMR = 0x1a; // $D01A
@@ -588,6 +591,13 @@ export class Vic {
       this.regsDelayed.set(regs);
       this.regsPending = 0;
     }
+    if (this.collisionClear !== 0) {
+      // processDelayedActions of VICII.cpp: a collision register is cleared at the end of the step after its read.
+      if ((this.collisionClear & COLLISION_CLEAR_SPRITE) !== 0) this.spriteCollision = 0;
+      if ((this.collisionClear & COLLISION_CLEAR_DATA) !== 0) this.dataCollision = 0;
+      this.collisionClear = 0;
+    }
+    this.busPhi2 = BUS_IDLE; // END_CYCLE of VICII.h: the CPU's access to a register of this cycle drives it again
   }
 
   /**
@@ -841,7 +851,21 @@ export class Vic {
     else this.checkRaster(this.raster + 1);
   }
 
+  /**
+   * A read by the CPU (peek of VICIIMemory.cpp): the byte `peek()` returns, which the read leaves on the data bus,
+   * and a read of `$D01E` or `$D01F` clears that register at the end of the next step.
+   */
   read(register: number): number {
+    const r = register & 0x3f;
+    const value = this.peek(r);
+    if (r === REG_SPRITE_COLLISION) this.collisionClear |= COLLISION_CLEAR_SPRITE;
+    else if (r === REG_DATA_COLLISION) this.collisionClear |= COLLISION_CLEAR_DATA;
+    this.busPhi2 = value;
+    return value;
+  }
+
+  /** What a read of `register` returns, without a read's side effects (spypeek of VICIIMemory.cpp). */
+  peek(register: number): number {
     const r = register & 0x3f;
     const regs = this.regs;
     switch (r) {
@@ -854,8 +878,9 @@ export class Vic {
       case REG_LPY:
         return this.lpY;
       case REG_SPRITE_COLLISION:
+        return this.spriteCollision;
       case REG_DATA_COLLISION:
-        return 0;
+        return this.dataCollision;
       case REG_CTRL2:
         return regs[REG_CTRL2]! | 0xc0;
       case REG_MEMPTR:
@@ -874,7 +899,16 @@ export class Vic {
   write(register: number, value: number): void {
     const r = register & 0x3f;
     const v = value & 0xff;
+    this.busPhi2 = v; // poke of VICIIMemory.cpp: a write to any register leaves its byte on the data bus
     switch (r) {
+      case REG_SPRITE_EXPAND_Y:
+        // poke of VICIIMemory.cpp: a cleared MxYE bit sets its flip-flop, and is remembered for the crunch of Bauer
+        // 3.8 rule 7a where the flip-flop was clear.
+        this.regs[REG_SPRITE_EXPAND_Y] = v;
+        this.regsPending = 1;
+        this.spriteCrunch = ~v & ~this.spriteExp & 0xff;
+        this.spriteExp |= ~v & 0xff;
+        break;
       case REG_CTRL1:
         this.regs[REG_CTRL1] = v;
         this.regsPending = 1;
