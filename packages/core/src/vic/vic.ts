@@ -132,9 +132,9 @@ export const BORDER_LOWER_RSEL0 = 247;
 export const BORDER_CUT_LEFT_CYCLE = 18;
 export const BORDER_CUT_RIGHT_CYCLE = 56;
 export const BORDER_CUT_LEFT_PIXELS = 7;
-// The bits of the border unit's byte in the block.
 // The marks of the cycles in which the main flip-flop is compared.
 const BORDER_MARKS = VT_MARK_BRD_L0 | VT_MARK_BRD_L1 | VT_MARK_BRD_R0 | VT_MARK_BRD_R1;
+// The bits of the border unit's byte in the block.
 export const BORDER_MAIN = 0x01;
 export const BORDER_VERTICAL = 0x02;
 export const BORDER_SET_COND = 0x04;
@@ -468,6 +468,7 @@ export class Vic {
     const p = this.line * this.frameWidth + (k - 1) * PIXELS_PER_CYCLE;
     const q = p >> 2;
     const frame32 = this.frame32;
+    const frame = this.frame;
     // A colour written in the cycle before shows from the second pixel.
     const border = (regs[REG_BORDER]! & COLOR_BITS) * WORD_OF_COLOR;
     const borderFirst = (border & 0xffffff00) | (delayed[REG_BORDER]! & COLOR_BITS);
@@ -508,7 +509,6 @@ export class Vic {
       frame32[q] = base ^ (flip & NIBBLE_MASKS[data >> 4]!);
       frame32[q + 1] = base ^ (flip & NIBBLE_MASKS[data & 0x0f]!);
     } else {
-      const frame = this.frame;
       let ctrl1 = delayed[REG_CTRL1]!;
       let background = delayed[REG_BACKGROUND0]! & COLOR_BITS;
       let data = this.srData;
@@ -531,7 +531,6 @@ export class Vic {
       this.srData = data;
     }
     // The border overlays the canvas: the whole cycle, or the cut part of the cycle that has an edge of 38 columns.
-    const frame = this.frame;
     if (mainBefore !== 0) {
       frame[p] = delayed[REG_BORDER]! & COLOR_BITS;
       const count = cutLeft ? BORDER_CUT_LEFT_PIXELS : PIXELS_PER_CYCLE;

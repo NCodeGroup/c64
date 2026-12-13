@@ -163,7 +163,7 @@ constants of `packages/core/src/state/layout.ts`.
 
 | Offset | Constant            | Type         | Holds                                                                                                                   |
 | ------ | ------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| 0      | header              | 16 bytes     | FourCC `VIC `, version 3, length 256                                                                                    |
+| 0      | header              | 16 bytes     | FourCC `VIC `, version 4, length 256                                                                                    |
 | 16     | `VIC_RASTER`        | `Uint16`     | The raster counter, 0 to 311; 312 from power-on until the first reset (section 12)                                      |
 | 18     | `VIC_LINE`          | `Uint16`     | The line of the frame, 0 to 311                                                                                         |
 | 20     | `VIC_VC`            | `Uint16`     | VC, the video counter, 10 bits (Bauer 3.7)                                                                              |
