@@ -16,7 +16,10 @@ import {
   VIC_BA_COUNT,
   VIC_BAD_LINE,
   VIC_BORDER,
+  VIC_BUS_PHI2,
+  VIC_COLLISION_CLEAR,
   VIC_COLOR_LINE,
+  VIC_DATA_COLLISION,
   VIC_DEN_SEEN,
   VIC_DISPLAY_STATE,
   VIC_FOURCC,
@@ -42,7 +45,17 @@ import {
   VIC_REGS_DELAYED,
   VIC_REGS_PENDING,
   VIC_SIZE,
+  VIC_SPRITE_COLLISION,
+  VIC_SPRITE_COUNT,
+  VIC_SPRITE_CRUNCH,
+  VIC_SPRITE_DATA,
+  VIC_SPRITE_DATA_SIZE,
+  VIC_SPRITE_DISPLAY,
   VIC_SPRITE_DMA,
+  VIC_SPRITE_EXP,
+  VIC_SPRITE_MC,
+  VIC_SPRITE_MC_BASE,
+  VIC_SPRITE_POINTER,
   VIC_SR_CHAR,
   VIC_SR_COLOR,
   VIC_SR_COLOR_BITS,
@@ -125,6 +138,18 @@ export const VC_MASK = 0x3ff;
 export const VMLI_MASK = 0x3f;
 export const RC_LAST = 7;
 export const DISPLAY_STATE_MASK = 0x01; // the display state is one bit
+
+// The sprites (Bauer 3.8): MC and MCBASE are 6 bits, and a sprite's DMA ends where MCBASE is 63. A sprite's data is
+// three bytes a line, which `spriteData` holds at three times its number.
+export const MC_MASK = 0x3f;
+export const MC_LAST = 63;
+export const SPRITE_BYTES = 3;
+// The bits of `collisionClear`: the collision register a read clears at the end of the next step.
+export const COLLISION_CLEAR_SPRITE = 0x01; // $D01E
+export const COLLISION_CLEAR_DATA = 0x02; // $D01F
+const COLLISION_CLEAR_MASK = COLLISION_CLEAR_SPRITE | COLLISION_CLEAR_DATA;
+/** The data bus's byte in a second phase in which nothing drives it (END_CYCLE of VICII.h). */
+export const BUS_IDLE = 0xff;
 
 // The g-access's addresses (Bauer 3.7): the idle address, and ECM's mask, which holds address lines 9 and 10 low.
 export const ADDRESS_IDLE = 0x3fff;
@@ -238,7 +263,14 @@ export class Vic {
   baCount = 0;
   lastPhi1 = 0;
   refresh = 0;
-  spriteDma = 0;
+  spriteDma = 0; // one bit per sprite whose DMA is on
+  spriteDisplay = 0; // one bit per sprite whose display is on (Bauer 3.8 rule 4)
+  spriteExp = 0xff; // the Y expansion flip-flops, one bit per sprite
+  spriteCrunch = 0; // the bits of $D017 a write cleared whose flip-flops were clear, until the step of SprCrunch
+  spriteCollision = 0; // $D01E
+  dataCollision = 0; // $D01F
+  collisionClear = 0; // COLLISION_CLEAR_SPRITE and COLLISION_CLEAR_DATA, from a read to the end of the next step
+  busPhi2 = 0; // the data bus's byte in the second phase, which a sprite's first and third byte take when not read
   vc = 0; // the video counter VC, 10 bits
   vcBase = 0; // VCBASE, 10 bits
   rc = 0; // the row counter RC, 3 bits
@@ -272,6 +304,14 @@ export class Vic {
   readonly videoMatrix: Uint8Array;
   /** The 40 colour nibbles of the colour line the c-accesses read, a view on the block. */
   readonly colorLine: Uint8Array;
+  /** Each sprite's MC, 6 bits, a view on the block. */
+  readonly spriteMc: Uint8Array;
+  /** Each sprite's MCBASE, 6 bits, a view on the block. */
+  readonly spriteMcBase: Uint8Array;
+  /** The byte each sprite's p-access read, a view on the block. */
+  readonly spritePointer: Uint8Array;
+  /** The three bytes each sprite's s-accesses read, sprite 0's first, a view on the block. */
+  readonly spriteData: Uint8Array;
 
   private readonly lines: LineState;
   private readonly memory: VicMemory;
@@ -306,6 +346,10 @@ export class Vic {
     this.frame32 = new Uint32Array(this.frame.buffer);
     this.videoMatrix = new Uint8Array(block, VIC_MATRIX, VIC_MATRIX_SIZE);
     this.colorLine = new Uint8Array(block, VIC_COLOR_LINE, VIC_MATRIX_SIZE);
+    this.spriteMc = new Uint8Array(block, VIC_SPRITE_MC, VIC_SPRITE_COUNT);
+    this.spriteMcBase = new Uint8Array(block, VIC_SPRITE_MC_BASE, VIC_SPRITE_COUNT);
+    this.spritePointer = new Uint8Array(block, VIC_SPRITE_POINTER, VIC_SPRITE_COUNT);
+    this.spriteData = new Uint8Array(block, VIC_SPRITE_DATA, VIC_SPRITE_DATA_SIZE);
     this.u16 = new Uint16Array(block);
     this.u8 = new Uint8Array(block);
     this.powerOn();
@@ -326,6 +370,18 @@ export class Vic {
     this.lastPhi1 = 0;
     this.refresh = 0xff;
     this.spriteDma = 0;
+    // The sprites as the oracle's _didReset leaves them: MCBASE 63 and the expansion flip-flops set.
+    this.spriteExp = 0xff;
+    this.spriteDisplay = 0;
+    this.spriteCrunch = 0;
+    this.spriteCollision = 0;
+    this.dataCollision = 0;
+    this.collisionClear = 0;
+    this.busPhi2 = 0;
+    this.spriteMcBase.fill(MC_LAST);
+    this.spriteMc.fill(0);
+    this.spritePointer.fill(0);
+    this.spriteData.fill(0);
     this.vc = 0;
     this.vcBase = 0;
     this.rc = 0;
@@ -863,6 +919,13 @@ export class Vic {
     this.u8[VIC_LAST_PHI1] = this.lastPhi1;
     this.u8[VIC_REFRESH] = this.refresh;
     this.u8[VIC_SPRITE_DMA] = this.spriteDma;
+    this.u8[VIC_SPRITE_DISPLAY] = this.spriteDisplay;
+    this.u8[VIC_SPRITE_EXP] = this.spriteExp;
+    this.u8[VIC_SPRITE_CRUNCH] = this.spriteCrunch;
+    this.u8[VIC_SPRITE_COLLISION] = this.spriteCollision;
+    this.u8[VIC_DATA_COLLISION] = this.dataCollision;
+    this.u8[VIC_COLLISION_CLEAR] = this.collisionClear;
+    this.u8[VIC_BUS_PHI2] = this.busPhi2;
     this.u16[VIC_VC / 2] = this.vc;
     this.u16[VIC_VC_BASE / 2] = this.vcBase;
     this.u8[VIC_RC] = this.rc;
@@ -904,6 +967,12 @@ export class Vic {
     if (raster > this.linesPerFrame) throw new Error(`'VIC ' block holds raster ${raster}`);
     if (baCount > 4) throw new Error(`'VIC ' block holds BA count ${baCount}`);
     if (vmli > VIC_MATRIX_SIZE) throw new Error(`'VIC ' block holds VMLI ${vmli}`);
+    for (let n = 0; n < VIC_SPRITE_COUNT; n++) {
+      if (this.spriteMc[n]! > MC_MASK) throw new Error(`'VIC ' block holds MC ${this.spriteMc[n]} of sprite ${n}`);
+      if (this.spriteMcBase[n]! > MC_MASK) {
+        throw new Error(`'VIC ' block holds MCBASE ${this.spriteMcBase[n]} of sprite ${n}`);
+      }
+    }
     this.raster = raster;
     this.line = line;
     this.lineCycle = lineCycle;
@@ -916,6 +985,13 @@ export class Vic {
     this.lastPhi1 = this.u8[VIC_LAST_PHI1]!;
     this.refresh = this.u8[VIC_REFRESH]!;
     this.spriteDma = this.u8[VIC_SPRITE_DMA]!;
+    this.spriteDisplay = this.u8[VIC_SPRITE_DISPLAY]!;
+    this.spriteExp = this.u8[VIC_SPRITE_EXP]!;
+    this.spriteCrunch = this.u8[VIC_SPRITE_CRUNCH]!;
+    this.spriteCollision = this.u8[VIC_SPRITE_COLLISION]!;
+    this.dataCollision = this.u8[VIC_DATA_COLLISION]!;
+    this.collisionClear = this.u8[VIC_COLLISION_CLEAR]! & COLLISION_CLEAR_MASK;
+    this.busPhi2 = this.u8[VIC_BUS_PHI2]!;
     this.vc = this.u16[VIC_VC / 2]! & VC_MASK;
     this.vcBase = this.u16[VIC_VC_BASE / 2]! & VC_MASK;
     this.rc = this.u8[VIC_RC]! & RC_LAST;
