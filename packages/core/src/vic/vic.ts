@@ -10,7 +10,7 @@
 // Those files are dual-licensed, GPL-3.0-or-later OR MPL-2.0, and are used under GPL-3.0-or-later (ADR-1009).
 
 import { BA_VIC, IRQ_VIC, type LineState } from '../clock/lines.ts';
-import { VIC_GEOMETRY } from '../lookups/vic-cycles.ts';
+import { PIXELS_PER_CYCLE, VIC_GEOMETRY } from '../lookups/vic-cycles.ts';
 import { checkBlock } from '../state/block.ts';
 import {
   VIC_BA_COUNT,
@@ -155,8 +155,8 @@ function graphicsMode(ctrl1: number, ctrl2: number): number {
 }
 
 // The frame (docs/designs/emulator-design.md, section 4.2; docs/designs/vic-ii.md, section 15): a cycle is eight
-// pixels wide (Bauer 3.4).
-export const PIXELS_PER_CYCLE = 8;
+// pixels wide (Bauer 3.4), as the cycle lookup's PIXELS_PER_CYCLE says.
+export { PIXELS_PER_CYCLE };
 // The cycles whose step draws the canvas and the border: the oracle's cycle functions 14 to 61 draw, and the other
 // steps show the border colour, which the presenter crops (docs/designs/vic-ii.md, section 15).
 export const DRAW_FIRST_CYCLE = 14;
