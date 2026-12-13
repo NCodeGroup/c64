@@ -1,0 +1,91 @@
+<!doctype html>
+<!-- Copyright © NCode Group -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The page test/web/rom-store-browser.test.ts drives. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>ROM storage</title>
+  </head>
+  <body>
+    <script type="module">
+      import {
+        IndexedDbBackend,
+        INDEX_FILE,
+        OpfsBackend,
+        openRomBackend,
+        ROM_DATABASE,
+        ROM_FOLDER,
+      } from '/packages/web/src/roms/browser-store.ts';
+      import { RomManager } from '/packages/web/src/roms/manager.ts';
+
+      const KERNAL_BYTES = 8192;
+      const FIRST_BYTES = 4;
+
+      function backend(kind) {
+        return kind === 'opfs' ? OpfsBackend.open(navigator.storage) : IndexedDbBackend.open(indexedDB);
+      }
+
+      function refuse() {
+        throw new DOMException('refused', 'SecurityError');
+      }
+
+      async function failure(promise) {
+        try {
+          await promise;
+        } catch (error) {
+          return error.name;
+        }
+        return null;
+      }
+
+      const SCOPES = {
+        noCreateWritable: () => ({ navigator, indexedDB, FileSystemFileHandle: { prototype: {} } }),
+        refusedOpfs: () => ({ navigator: { storage: { getDirectory: async () => refuse() } }, indexedDB, FileSystemFileHandle }),
+        neither: () => ({ navigator: {} }),
+        refusedIndexedDb: () => ({ navigator: {}, indexedDB: { open: refuse } }),
+      };
+
+      window.c64 = {
+        async store(kind, fill, dumps) {
+          const manager = await RomManager.open(await backend(kind), { dumps });
+          return manager.add('kernal', new Uint8Array(KERNAL_BYTES).fill(fill));
+        },
+        async storedProfile(kind) {
+          return (await RomManager.open(await backend(kind))).profile;
+        },
+        async storedKernal(kind) {
+          const images = await (await RomManager.open(await backend(kind))).images();
+          return images.kernal === undefined ? null : Array.from(images.kernal.subarray(0, FIRST_BYTES));
+        },
+        async empty(kind, sha1) {
+          const opened = await backend(kind);
+          return [(await opened.readIndex()) ?? null, (await opened.readImage(sha1)) ?? null];
+        },
+        async notJson() {
+          const root = await navigator.storage.getDirectory();
+          const folder = await root.getDirectoryHandle(ROM_FOLDER, { create: true });
+          const writable = await (await folder.getFileHandle(INDEX_FILE, { create: true })).createWritable();
+          await writable.write('not JSON');
+          await writable.close();
+          return (await (await backend('opfs')).readIndex()) ?? null;
+        },
+        async otherError() {
+          return failure((await backend('opfs')).readImage('..'));
+        },
+        async laterDatabase() {
+          await new Promise((resolve) => {
+            indexedDB.open(ROM_DATABASE, 2).onsuccess = (event) => {
+              event.target.result.close();
+              resolve();
+            };
+          });
+          return failure(backend('indexeddb'));
+        },
+        async chosen(scope) {
+          return (await (scope === 'browser' ? openRomBackend() : openRomBackend(SCOPES[scope]()))).kind;
+        },
+      };
+    </script>
+  </body>
+</html>
