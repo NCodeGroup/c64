@@ -526,9 +526,9 @@ are Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
 - **The frame.** `Vic.frame` is a `Uint8Array` of palette indexes, `frameWidth` by `frameHeight` pixels, 504 by 312 on
   the 6569, laid out as [the whole design](emulator-design.md), section 4.2, gives it: the pixel of line `y`, cycle `n`
   and position `p` is byte `y * frameWidth + (n - 1) * 8 + p`, with `y` the line of the frame, `VIC_LINE`. The chip owns
-  the array and writes it; the Worker of E4 copies it into a slot of the video buffer. It is no state: `flush()` writes
-  none of it and a block that `adopt()` takes changes none of it, as section 4.5 of the whole design says of the frame
-  buffers.
+  the array and writes it; the Worker's shell, in `packages/core/src/worker/`, copies it at the machine's frame stop
+  into a slot of the video buffer or a buffer of its frame pool. It is no state: `flush()` writes none of it and a
+  block that `adopt()` takes changes none of it, as section 4.5 of the whole design says of the frame buffers.
 - **What a step draws.** The step of cycle `n` writes the eight bytes of cycle `n`, before its bus access, and they are
   the pixels at the X coordinates `8 * (n - 15)` to `8 * (n - 15) + 7`, modulo the line's width: the oracle's cycle
   function draws those in its part "Phi1.2 Draw". The lookup's `x` for cycle 16 is `$014`, so they lie 12 pixels behind

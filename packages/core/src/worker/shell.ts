@@ -1,0 +1,636 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The Worker's logic, apart from the scope it runs in: it takes a port, timers and a machine, so tests drive it on the
+// test thread with fakes (docs/designs/emulator-design.md, section 5).
+
+import { CORE_VERSION } from '../index.ts';
+import {
+  AUDIO_BYTES,
+  C_MAGIC,
+  C_VERSION,
+  CTL_BYTES,
+  CTL_LAYOUT_VERSION,
+  CTL_INPUT_WORDS,
+  CTL_MAGIC,
+  CTL_STATUS_FIRST,
+  CTL_STATUS_WORDS,
+  PACER_TIMER,
+  PATH_SHARED,
+  PATH_TRANSFER,
+  RUN_ERROR,
+  RUN_JAMMED,
+  RUN_OFF,
+  RUN_PAUSED,
+  RUN_RUNNING,
+  S_EMU_US_AVG,
+  S_EMU_US_WORST,
+  S_FRAME,
+  S_MODEL,
+  S_PACER,
+  S_PATH,
+  S_RUN_STATE,
+  S_SPEED_PPM,
+  S_WARNINGS,
+  STATUS_INTERVAL_MS,
+  VIDEO_BYTES,
+  WARN_SLOW,
+} from '../protocol/layout.ts';
+import { readInput } from '../protocol/input.ts';
+import type { ErrorCode, FromWorkerMessage, TransportMode } from '../protocol/messages.ts';
+import { PROTOCOL_VERSION } from '../protocol/messages.ts';
+import { STOP_DEBUG_CART, STOP_FRAME, STOP_JAM } from '../machine.ts';
+import { type FrameSink, SharedFrameSink, TransferFrameSink } from './frame-sink.ts';
+import { createC64ShellMachine, type ShellMachine } from './machine.ts';
+import {
+  BASIC_START,
+  KEYBOARD_BUFFER,
+  KEYBOARD_COUNT,
+  parsePrg,
+  screenShowsReady,
+  startKeys,
+  VARTAB,
+} from './program.ts';
+import { MS_PER_SECOND, PACER_TICK_MS, systemTimers, type Timers, TimerPacer } from './pacer.ts';
+import { FrameStats, StatusBlock } from './status.ts';
+
+/** The side of a message channel the shell talks to: a browser worker scope or a worker thread's parent port. */
+export interface WorkerPort {
+  postMessage(message: unknown, transfer?: ArrayBuffer[]): void;
+  onmessage: ((event: { readonly data: unknown }) => void) | null;
+  close?(): void;
+}
+
+export interface ShellOptions {
+  timers?: Timers;
+  createMachine?: () => ShellMachine;
+}
+
+/** The command types the shell serves. */
+const SERVED_TYPES = [
+  'init',
+  'shutdown',
+  'roms',
+  'power',
+  'reset',
+  'run',
+  'pause',
+  'frameReturn',
+  'input',
+  'loadProgram',
+] as const;
+
+/** The command types whose stories are not built: they answer `unsupported` once the Worker is initialised. */
+const UNSUPPORTED_TYPES: ReadonlySet<string> = new Set([
+  'configure',
+  'audioClock',
+  'audioTarget',
+  'attach',
+  'detach',
+  'typeText',
+  'tape',
+  'snapshot',
+  'restore',
+  'rewind',
+  'mediaRead',
+]);
+
+const KNOWN_TYPES: readonly string[] = [...SERVED_TYPES, ...UNSUPPORTED_TYPES];
+
+class ShellError extends Error {
+  readonly code: ErrorCode;
+
+  constructor(code: ErrorCode, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+type Fields = Record<string, unknown>;
+
+const US_PER_SECOND = 1e6;
+const INT32_MAX = 2 ** 31 - 1;
+const INT32_MIN = -(2 ** 31);
+const ADDRESS_DIGITS = 4;
+const US_PER_MS = 1000;
+const BYTE_BITS = 8;
+const BYTE_MASK = 0xff;
+
+export class WorkerShell {
+  private readonly port: WorkerPort;
+  private readonly timers: Timers;
+  private readonly createMachine: () => ShellMachine;
+  private mode: TransportMode | undefined;
+  private machine: ShellMachine | undefined;
+  private status: StatusBlock | undefined;
+  private statusTimer: unknown;
+  private pacer: TimerPacer | undefined;
+  private tickTimer: unknown;
+  private sink: FrameSink | undefined;
+  private frameNumber = 0;
+  private lastFrameCycle = 0;
+  private readonly stats = new FrameStats();
+  private frameMs = 0;
+  private lastStatusTime = 0;
+  private lastStatusCycle = 0;
+  private runState = RUN_OFF;
+  private ctlWords: Int32Array | undefined;
+  private readonly lastInput = new Int32Array(CTL_INPUT_WORDS);
+  private readonly scratch = new Int32Array(CTL_INPUT_WORDS);
+  private pendingInput: Int32Array | undefined;
+  private pendingKeys: Uint8Array | undefined;
+  private disposed = false;
+
+  constructor(port: WorkerPort, options: ShellOptions = {}) {
+    this.port = port;
+    this.timers = options.timers ?? systemTimers();
+    this.createMachine = options.createMachine ?? createC64ShellMachine;
+    port.onmessage = (event) => this.handle(event.data);
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.stopStatusTimer();
+    this.stopTick();
+    this.port.onmessage = null;
+  }
+
+  private post(message: FromWorkerMessage, transfer?: ArrayBuffer[]): void {
+    this.port.postMessage(message, transfer);
+  }
+
+  private handle(data: unknown): void {
+    let requestId: number | undefined;
+    try {
+      if (typeof data !== 'object' || data === null || typeof (data as Fields).type !== 'string') {
+        throw new ShellError('message', 'a message is an object with a string type');
+      }
+      const message = data as Fields & { type: string };
+      const id = message.requestId;
+      if (id !== undefined) {
+        if (typeof id !== 'number' || !Number.isSafeInteger(id)) {
+          throw new ShellError('message', 'requestId is a safe integer');
+        }
+        requestId = id;
+      }
+      this.dispatch(message, requestId);
+    } catch (error) {
+      const code: ErrorCode = error instanceof ShellError ? error.code : 'internal';
+      const text = error instanceof Error ? error.message : String(error);
+      this.post(
+        requestId === undefined
+          ? { type: 'error', code, message: text }
+          : { type: 'error', requestId, code, message: text },
+      );
+    }
+  }
+
+  private dispatch(message: Fields & { type: string }, requestId: number | undefined): void {
+    const type = message.type;
+    if (this.mode === undefined) {
+      if (type !== 'init') {
+        throw new ShellError('state', 'send init first');
+      }
+      this.init(message, requestId);
+      return;
+    }
+    if (type === 'init') {
+      throw new ShellError('state', 'the Worker is initialised already');
+    }
+    if (type === 'shutdown') {
+      this.stopStatusTimer();
+      this.ok(requestId);
+      this.port.close?.();
+      this.dispose();
+      return;
+    }
+    switch (type) {
+      case 'roms':
+        this.roms(message);
+        break;
+      case 'power':
+        this.power(message);
+        break;
+      case 'reset':
+        this.reset();
+        break;
+      case 'run':
+        this.run();
+        break;
+      case 'pause':
+        this.pause();
+        break;
+      case 'frameReturn':
+        this.frameReturn(message);
+        break;
+      case 'input':
+        this.input(message);
+        break;
+      case 'loadProgram':
+        this.loadProgram(message);
+        break;
+      default:
+        if (UNSUPPORTED_TYPES.has(type)) {
+          throw new ShellError('unsupported', `${type} is not served yet`);
+        }
+        throw new ShellError('message', `unknown message type ${type}; the types are ${KNOWN_TYPES.join(', ')}`);
+    }
+    this.ok(requestId);
+  }
+
+  private roms(message: Fields): void {
+    const images: Record<string, Uint8Array> = {};
+    for (const name of ['kernal', 'basic', 'chargen']) {
+      const image = message[name];
+      if (!(image instanceof ArrayBuffer)) {
+        throw new ShellError('message', `roms needs ${name} as an ArrayBuffer`);
+      }
+      images[name] = new Uint8Array(image);
+    }
+    try {
+      this.machine?.setRoms({
+        kernal: images.kernal as Uint8Array,
+        basic: images.basic as Uint8Array,
+        chargen: images.chargen as Uint8Array,
+      });
+    } catch (error) {
+      if (error instanceof RangeError) {
+        throw new ShellError('rom', error.message);
+      }
+      throw error;
+    }
+  }
+
+  private power(message: Fields): void {
+    const on = message.on;
+    if (typeof on !== 'boolean') {
+      throw new ShellError('message', 'power needs on as a boolean');
+    }
+    this.stopTick();
+    if (on) {
+      this.machine?.powerOn();
+      this.frameNumber = 0;
+      this.stats.clear();
+      this.frameMs = 0;
+      this.pendingKeys = undefined;
+      this.lastInput.fill(0);
+      this.lastFrameCycle = this.machine?.cycle ?? 0;
+      this.setRunState(RUN_PAUSED);
+    } else {
+      this.setRunState(RUN_OFF);
+    }
+  }
+
+  private reset(): void {
+    if (this.runState === RUN_OFF) {
+      throw new ShellError('state', 'the machine is off');
+    }
+    this.machine?.reset();
+    if (this.runState === RUN_JAMMED) {
+      this.setRunState(RUN_PAUSED);
+    }
+  }
+
+  private run(): void {
+    if (this.runState === RUN_OFF || this.runState === RUN_JAMMED) {
+      throw new ShellError('state', 'the machine is off or jammed');
+    }
+    if (this.runState === RUN_PAUSED) {
+      this.setRunState(RUN_RUNNING);
+      this.lastStatusTime = this.timers.now();
+      this.lastStatusCycle = this.machine?.cycle ?? 0;
+      this.pacer?.start(this.timers.now());
+      this.armTick();
+    }
+  }
+
+  private pause(): void {
+    if (this.runState === RUN_RUNNING) {
+      this.stopTick();
+      this.setRunState(RUN_PAUSED);
+    }
+  }
+
+  private setRunState(state: number, extra: { reason?: string; pc?: number } = {}): void {
+    const changed = state !== this.runState;
+    this.runState = state;
+    if (changed) {
+      this.post({ type: 'state', runState: state, ...extra });
+    }
+    this.refreshStatus();
+  }
+
+  private refreshStatus(): void {
+    if (this.status !== undefined && this.machine !== undefined) {
+      this.status.set(S_RUN_STATE, this.runState);
+      this.status.set(S_FRAME, this.frameNumber);
+      this.status.setCycle(this.machine.cycle);
+      this.status.set(S_EMU_US_AVG, this.stats.average);
+      this.status.set(S_EMU_US_WORST, this.stats.worst);
+      const slow = this.stats.average > (this.machine.frameCycles / this.machine.clockHz) * US_PER_SECOND;
+      const warnings = this.status.get(S_WARNINGS);
+      this.status.set(S_WARNINGS, slow ? warnings | WARN_SLOW : warnings & ~WARN_SLOW);
+    }
+  }
+
+  private armTick(): void {
+    this.tickTimer = this.timers.setTimeout(() => {
+      this.tickTimer = undefined;
+      if (this.disposed) {
+        return;
+      }
+      this.tick();
+    }, PACER_TICK_MS);
+  }
+
+  private stopTick(): void {
+    if (this.tickTimer !== undefined) {
+      this.timers.clearTimeout(this.tickTimer);
+      this.tickTimer = undefined;
+    }
+  }
+
+  private tick(): void {
+    if (this.pacer === undefined) {
+      return;
+    }
+    try {
+      this.applyInput();
+      this.runCycles(this.pacer.due(this.timers.now()));
+      this.refreshStatus();
+    } catch (error) {
+      this.stopTick();
+      this.setRunState(RUN_ERROR, { reason: 'error' });
+      this.post({ type: 'error', code: 'internal', message: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+    if (this.runState === RUN_RUNNING) {
+      this.armTick();
+    }
+  }
+
+  private applyInput(): void {
+    if (this.ctlWords !== undefined) {
+      if (readInput(this.ctlWords, this.scratch)) {
+        this.applyBlock(this.scratch);
+      }
+    } else if (this.pendingInput !== undefined) {
+      const words = this.pendingInput;
+      this.pendingInput = undefined;
+      this.applyBlock(words);
+    }
+  }
+
+  private applyBlock(words: Int32Array): void {
+    let changed = false;
+    for (let i = 1; i < CTL_INPUT_WORDS; i++) {
+      if (words[i] !== this.lastInput[i]) {
+        changed = true;
+        break;
+      }
+    }
+    if (changed) {
+      this.machine?.setInput(words.slice());
+      this.lastInput.set(words);
+    }
+  }
+
+  private input(message: Fields): void {
+    if (this.mode === 'shared') {
+      throw new ShellError('state', 'the input block is shared');
+    }
+    const words = message.words;
+    if (!(words instanceof Int32Array) || words.length !== CTL_INPUT_WORDS) {
+      throw new ShellError('message', `input needs words as an Int32Array of ${CTL_INPUT_WORDS} words`);
+    }
+    this.pendingInput = words.slice();
+  }
+
+  private loadProgram(message: Fields): void {
+    if (this.runState === RUN_OFF) {
+      throw new ShellError('state', 'the machine is off');
+    }
+    const data = message.data;
+    if (!(data instanceof ArrayBuffer) && !(data instanceof Uint8Array)) {
+      throw new ShellError('message', 'loadProgram needs data as an ArrayBuffer or a Uint8Array');
+    }
+    if (typeof message.name !== 'string') {
+      throw new ShellError('message', 'loadProgram needs name as a string');
+    }
+    if (typeof message.run !== 'boolean') {
+      throw new ShellError('message', 'loadProgram needs run as a boolean');
+    }
+    let program: { load: number; body: Uint8Array };
+    try {
+      program = parsePrg(new Uint8Array(data));
+    } catch (error) {
+      if (error instanceof RangeError) {
+        throw new ShellError('program', error.message);
+      }
+      throw error;
+    }
+    const { load, body } = program;
+    const machine = this.machine as ShellMachine;
+    machine.poke(load, body);
+    if (load === BASIC_START) {
+      const end = load + body.length;
+      machine.poke(VARTAB, Uint8Array.of(end & BYTE_MASK, end >> BYTE_BITS));
+    }
+    const address = load.toString(16).padStart(ADDRESS_DIGITS, '0');
+    this.post({
+      type: 'log',
+      level: 'info',
+      message: `loaded ${message.name}: ${body.length} bytes at $${address}`,
+    });
+    if (message.run) {
+      this.pendingKeys = startKeys(load);
+      this.tryAutostart();
+    }
+  }
+
+  private tryAutostart(): void {
+    const machine = this.machine;
+    if (this.pendingKeys === undefined || machine === undefined || !screenShowsReady(machine.ram)) {
+      return;
+    }
+    machine.poke(KEYBOARD_BUFFER, this.pendingKeys);
+    machine.poke(KEYBOARD_COUNT, Uint8Array.of(this.pendingKeys.length));
+    this.pendingKeys = undefined;
+  }
+
+  private runCycles(budget: number): void {
+    const machine = this.machine;
+    if (machine === undefined) {
+      return;
+    }
+    let left = budget;
+    while (left > 0 && this.runState === RUN_RUNNING) {
+      const before = machine.cycle;
+      const t0 = this.timers.now();
+      const stop = machine.run(left);
+      this.frameMs += this.timers.now() - t0;
+      left -= machine.cycle - before;
+      if (stop & STOP_DEBUG_CART) {
+        this.post({ type: 'debugExit', code: machine.debugExit, cycle: machine.cycle });
+      }
+      if (stop & STOP_JAM) {
+        this.stopTick();
+        this.setRunState(RUN_JAMMED, { reason: 'jam', pc: machine.pc });
+        return;
+      }
+      if (stop & STOP_FRAME) {
+        this.onFrame();
+      }
+    }
+  }
+
+  private onFrame(): void {
+    this.tryAutostart();
+    const machine = this.machine;
+    if (machine === undefined || this.sink === undefined || this.status === undefined) {
+      return;
+    }
+    const delta = machine.cycle - this.lastFrameCycle;
+    this.lastFrameCycle = machine.cycle;
+    if (delta < machine.frameCycles) {
+      return;
+    }
+    this.stats.push(Math.round(this.frameMs * US_PER_MS));
+    this.frameMs = 0;
+    this.frameNumber++;
+    this.status.set(S_FRAME, this.frameNumber);
+    this.status.setCycle(machine.cycle);
+    this.sink.publish(machine.frame, {
+      frameNumber: this.frameNumber,
+      width: machine.frameWidth,
+      height: machine.frameHeight,
+      model: machine.model,
+      cycle: machine.cycle,
+    });
+  }
+
+  private frameReturn(message: Fields): void {
+    if (!(this.sink instanceof TransferFrameSink)) {
+      throw new ShellError('state', 'frames are shared, there is nothing to return');
+    }
+    const buffer = message.buffer;
+    if (!(buffer instanceof ArrayBuffer)) {
+      throw new ShellError('message', 'frameReturn needs buffer as an ArrayBuffer');
+    }
+    if (!this.sink.give(buffer)) {
+      throw new ShellError('message', 'not a buffer this Worker sent');
+    }
+  }
+
+  private ok(requestId: number | undefined): void {
+    if (requestId !== undefined) {
+      this.post({ type: 'ok', requestId });
+    }
+  }
+
+  private init(message: Fields, requestId: number | undefined): void {
+    if (message.protocol !== PROTOCOL_VERSION) {
+      throw new ShellError(
+        'protocol',
+        `the Worker speaks protocol ${PROTOCOL_VERSION}, the page sent ${String(message.protocol)}`,
+      );
+    }
+    const mode = message.mode;
+    if (mode !== 'shared' && mode !== 'transfer') {
+      throw new ShellError('message', 'mode is shared or transfer');
+    }
+    const config = message.config as { model?: unknown } | undefined;
+    if (config?.model !== undefined && config.model !== '6569') {
+      throw new ShellError('unsupported', `the machine builds the 6569 only, not ${String(config.model)}`);
+    }
+    let ctl: SharedArrayBuffer | undefined;
+    if (mode === 'shared') {
+      const buffers = message.buffers as Fields | undefined;
+      const need: [string, number][] = [
+        ['ctl', CTL_BYTES],
+        ['audio', AUDIO_BYTES],
+        ['video', VIDEO_BYTES],
+      ];
+      for (const [name, bytes] of need) {
+        const buffer = buffers?.[name];
+        if (!(buffer instanceof SharedArrayBuffer) || buffer.byteLength < bytes) {
+          throw new ShellError('init', `buffers.${name} must be a SharedArrayBuffer of at least ${bytes} bytes`);
+        }
+      }
+      ctl = buffers?.ctl as SharedArrayBuffer;
+    }
+    const machine = this.createMachine();
+    this.machine = machine;
+    this.pacer = new TimerPacer(machine.clockHz);
+    let status: StatusBlock;
+    if (ctl !== undefined) {
+      const words = new Int32Array(ctl);
+      this.ctlWords = words;
+      Atomics.store(words, C_MAGIC, CTL_MAGIC);
+      Atomics.store(words, C_VERSION, CTL_LAYOUT_VERSION);
+      status = new StatusBlock(new Int32Array(ctl, CTL_STATUS_FIRST * Int32Array.BYTES_PER_ELEMENT, CTL_STATUS_WORDS));
+    } else {
+      status = new StatusBlock(new Int32Array(CTL_STATUS_WORDS));
+    }
+    this.status = status;
+    this.mode = mode;
+    this.sink =
+      mode === 'shared'
+        ? new SharedFrameSink((message.buffers as Fields).video as SharedArrayBuffer)
+        : new TransferFrameSink((frame, transfer) => this.post(frame, transfer));
+    status.set(S_PATH, mode === 'shared' ? PATH_SHARED : PATH_TRANSFER);
+    status.set(S_PACER, PACER_TIMER);
+    status.set(S_MODEL, this.machine.model);
+    status.set(S_RUN_STATE, RUN_OFF);
+    this.armStatusTimer();
+    this.post(
+      requestId === undefined
+        ? { type: 'ready', protocol: PROTOCOL_VERSION, coreVersion: CORE_VERSION, mode }
+        : { type: 'ready', requestId, protocol: PROTOCOL_VERSION, coreVersion: CORE_VERSION, mode },
+    );
+  }
+
+  private armStatusTimer(): void {
+    this.statusTimer = this.timers.setTimeout(() => {
+      this.statusTimer = undefined;
+      if (this.disposed) {
+        return;
+      }
+      this.statusTick();
+      this.armStatusTimer();
+    }, STATUS_INTERVAL_MS);
+  }
+
+  private stopStatusTimer(): void {
+    if (this.statusTimer !== undefined) {
+      this.timers.clearTimeout(this.statusTimer);
+      this.statusTimer = undefined;
+    }
+  }
+
+  private statusTick(): void {
+    const machine = this.machine;
+    if (this.status !== undefined && machine !== undefined) {
+      const now = this.timers.now();
+      const elapsedMs = now - this.lastStatusTime;
+      let ppm = 0;
+      if (this.runState === RUN_RUNNING && elapsedMs > 0) {
+        const expected = (elapsedMs * machine.clockHz) / MS_PER_SECOND;
+        ppm = Math.round(((machine.cycle - this.lastStatusCycle) / expected - 1) * US_PER_SECOND);
+        ppm = Math.min(INT32_MAX, Math.max(INT32_MIN, ppm));
+      }
+      this.status.set(S_SPEED_PPM, ppm);
+      this.lastStatusTime = now;
+      this.lastStatusCycle = machine.cycle;
+    }
+    this.refreshStatus();
+    if (this.mode === 'transfer' && this.status !== undefined) {
+      this.post({ type: 'status', words: this.status.snapshot() });
+    }
+  }
+}
+
+/** Starts a shell on a port. */
+export function serveWorker(port: WorkerPort, options?: ShellOptions): WorkerShell {
+  return new WorkerShell(port, options);
+}

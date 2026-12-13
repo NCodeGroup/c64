@@ -112,8 +112,9 @@ Packages, in a pnpm workspace:
 | `test/` | Harnesses that span packages: Harte, Dormann, Lorenz, VICE test programs, oracle comparisons. | `core` |
 
 `core` exports three entry points: `@ncode-c64/core` (the `Machine` API, for Node and tests),
-`@ncode-c64/core/protocol` (message types and shared-memory layouts, constants only) and
-`@ncode-c64/core/worker` (the Worker's entry module). `web` imports the last two and never a chip.
+`@ncode-c64/core/protocol` (message types, shared-memory layouts and the pure functions that read and write them: the
+video triple buffer's publish and take, and the input block's sequence lock) and `@ncode-c64/core/worker` (the module
+a page starts as the Worker; it exports nothing). `web` imports the last two and never a chip.
 
 The `Machine` API, which the worker shell, the headless runner and the tests all use:
 
@@ -311,7 +312,10 @@ benchmark shows the need.
 When `crossOriginIsolated` is true, the main thread allocates three `SharedArrayBuffer`s and passes them in `init`:
 `ctl` (input and status), `audio` and `video`. All multi-byte fields are little-endian `Int32` words read and written
 with `Atomics`, except pixel bytes and audio samples, which a single-writer, single-reader discipline protects. Offsets
-are constants in `packages/core/src/shared/layout.ts`, exported through `@ncode-c64/core/protocol`.
+are constants in `packages/core/src/protocol/layout.ts`, exported through `@ncode-c64/core/protocol`. A constant that
+names a word, such as `A_WRITE` or `S_FRAME`, is the word's index in its buffer's `Int32` view, and one that names a
+value, such as `AUDIO_MAGIC`, is the value. The Worker writes the headers of `ctl` and `video` when it handles `init`,
+and the main thread writes the header of `audio`.
 
 #### 4.1 Audio ring: `audio`, 64 + 131,072 bytes
 
@@ -370,6 +374,14 @@ front slot; the third waits in `V_READY`:
 
 The newest complete frame always wins, neither side waits, and no frame is ever half-drawn.
 
+The model ids, in a slot header's word 3 and in `S_MODEL`, are `MODEL_6569` 0, `MODEL_8565` 1, `MODEL_6567R8` 2,
+`MODEL_8562` 3 and `MODEL_6567R56A` 4; the machine builds the 6569 only so far. The Worker publishes a frame when the
+machine's run stops with "frame complete" and a frame's worth of cycles has passed since the previous stop or the
+power-on: the first stop after a power-on comes one cycle in, and its frame is empty. At that stop the VIC-II has drawn
+line 0's cycle 1 already, so the first eight bytes of the buffer belong to the next frame. Their X coordinates,
+`8 * (1 - 15)` modulo the width, lie past `lastVisibleX` of every model, in the horizontal blanking, which the
+presenter's rectangle never shows.
+
 #### 4.3 Input block: `ctl` words 16–31
 
 Written by the main thread, read by the Worker. The same sixteen words are the payload of `Machine.setInput` and of the
@@ -421,6 +433,11 @@ Written by the Worker, read by the performance panel and the page.
 
 `ctl` words 0–15 are its header: word 0 `C_MAGIC` `0x43433634` ("CC64"), word 1 `C_VERSION` 1, the rest reserved.
 `ctl` is 1,024 bytes.
+
+The Worker writes the audio, drive and tape words as 0 until their stories write them. `S_SPEED_PPM` compares the
+cycles run in the last 100 ms with the nominal clock's. Bit 0 of `S_WARNINGS` is set while `S_EMU_US_AVG` is more than
+a frame's period, the cycles of a frame over the nominal clock. On the transfer path the Worker keeps the block in an
+array of its own and `status` copies it, as section 4.6 says.
 
 #### 4.5 Chip state and snapshots
 
@@ -509,6 +526,25 @@ both paths, and `S_PATH` shows which is running.
 Messages are plain objects with a `type` string; a request carries `requestId` and gets exactly one `ok` or `error`
 with the same id. The protocol version is 1, sent in `init` and echoed in `ready`; a Worker that gets another version
 answers `error` with code `protocol`.
+
+A command may carry a `requestId`, a number: the Worker then answers it with `ok`, except `init`, which `ready` answers
+with the same id, and every failure is an `error` with the id when there is one. The codes are `protocol` (another
+protocol version), `init` (the shared path's buffers are missing or too small), `state` (a command before `init`, a
+second `init`, or one the run state refuses), `message` (no known type, or a field missing or of the wrong kind), `rom`
+(an image of the wrong size), `program` (a `.prg` of fewer than three bytes or past the end of RAM), `unsupported` (a
+type whose story is not built: `configure`, `audioClock`, `audioTarget`, `attach`, `detach`, `typeText`, `tape`,
+`snapshot`, `restore`, `rewind` and `mediaRead`) and `internal` (a fault of the machine or of the Worker itself, such as
+an exception while it runs). The set of codes is closed by the protocol version.
+
+The Worker starts off. `power` with `on` powers the machine on and leaves it paused, `run` and `pause` start and stop
+the timer pacer, and a CPU jam stops it, makes the run state 3 and posts `state` with `reason` `jam` and the program
+counter; `reset` clears it. An exception while it runs stops it, makes the run state 4 and posts `state` with `reason`
+`error` and an `error` of code `internal` with the exception's text. `loadProgram` writes the body of a `.prg` into RAM
+at its load address and, for $0801, sets BASIC's `VARTAB` to its end. With `run`, it types `RUN`, or `SYS` and the load
+address for another one, into the keyboard buffer once the first column of a screen row holds `READY.`, which it checks
+at the load and at each frame end after it. `name` only appears in the `log` message that reports the load. A program
+loaded before the KERNAL's cold start ends is wiped by it, so the page loads one after the first frames. `profile` of
+`roms` is for the page.
 
 Main thread to Worker:
 
