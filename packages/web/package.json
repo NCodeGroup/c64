@@ -6,5 +6,6 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "exports": { ".": "./src/index.ts" },
-  "scripts": { "build": "tsc --project tsconfig.json" }
+  "scripts": { "build": "tsc --project tsconfig.json" },
+  "dependencies": { "@ncode-c64/core": "workspace:*" }
 }

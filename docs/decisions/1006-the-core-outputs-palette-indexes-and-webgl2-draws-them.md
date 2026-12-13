@@ -28,11 +28,11 @@ reused are stated nowhere ([palettes.md](../references/palettes.md)).
    PAL blending between lines. The canvas is created with `desynchronized: true`.
 4. **Display rates:** a display of any refresh rate shows the newest frame. Frames are never interpolated; blending
    two frames is a later option.
-5. **Palettes are data** in `docs/lookups/`, sixteen RGB triples each, with the source of each named: Colodore by
-   default, Pepto for comparing with VICE's reference screenshots. The values are the ones
-   [palettes.md](../references/palettes.md) lists, credited in `NOTICE.md` as facts about the chip's output. Their
-   terms being unstated, Marcin decides before E3's first page ships whether they stay as copied values or are
-   computed by the project's own code from the published model.
+5. **Palettes are data** in `packages/web/src/lookups/`, sixteen RGB triples each, with the source of each named:
+   Colodore by default, Pepto for comparing with VICE's reference screenshots. The values are the ones
+   [palettes.md](../references/palettes.md) lists, credited in `NOTICE.md` as facts about the chip's output. Their terms
+   being unstated, Marcin decides before E3's first page ships whether they stay as copied values or are computed by the
+   project's own code from the published model.
 6. **Tests compare index frames,** mapped through the Pepto palette where a reference screenshot is the expectation.
    Shader output is never a test's expectation.
 

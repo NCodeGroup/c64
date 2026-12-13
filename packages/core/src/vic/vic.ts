@@ -10,7 +10,7 @@
 // Those files are dual-licensed, GPL-3.0-or-later OR MPL-2.0, and are used under GPL-3.0-or-later (ADR-1009).
 
 import { BA_VIC, IRQ_VIC, type LineState } from '../clock/lines.ts';
-import { VIC_GEOMETRY } from '../lookups/vic-cycles.ts';
+import { PIXELS_PER_CYCLE, VIC_GEOMETRY } from '../lookups/vic-cycles.ts';
 import { checkBlock } from '../state/block.ts';
 import {
   VIC_BA_COUNT,
@@ -197,9 +197,6 @@ function graphicsMode(ctrl1: number, ctrl2: number): number {
   return (ctrl1 & MODE_BITS) | (ctrl2 & CTRL2_MCM);
 }
 
-// The frame (docs/designs/emulator-design.md, section 4.2; docs/designs/vic-ii.md, section 15): a cycle is eight
-// pixels wide (Bauer 3.4).
-export const PIXELS_PER_CYCLE = 8;
 // The cycles whose step draws the canvas and the border: the oracle's cycle functions 14 to 61 draw, and the other
 // steps show the border colour, which the presenter crops (docs/designs/vic-ii.md, section 15).
 export const DRAW_FIRST_CYCLE = 14;
@@ -532,12 +529,15 @@ export class Vic {
         break;
       case VT_PHI1_G: {
         // gAccess and gAccessAddr65x of VICIICycles.cpp: BMM is set when the register has it or had it a step ago,
-        // the address is mixed in the step after a write that changes BMM, and ECM is the register's
-        // (docs/designs/vic-ii.md, section 14; Q11).
+        // and the address is mixed in the step after a write that changes BMM. In display state ECM is set the same
+        // way, as VICE's reference screenshot of VICII/split-tests/modesplit shows; the idle access reads the
+        // register's (docs/designs/vic-ii.md, section 14; Q11 and Q13).
         const ctrl1 = regs[REG_CTRL1]!;
+        let ecm = ctrl1;
         latch = G_FRESH;
         if (this.displayState !== 0) {
           const delayed = this.regsDelayed[REG_CTRL1]!;
+          ecm |= delayed;
           address =
             ((ctrl1 | delayed) & CTRL1_BMM) !== 0
               ? ((regs[REG_MEMPTR]! & MEMPTR_CB13) << 10) | (this.vc << 3) | this.rc
@@ -547,7 +547,7 @@ export class Vic {
           this.vc = (this.vc + 1) & VC_MASK;
           this.vmli = (this.vmli + 1) & VMLI_MASK;
         }
-        if ((ctrl1 & CTRL1_ECM) !== 0) address &= ADDRESS_ECM_MASK;
+        if ((ecm & CTRL1_ECM) !== 0) address &= ADDRESS_ECM_MASK;
         break;
       }
       case VT_PHI1_POINTER:
@@ -641,7 +641,7 @@ export class Vic {
 
   /**
    * A sprite's first or third byte, a second-phase access of the cycle before (docs/designs/vic-ii.md, section 17).
-   * A sprite whose DMA is on reads the third always and the first where the VIC-II holds the bus (Q13), and counts
+   * A sprite whose DMA is on reads the third always and the first where the VIC-II holds the bus (Q15), and counts
    * MC for both; a byte that is not read is the data bus's. Ported from sAccess1 and sAccess3 of VICIICycles.cpp.
    */
   private spritePhi2(): void {
@@ -797,13 +797,20 @@ export class Vic {
       let data = this.srData;
       let flop = this.srMcFlop;
       let bits = this.srColorBits;
+      // The pixel before's display: 1 where its bits were a pair of a mode of two bits a pixel. It starts at 0 in each
+      // step and needs no field in the state block, since the first pixel's colour mode is the one the step before
+      // ended with: the delayed registers hold what the last pixel read, so the rule it carries never acts there.
+      let held = 0;
       for (let i = 0; i < PIXELS_PER_CYCLE; i++) {
         // A write of the cycle before: a colour shows from the second pixel, the bits it set in $D011 and MCM's mode
-        // from the fifth, the bits it cleared in $D011 from the seventh, and MCM's shifting from the eighth, where a set
-        // MCM clears the flip-flop before the load.
+        // from the fifth, BMM it cleared from the sixth (Q14), the other bits it cleared in $D011 from the seventh, and
+        // MCM's shifting from the eighth, where a set MCM clears the flip-flop before the load.
         if (i === 1) colors = regs;
         else if (i === 4) {
           ctrl1 |= regs[REG_CTRL1]!;
+          pixelMode = graphicsMode(ctrl1, regs[REG_CTRL2]!);
+        } else if (i === 5) {
+          ctrl1 &= regs[REG_CTRL1]! | ~CTRL1_BMM;
           pixelMode = graphicsMode(ctrl1, regs[REG_CTRL2]!);
         } else if (i === 6) {
           ctrl1 = regs[REG_CTRL1]!;
@@ -823,7 +830,9 @@ export class Vic {
         const display = (pixelMode & CTRL2_MCM) !== 0 && twoBits ? 1 : 0;
         if ((ctrl2 & CTRL2_MCM) !== 0 && twoBits) {
           if (flop !== 0) bits = (data >> 6) >> (1 - display);
+          else if (display < held) bits >>= 1; // a pair held into a mode of one bit a pixel shows its high bit
         } else bits = (data >> 7) << display;
+        held = display;
         data = (data << 1) & 0xff;
         flop ^= 1;
         frame[p + i] = this.pixelColor(((pixelMode | mc) >> 1) | bits, colors);

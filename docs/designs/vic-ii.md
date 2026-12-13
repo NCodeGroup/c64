@@ -155,7 +155,11 @@ The behaviour is the oracle's, function by function ([virtualc64-vicii.md](../re
 | The order of the cycle           | The 63 functions `cycle1` to `cycle63`                        | One function and the table (D1)                                                                              |
 
 VICE is the second source: it was read to understand a behaviour and to cross-check the oracle, and none of its code is
-ported. Where the two differ, the oracle's behaviour is built and the difference is an open question.
+ported. Where the two differ, the oracle's behaviour is built and the difference is an open question, unless the
+reference screenshot of one of VICE's test programs settles it, which overrules them both
+([ADR-1014](../decisions/1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md)):
+`VICII/split-tests/modesplit` settles ECM in the g-access after a write that clears it (section 14, Q13), the pixel a
+cleared BMM shows from (section 15, Q14) and the colour of a held pair (section 15).
 
 ### 3. State
 
@@ -468,7 +472,7 @@ CPU's access. It does not (D2):
   draws the pixels the cycle before left knows both values and needs no second call. Section 15 builds that shape: a
   step draws eight pixels that lie 12 behind its cycle's X coordinate, so every pixel a write of cycle `c` can change is
   drawn by the step of `c + 1` or later (D11). Phase 1 does not depend on it; phase 2's g-access does in one cycle,
-  after a write that changes BMM, where it reads both values of BMM (section 14).
+  after a write that changes BMM or clears ECM, where it reads both values of the bit (section 14).
 
 ### 12. Power-on and reset
 
@@ -539,12 +543,16 @@ Built by [#60](https://github.com/NCodeGroup/c64/issues/60), a story of [#5], fr
   `CB13 VC9..VC0 RC2..RC0` with BMM set and `CB13 CB12 CB11 D7..D0 RC2..RC0` without, where D is the video matrix
   line's byte at VMLI, with address lines 9 and 10 held low when ECM is set; "VC and VMLI are incremented after
   each g-access in display state" (Bauer 3.7). The byte of every g-access is `lastPhi1`.
-- **The registers.** The g-access reads `$D018` and ECM as written (D3). It reads BMM as set when the written register
-  or the delayed one of section 15 has it, as the oracle's `gAccessAddr65x` does on the 6569. In the step after a write
-  that changes BMM, where the written mode's address is in the character ROM, by `VicMemory.isCharRom`, and the other
-  mode's is not, it reads bits 8 to 13 of the first and the low eight bits of the second, `gAccessAddr65x`'s mixed
-  address, which a comment of the oracle says was seen in VICE; ECM's mask, applied after, holds lines 9 and 10 low,
-  which neither the test nor the low eight bits read (Q11).
+- **The registers.** The g-access reads `$D018` as written (D3). It reads BMM as set when the written register or the
+  delayed one of section 15 has it, as the oracle's `gAccessAddr65x` does on the 6569. In the step after a write that
+  changes BMM, where the written mode's address is in the character ROM, by `VicMemory.isCharRom`, and the other mode's
+  is not, it reads bits 8 to 13 of the first and the low eight bits of the second, `gAccessAddr65x`'s mixed address,
+  which a comment of the oracle says was seen in VICE; ECM's mask, applied after, holds lines 9 and 10 low, which
+  neither the test nor the low eight bits read (Q11). In display state it reads ECM the same way, set when the written
+  or the delayed register has it, as VICE's reference screenshot of `VICII/split-tests/modesplit` shows in the step
+  after a write that clears ECM, where the oracle's `gAccessAddr65x` and VICE's `vicii_fetch_graphics` read the written
+  ECM alone (Q13; [vice-testprogs.md](../references/vice-testprogs.md),
+  [vic-ii-models.md](../references/vic-ii-models.md)). The idle access reads the written ECM, as both emulators do.
 - **Before the VIC-II holds the bus,** a c-access of a bad line made mid-line stores `$ff` in the video matrix line
   and the low four bits of RAM at the CPU's program counter, from `VicMemory.opcodeNibble`, in the colour line, as
   the oracle's `cAccess` and VICE's `vicii_fetch_matrix` do (Q7).
@@ -572,10 +580,12 @@ are Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
   the oracle's `processDelayedActions` does with `reg.delayed = reg.current`. So the step after a write of cycle `c`
   draws with the value before the write in the delayed registers and the written value in the registers, and the
   oracle's `drawCanvasSlowPath` and `drawBorder` say which of its eight pixels take which: the border colour and
-  background colour 0 show from the second pixel; a mode bit the write set in `$D011` shows from the fifth and one it
-  cleared from the seventh; XSCROLL is the delayed register's for all eight. MCM in `$D016` reaches the colour's mode
-  from the fifth pixel and the pairing of bits from the eighth, before that pixel's load, where a rising MCM also clears
-  the multicolour flip-flop.
+  background colour 0 show from the second pixel; a mode bit the write set in `$D011` shows from the fifth; XSCROLL is
+  the delayed register's for all eight. A mode bit the write cleared in `$D011` shows from the seventh pixel, as in the
+  oracle and in VICE's `draw_graphics8`, except BMM, which shows from the sixth, as VICE's reference screenshot of
+  `VICII/split-tests/modesplit` shows after a write that clears BMM with ECM set (Q14). MCM in `$D016` reaches the
+  colour's mode from the fifth pixel and the pairing of bits from the eighth, before that pixel's load, where a rising
+  MCM also clears the multicolour flip-flop.
 - **The sequencer.** "The heart of the sequencer is an 8-bit shift register that is shifted by 1 bit for every pixel,
   and reloaded with new graphics data after each g-access. With XSCROLL from register $d016 the reloading can be delayed
   by 0-7 pixels" (Bauer 3.7.3). `VIC_G1` holds what the newest g-access read, the byte with the video matrix byte and
@@ -602,7 +612,10 @@ are Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
   bits where it is set; the pixel after holds them. `VIC_SR_COLOR_BITS` holds the bits of the pixel drawn last, so a
   pair that starts in a cycle's eighth pixel ends in the next cycle's first, as the oracle's `sr.colorbits` does. The
   colour index is `((mode | mcFlag) >> 1) | bits`, the oracle's switch, with the mode bits ECM `$40`, BMM `$20` and MCM
-  `$10`.
+  `$10`. A pixel that holds a pair taken in a mode of two bits a pixel, where the colour's mode has become one of one
+  bit a pixel, as from the fifth pixel after a write that clears MCM, shows the pair's high bit: VICE's table `colors`
+  reads it so, and its reference screenshot of `VICII/split-tests/modesplit` shows it, where the oracle's switch takes
+  the low bit ([vic-ii-models.md](../references/vic-ii-models.md), "The graphics pipeline at VICE's tag 3.10.0").
 - **ECM and XSCROLL.** The video matrix byte that picks the background colour in ECM text mode is the one loaded last,
   so with XSCROLL above 0 the pixels left of a line's first load take the colour that the line before's last character
   picked, as the oracle's do.
@@ -709,7 +722,7 @@ and `spriteCrunch` hold one bit per sprite. The marks run in the step of their c
   read is `busPhi2`, the data bus's: `$ff`, or the byte of the CPU's access to a register of the VIC-II in that cycle.
 - **The first byte** is read only where the VIC-II holds the bus, `holdsBus` as the step of its cycle left it (D6); MC
   counts either way. So it is not read for sprite 0 where its DMA starts in cycle 56, its p-access being the third cycle
-  of BA low; the oracle reads it there (Q13).
+  of BA low; the oracle reads it there (Q15).
 - **The collision registers.** Nothing sets `spriteCollision` and `dataCollision` until the sprites' pixels. A read sets
   the register's bit of `collisionClear`, and the end of the next step clears the register: the oracle's delayed action.
 - **Idle sprites.** While no sprite is enabled, has its DMA on or is displayed, the steps of `MCBASE<-MC`, `SprDma` and
@@ -865,9 +878,11 @@ test or comparison that confirms or overturns it. VICE's test programs are named
 | Q8  | The light pen: whether ILP pulls the IRQ line when an edge latches it. The oracle sets ILP inside `processDelayedActions`, after that function's update of the line, and the update it asks for is cleared ([virtualc64-vicii.md](../references/virtualc64-vicii.md), "The light pen") | ILP pulls the line in the step that latches it (section 16), as Bauer 3.12 says of every latch bit | The latch is settled for the oracle: `c64-vic-lightpen`, with the interrupt disabled. VICE's `VICII/lp-trigger`, in [#173] |
 | Q9  | Whether an open-bus read in the oracle returns its `dataBusPhi1`                                                                                                                                                                                   | `lastPhi1` (section 9)                                                   | Settled: the oracle's `Memory.cpp` reads it ([virtualc64-memory.md](../references/virtualc64-memory.md))                               |
 | Q10 | The 8565's and the NTSC chips' differences: the counter's reset line, the tables' sprite cycles                                                                                                                                                    | The 6569 only                                                            | E5 ([the lookups' README](../lookups/README.md))                                                                                       |
-| Q11 | Whether the g-access in the cycle after a write that changes BMM reads the written BMM: the oracle's `gAccessAddr65x` reads the written and the delayed BMM together there, and mixes the two addresses when the new one is in the character ROM | BMM is set when the written or the delayed register has it, and the address is mixed where the written mode's is in the character ROM and the other's is not (section 14) | Settled for the oracle: `c64-vic-bmm-charrom`, whose CPU fetches its opcode from the open bus in the step after a write that sets BMM onto the character ROM and reads the mixed address's byte. Settled for VICE by `VICII/split-tests/modesplit` on Commodore's ROMs: `test/vice/modesplit.test.ts` compares the 48 rows of cells whose g-access reads the mixed address after a write that clears BMM onto the character ROM with VICE's reference ([vice-testprogs.md](../references/vice-testprogs.md)) |
+| Q11 | Whether the g-access in the cycle after a write that changes BMM reads the written BMM: the oracle's `gAccessAddr65x` reads the written and the delayed BMM together there, and mixes the two addresses when the new one is in the character ROM | BMM is set when the written or the delayed register has it, and the address is mixed where the written mode's is in the character ROM and the other's is not (section 14) | Settled for the oracle: `c64-vic-bmm-charrom`, whose CPU fetches its opcode from the open bus in the step after a write that sets BMM onto the character ROM and reads the mixed address's byte. Settled for VICE by `VICII/split-tests/modesplit` on Commodore's ROMs: `test/vice/modesplit.test.ts` compares the whole screen with VICE's reference, whose 48 rows of cells read the mixed address after a write that clears BMM onto the character ROM ([vice-testprogs.md](../references/vice-testprogs.md)) |
 | Q12 | The border flip-flops' power-on values, which the oracle's reset code does not set, and whether Bauer's vertical check in cycle 63 or the oracle's check in every cycle is the chip's | All three bits are clear; the oracle's check | The first frame; VICE's `VICII/border` programs |
-| Q13 | Whether a sprite's first byte is read in the third cycle of BA low, as the oracle's `sAccess1` reads it ([virtualc64-vicii.md](../references/virtualc64-vicii.md), "The sprites") | From the fourth, where `holdsBus` is true (section 17; D6). The two differ for sprite 0 alone, where its DMA starts in cycle 56 | No trace column shows the byte. VICE's `VICII/sprite*` programs, in [#173] |
+| Q13 | Whether the g-access in the step after a write that clears ECM reads with ECM's mask: the oracle's `gAccessAddr65x` and VICE's `vicii_fetch_graphics` read the written ECM alone, and VICE's reference screenshot of `VICII/split-tests/modesplit` shows the bitmap's address read with lines 9 and 10 low after a write of `$3B` over `$5B` ([vice-testprogs.md](../references/vice-testprogs.md)) | In display state ECM is set when the written or the delayed register has it; the idle access reads the written ECM (section 14) | Settled for VICE by `VICII/split-tests/modesplit` on Commodore's ROMs, `test/vice/modesplit.test.ts`. The oracle's trace would differ from the core's where the CPU reads the open bus in that step, which no start state does |
+| Q14 | The pixel from which a write that clears BMM shows: the oracle's `drawCanvasSlowPath` and VICE's `draw_graphics8` clear every mode bit of `$D011` from the seventh pixel, while VICE's reference screenshot of `VICII/split-tests/modesplit` shows ECM text mode from the sixth after a write of `$5B` over `$7B`, and keeps the sixth pixel black after a write of `$3B` over `$5B` with MCM set ([vice-testprogs.md](../references/vice-testprogs.md)) | BMM from the sixth pixel, ECM from the seventh (section 15) | Settled for VICE with ECM set by `VICII/split-tests/modesplit` on Commodore's ROMs, `test/vice/modesplit.test.ts`. A write that clears BMM with ECM clear is in no test program read yet: VICE's other VIC-II programs, [#173] |
+| Q15 | Whether a sprite's first byte is read in the third cycle of BA low, as the oracle's `sAccess1` reads it ([virtualc64-vicii.md](../references/virtualc64-vicii.md), "The sprites") | From the fourth, where `holdsBus` is true (section 17; D6). The two differ for sprite 0 alone, where its DMA starts in cycle 56 | No trace column shows the byte. VICE's `VICII/sprite*` programs, in [#173] |
 
 ## Rollout and Phases
 

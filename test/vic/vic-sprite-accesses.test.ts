@@ -61,7 +61,7 @@ describe("Vic sprites' accesses", () => {
     expect(vic.spriteMc[0]).toBe(0);
   });
 
-  it("takes the data bus's byte as the first where the DMA starts in cycle 56, and still counts MC (Q13)", () => {
+  it("takes the data bus's byte as the first where the DMA starts in cycle 56, and still counts MC (Q15)", () => {
     const { vic, memory } = rigAt(55, false);
     vic.write(REG_SPRITE_ENABLE, 0x01);
     vic.write(REG_SPRITE_Y, LINE);

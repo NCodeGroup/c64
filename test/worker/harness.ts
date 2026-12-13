@@ -5,16 +5,14 @@
 // message the Worker posts. The loopback transport serves the shell on the test thread over a MessageChannel.
 
 import { MessageChannel, type MessagePort, Worker } from 'node:worker_threads';
+import { createSharedBuffers } from '../../packages/core/src/protocol/buffers.ts';
 import {
-  AUDIO_BYTES,
-  CTL_BYTES,
   CTL_STATUS_FIRST,
   CTL_STATUS_WORDS,
   SH_FRAME,
   SH_HEIGHT,
   SH_MODEL,
   SH_WIDTH,
-  VIDEO_BYTES,
   VIDEO_INITIAL_FRONT,
   VIDEO_PIXELS_OFFSET,
 } from '../../packages/core/src/protocol/layout.ts';
@@ -55,6 +53,7 @@ export interface HostOptions {
 const POLL_MS = 2;
 const PROBE_FIRST_ID = 0x40000000;
 const THREAD_EXIT_MS = 2000;
+const SAMPLE_RATE = 48000;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -78,14 +77,7 @@ export class Host {
   private constructor(options: HostOptions) {
     this.mode = options.mode;
     this.transport = options.transport ?? 'loopback';
-    this.buffers =
-      this.mode === 'shared'
-        ? {
-            ctl: new SharedArrayBuffer(CTL_BYTES),
-            audio: new SharedArrayBuffer(AUDIO_BYTES),
-            video: new SharedArrayBuffer(VIDEO_BYTES),
-          }
-        : undefined;
+    this.buffers = this.mode === 'shared' ? createSharedBuffers(SAMPLE_RATE) : undefined;
     if (this.transport === 'thread') {
       const worker = new Worker(new URL('../../packages/core/src/worker/entry.ts', import.meta.url));
       worker.on('message', (message: FromWorkerMessage) => {
@@ -159,7 +151,7 @@ export class Host {
       protocol: PROTOCOL_VERSION,
       mode: this.mode,
       buffers: this.buffers,
-      sampleRate: 48000,
+      sampleRate: SAMPLE_RATE,
       config: {},
       ...overrides,
     });
