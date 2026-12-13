@@ -13,10 +13,11 @@ import {
   type RomSet,
   STOP_DEBUG_CART,
   STOP_JAM,
+  VIC_GEOMETRY,
 } from '../packages/core/src/index.ts';
 
 // The 6569's lines times its cycles per line (packages/core/src/lookups/vic-cycles.ts).
-export const CYCLES_PER_FRAME = 312 * 63;
+export const CYCLES_PER_FRAME = VIC_GEOMETRY['6569'].lines * VIC_GEOMETRY['6569'].cyclesPerLine;
 const SCREEN = 0x0400; // screen RAM at power-on (c64-screen.md)
 const COLUMNS = 40;
 const ROWS = 25;
