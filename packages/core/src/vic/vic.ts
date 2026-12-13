@@ -38,7 +38,9 @@ import {
   VIC_SPRITE_DMA,
   VIC_SR_CHAR,
   VIC_SR_COLOR,
+  VIC_SR_COLOR_BITS,
   VIC_SR_DATA,
+  VIC_SR_MC_FLOP,
   VIC_VC,
   VIC_VC_BASE,
   VIC_VERSION,
@@ -82,6 +84,7 @@ export const CTRL1_BMM = 0x20;
 export const CTRL1_ECM = 0x40;
 export const CTRL1_RST8 = 0x80;
 export const CTRL2_XSCROLL = 0x07;
+export const CTRL2_MCM = 0x10;
 export const MEMPTR_VM = 0xf0; // the video matrix base, whose sprite pointers the p-access reads
 export const MEMPTR_CB = 0x0e; // the character base CB13 to CB11
 export const MEMPTR_CB13 = 0x08; // the bitmap base CB13
@@ -105,6 +108,17 @@ export const ADDRESS_ECM_MASK = 0x39ff;
 /** What a c-access reads as the character pointer before the VIC-II holds the bus (Q7). */
 export const MATRIX_OPEN_BYTE = 0xff;
 const COLOR_BITS = 0x0f;
+
+// The graphics mode (Bauer 3.7.3): ECM and BMM of $D011 and MCM of $D016, at their own bits, and a character's MC flag,
+// bit 3 of its colour nibble (Bauer 3.7.3.2). The drawing's colour index is ECM, BMM, MCM and the MC flag shifted right
+// by one, then a pixel's two colour bits, as drawCanvasPixel of VICIIDraw.cpp has it.
+export const MODE_BITS = CTRL1_ECM | CTRL1_BMM;
+export const MC_FLAG = 0x08;
+const MC_TEXT = CTRL2_MCM; // the mode of multicolour text, whose characters with the MC flag take two bits a pixel
+const MC_BITMAP = CTRL1_BMM | CTRL2_MCM; // the mode of multicolour bitmap
+const ECM_TEXT = CTRL1_ECM; // the mode of ECM text, the last of the valid modes
+const PAIR_BITS = 0x03; // the two colour bits of a multicolour pixel
+const ECM_BACKGROUND_SHIFT = 6; // a character's bits 6 and 7 pick ECM text's background colour (Bauer 3.7.3.5)
 
 // The frame (docs/designs/emulator-design.md, section 4.2; docs/designs/vic-ii.md, section 15): a cycle is eight
 // pixels wide (Bauer 3.4).
@@ -171,6 +185,8 @@ export class Vic {
   srData = 0; // the graphics sequencer's shift register
   srChar = 0; // the video matrix byte of the character being shifted out
   srColor = 0; // its colour nibble
+  srMcFlop = 0; // the multicolour flip-flop: 1 where the next pixel takes two new bits from the shift register
+  srColorBits = 0; // the colour bits of the pixel drawn last
   g1 = 0; // the newest g-access's result
   g2 = 0; // the result one cycle older, which the sequencer loads
   /**
@@ -247,6 +263,8 @@ export class Vic {
     this.srData = 0;
     this.srChar = 0;
     this.srColor = 0;
+    this.srMcFlop = 0;
+    this.srColorBits = 0;
     this.g1 = 0;
     this.g2 = 0;
     this.frame.fill(0);
@@ -379,8 +397,8 @@ export class Vic {
 
   /**
    * Writes the eight pixels of cycle `k` into the frame (docs/designs/vic-ii.md, section 15): the border's, or the
-   * graphics sequencer's in standard text mode and in standard bitmap mode. Ported from drawBorder,
-   * drawCanvasSlowPath, drawCanvasPixel and loadShiftRegister of VICIIDraw.cpp.
+   * graphics sequencer's in the five valid modes, and black in the three invalid ones. Ported from drawBorder,
+   * drawCanvasFastPath, drawCanvasSlowPath, drawCanvasPixel and loadShiftRegister of VICIIDraw.cpp.
    */
   private draw(k: number): void {
     const regs = this.regs;
@@ -394,50 +412,125 @@ export class Vic {
       const border = (regs[REG_BORDER]! & COLOR_BITS) * WORD_OF_COLOR;
       frame32[q] = (border & 0xffffff00) | (delayed[REG_BORDER]! & COLOR_BITS);
       frame32[q + 1] = border;
-      this.srData = 0; // eight shifts under the border empty the register
+      this.srData = 0; // eight shifts under the border empty the register and leave the flip-flop as it was
+      this.srColorBits = 0;
       return;
     }
     const xscroll = delayed[REG_CTRL2]! & CTRL2_XSCROLL;
-    if (xscroll === 0 && this.regsPending === 0) {
-      const data = g & G_DATA;
-      const char = (g >> G_CHAR_SHIFT) & 0xff;
-      const color = (g >> G_COLOR_SHIFT) & COLOR_BITS;
-      this.srChar = char;
-      this.srColor = color;
-      this.srData = 0;
-      let one = color;
-      let zero = regs[REG_BACKGROUND0]! & COLOR_BITS;
-      if ((regs[REG_CTRL1]! & CTRL1_BMM) !== 0) {
-        one = char >> 4;
-        zero = char & COLOR_BITS;
-      }
-      const base = zero * WORD_OF_COLOR;
-      const flip = (one ^ zero) * WORD_OF_COLOR;
-      frame32[q] = base ^ (flip & NIBBLE_MASKS[data >> 4]!);
-      frame32[q + 1] = base ^ (flip & NIBBLE_MASKS[data & 0x0f]!);
+    const mode = (regs[REG_CTRL1]! & MODE_BITS) | (regs[REG_CTRL2]! & CTRL2_MCM);
+    if (xscroll === 0 && this.regsPending === 0 && (mode === ECM_TEXT || (mode & CTRL1_ECM) === 0)) {
+      this.drawFast(p, q, g, mode);
       return;
     }
     const frame = this.frame;
     let ctrl1 = delayed[REG_CTRL1]!;
-    let background = delayed[REG_BACKGROUND0]! & COLOR_BITS;
+    let ctrl2 = delayed[REG_CTRL2]!;
+    let pixelMode = (ctrl1 & MODE_BITS) | (ctrl2 & CTRL2_MCM);
+    let colors = delayed;
     let data = this.srData;
+    let flop = this.srMcFlop;
+    let bits = this.srColorBits;
     for (let i = 0; i < PIXELS_PER_CYCLE; i++) {
+      // A write of the cycle before: a colour shows from the second pixel, the bits it set in $D011 and MCM's mode
+      // from the fifth, the bits it cleared in $D011 from the seventh, and MCM's shifting from the eighth, where a set
+      // MCM clears the flip-flop before the load.
+      if (i === 1) colors = regs;
+      else if (i === 4) {
+        ctrl1 |= regs[REG_CTRL1]!;
+        pixelMode = (ctrl1 & MODE_BITS) | (regs[REG_CTRL2]! & CTRL2_MCM);
+      } else if (i === 6) {
+        ctrl1 = regs[REG_CTRL1]!;
+        pixelMode = (ctrl1 & MODE_BITS) | (regs[REG_CTRL2]! & CTRL2_MCM);
+      } else if (i === 7) {
+        if ((ctrl2 & CTRL2_MCM) === 0 && (regs[REG_CTRL2]! & CTRL2_MCM) !== 0) flop = 0;
+        ctrl2 = regs[REG_CTRL2]!;
+      }
       if (i === xscroll) {
         data = g & G_DATA;
         this.srChar = (g >> G_CHAR_SHIFT) & 0xff;
         this.srColor = (g >> G_COLOR_SHIFT) & COLOR_BITS;
+        flop = 1;
       }
-      // A write of the cycle before: a colour shows from the second pixel, the bits it set in $D011 from the fifth
-      // and the bits it cleared from the seventh.
-      if (i === 1) background = regs[REG_BACKGROUND0]! & COLOR_BITS;
-      else if (i === 4) ctrl1 |= regs[REG_CTRL1]!;
-      else if (i === 6) ctrl1 = regs[REG_CTRL1]!;
-      const one = (data & 0x80) !== 0;
-      if ((ctrl1 & CTRL1_BMM) !== 0) frame[p + i] = one ? this.srChar >> 4 : this.srChar & COLOR_BITS;
-      else frame[p + i] = one ? this.srColor : background;
+      const mc = this.srColor & MC_FLAG;
+      const twoBits = (pixelMode & CTRL1_BMM) !== 0 || mc !== 0;
+      const display = (pixelMode & CTRL2_MCM) !== 0 && twoBits ? 1 : 0;
+      if ((ctrl2 & CTRL2_MCM) !== 0 && twoBits) {
+        if (flop !== 0) bits = (data >> 6) >> (1 - display);
+      } else bits = (data >> 7) << display;
       data = (data << 1) & 0xff;
+      flop ^= 1;
+      frame[p + i] = this.pixelColor(((pixelMode | mc) >> 1) | bits, colors);
     }
     this.srData = data;
+    this.srMcFlop = flop;
+    this.srColorBits = bits;
+  }
+
+  /**
+   * The eight pixels of a step that loads at its first pixel and sees no write, in a valid mode: two colours a cycle,
+   * or four colours in pairs of pixels where the mode takes two bits a pixel (drawCanvasFastPath of VICIIDraw.cpp).
+   */
+  private drawFast(p: number, q: number, g: number, mode: number): void {
+    const regs = this.regs;
+    const data = g & G_DATA;
+    const char = (g >> G_CHAR_SHIFT) & 0xff;
+    const color = (g >> G_COLOR_SHIFT) & COLOR_BITS;
+    this.srChar = char;
+    this.srColor = color;
+    this.srData = 0;
+    this.srMcFlop = 1; // set by the load, then flipped eight times
+    if (mode === MC_BITMAP || (mode === MC_TEXT && (color & MC_FLAG) !== 0)) {
+      const frame = this.frame;
+      for (let i = 0; i < PIXELS_PER_CYCLE; i += 2) {
+        const pixel = this.pixelColor(((mode | MC_FLAG) >> 1) | ((data >> (6 - i)) & PAIR_BITS), regs);
+        frame[p + i] = pixel;
+        frame[p + i + 1] = pixel;
+      }
+      this.srColorBits = data & PAIR_BITS;
+      return;
+    }
+    let one = color;
+    let zero = regs[REG_BACKGROUND0]! & COLOR_BITS;
+    if ((mode & CTRL1_BMM) !== 0) {
+      one = char >> 4;
+      zero = char & COLOR_BITS;
+    } else if (mode === ECM_TEXT) zero = regs[REG_BACKGROUND0 + (char >> ECM_BACKGROUND_SHIFT)]! & COLOR_BITS;
+    const base = zero * WORD_OF_COLOR;
+    const flip = (one ^ zero) * WORD_OF_COLOR;
+    this.frame32[q] = base ^ (flip & NIBBLE_MASKS[data >> 4]!);
+    this.frame32[q + 1] = base ^ (flip & NIBBLE_MASKS[data & 0x0f]!);
+    this.srColorBits = data & 1;
+  }
+
+  /**
+   * The colour of a pixel whose index is ECM, BMM, MCM and the MC flag shifted right by one, then its two colour bits:
+   * the switch of drawCanvasPixel of VICIIDraw.cpp, with `colors` the registers its background colours are read from.
+   * An invalid mode's pixels are black (Bauer 3.7.3).
+   */
+  private pixelColor(index: number, colors: Uint8Array): number {
+    const bits = index & PAIR_BITS;
+    switch (index >> 2) {
+      case 0: // standard text, without and with the MC flag
+      case 1:
+      case 2: // multicolour text without the MC flag
+        return (bits & 1) !== 0 ? this.srColor : colors[REG_BACKGROUND0]! & COLOR_BITS;
+      case 3: // multicolour text with the MC flag: background colours 0 to 2, or the colour nibble's bits 0 to 2
+        return bits === PAIR_BITS ? this.srColor & 7 : colors[REG_BACKGROUND0 + bits]! & COLOR_BITS;
+      case 4: // standard bitmap
+      case 5:
+        return (bits & 1) !== 0 ? this.srChar >> 4 : this.srChar & COLOR_BITS;
+      case 6: // multicolour bitmap
+      case 7:
+        if (bits === 0) return colors[REG_BACKGROUND0]! & COLOR_BITS;
+        if (bits === 1) return this.srChar >> 4;
+        return bits === 2 ? this.srChar & COLOR_BITS : this.srColor;
+      case 8: // ECM text
+      case 9:
+        if ((bits & 1) !== 0) return this.srColor;
+        return colors[REG_BACKGROUND0 + (this.srChar >> ECM_BACKGROUND_SHIFT)]! & COLOR_BITS;
+      default:
+        return 0;
+    }
   }
 
   /** True when the VIC-II owns the second phase: from the fourth consecutive cycle of BA low. */
@@ -548,6 +641,8 @@ export class Vic {
     this.u8[VIC_SR_DATA] = this.srData;
     this.u8[VIC_SR_CHAR] = this.srChar;
     this.u8[VIC_SR_COLOR] = this.srColor;
+    this.u8[VIC_SR_MC_FLOP] = this.srMcFlop;
+    this.u8[VIC_SR_COLOR_BITS] = this.srColorBits;
     this.u8[VIC_G1] = this.g1 & 0xff;
     this.u8[VIC_G1 + 1] = (this.g1 >> 8) & 0xff;
     this.u8[VIC_G1 + 2] = this.g1 >> 16;
@@ -592,6 +687,8 @@ export class Vic {
     this.srData = this.u8[VIC_SR_DATA]!;
     this.srChar = this.u8[VIC_SR_CHAR]!;
     this.srColor = this.u8[VIC_SR_COLOR]! & COLOR_BITS;
+    this.srMcFlop = this.u8[VIC_SR_MC_FLOP]! & 1;
+    this.srColorBits = this.u8[VIC_SR_COLOR_BITS]! & PAIR_BITS;
     this.g1 = (this.u8[VIC_G1]! | (this.u8[VIC_G1 + 1]! << 8) | (this.u8[VIC_G1 + 2]! << 16)) & G_MASK;
     this.g2 = (this.u8[VIC_G2]! | (this.u8[VIC_G2 + 1]! << 8) | (this.u8[VIC_G2 + 2]! << 16)) & G_MASK;
   }
