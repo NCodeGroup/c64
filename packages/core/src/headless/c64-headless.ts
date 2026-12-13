@@ -92,12 +92,21 @@ export function traceC64Start(
   sink: TraceSink,
   cycles: number = start.stopCycles,
 ): number {
-  const writer = new C64TraceWriter(sink);
+  const { writer, machine } = openTrace(start, roms, sink);
   writer.header(startSha256);
-  const machine = new HeadlessC64(start, roms, writer);
   const stop = machine.runTo(cycles);
   writer.end();
   return stop;
+}
+
+// The trace writer of a run and the machine that writes to it, before the header is written.
+function openTrace(
+  start: PreparedC64Start,
+  roms: RomSet,
+  sink: TraceSink,
+): { writer: C64TraceWriter; machine: HeadlessC64 } {
+  const writer = new C64TraceWriter(sink);
+  return { writer, machine: new HeadlessC64(start, roms, writer) };
 }
 
 /** The error of a frame asked of a run that stops before its first frame's last cycle. */
@@ -113,8 +122,7 @@ export function traceC64StartFrame(
   startSha256: string,
   sink: TraceSink,
 ): { stop: number; frame: string } {
-  const writer = new C64TraceWriter(sink);
-  const machine = new HeadlessC64(start, roms, writer);
+  const { writer, machine } = openTrace(start, roms, sink);
   const frameCycles = (machine.vic.frameWidth / PIXELS_PER_CYCLE) * machine.vic.frameHeight;
   const boundary = start.stopCycles - (start.stopCycles % frameCycles);
   if (boundary === 0) throw new Error(NO_FRAME);

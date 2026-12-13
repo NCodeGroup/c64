@@ -343,7 +343,7 @@ async function compare(ours, oracle, startHash, entries) {
 function readFrame(path, side) {
   let lines;
   try {
-    lines = readFileSync(path, 'utf8').split('\n');
+    lines = readFileSync(path, 'utf8').split(/\r?\n/);
   } catch (error) {
     throw new UsageError(`the ${side} frame ${path}: ${describe(error)}`);
   }

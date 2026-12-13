@@ -553,6 +553,15 @@ describe('tools/trace-compare.mjs', { timeout: NODE_TIMEOUT }, () => {
     expect(result.stderr).toContain(`trace-compare: ${text}`);
   });
 
+  it('reads a frame file with CRLF line endings as one with LF', () => {
+    const crlf = write('frame-crlf.txt', '#ncode-c64-frame 4 1 16 104\r\ne*4\r\n');
+
+    const result = compareFrames(crlf, frame(['e*4']));
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('trace-compare: frame equal, 4 by 1 pixels');
+  });
+
   it('names the oracle when its frame file is the malformed one', () => {
     const result = compareFrames(frame(['e*4']), frame(['e*3']));
 
