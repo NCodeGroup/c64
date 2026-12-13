@@ -315,7 +315,10 @@ with `Atomics`, except pixel bytes and audio samples, which a single-writer, sin
 are constants in `packages/core/src/protocol/layout.ts`, exported through `@ncode-c64/core/protocol`. A constant that
 names a word, such as `A_WRITE` or `S_FRAME`, is the word's index in its buffer's `Int32` view, and one that names a
 value, such as `AUDIO_MAGIC`, is the value. The Worker writes the headers of `ctl` and `video` when it handles `init`,
-and the main thread writes the header of `audio`.
+and the main thread writes the header of `audio`: `createSharedBuffers(sampleRate)`, in
+`packages/core/src/protocol/buffers.ts` and exported through `@ncode-c64/core/protocol`, allocates the three buffers at
+their sizes and writes `A_MAGIC`, `A_VERSION`, `A_CAPACITY` and `A_SAMPLE_RATE` through `initAudio`. It leaves
+`A_TARGET`, the latency setting's target fill, and `A_STATE` at 0 until the page starts its audio (section 7).
 
 #### 4.1 Audio ring: `audio`, 64 + 131,072 bytes
 
