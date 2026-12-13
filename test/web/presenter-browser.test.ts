@@ -23,6 +23,11 @@ interface Harness {
   transfer(palette: PaletteId): Promise<Readback>;
   lose(): Promise<boolean>;
   restore(): Promise<Readback>;
+  texels(palette: PaletteId): number[];
+  recolour(from: PaletteId, to: PaletteId): Promise<Readback>;
+  again(palette: PaletteId, seed: number): Promise<Readback>;
+  refuse(): string | null;
+  disposed(): boolean;
 }
 
 type HarnessWindow = typeof globalThis & { c64: Harness };
@@ -37,6 +42,9 @@ const COLUMN_STEP = 5;
 const ROW_STEP = 3;
 const COLOUR_MASK = 15;
 const VIEWPORT = { width: 1400, height: 900 };
+const OPAQUE = 0xff;
+const RED = 2;
+const SECOND_SEED = 7;
 
 /** The window pixel under device pixel `device`, and whether its centre lies in the flat middle of the footprint. */
 function sample(device: number, size: number, pixels: number): { pixel: number; flat: boolean } {
@@ -46,7 +54,7 @@ function sample(device: number, size: number, pixels: number): { pixel: number; 
   return { pixel, flat: Math.abs(texel - pixel - 0.5) <= range - MARGIN };
 }
 
-function compare(readback: Readback, palette: PaletteId): { differences: string[]; compared: number } {
+function compare(readback: Readback, palette: PaletteId, seed = 0): { differences: string[]; compared: number } {
   const { width, height } = readback;
   const bytes = Buffer.from(readback.rgba, 'base64');
   const rect = letterbox(width, height, WINDOW.width, WINDOW.height, pixelAspect(MODEL_6569));
@@ -67,7 +75,7 @@ function compare(readback: Readback, palette: PaletteId): { differences: string[
         compared.add(row.pixel * WINDOW.width + column.pixel);
         expected =
           PALETTES[palette].rgb[
-            ((WINDOW.left + column.pixel) * COLUMN_STEP + (WINDOW.top + row.pixel) * ROW_STEP) & COLOUR_MASK
+            ((WINDOW.left + column.pixel) * COLUMN_STEP + (WINDOW.top + row.pixel) * ROW_STEP + seed) & COLOUR_MASK
           ] ?? -1;
       }
       if (actual !== expected && differences.length < MAX_DIFFERENCES) {
@@ -138,5 +146,38 @@ describe('the presenter in Chromium', () => {
     await page.evaluate(() => (globalThis as HarnessWindow).c64.lose());
     const readback = await page.evaluate(() => (globalThis as HarnessWindow).c64.restore());
     expect(compare(readback, 'colodore')).toEqual(ALL_COMPARED);
+  });
+
+  it('writes each colour of a palette as opaque RGBA bytes', { timeout: BROWSER_TIMEOUT }, async (context) => {
+    const page = await open(context);
+    const texels = await page.evaluate(() => (globalThis as HarnessWindow).c64.texels('colodore'));
+    expect(texels.slice(RED * BYTES_PER_PIXEL, (RED + 1) * BYTES_PER_PIXEL)).toEqual([0x96, 0x28, 0x2e, OPAQUE]);
+  });
+
+  it('shows the last frame in another palette once the palette is set', {
+    timeout: BROWSER_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context);
+    const readback = await page.evaluate(() => (globalThis as HarnessWindow).c64.recolour('colodore', 'peptoPal'));
+    expect(compare(readback, 'peptoPal')).toEqual(ALL_COMPARED);
+  });
+
+  it('shows a second frame of the same size in place of the first', { timeout: BROWSER_TIMEOUT }, async (context) => {
+    const page = await open(context);
+    const readback = await page.evaluate(
+      (seed) => (globalThis as HarnessWindow).c64.again('colodore', seed),
+      SECOND_SEED,
+    );
+    expect(compare(readback, 'colodore', SECOND_SEED)).toEqual(ALL_COMPARED);
+  });
+
+  it('refuses a frame of a model other than the 6569', { timeout: BROWSER_TIMEOUT }, async (context) => {
+    const page = await open(context);
+    expect(await page.evaluate(() => (globalThis as HarnessWindow).c64.refuse())).toBe('RangeError');
+  });
+
+  it('gives up its resources when it is disposed', { timeout: BROWSER_TIMEOUT }, async (context) => {
+    const page = await open(context);
+    expect(await page.evaluate(() => (globalThis as HarnessWindow).c64.disposed())).toBe(true);
   });
 });

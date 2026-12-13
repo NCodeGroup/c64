@@ -124,9 +124,9 @@ export class Presenter {
   constructor(canvas: HTMLCanvasElement, palette: PaletteId = DEFAULT_PALETTE) {
     this.canvas = canvas;
     this.palette = palette;
+    this.resources = this.build();
     canvas.addEventListener('webglcontextlost', this.onLost);
     canvas.addEventListener('webglcontextrestored', this.onRestored);
-    this.resources = this.build();
   }
 
   /** Whether the context is lost and not yet rebuilt. */

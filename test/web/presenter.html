@@ -16,9 +16,10 @@
   <body>
     <canvas id="screen"></canvas>
     <script type="module">
-      import { MODEL_6569, VIDEO_BYTES } from '@ncode-c64/core/protocol';
+      import { MODEL_6567R8, MODEL_6569, VIDEO_BYTES } from '@ncode-c64/core/protocol';
       import { SharedFrameSink, TransferFrameSink } from '/packages/core/src/worker/frame-sink.ts';
       import { Presenter, present, SharedFrames, TransferFrames } from '/packages/web/src/index.ts';
+      import { paletteTexels } from '/packages/web/src/presenter/presenter.ts';
 
       const WIDTH = 504;
       const HEIGHT = 312;
@@ -27,11 +28,11 @@
       let presenter = null;
       let loseExtension = null;
 
-      function pattern() {
+      function pattern(seed = 0) {
         const frame = new Uint8Array(WIDTH * HEIGHT);
         for (let y = 0; y < HEIGHT; y++) {
           for (let x = 0; x < WIDTH; x++) {
-            frame[y * WIDTH + x] = (x * 5 + y * 3) & 15;
+            frame[y * WIDTH + x] = (x * 5 + y * 3 + seed) & 15;
           }
         }
         return frame;
@@ -61,6 +62,10 @@
         });
       }
 
+      function indexFrame(seed, model = MODEL_6569) {
+        return { pixels: pattern(seed), width: WIDTH, height: HEIGHT, model, frameNumber: 1 };
+      }
+
       window.c64 = {
         attributes() {
           presenter = new Presenter(canvas);
@@ -76,6 +81,37 @@
           const sink = new TransferFrameSink((message) => source.receive(message));
           source = new TransferFrames((buffer) => sink.give(buffer));
           return presentFrom(source, palette, () => sink.publish(pattern(), INFO));
+        },
+        texels(palette) {
+          return Array.from(paletteTexels(palette));
+        },
+        recolour(from, to) {
+          presenter = new Presenter(canvas, from);
+          presenter.show(indexFrame(0));
+          presenter.setPalette(to);
+          presenter.draw();
+          return read();
+        },
+        again(palette, seed) {
+          presenter = new Presenter(canvas, palette);
+          presenter.show(indexFrame(0));
+          presenter.show(indexFrame(seed));
+          return read();
+        },
+        refuse() {
+          presenter = new Presenter(canvas);
+          try {
+            presenter.show(indexFrame(0, MODEL_6567R8));
+          } catch (error) {
+            return error.name;
+          }
+          return null;
+        },
+        disposed() {
+          presenter = new Presenter(canvas);
+          presenter.show(indexFrame(0));
+          presenter.dispose();
+          return presenter.lost;
         },
         async lose() {
           loseExtension = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
