@@ -339,11 +339,7 @@ export class Vic {
     // The flip-flops as the cycle starts are the ones the draw shows; the frame logic changes them for the next cycle.
     const mainBefore = this.borderMain;
     const verticalBefore = this.borderVertical;
-    if (
-      (e & BORDER_MARKS) !== 0 ||
-      k === 1 ||
-      BORDER_COMPARE_LINES[raster] !== 0
-    ) {
+    if ((e & BORDER_MARKS) !== 0 || k === 1 || BORDER_COMPARE_LINES[raster] !== 0) {
       this.checkBorder(k, e, mainBefore, verticalBefore);
     }
     this.draw(k, mainBefore, verticalBefore);
