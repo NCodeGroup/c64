@@ -281,10 +281,10 @@ against the CPU's access, and that always follows the whole step. So a mark has 
 | `VC`             | 14                | step  | Bauer 3.7 rule 2: VC from VCBASE, VMLI cleared, RC cleared on a bad line | Phase 2  |
 | `SprCrunch`      | 15                | write | Bauer 3.8 rule 7a: a write that clears an MxYE bit in this cycle         | Section 17 |
 | `MCBASE<-MC`     | 16                | step  | Bauer 3.8 rule 7                                                         | Section 17 |
-| `BrdL1`, `BrdL0` | 17, 18            | step  | Bauer 3.9: the left comparison for CSEL 1 and CSEL 0                     | [#6]     |
+| `BrdL1`, `BrdL0` | 17, 18            | step  | Bauer 3.9: the left comparison for CSEL 1 and CSEL 0                     | Section 15 |
 | `SprDma`         | 55, 56            | step  | Bauer 3.8 rule 2                                                         | Section 17 |
 | `SprExp`         | 56                | step  | Bauer 3.8 rule 3 (Q6)                                                    | Section 17 |
-| `BrdR0`, `BrdR1` | 56, 57            | step  | Bauer 3.9: the right comparison for CSEL 0 and CSEL 1                    | [#6]     |
+| `BrdR0`, `BrdR1` | 56, 57            | step  | Bauer 3.9: the right comparison for CSEL 0 and CSEL 1                    | Section 15 |
 | `SprDisp`        | 58                | step  | Bauer 3.8 rule 4                                                         | Section 17 |
 | `RC`             | 58                | step  | Bauer 3.7 rule 5: the RC=7 test, VCBASE from VC, RC incremented          | Phase 2  |
 
