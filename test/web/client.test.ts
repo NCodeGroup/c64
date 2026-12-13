@@ -1,0 +1,259 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { describe, expect, it } from 'vitest';
+import {
+  CTL_STATUS_FIRST,
+  CTL_STATUS_WORDS,
+  MODEL_6569,
+  RUN_RUNNING,
+  VIDEO_SLOT_BYTES,
+} from '../../packages/core/src/protocol/layout.ts';
+import type {
+  LogMessage,
+  SharedBuffers,
+  StateMessage,
+  ToWorkerMessage,
+  TransportMode,
+} from '../../packages/core/src/protocol/messages.ts';
+import { PROTOCOL_VERSION } from '../../packages/core/src/protocol/messages.ts';
+import {
+  type ClientEvents,
+  DEFAULT_SAMPLE_RATE,
+  MachineClient,
+  WorkerError,
+} from '../../packages/web/src/machine/client.ts';
+
+const WIDTH = 504;
+const HEIGHT = 312;
+const FRAME_NUMBER = 7;
+const STATUS_WORD = 3;
+const STATUS_VALUE = 12345;
+const KERNAL_BYTES = 8192;
+const BASIC_BYTES = 8192;
+const CHARGEN_BYTES = 4096;
+const PROGRAM_BYTES = 17;
+
+interface Posted {
+  readonly message: ToWorkerMessage;
+  readonly transfer: ArrayBuffer[];
+}
+
+function setUp(mode: TransportMode, events: ClientEvents = {}): { client: MachineClient; posted: Posted[] } {
+  const posted: Posted[] = [];
+  const client = new MachineClient(mode, (message, transfer) => posted.push({ message, transfer }), events);
+  return { client, posted };
+}
+
+function requestIdOf(posted: Posted): number {
+  return (posted.message as { requestId: number }).requestId;
+}
+
+/** Settles to the text `pending` when the promise has neither resolved nor rejected after the queued answers ran. */
+async function stateOf(promise: Promise<void>): Promise<string> {
+  return Promise.race([
+    promise.then(
+      () => 'resolved',
+      () => 'rejected',
+    ),
+    new Promise<string>((resolve) => setTimeout(() => resolve('pending'), 0)),
+  ]);
+}
+
+function frameMessage(buffer: ArrayBuffer): {
+  type: 'frame';
+  buffer: ArrayBuffer;
+  width: number;
+  height: number;
+  frameNumber: number;
+  model: number;
+} {
+  return { type: 'frame', buffer, width: WIDTH, height: HEIGHT, frameNumber: FRAME_NUMBER, model: MODEL_6569 };
+}
+
+describe('MachineClient init', () => {
+  it('sends the shared buffers on the shared path', () => {
+    const { client, posted } = setUp('shared');
+    void client.init();
+    const message = posted[0]?.message as { buffers?: SharedBuffers };
+    expect(message.buffers?.ctl).toBeInstanceOf(SharedArrayBuffer);
+  });
+
+  it('sends the protocol version, the path, the sample rate and the first request id', () => {
+    const { client, posted } = setUp('transfer');
+    void client.init();
+    expect(posted[0]?.message).toEqual({
+      type: 'init',
+      protocol: PROTOCOL_VERSION,
+      mode: 'transfer',
+      sampleRate: DEFAULT_SAMPLE_RATE,
+      config: {},
+      requestId: 1,
+    });
+  });
+
+  it('settles on ready', async () => {
+    const { client, posted } = setUp('transfer');
+    const ready = client.init();
+    client.receive({ type: 'ready', requestId: requestIdOf(posted[0] as Posted), protocol: 1, mode: 'transfer' });
+    expect(await stateOf(ready)).toBe('resolved');
+  });
+});
+
+describe('MachineClient requests', () => {
+  it('gives each request the next request id', () => {
+    const { client, posted } = setUp('transfer');
+    void client.run();
+    void client.pause();
+    expect(posted.map(requestIdOf)).toEqual([1, 2]);
+  });
+
+  it('settles a request on its ok', async () => {
+    const { client, posted } = setUp('transfer');
+    const run = client.run();
+    client.receive({ type: 'ok', requestId: requestIdOf(posted[0] as Posted) });
+    expect(await stateOf(run)).toBe('resolved');
+  });
+
+  it('leaves a request pending on an ok for another', async () => {
+    const { client, posted } = setUp('transfer');
+    const run = client.run();
+    client.receive({ type: 'ok', requestId: requestIdOf(posted[0] as Posted) + 1 });
+    expect(await stateOf(run)).toBe('pending');
+  });
+
+  it('leaves a request pending on an ok without a request id', async () => {
+    const { client } = setUp('transfer');
+    const run = client.run();
+    client.receive({ type: 'ok' });
+    expect(await stateOf(run)).toBe('pending');
+  });
+
+  it('rejects a request with the error that answers it', async () => {
+    const { client, posted } = setUp('transfer');
+    const loaded = client.loadProgram(new ArrayBuffer(PROGRAM_BYTES), 'red.prg');
+    client.receive({ type: 'error', requestId: requestIdOf(posted[0] as Posted), code: 'program', message: 'bad' });
+    await expect(loaded).rejects.toMatchObject({ name: 'WorkerError', code: 'program', message: 'bad' });
+  });
+
+  it('sends the power switch', () => {
+    const { client, posted } = setUp('transfer');
+    void client.power(true);
+    expect(posted[0]?.message).toEqual({ type: 'power', on: true, requestId: 1 });
+  });
+
+  it('sends run', () => {
+    const { client, posted } = setUp('transfer');
+    void client.run();
+    expect(posted[0]?.message).toEqual({ type: 'run', requestId: 1 });
+  });
+
+  it('sends pause', () => {
+    const { client, posted } = setUp('transfer');
+    void client.pause();
+    expect(posted[0]?.message).toEqual({ type: 'pause', requestId: 1 });
+  });
+
+  it('transfers the three ROM images', () => {
+    const { client, posted } = setUp('transfer');
+    const roms = {
+      kernal: new ArrayBuffer(KERNAL_BYTES),
+      basic: new ArrayBuffer(BASIC_BYTES),
+      chargen: new ArrayBuffer(CHARGEN_BYTES),
+    };
+    void client.setRoms(roms);
+    expect(posted[0]?.transfer).toEqual([roms.kernal, roms.basic, roms.chargen]);
+  });
+
+  it('sends a program to run once the screen is ready, transferring its buffer', () => {
+    const { client, posted } = setUp('transfer');
+    const data = new ArrayBuffer(PROGRAM_BYTES);
+    void client.loadProgram(data, 'red.prg');
+    expect(posted[0]).toEqual({
+      message: { type: 'loadProgram', data, name: 'red.prg', run: true, requestId: 1 },
+      transfer: [data],
+    });
+  });
+});
+
+describe('MachineClient events', () => {
+  it('reports an error without a request id', () => {
+    const errors: WorkerError[] = [];
+    const { client } = setUp('transfer', { onError: (error) => errors.push(error) });
+    client.receive({ type: 'error', code: 'internal', message: 'lost' });
+    expect(errors).toEqual([new WorkerError('internal', 'lost')]);
+  });
+
+  it('reports an error for a request it does not know', () => {
+    const errors: string[] = [];
+    const { client } = setUp('transfer', { onError: (error) => errors.push(error.code) });
+    client.receive({ type: 'error', requestId: 9, code: 'rom', message: 'short' });
+    expect(errors).toEqual(['rom']);
+  });
+
+  it('reports a state message', () => {
+    const states: StateMessage[] = [];
+    const { client } = setUp('transfer', { onState: (message) => states.push(message) });
+    client.receive({ type: 'state', runState: RUN_RUNNING });
+    expect(states).toEqual([{ type: 'state', runState: RUN_RUNNING }]);
+  });
+
+  it('reports a log message', () => {
+    const logs: LogMessage[] = [];
+    const { client } = setUp('transfer', { onLog: (message) => logs.push(message) });
+    client.receive({ type: 'log', level: 'info', message: 'hello' });
+    expect(logs).toEqual([{ type: 'log', level: 'info', message: 'hello' }]);
+  });
+
+  it('ignores a message of a type it does not know', () => {
+    const { client, posted } = setUp('transfer');
+    client.receive({ type: 'debugExit', code: 0, cycle: 0 });
+    expect(posted).toEqual([]);
+  });
+});
+
+describe('MachineClient frames', () => {
+  it('hands a transferred frame to the presenter', () => {
+    const { client } = setUp('transfer');
+    client.receive(frameMessage(new ArrayBuffer(VIDEO_SLOT_BYTES)));
+    expect(client.frames.take()?.frameNumber).toBe(FRAME_NUMBER);
+  });
+
+  it('gives a transferred frame back to the Worker once the presenter takes it', () => {
+    const { client, posted } = setUp('transfer');
+    const buffer = new ArrayBuffer(VIDEO_SLOT_BYTES);
+    client.receive(frameMessage(buffer));
+    client.frames.take();
+    expect(posted).toEqual([{ message: { type: 'frameReturn', buffer }, transfer: [buffer] }]);
+  });
+
+  it('ignores a frame message on the shared path', () => {
+    const { client } = setUp('shared');
+    client.receive(frameMessage(new ArrayBuffer(VIDEO_SLOT_BYTES)));
+    expect(client.frames.take()).toBeNull();
+  });
+});
+
+describe('MachineClient status', () => {
+  it('keeps the words of the newest status message on the transfer path', () => {
+    const { client } = setUp('transfer');
+    const words = new Int32Array(CTL_STATUS_WORDS);
+    words[STATUS_WORD] = STATUS_VALUE;
+    client.receive({ type: 'status', words });
+    expect(client.status()[STATUS_WORD]).toBe(STATUS_VALUE);
+  });
+
+  it('reads the status block of the shared control buffer on the shared path', () => {
+    const { client, posted } = setUp('shared');
+    void client.init();
+    const buffers = ((posted[0] as Posted).message as { buffers: SharedBuffers }).buffers;
+    new Int32Array(buffers.ctl)[CTL_STATUS_FIRST + STATUS_WORD] = STATUS_VALUE;
+    expect(client.status()[STATUS_WORD]).toBe(STATUS_VALUE);
+  });
+
+  it('returns a copy of the status block', () => {
+    const { client } = setUp('transfer');
+    client.status()[STATUS_WORD] = STATUS_VALUE;
+    expect(client.status()[STATUS_WORD]).toBe(0);
+  });
+});

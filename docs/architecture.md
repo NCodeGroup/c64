@@ -14,7 +14,7 @@ A pnpm workspace. [The design](designs/emulator-design.md) describes what each p
 | --- | --- |
 | `packages/core` | The emulator, in TypeScript with no DOM. It exports its version. |
 | `packages/sid-wasm` | The SID's package. It holds a manifest. |
-| `packages/web` | The page's package: the WebGL2 presenter, which draws the machine's frames on a canvas, the sources it takes them from on either path, and, in `src/lookups/`, the palettes and the pixel aspect ratios. |
+| `packages/web` | The page's package, a React app in MUI that Vite builds from `index.html`: the first page, in `src/app/`, which starts the Worker, takes the ROM images and a `.prg` the user picks for the session and plays it, and shows the status block in its performance panel; in `src/machine/`, the page's side of the Worker protocol, the check for WebAssembly and shared memory, the pause while the page is hidden and the names of the status words; in `src/presenter/`, the WebGL2 presenter, which draws the machine's frames on a canvas, and the sources it takes them from on either path; and, in `src/lookups/`, the palettes and the pixel aspect ratios. |
 | `packages/embed` | The embedding client's package. Its entry module is empty. |
 | `docs/lookups/` | Data tables with their sources: opcodes, the keyboard, VICE's screenshot borders, ROM checksums, cartridge types and file formats. A table a package reads at run time lives in that package's `src/lookups/`, as [the lookups' README](lookups/README.md) says. |
 | `test/` | The tests: `test/lookups/` checks each table, `test/core/` the core. |

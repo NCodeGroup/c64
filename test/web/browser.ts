@@ -39,24 +39,49 @@ export interface Served {
 
 const NOT_SERVED: Served = { status: NOT_FOUND, contentType: 'text/plain', body: 'not found' };
 
+/** A file a request names below a server's root, and the content type it is sent with. */
+interface Located {
+  relative: string;
+  contentType: string;
+}
+
+/**
+ * The file below `root` that `url` names, with `index` added to a path that ends in `/` where one is given, and its
+ * content type from `types`; `undefined` for another origin, a path that leaves `root` or a type `types` lacks.
+ */
+function locate(
+  url: string,
+  root: string,
+  types: Readonly<Record<string, string>>,
+  index?: string,
+): Located | undefined {
+  const parsed = new URL(url);
+  if (parsed.origin !== ORIGIN) {
+    return undefined;
+  }
+  const pathname = decodeURIComponent(parsed.pathname);
+  const wanted = index !== undefined && pathname.endsWith('/') ? `${pathname}${index}` : pathname;
+  const relative = path.relative(root, path.resolve(root, `.${wanted}`));
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    return undefined;
+  }
+  const contentType = types[path.extname(relative)];
+  if (contentType === undefined) {
+    return undefined;
+  }
+  return { relative, contentType };
+}
+
 /**
  * What the server answers for `url`: a `.ts` or `.html` file under `root`, not found where there is none, or a server
  * error naming the path and the error where reading it fails otherwise.
  */
 export async function serve(url: string, root = ROOT): Promise<Served> {
-  const parsed = new URL(url);
-  if (parsed.origin !== ORIGIN) {
+  const located = locate(url, root, CONTENT_TYPES);
+  if (located === undefined) {
     return NOT_SERVED;
   }
-  const relative = path.relative(root, path.resolve(root, `.${decodeURIComponent(parsed.pathname)}`));
-  if (relative.startsWith('..') || path.isAbsolute(relative)) {
-    return NOT_SERVED;
-  }
-  const extension = path.extname(relative);
-  const contentType = CONTENT_TYPES[extension];
-  if (contentType === undefined) {
-    return NOT_SERVED;
-  }
+  const { relative, contentType } = located;
   let text: string;
   try {
     text = await readFile(path.join(root, relative), 'utf8');
@@ -67,7 +92,7 @@ export async function serve(url: string, root = ROOT): Promise<Served> {
     const message = error instanceof Error ? error.message : String(error);
     return { status: SERVER_ERROR, contentType: 'text/plain', body: `${relative}: ${message}` };
   }
-  return { status: OK, contentType, body: extension === '.ts' ? stripTypeScriptTypes(text) : text };
+  return { status: OK, contentType, body: path.extname(relative) === '.ts' ? stripTypeScriptTypes(text) : text };
 }
 
 /** Starts Chromium; where it does not start, returns why, or throws when `required`. */
@@ -97,5 +122,54 @@ export async function routeRepository(page: Page): Promise<void> {
       body: served.body,
       headers: ISOLATION,
     });
+  });
+}
+
+/** The content types `serveBuild` sends, by extension. */
+const BUILD_TYPES: Record<string, string> = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.md': 'text/markdown',
+  '.svg': 'image/svg+xml',
+};
+
+/** The file a request for a folder, such as the origin's root, is answered with. */
+const INDEX = 'index.html';
+
+export interface ServedBytes {
+  status: number;
+  contentType: string;
+  body: Buffer;
+}
+
+/**
+ * What the server answers for `url` from a built site in `root`: a file of a type `BUILD_TYPES` names, as it is,
+ * `index.html` for a path that ends in `/`, not found where there is none, or a server error naming the path and the
+ * error where reading it fails otherwise.
+ */
+export async function serveBuild(url: string, root: string): Promise<ServedBytes> {
+  const notFound = { status: NOT_FOUND, contentType: 'text/plain', body: Buffer.from('not found') };
+  const located = locate(url, root, BUILD_TYPES, INDEX);
+  if (located === undefined) {
+    return notFound;
+  }
+  const { relative, contentType } = located;
+  try {
+    return { status: OK, contentType, body: await readFile(path.join(root, relative)) };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === MISSING) {
+      return notFound;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    return { status: SERVER_ERROR, contentType: 'text/plain', body: Buffer.from(`${relative}: ${message}`) };
+  }
+}
+
+/** Answers every request to the origin, from the page's and its Worker's alike, from a built site in `root`. */
+export async function routeBuild(page: Page, root: string, headers: Record<string, string>): Promise<void> {
+  await page.route(`${ORIGIN}/**`, async (route) => {
+    const served = await serveBuild(route.request().url(), root);
+    await route.fulfill({ status: served.status, contentType: served.contentType, body: served.body, headers });
   });
 }

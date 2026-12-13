@@ -176,6 +176,21 @@ The copyright notice in `vice/README` at that tag, in full:
 - **Licence:** GPL-2.0-or-later, by its file headers.
 - **Use:** read for the envelope, the waveforms and the filter. Not compiled in.
 
+## Packages the Page Bundles
+
+The page's build bundles these packages into its JavaScript and writes `third-party-licenses.md` beside it, which
+names each bundled package with its version and holds its licence text. `packages/web/package.json` pins the ones the
+page names; `pnpm-lock.yaml` pins the rest.
+
+- **React and React DOM** 19.3.1, MIT, Copyright Meta Platforms, Inc. and affiliates, with `scheduler` and `react-is`,
+  MIT: the page's components. <https://github.com/facebook/react>
+- **MUI Material** 9.6.0, MIT, Copyright Call-Em-All, with `@mui/system`, `@mui/utils`, `@mui/private-theming` and
+  `@mui/styled-engine`, MIT: the page's controls and theme. <https://github.com/mui/material-ui>
+- **Emotion**, `@emotion/react` 11.14.0 and `@emotion/styled` 11.14.1, MIT, Copyright Emotion team and other
+  contributors, with the Emotion packages they use, MIT: the styles MUI writes. <https://github.com/emotion-js/emotion>
+- **`@babel/runtime`, `clsx` and `stylis`,** MIT, and **`hoist-non-react-statics`,** BSD-3-Clause, Copyright Yahoo!
+  Inc.: helpers MUI and Emotion use.
+
 ## Files the Site Ships
 
 ### MEGA65 Open ROMs

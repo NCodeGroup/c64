@@ -1,0 +1,191 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The page's side of the Worker protocol (docs/designs/emulator-design.md, sections 4 and 5): it sends each command
+// with a request id and settles its promise on the answer, hands frames to the presenter's source and keeps the status
+// block, on either path.
+
+import {
+  CTL_STATUS_FIRST,
+  CTL_STATUS_WORDS,
+  createSharedBuffers,
+  type ErrorCode,
+  type FromWorkerMessage,
+  type LogMessage,
+  PROTOCOL_VERSION,
+  type SharedBuffers,
+  type StateMessage,
+  type ToWorkerMessage,
+  type TransportMode,
+} from '@ncode-c64/core/protocol';
+import { type FrameSource, SharedFrames, TransferFrames } from '../presenter/frames.ts';
+
+/** The sample rate the shared audio ring is made with until the page starts its audio (section 4). */
+export const DEFAULT_SAMPLE_RATE = 48_000;
+
+/** Posts a message to the Worker, transferring the buffers listed. */
+export type PostToWorker = (message: ToWorkerMessage, transfer: ArrayBuffer[]) => void;
+
+/** What the client reports that answers no request of its own. */
+export interface ClientEvents {
+  /** A `state` message: the run state changed. */
+  onState?(message: StateMessage): void;
+  /** An `error` message without a request of this client, such as an `internal` error while the machine runs. */
+  onError?(error: WorkerError): void;
+  /** A `log` message. */
+  onLog?(message: LogMessage): void;
+}
+
+/** The ROM images a `roms` command installs. */
+export interface RomImages {
+  readonly kernal: ArrayBuffer;
+  readonly basic: ArrayBuffer;
+  readonly chargen: ArrayBuffer;
+}
+
+/** An `error` message, as an exception with its code. */
+export class WorkerError extends Error {
+  readonly code: ErrorCode;
+
+  constructor(code: ErrorCode, message: string) {
+    super(message);
+    this.name = 'WorkerError';
+    this.code = code;
+  }
+}
+
+interface Pending {
+  readonly resolve: () => void;
+  readonly reject: (error: Error) => void;
+}
+
+export class MachineClient {
+  readonly mode: TransportMode;
+  /** The frames the Worker publishes, for the presenter. */
+  readonly frames: FrameSource;
+  private readonly post: PostToWorker;
+  private readonly events: ClientEvents;
+  private readonly buffers: SharedBuffers | undefined;
+  private readonly statusWords: Int32Array;
+  private readonly transferFrames: TransferFrames | undefined;
+  private readonly pending = new Map<number, Pending>();
+  private nextId = 1;
+
+  constructor(mode: TransportMode, post: PostToWorker, events: ClientEvents = {}) {
+    this.mode = mode;
+    this.post = post;
+    this.events = events;
+    if (mode === 'shared') {
+      const buffers = createSharedBuffers(DEFAULT_SAMPLE_RATE);
+      this.buffers = buffers;
+      this.statusWords = new Int32Array(buffers.ctl, CTL_STATUS_FIRST * Int32Array.BYTES_PER_ELEMENT, CTL_STATUS_WORDS);
+      this.frames = new SharedFrames(buffers.video);
+    } else {
+      this.statusWords = new Int32Array(CTL_STATUS_WORDS);
+      const frames = new TransferFrames((buffer) => this.post({ type: 'frameReturn', buffer }, [buffer]));
+      this.transferFrames = frames;
+      this.frames = frames;
+    }
+  }
+
+  /** Handles a message from the Worker; throws for a frame the transfer path's source refuses. */
+  receive(data: unknown): void {
+    const message = data as FromWorkerMessage;
+    switch (message.type) {
+      case 'ready':
+      case 'ok':
+        this.settle(message.requestId, null);
+        break;
+      case 'error': {
+        const error = new WorkerError(message.code, message.message);
+        if (message.requestId !== undefined && this.pending.has(message.requestId)) {
+          this.settle(message.requestId, error);
+        } else {
+          this.events.onError?.(error);
+        }
+        break;
+      }
+      case 'frame':
+        this.transferFrames?.receive(message);
+        break;
+      case 'status':
+        this.statusWords.set(message.words);
+        break;
+      case 'state':
+        this.events.onState?.(message);
+        break;
+      case 'log':
+        this.events.onLog?.(message);
+        break;
+      default:
+        break;
+    }
+  }
+
+  /** Sends `init` with the shared buffers on the shared path; settles on `ready`. */
+  init(): Promise<void> {
+    return this.request({
+      type: 'init',
+      protocol: PROTOCOL_VERSION,
+      mode: this.mode,
+      ...(this.buffers === undefined ? {} : { buffers: this.buffers }),
+      sampleRate: DEFAULT_SAMPLE_RATE,
+      config: {},
+    });
+  }
+
+  /** Installs the ROM set, transferring its three buffers. */
+  setRoms(roms: RomImages): Promise<void> {
+    return this.request({ type: 'roms', ...roms }, [roms.kernal, roms.basic, roms.chargen]);
+  }
+
+  power(on: boolean): Promise<void> {
+    return this.request({ type: 'power', on });
+  }
+
+  run(): Promise<void> {
+    return this.request({ type: 'run' });
+  }
+
+  pause(): Promise<void> {
+    return this.request({ type: 'pause' });
+  }
+
+  /** Loads a `.prg` and starts it once the screen shows `READY.`, transferring its buffer. */
+  loadProgram(data: ArrayBuffer, name: string): Promise<void> {
+    return this.request({ type: 'loadProgram', data, name, run: true }, [data]);
+  }
+
+  /** A copy of the status block's 64 words, word `CTL_STATUS_FIRST` first. */
+  status(): Int32Array {
+    const copy = new Int32Array(CTL_STATUS_WORDS);
+    for (let i = 0; i < CTL_STATUS_WORDS; i++) {
+      copy[i] = this.buffers === undefined ? (this.statusWords[i] as number) : Atomics.load(this.statusWords, i);
+    }
+    return copy;
+  }
+
+  private request(message: ToWorkerMessage, transfer: ArrayBuffer[] = []): Promise<void> {
+    const requestId = this.nextId++;
+    return new Promise<void>((resolve, reject) => {
+      this.pending.set(requestId, { resolve, reject });
+      this.post({ ...message, requestId }, transfer);
+    });
+  }
+
+  private settle(requestId: number | undefined, error: Error | null): void {
+    if (requestId === undefined) {
+      return;
+    }
+    const pending = this.pending.get(requestId);
+    if (pending === undefined) {
+      return;
+    }
+    this.pending.delete(requestId);
+    if (error === null) {
+      pending.resolve();
+    } else {
+      pending.reject(error);
+    }
+  }
+}

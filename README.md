@@ -24,7 +24,7 @@ As designed, and built epic by epic:
 
 ## Status
 
-The design is written and the emulator is being built. The repository holds the design documents, the decision records, the source summaries in [docs/references/](docs/references/), the lookup tables in [docs/lookups/](docs/lookups/README.md) with their tests, and the workspace the emulator is built in. Its `core` package holds the master clock, the state layout and the 6510, which passes every file of SingleStepTests and Klaus Dormann's functional test; the other packages hold only their manifests and, in `web` and `embed`, an entry module and its build settings. [ROADMAP.md](ROADMAP.md) lists the nine epics that build it, each with its issue.
+The design is written and the emulator is being built. The repository holds the design documents, the decision records, the source summaries in [docs/references/](docs/references/), the lookup tables in [docs/lookups/](docs/lookups/README.md) with their tests, and the workspace the emulator is built in. Its `core` package holds the master clock, the state layout and the 6510, which passes every file of SingleStepTests and Klaus Dormann's functional test; its `web` package holds the first page, which runs the machine in a Worker, takes the ROM images and a `.prg` you pick for the session and plays it; the other packages hold only their manifests and, in `embed`, an entry module and its build settings. [ROADMAP.md](ROADMAP.md) lists the nine epics that build it, each with its issue.
 
 ## Site
 
@@ -50,6 +50,9 @@ Run from the repository root in PowerShell 7.6 or later:
 | Test | `pnpm run test` |
 | Lint and check the formatting | `pnpm run lint` |
 | Format, with Biome's safe fixes | `pnpm run format` |
+| Run the page on Vite's dev server, cross-origin isolated | `pnpm --filter @ncode-c64/web run dev` |
+| Serve the page's build, from `packages/web/dist/`, cross-origin isolated | `pnpm --filter @ncode-c64/web run preview` |
+| Serve the page's build without the isolation headers, so it runs on the transfer path | `pnpm --filter @ncode-c64/web run preview:transfer` |
 
 ## AI-Assisted Workflow
 
