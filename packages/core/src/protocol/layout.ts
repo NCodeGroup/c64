@@ -1,0 +1,296 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/** docs/designs/emulator-design.md, section 4.3 and 4.4 (the `ctl` buffer). */
+export const CTL_BYTES = 1024;
+
+/** docs/designs/emulator-design.md, section 4.3 and 4.4 (the `ctl` buffer). */
+export const CTL_MAGIC = 0x43433634;
+
+/** docs/designs/emulator-design.md, section 4.3 and 4.4 (the `ctl` buffer). */
+export const CTL_LAYOUT_VERSION = 1;
+
+/** docs/designs/emulator-design.md, section 4.3 and 4.4 (the `ctl` buffer). */
+export const C_MAGIC = 0;
+
+/** docs/designs/emulator-design.md, section 4.3 and 4.4 (the `ctl` buffer). */
+export const C_VERSION = 1;
+
+/** docs/designs/emulator-design.md, section 4.3 (input block, `ctl` words 16 to 31). */
+export const I_SEQ = 16;
+
+/** docs/designs/emulator-design.md, section 4.3 (input block, `ctl` words 16 to 31). */
+export const I_KEYS_LO = 17;
+
+/** docs/designs/emulator-design.md, section 4.3 (input block, `ctl` words 16 to 31). */
+export const I_KEYS_HI = 18;
+
+/** docs/designs/emulator-design.md, section 4.3 (input block, `ctl` words 16 to 31). */
+export const I_SPECIAL = 19;
+
+/** docs/designs/emulator-design.md, section 4.3 (input block, `ctl` words 16 to 31). */
+export const I_JOY1 = 20;
+
+/** docs/designs/emulator-design.md, section 4.3 (input block, `ctl` words 16 to 31). */
+export const I_JOY2 = 21;
+
+/** docs/designs/emulator-design.md, section 4.3 (input block, `ctl` words 16 to 31). */
+export const I_POT1 = 22;
+
+/** docs/designs/emulator-design.md, section 4.3 (input block, `ctl` words 16 to 31). */
+export const I_POT2 = 23;
+
+/** docs/designs/emulator-design.md, section 4.3 (input block, `ctl` words 16 to 31). */
+export const I_PEN = 24;
+
+/** docs/designs/emulator-design.md, section 4.3 (input block, `ctl` words 16 to 31). */
+export const CTL_INPUT_FIRST = 16;
+
+/** docs/designs/emulator-design.md, section 4.3 (input block, `ctl` words 16 to 31). */
+export const CTL_INPUT_WORDS = 16;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_RUN_STATE = 32;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_PATH = 33;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_PACER = 34;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_MODEL = 35;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_FRAME = 36;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_CYCLE_LO = 37;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_CYCLE_HI = 38;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_EMU_US_AVG = 39;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_EMU_US_WORST = 40;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_AUDIO_FILL = 41;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_AUDIO_UNDERRUNS = 42;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_AUDIO_RATIO_PPM = 43;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_SPEED_PPM = 44;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_DRIVE8 = 45;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_DRIVE9 = 46;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_TAPE = 47;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_MEDIA_DIRTY = 48;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_WARNINGS = 49;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const CTL_STATUS_FIRST = 32;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const CTL_STATUS_WORDS = 64;
+
+/** docs/designs/emulator-design.md, section 4.4 (the run states of `S_RUN_STATE`). */
+export const RUN_OFF = 0;
+
+/** docs/designs/emulator-design.md, section 4.4 (the run states of `S_RUN_STATE`). */
+export const RUN_PAUSED = 1;
+
+/** docs/designs/emulator-design.md, section 4.4 (the run states of `S_RUN_STATE`). */
+export const RUN_RUNNING = 2;
+
+/** docs/designs/emulator-design.md, section 4.4 (the run states of `S_RUN_STATE`). */
+export const RUN_JAMMED = 3;
+
+/** docs/designs/emulator-design.md, section 4.4 (the run states of `S_RUN_STATE`). */
+export const RUN_ERROR = 4;
+
+/** docs/designs/emulator-design.md, section 4.4 (the values of `S_PATH` and `S_PACER`). */
+export const PATH_SHARED = 1;
+
+/** docs/designs/emulator-design.md, section 4.4 (the values of `S_PATH` and `S_PACER`). */
+export const PATH_TRANSFER = 2;
+
+/** docs/designs/emulator-design.md, section 4.4 (the values of `S_PATH` and `S_PACER`). */
+export const PACER_AUDIO = 1;
+
+/** docs/designs/emulator-design.md, section 4.4 (the values of `S_PATH` and `S_PACER`). */
+export const PACER_TIMER = 2;
+
+/** docs/designs/emulator-design.md, section 4.4 (the bits of `S_WARNINGS`). */
+export const WARN_SLOW = 1;
+
+/** docs/designs/emulator-design.md, section 4.4 (the bits of `S_WARNINGS`). */
+export const WARN_UNDERRUN = 2;
+
+/** docs/designs/emulator-design.md, section 4.4 (the bits of `S_WARNINGS`). */
+export const WARN_UNKNOWN_ROM = 4;
+
+/** docs/designs/emulator-design.md, section 4.4 (the ids of `S_MODEL`). */
+export const MODEL_6569 = 0;
+
+/** docs/designs/emulator-design.md, section 4.4 (the ids of `S_MODEL`). */
+export const MODEL_8565 = 1;
+
+/** docs/designs/emulator-design.md, section 4.4 (the ids of `S_MODEL`). */
+export const MODEL_6567R8 = 2;
+
+/** docs/designs/emulator-design.md, section 4.4 (the ids of `S_MODEL`). */
+export const MODEL_8562 = 3;
+
+/** docs/designs/emulator-design.md, section 4.4 (the ids of `S_MODEL`). */
+export const MODEL_6567R56A = 4;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring). */
+export const AUDIO_MAGIC = 0x41433634;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring). */
+export const AUDIO_LAYOUT_VERSION = 1;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring). */
+export const AUDIO_CAPACITY = 16384;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring). */
+export const AUDIO_HEADER_BYTES = 64;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring). */
+export const AUDIO_BYTES = 131136;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring). */
+export const A_MAGIC = 0;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring). */
+export const A_VERSION = 1;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring). */
+export const A_CAPACITY = 2;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring). */
+export const A_SAMPLE_RATE = 3;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring). */
+export const A_WRITE = 4;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring). */
+export const A_READ = 5;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring). */
+export const A_TARGET = 6;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring). */
+export const A_STATE = 7;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring). */
+export const A_UNDERRUNS = 8;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring). */
+export const A_RATIO_PPM = 9;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring). */
+export const A_WAKE = 10;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const VIDEO_MAGIC = 0x56433634;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const VIDEO_LAYOUT_VERSION = 1;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const VIDEO_SLOTS = 3;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const VIDEO_SLOT_BYTES = 163840;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const VIDEO_HEADER_BYTES = 64;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const VIDEO_SLOT_HEADERS_OFFSET = 64;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const VIDEO_SLOT_HEADER_WORDS = 8;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const VIDEO_PIXELS_OFFSET = 256;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const VIDEO_BYTES = 491776;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const V_MAGIC = 0;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const V_VERSION = 1;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const V_READY = 2;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const V_SLOT_BYTES = 3;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const V_PUBLISHED = 4;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const V_TAKEN = 5;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const V_READY_SLOT_MASK = 3;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const V_READY_DIRTY = 4;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const VIDEO_INITIAL_BACK = 0;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const VIDEO_INITIAL_FRONT = 1;
+
+/** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
+export const VIDEO_INITIAL_READY = 2;
+
+/** docs/designs/emulator-design.md, section 4.2 (the words of a slot header). */
+export const SH_FRAME = 0;
+
+/** docs/designs/emulator-design.md, section 4.2 (the words of a slot header). */
+export const SH_WIDTH = 1;
+
+/** docs/designs/emulator-design.md, section 4.2 (the words of a slot header). */
+export const SH_HEIGHT = 2;
+
+/** docs/designs/emulator-design.md, section 4.2 (the words of a slot header). */
+export const SH_MODEL = 3;
+
+/** docs/designs/emulator-design.md, section 4.2 (the words of a slot header). */
+export const SH_CYCLE_LO = 4;
+
+/** docs/designs/emulator-design.md, section 4.2 (the words of a slot header). */
+export const SH_CYCLE_HI = 5;
+
+/** docs/designs/emulator-design.md, section 4.2 (the words of a slot header). */
+export const SH_FLAGS = 6;
+
+/** docs/designs/emulator-design.md, section 5 (the transfer path). */
+export const TRANSFER_FRAME_POOL = 3;
+
+/** docs/designs/emulator-design.md, section 5 (the transfer path). */
+export const STATUS_INTERVAL_MS = 100;
