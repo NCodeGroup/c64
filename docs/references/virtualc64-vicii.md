@@ -207,8 +207,11 @@ checkForRasterIrq();` all immediately, in the CPU's cycle.
 - **BMM in the g-access's address,** `gAccessAddr65x` (`VICIICycles.cpp` lines 1024 to 1047): the address is
   `gAccessAddr(oldBmm | newBmm, newEcm)`, with the delayed and the current `$D011`; and when BMM differs between the
   two, the new address is in the character ROM and the old one is not, it is `(newAddr & 0x3F00) | (oldAddr & 0x00FF)`,
-  which a comment says was seen in VICE and names `VICII/split-tests/modesplit`. `isCharRomAddr` is `VICIIMemory.cpp`
-  lines 684 to 688.
+  which a comment says was seen in VICE and names `VICII/split-tests/modesplit`. `isCharRomAddr` (`VICIIMemory.cpp`
+  lines 684 to 688) is `addr = (addr | bankAddr) >> 12; return addr == 1 || addr == 9;`: true where the address with the
+  bank's base, `bankAddr`, is `$1000` to `$1FFF` or `$9000` to `$9FFF`, the character ROM's place in banks 0 and 2, and
+  it does not test Ultimax. `gAccessAddr` builds `oldAddr` and `newAddr` with their own ECM, whose mask `0xF9FF` clears
+  address bits 9 and 10 alone, so it changes neither the test of the character ROM nor the low eight bits the mix takes.
 - **The expansion flip-flop.** `toggleExpansionFlipflop() { expansionFF ^= reg.current.sprExpandY; }` (`VICII.h` line
   1446) is called in the function of cycle 56 in its part "Phi2.2" (`VICIICycles.cpp` line 563), which runs before the
   CPU's access of that cycle, so a write to `$D017` in cycle 56 is not seen by it.

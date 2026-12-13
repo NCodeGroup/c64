@@ -49,7 +49,7 @@ Environment variable `EMUDIR` selects the emulator binary directory; the default
 - Build a headless runner: write to `$D7FF` ends the run with that exit code; a cycle limit guards hangs; a screenshot at exit is compared with `references/<test>.prg.png` after palette mapping (VICE reference screenshots use the Pepto PAL palette; see `palettes.md`).
 - Many tests need specific chip models (old/new CIA, 6581/8580, VIC-II revision, PAL/NTSC): the runner must be able to select the model per test from the options column.
 - Assembling tests from source needs `acme` (some use 64tass, e.g. the Lorenz sources); prebuilt `.prg` files are committed in the repository.
-- The set `vice-testprogs` of `test/data.lock.json` pins these programs at the commit above, fetched by `node tools/fetch-test-data.mjs vice-testprogs` and never committed; `VICII/rasterirq/rasterirq_hold.prg` is of type `screenshot` in `testbench/c64-testlist.in`, so it gives a verdict only with pixels ([#6](https://github.com/NCodeGroup/c64/issues/6)); the `interrupts/irqdma` programs are of type `exitcode` and turn sprites on through `$D015`, so they give one only with sprite DMA ([#6](https://github.com/NCodeGroup/c64/issues/6)).
+- The set `vice-testprogs` of `test/data.lock.json` pins these programs at the commit above, fetched by `node tools/fetch-test-data.mjs vice-testprogs` and never committed; `VICII/rasterirq/rasterirq_hold.prg` is of type `screenshot` in `testbench/c64-testlist.in`, so it gives a verdict only with pixels ([#6](https://github.com/NCodeGroup/c64/issues/6)); the `interrupts/irqdma` programs are of type `exitcode` and turn sprites on through `$D015`, so they give one only with sprite DMA ([#6](https://github.com/NCodeGroup/c64/issues/6)). `VICII/split-tests/modesplit/modesplit.prg` and its reference `references/modesplit.prg.png` are in the set for `test/vice/modesplit.test.ts`, which compares the cells of its mixed g-access address with the reference (section `VICII/split-tests/modesplit` below).
 
 ## `VICII/colorfetchbug`
 
@@ -60,6 +60,22 @@ Read 2026-12-08 at the pin: https://raw.githubusercontent.com/libsidplayfp/VICE-
 - "On real C64s, the colors are mid grey (which is the color stored in $d800 ... $d827), which one would expect since the VIC c-accesses read 12 bits at a time."
 - On its timing, counting the first cycle of a line as 0, the readme says that vscroll "is updated in cycle 15 (when first cycle is counted as zero), hence" the badline state "is active in cycle 16", and that it "disables idle mode but display logic recognize it in cycle 17."
 - The readme links VICE's bug 1627, https://sourceforge.net/p/vice-emu/bugs/1627/, which this summary did not read.
+
+## `VICII/split-tests/modesplit`
+
+Read 2026-12-13 at the pin, fetched from `https://raw.githubusercontent.com/libsidplayfp/VICE-testprogs/e7aa2aab2e5ac4208fcd53acd4bb237902149e4f/<path>`: `testbench/c64-testlist.in` and these files of `VICII/split-tests/modesplit/`.
+
+| File | SHA-256 |
+| --- | --- |
+| `modesplit.prg` | `30155e1249056589f4139bbf5f31d138cca723febeac550ef4e44a4a73214a37` |
+| `modesplit.asm` | `7a1b8e91508ce13935860762518ec56b9b7c875cb7014a0be4b13ef66100be08` |
+| `references/modesplit.prg.png` | `d102212d5e64b8a6736221d6886f8d9784b1aa5f2b88c3e9fb232fddcedfb8f7` |
+
+- `testbench/c64-testlist.in` lists `modesplit.prg` four times as type `screenshot`, timeout 20,000,000, once each with the options `vicii-pal,vicii-old`, `vicii-pal,vicii-new`, `vicii-ntsc` and `vicii-ntscold` (lines 983 to 986), and names no CIA; the folder's one reference is `references/modesplit.prg.png`, 384 by 272 pixels.
+- `modesplit.asm`, "Copyright (c) 2010 Daniel Kahlin", sets the VIC-II's bank 2, `$8000` to `$BFFF` (`lda #$03 - USEBANK`, `sta $dd00`, with `USEBANK = 2`), and `$D018` to `$17`, "vram at $0400|charset at $1800/bitmap at $0000 (original value)": the character base `$1800` of the bank is `$9800`, in the character ROM, and the bitmap base `$0000` is RAM. It starts at raster line `LINE`, 56, with three `CHUNK`s, `section1` to `section3`; each `CHUNK` runs its section eight times with Y from 8 to 15 written to `$D016`, so the eight groups of lines have XSCROLL 0 to 7, and each section repeats its line six times.
+- Each line of `section1` writes `$D011` in this order: `$1b` (text), `$5b` ("illegal text"), `$3b` ("mc bitmap"), `$7b` ("illegal bitmap1") and `$5b` ("ECM"), with MCM set in `$D016` from before the first `$5b` to before the `$7b`. The last write clears BMM with ECM set, from the bitmap at `$0000` to the ECM text at `$1800`, in the character ROM: the case of the oracle's `gAccessAddr65x` ([virtualc64-vicii.md](virtualc64-vicii.md)).
+- In the core's run of the program (docs/designs/vic-ii.md, section 14), the g-access in the step after that write is the one of cycle 50, VMLI 34, of raster lines 60 + 8g to 65 + 8g for group g, 0 to 7, with RC 1 to 6 and VC 74 + 40g: the bitmap addresses `$0251` to `$0256`, `$0391` to `$0396`, `$04D1` to `$04D6`, `$0611` to `$0616` and on, mixed to `$1A51` to `$1A56`, `$1A91` to `$1A96`, `$1AD1` to `$1AD6` and `$1A11` to `$1A16`, in groups 0 to 3 and again in 4 to 7, which ECM's mask makes `$1851` and so on: the character ROM's bytes `$851` to `$856`, `$891` to `$896`, `$8D1` to `$8D6` and `$811` to `$816`.
+- Those cells are the screenshot's rows 44 + 8g to 49 + 8g, row being raster line minus 16, and columns 304 + g to 311 + g. In the reference their set pixels are light blue, `$E`, and their clear ones white, `1`, ECM's background colour 1 for characters from `$40`; read as bytes, row by row, they are `06 00 06 06 06 06` in groups 0 and 4, `00 7C 66 60 60 60` in 1 and 5, `00 7E 0C 18 30 7E` in 2 and 6, and `60 60 7C 66 66 7C` in 3 and 7.
 
 ## Reference screenshots
 
