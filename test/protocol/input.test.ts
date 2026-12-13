@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { once } from 'node:events';
-import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
 import { readInput, writeInput } from '../../packages/core/src/protocol/input.ts';
@@ -15,7 +14,7 @@ import {
 } from '../../packages/core/src/protocol/layout.ts';
 
 const THREAD_TIMEOUT = 30_000;
-const INPUT_URL = pathToFileURL(new URL('../../packages/core/src/protocol/input.ts', import.meta.url).pathname).href;
+const INPUT_URL = new URL('../../packages/core/src/protocol/input.ts', import.meta.url).href;
 const READ_MS = 200;
 const FLAG_STARTED = 999;
 const FLAG_STOP = 1000;
