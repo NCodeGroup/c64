@@ -4,10 +4,18 @@
 import { readFile } from 'node:fs/promises';
 import type { ConfigEnv, PluginOption, UserConfig } from 'vite';
 import { describe, expect, it } from 'vitest';
-import config, { ISOLATION_HEADERS, LICENSE_FILE, TRANSFER_MODE } from '../../packages/web/vite.config.ts';
+import config, {
+  FONT_LICENSE_PLUGIN,
+  fontLicenseAssets,
+  ISOLATION_HEADERS,
+  LICENSE_FILE,
+  TRANSFER_MODE,
+} from '../../packages/web/vite.config.ts';
 
 /** The prefix of the names of the plugins `@vitejs/plugin-react` adds. */
 const REACT_PLUGIN = 'vite:react';
+/** The folder the page vendors the brand's fonts and their licences to. */
+const BRAND_FONTS = '../../packages/web/vendor/brand/fonts/';
 
 function resolve(mode: string, command: ConfigEnv['command'] = 'serve'): UserConfig {
   return config({ mode, command, isSsrBuild: false, isPreview: false }) as UserConfig;
@@ -66,6 +74,26 @@ describe("the page's Vite config", () => {
 
   it('writes the licences of the bundled packages to their file', () => {
     expect(resolve('production', 'build').build?.license).toEqual({ fileName: LICENSE_FILE });
+  });
+
+  it('writes the font licences in a build', () => {
+    expect(pluginNames(resolve('production', 'build').plugins ?? [])).toContain(FONT_LICENSE_PLUGIN);
+  });
+
+  it('puts the licence of each brand font beside the fonts', async () => {
+    expect((await fontLicenseAssets()).map((asset) => asset.fileName)).toEqual([
+      'assets/OFL-Instrument-Sans.txt',
+      'assets/OFL-Martian-Mono.txt',
+    ]);
+  });
+
+  it('ships each font licence as the brand vendors it', async () => {
+    const vendored = await Promise.all(
+      ['OFL-Instrument-Sans.txt', 'OFL-Martian-Mono.txt'].map((name) =>
+        readFile(new URL(`${BRAND_FONTS}${name}`, import.meta.url)),
+      ),
+    );
+    expect((await fontLicenseAssets()).map((asset) => Buffer.from(asset.source))).toEqual(vendored);
   });
 
   it('compiles React', () => {
