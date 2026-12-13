@@ -557,7 +557,7 @@ are Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
   "1" bit is the colour nibble and a "0" bit the one of `$D021` to `$D024` that the video matrix byte's bits 6 and 7
   pick (3.7.3.5); the g-access holds address lines 9 and 10 low (section 14). The three invalid modes are black, "Of the
   eight possible bit combinations, three are "invalid" and generate the same output: the color black" (3.7.3), and their
-  story of [#6] tests them. YSCROLL moves the display through the bad line condition of section 8 and needs nothing of
+  story, [#167], tests them. YSCROLL moves the display through the bad line condition of section 8 and needs nothing of
   the sequencer.
 - **Multicolour pixels.** Where MCM is set and BMM or the MC flag is, two bits of the shift register make one pixel
   twice as wide (Bauer 3.7.3.2, 3.7.3.4). `VIC_SR_MC_FLOP`, set by each load and toggled after each pixel, takes two new
@@ -598,9 +598,9 @@ are Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
   its file through vitest's `toMatchFileSnapshot`, which writes a file that is missing and, where `CI` is set, fails
   instead. A golden frame proves that the frame is unchanged; that it is right is a second test's, which draws the
   screen's memory by the mode's rule and compares the window.
-- **What the later stories of [#6] build on this:** the tests of the invalid modes; the sprites with `spriteDma`, the
-  second-phase s-accesses and `SprExp` (Q6), also in the opened border; the collision registers and their interrupts;
-  and the address a g-access reads after a write that sets BMM onto the character ROM (Q11).
+- **What the later stories of [#6] build on this:** the tests of the invalid modes ([#167]); the sprites with
+  `spriteDma`, the second-phase s-accesses and `SprExp` (Q6), also in the opened border; the collision registers and
+  their interrupts; and the address a g-access reads after a write that sets BMM onto the character ROM (Q11).
 
 ### 16. The light pen
 
@@ -769,7 +769,7 @@ test or comparison that confirms or overturns it. VICE's test programs are named
 | Q5  | The line and cycle of the VIC-II at the trace's cycle 0                                                                                                                                                                                            | Cycle 1 of line 0 in cycle 0, the read of `$FFFC` (section 12)           | Settled: the oracle's offset, set and recorded in [the CPU's design](cpu.md), D8; every comparison of scope `c64` holds it |
 | Q6  | Whether the `SprExp` test of cycle 56 sees a write to `$D017` of the same cycle: Bauer says "in the second phase of cycle 56"                                                                                                                      | Settled for the oracle: a step mark. Its `cycle56` toggles the flip-flop from the written `$D017` before the CPU's access of that cycle, so a write of cycle 56 is not seen ([virtualc64-vicii.md](../references/virtualc64-vicii.md)) | VICE's `VICII/spritedma`, in the sprites story of [#6]                                                               |
 | Q7  | The nibble a c-access reads before the VIC-II holds the bus: Bauer's "the lower 4 bits of the opcode after the access to $d011", which both emulators take from RAM at the program counter                                                         | The oracle's (section 14)                                                | VICE's `VICII/colorfetchbug`, by screenshot, in [#6]: its readme says a real C64 shows colour RAM's colours on lines whose bad line starts after cycle 14 ([vice-testprogs.md](../references/vice-testprogs.md))                                                            |
-| Q8  | The light pen: whether ILP pulls the IRQ line when an edge latches it. The oracle sets ILP inside `processDelayedActions`, after that function's update of the line, and the update it asks for is cleared ([virtualc64-vicii.md](../references/virtualc64-vicii.md), "The light pen") | ILP pulls the line in the step that latches it (section 16), as Bauer 3.12 says of every latch bit | The latch is settled for the oracle: `c64-vic-lightpen`, with the interrupt disabled. VICE's `VICII/lp-trigger`, in a story of [#6] |
+| Q8  | The light pen: whether ILP pulls the IRQ line when an edge latches it. The oracle sets ILP inside `processDelayedActions`, after that function's update of the line, and the update it asks for is cleared ([virtualc64-vicii.md](../references/virtualc64-vicii.md), "The light pen") | ILP pulls the line in the step that latches it (section 16), as Bauer 3.12 says of every latch bit | The latch is settled for the oracle: `c64-vic-lightpen`, with the interrupt disabled. VICE's `VICII/lp-trigger`, in [#173] |
 | Q9  | Whether an open-bus read in the oracle returns its `dataBusPhi1`                                                                                                                                                                                   | `lastPhi1` (section 9)                                                   | Settled: the oracle's `Memory.cpp` reads it ([virtualc64-memory.md](../references/virtualc64-memory.md))                               |
 | Q10 | The 8565's and the NTSC chips' differences: the counter's reset line, the tables' sprite cycles                                                                                                                                                    | The 6569 only                                                            | E5 ([the lookups' README](../lookups/README.md))                                                                                       |
 | Q11 | Whether the g-access in the cycle after a write that changes BMM reads the written BMM: the oracle's `gAccessAddr65x` reads the written and the delayed BMM together there, and mixes the two addresses when the new one is in the character ROM | BMM is set when the written or the delayed register has it (section 14); the mixed address is not built | The oracle's trace in scope `c64`; VICE's `VICII/split-tests/modesplit`, in a story of [#6] that also builds the mixed address, for which `VicMemory` must say whether an address is in the character ROM |
@@ -805,3 +805,5 @@ whose expected values come from Bauer and the lookup.
 [#5]: https://github.com/NCodeGroup/c64/issues/5
 [#6]: https://github.com/NCodeGroup/c64/issues/6
 [#45]: https://github.com/NCodeGroup/c64/issues/45
+[#167]: https://github.com/NCodeGroup/c64/issues/167
+[#173]: https://github.com/NCodeGroup/c64/issues/173
