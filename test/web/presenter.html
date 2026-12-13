@@ -24,9 +24,13 @@
       const WIDTH = 504;
       const HEIGHT = 312;
       const INFO = { frameNumber: 1, width: WIDTH, height: HEIGHT, model: MODEL_6569, cycle: 0 };
+      const REFUSED = { ...INFO, model: MODEL_6567R8 };
       const canvas = document.getElementById('screen');
+      const errors = [];
       let presenter = null;
       let loseExtension = null;
+
+      window.addEventListener('error', (event) => errors.push(event.error?.name ?? null));
 
       function pattern(seed = 0) {
         const frame = new Uint8Array(WIDTH * HEIGHT);
@@ -64,6 +68,11 @@
 
       function indexFrame(seed, model = MODEL_6569) {
         return { pixels: pattern(seed), width: WIDTH, height: HEIGHT, model, frameNumber: 1 };
+      }
+
+      function sharedSource() {
+        const video = new SharedArrayBuffer(VIDEO_BYTES);
+        return { sink: new SharedFrameSink(video), source: new SharedFrames(video) };
       }
 
       window.c64 = {
@@ -125,6 +134,35 @@
         },
         setPalette(palette) {
           presenter.setPalette(palette);
+        },
+        afterRefused(palette, seed) {
+          const { sink, source } = sharedSource();
+          const take = source.take.bind(source);
+          let first = true;
+          source.take = () => {
+            try {
+              return take();
+            } finally {
+              if (first) {
+                first = false;
+                sink.publish(pattern(seed), INFO);
+              }
+            }
+          };
+          return presentFrom(source, palette, () => sink.publish(pattern(), REFUSED));
+        },
+        async refuseShown(palette, seed) {
+          const { sink, source } = sharedSource();
+          await presentFrom(source, palette, () => sink.publish(pattern(), INFO));
+          sink.publish(pattern(seed), REFUSED);
+          try {
+            source.take();
+          } catch {
+            // The source refuses the frame; the test checks the frame shown before it.
+          }
+        },
+        errors() {
+          return errors;
         },
         async lose() {
           loseExtension = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');

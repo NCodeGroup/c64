@@ -33,6 +33,9 @@ interface Harness {
   disposed(): boolean;
   otherContext(): string | null;
   setPalette(palette: PaletteId): void;
+  afterRefused(palette: PaletteId, seed: number): Promise<Readback>;
+  refuseShown(palette: PaletteId, seed: number): Promise<void>;
+  errors(): (string | null)[];
 }
 
 type HarnessWindow = typeof globalThis & { c64: Harness };
@@ -201,5 +204,30 @@ describe('the presenter in Chromium', () => {
     await page.evaluate(() => (globalThis as HarnessWindow).c64.setPalette('peptoPal'));
     const readback = await page.evaluate(() => (globalThis as HarnessWindow).c64.restore());
     expect(compare(readback, 'peptoPal')).toEqual(ALL_COMPARED);
+  });
+
+  it('shows the frame after one it refuses', { timeout: BROWSER_TIMEOUT }, async (context) => {
+    const page = await open(context);
+    const readback = await page.evaluate(
+      (seed) => (globalThis as HarnessWindow).c64.afterRefused('colodore', seed),
+      SECOND_SEED,
+    );
+    expect(compare(readback, 'colodore', SECOND_SEED)).toEqual(ALL_COMPARED);
+  });
+
+  it('reports a refused frame as an error of the page', { timeout: BROWSER_TIMEOUT }, async (context) => {
+    const page = await open(context);
+    await page.evaluate((seed) => (globalThis as HarnessWindow).c64.afterRefused('colodore', seed), SECOND_SEED);
+    expect(await page.evaluate(() => (globalThis as HarnessWindow).c64.errors())).toEqual(['RangeError']);
+  });
+
+  it('redraws the frame shown before a refused one once the context is restored', {
+    timeout: BROWSER_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context);
+    await page.evaluate((seed) => (globalThis as HarnessWindow).c64.refuseShown('colodore', seed), SECOND_SEED);
+    await page.evaluate(() => (globalThis as HarnessWindow).c64.lose());
+    const readback = await page.evaluate(() => (globalThis as HarnessWindow).c64.restore());
+    expect(compare(readback, 'colodore')).toEqual(ALL_COMPARED);
   });
 });

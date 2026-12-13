@@ -671,9 +671,11 @@ runs at its own speed to within the sound card's clock error, and can never run 
 The presenter lives on the main thread and draws with WebGL2 on a canvas created with `desynchronized: true`,
 `alpha: false` and `antialias: false`; its code is in `packages/web/src/presenter/`. Each `requestAnimationFrame`:
 
-1. **Take:** take the newest frame (4.2 or 4.6) and copy its pixels into a private `Uint8Array`, so no WebGL call
-   reads shared memory. `SharedFrames` takes it from the video triple buffer and `TransferFrames` from the newest
-   `frame` message, giving each transferred buffer back to the Worker.
+1. **Take:** take the newest frame (4.2 or 4.6) and copy its pixels into a private `Uint8Array`, so no WebGL call reads
+   shared memory. `SharedFrames` takes it from the video triple buffer and `TransferFrames` from the newest `frame`
+   message, giving each transferred buffer back to the Worker. That copy is the frame's only one: the presenter keeps
+   the frame it shows, not a copy, to show it again after a lost context, and a source refuses a frame of another model
+   before it copies, so the frame last shown stays as it was.
 2. **Upload:** `texSubImage2D` into `uFrame`, an `R8` texture of the frame's size with `NEAREST` filtering, allocated
    again only when the size changes.
 3. **Pass "decode":** look each index up in `uPalette`, an `RGBA8` texture 16 wide, and write the cropped visible
@@ -690,7 +692,9 @@ the canvas outside the letterbox is black. The palette is data: sixteen RGB trip
 `packages/web/src/lookups/palettes.ts`, Colodore by default ([palettes.md](../references/palettes.md)). The TV frame is
 SVG or CSS around the canvas, never part of the shader. On `webglcontextlost` the presenter drops its textures and
 programs; on `webglcontextrestored` it rebuilds them and shows the last frame again. The presenter shows the 6569's
-frames and throws for another model's, whose visible window and pixel aspect ratio come with that model.
+frames and throws for another model's, whose visible window and pixel aspect ratio come with that model. Each tick of
+its loop asks for the next animation frame before it takes a frame, so a refused frame's error reaches the page and the
+loop goes on.
 
 Shaders are presentation, not emulation: screenshot tests compare palette-index frames, never shader output. The
 presenter's own test, `test/web/presenter-browser.test.ts`, reads its canvas back in Chromium and compares it with the
