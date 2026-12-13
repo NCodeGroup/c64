@@ -15,7 +15,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const BRAND = path.join(ROOT, 'packages', 'web', 'vendor', 'brand');
 const SCRIPT = path.join(BRAND, 'vendor-brand.mjs');
-const LOCK = path.join(BRAND, 'brand.lock.json');
+/** The lock's file name, in the vendored folder and in each copy of it. */
+const LOCK_FILE = 'brand.lock.json';
+const LOCK = path.join(BRAND, LOCK_FILE);
+/** The vendored file a copy changes, removes or leaves unpinned. */
+const STYLESHEET = 'css/fonts.css';
 /** One run of `vendor-brand.mjs --check`, a child process. */
 const CHECK_TIMEOUT = 30_000;
 /** The release the lock pins. */
@@ -56,6 +60,13 @@ function check(lock: string) {
   });
 }
 
+/** A copy of the vendored files and their lock in a new temporary folder. */
+async function copyBrand(): Promise<string> {
+  const folder = await mkdtemp(path.join(tmpdir(), 'c64-brand-'));
+  await cp(BRAND, folder, { recursive: true });
+  return folder;
+}
+
 async function readLock(): Promise<Lock> {
   return JSON.parse(await readFile(LOCK, 'utf8')) as Lock;
 }
@@ -68,16 +79,28 @@ async function scripts(): Promise<Record<string, string>> {
 }
 
 describe('the vendored brand files', { timeout: CHECK_TIMEOUT }, () => {
-  let copy = '';
+  /** A copy whose stylesheet differs from the lock. */
+  let changed = '';
+  /** A copy without the stylesheet. */
+  let missing = '';
+  /** A copy whose lock has no SHA-256 for the stylesheet. */
+  let unpinned = '';
 
   beforeAll(async () => {
-    copy = await mkdtemp(path.join(tmpdir(), 'c64-brand-'));
-    await cp(BRAND, copy, { recursive: true });
-    await writeFile(path.join(copy, 'css', 'fonts.css'), '/* changed */\n');
+    changed = await copyBrand();
+    await writeFile(path.join(changed, STYLESHEET), '/* changed */\n');
+    missing = await copyBrand();
+    await rm(path.join(missing, STYLESHEET));
+    unpinned = await copyBrand();
+    const lock = await readLock();
+    lock.files[STYLESHEET] = { source: STYLESHEET, sha256: '' };
+    await writeFile(path.join(unpinned, LOCK_FILE), `${JSON.stringify(lock, null, 2)}\n`);
   });
 
   afterAll(async () => {
-    await rm(copy, { recursive: true, force: true });
+    for (const copy of [changed, missing, unpinned]) {
+      await rm(copy, { recursive: true, force: true });
+    }
   });
 
   it('match the lock', () => {
@@ -89,15 +112,28 @@ describe('the vendored brand files', { timeout: CHECK_TIMEOUT }, () => {
   });
 
   it('name a file that differs from the lock', () => {
-    const result = check(path.join(copy, 'brand.lock.json'));
+    const result = check(path.join(changed, LOCK_FILE));
     expect([result.status, result.stderr.split('\n')[0]]).toEqual([
       1,
-      `css/fonts.css: differs from css/fonts.css of brand ${VERSION}`,
+      `${STYLESHEET}: differs from ${STYLESHEET} of brand ${VERSION}`,
+    ]);
+  });
+
+  it('name a file that is missing', () => {
+    const result = check(path.join(missing, LOCK_FILE));
+    expect([result.status, result.stderr.split('\n')[0]]).toEqual([1, `${STYLESHEET}: missing`]);
+  });
+
+  it('name a file the lock has no SHA-256 for', () => {
+    const result = check(path.join(unpinned, LOCK_FILE));
+    expect([result.status, result.stderr.split('\n')[0]]).toEqual([
+      1,
+      `${STYLESHEET}: the lock has no SHA-256 for it; run --update`,
     ]);
   });
 
   it('take every font css/fonts.css loads', async () => {
-    const css = await readFile(path.join(BRAND, 'css', 'fonts.css'), 'utf8');
+    const css = await readFile(path.join(BRAND, STYLESHEET), 'utf8');
     const lock = await readLock();
     const loaded = [...css.matchAll(FONT_URL)].map(([, font]) =>
       font !== undefined && font in lock.files ? font : `${font} is not locked`,
