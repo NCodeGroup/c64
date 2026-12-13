@@ -14,7 +14,8 @@
     "test": "vitest run --coverage --exclude \"test/lorenz/lorenz-*.test.ts\" --exclude \"test/vice/vice-*.test.ts\"",
     "bench": "node tools/bench.mjs",
     "trace:compare": "node tools/trace-compare.mjs",
-    "lint": "biome ci --error-on-warnings .",
+    "lint": "biome ci --error-on-warnings . && pnpm run brand:check",
+    "brand:check": "node packages/web/vendor/brand/vendor-brand.mjs --check --lock packages/web/vendor/brand/brand.lock.json",
     "format": "biome check --write ."
   },
   "devDependencies": {
