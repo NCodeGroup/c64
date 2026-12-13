@@ -64,8 +64,8 @@ entry here, in the same pull request. The site's build writes `licenses.txt` fro
 - **Files from it:** the serial register of `packages/core/src/cia/cia.ts`, ported from `vice/src/core/ciacore.c`
   (written by Andre Fachat, with patches by Ettore Perazzoli, Andreas Boose, Alexander Bluhm and Olaf Seibert), used
   under GPL-3.0-or-later. `packages/core/src/lookups/vic-cycles.ts`, `packages/web/src/lookups/pixel-aspect.ts`,
-  `docs/lookups/roms.ts`, `docs/lookups/cartridge-types.ts` and `docs/lookups/file-formats.ts` hold facts read from its
-  sources and manual.
+  `packages/web/src/lookups/roms.ts`, `docs/lookups/cartridge-types.ts` and `docs/lookups/file-formats.ts` hold facts
+  read from its sources and manual.
 
 The copyright notice in `vice/README` at that tag, in full:
 
@@ -252,8 +252,10 @@ page names; `pnpm-lock.yaml` pins the rest.
 ### ROM checksums
 
 - **What:** the part numbers, sizes, SHA-1 and CRC32 of known dumps of Commodore's ROMs, read from VICE's sources and
-  the images it ships. The images are Commodore's, and none is committed, shipped or downloaded.
-- **Files from it:** `docs/lookups/roms.ts`.
+  the images it ships, and checked against the ROM definitions of MAME (<https://github.com/mamedev/mame>, tag
+  `mame0289`), whose `c64.cpp` and `c1541.cpp` are BSD-3-Clause, copyright Curt Coder. Only the hashes are used, as
+  facts. The images are Commodore's, and none is committed, shipped or downloaded.
+- **Files from it:** `packages/web/src/lookups/roms.ts`.
 
 ## Test Suites the Project Runs
 

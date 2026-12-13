@@ -24,7 +24,7 @@ As designed, and built epic by epic:
 
 ## Status
 
-The design is written and the emulator is being built. The repository holds the design documents, the decision records, the source summaries in [docs/references/](docs/references/), the lookup tables in [docs/lookups/](docs/lookups/README.md) with their tests, and the workspace the emulator is built in. Its `core` package holds the master clock, the state layout and the 6510, which passes every file of SingleStepTests and Klaus Dormann's functional test; its `web` package holds the first page, which runs the machine in a Worker, takes the ROM images and a `.prg` you pick for the session and plays it; the other packages hold only their manifests and, in `embed`, an entry module and its build settings. [ROADMAP.md](ROADMAP.md) lists the nine epics that build it, each with its issue.
+The design is written and the emulator is being built. The repository holds the design documents, the decision records, the source summaries in [docs/references/](docs/references/), the lookup tables in [docs/lookups/](docs/lookups/README.md) with their tests, and the workspace the emulator is built in. Its `core` package holds the master clock, the state layout and the 6510, which passes every file of SingleStepTests and Klaus Dormann's functional test; its `web` package holds the first page, which runs the machine in a Worker on the ROM images its ROM manager keeps in your browser, takes a `.prg` you pick and plays it; the other packages hold only their manifests and, in `embed`, an entry module and its build settings. [ROADMAP.md](ROADMAP.md) lists the nine epics that build it, each with its issue.
 
 ## Site
 

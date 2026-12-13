@@ -706,18 +706,30 @@ frame mapped through the palette, on both paths and after a lost context
 
 The ROM manager is in `packages/web`; the Worker only receives bytes.
 
-- **Storage:** the origin private file system (`navigator.storage.getDirectory()`), with IndexedDB where it is
-  missing. One file per image, named by its SHA-1, and an index of `{ sha1, crc32, size, kind, part, label, addedAt }`.
-  The page asks for persistent storage when the first ROM is stored. Nothing is uploaded anywhere.
-- **Identification:** by size, then SHA-1 against the table of known dumps in `docs/lookups/`, with CRC32 shown for
-  the user. Sizes are 8,192 bytes for a KERNAL or BASIC, 4,096 for a character ROM and 16,384 for a 1541 ROM; SHA-1 is
-  the key, because two KERNAL revisions share VICE's 16-bit checksum
-  ([rom-checksums.md](../references/rom-checksums.md)). The KERNAL hashes are confirmed against a second source; the
-  BASIC, character and drive hashes have one source only, so a mismatch there reads "unknown dump", a warning that
-  never blocks the image. An unknown 8,192-byte image is a KERNAL or a BASIC as the user says.
+- **Storage:** the origin private file system (`navigator.storage.getDirectory()`), with IndexedDB where it or its
+  `createWritable` is missing, and memory alone, for the session, where both are. One file per image, named by its
+  SHA-1, or one IndexedDB record keyed by it, and an index that lists each image as
+  `{ sha1, crc32, size, kind, part, label, addedAt }`, with the profiles and the one in use. The page asks for
+  persistent storage when the first ROM is stored. An image is kept while a profile holds it: the manager deletes its
+  bytes once no profile does, and, as it opens, those of each stored image its index doesn't list, such as one a
+  failure left between writing the index and deleting the bytes. An index the manager cannot read, damaged or of a
+  later layout, it leaves as it is, with every image: it opens no profile, and the page shows why. The managers of the
+  page's tabs share the storage: each opens and makes each change under one Web Lock, where the browser has the Web
+  Locks API, on the index the storage keeps then, so no tab deletes an image another stores or writes over a profile
+  another adds, and each keeps its own profile in use while that profile is left. Nothing is uploaded anywhere.
+- **Identification:** by size, then SHA-1 against the table of known dumps, `packages/web/src/lookups/roms.ts`, with
+  CRC32 shown for the user. Sizes are 8,192 bytes for a KERNAL or BASIC, 4,096 for a character ROM and 16,384 for a
+  1541 ROM; SHA-1 is the key, because two KERNAL revisions share VICE's 16-bit checksum
+  ([rom-checksums.md](../references/rom-checksums.md)). Every SHA-1 but the 1540's is confirmed against a second
+  source, VICE's `c64rom.h` or MAME's table. An image that matches no dump reads "unknown dump", a warning that never
+  blocks the image. An unknown 8,192-byte image is a KERNAL or a BASIC as the user says.
 - **Profiles:** a profile names one image per slot: KERNAL, BASIC, character, 1541. The manager warns about a KERNAL
-  without a BASIC, about Open ROMs images mixed with any other KERNAL or BASIC, which their own rules forbid
+  without a BASIC, about a slot that holds a known dump of another kind, such as BASIC in the KERNAL slot, about Open
+  ROMs images mixed with any other KERNAL or BASIC, which their own rules forbid
   ([open-roms.md](../references/open-roms.md)), and about an empty 1541 slot when a disk is mounted on a true drive.
+  The Open ROMs warning comes with the Open ROMs profile, in E4, and the 1541 warning with the true drive, in E6. The
+  user adds, renames and deletes profiles and empties a slot; the manager never deletes the last profile, and deleting
+  the profile in use puts the first one left in use.
 - **The Open ROMs profile** is built in ([ADR-1012](../decisions/1012-the-site-offers-the-mega65-open-roms-as-a-free-rom-profile.md)):
   its three images are files of the site, checked against the SHA-256 in the asset lock before use. It has no 1541 ROM.
 - **Embeds:** an embed has no access to the site's stored ROMs; the host page passes images in, and they are held in
@@ -1257,6 +1269,7 @@ checks those runs first.
 | The WebGL context is lost | A blank screen | `webglcontextlost` | The presenter rebuilds; the machine keeps running |
 | The CPU executes a jam opcode | The machine halts, as the real one does ([6510-unintended-opcodes.md](../references/6510-unintended-opcodes.md)) | The "CPU jammed" stop reason | `S_RUN_STATE` 3; the page offers a reset |
 | Browser storage is evicted or unavailable | Stored ROMs are gone | The index is empty or a file is missing | The ROM manager asks for the images again; the Open ROMs profile still works |
+| The stored ROM index is damaged or of a later layout | No stored ROM can be read | The index holds no JSON, or not this layout | The ROM manager deletes nothing and opens no profile, and the page shows why |
 | A ROM is an unknown dump | Possibly wrong behaviour | SHA-1 not in the table | A warning that never blocks |
 | A fetch of pinned data fails or its hash differs | A build or a test cannot run | The fetch script's exit code | The build fails; a test that needs the data fails, never skips |
 | ROM secrets or `C64_ROMS` are missing | ROM tests cannot run | The variable is empty | Those tests are skipped with a message, never failed |

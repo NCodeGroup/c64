@@ -4,27 +4,34 @@
 // The page as Vite builds it, in Chromium (docs/decisions/1035-browser-tests-drive-chromium-through-playwright-core.md):
 // it plays a .prg on the Open ROMs on the shared-memory path, where the page is cross-origin isolated, and on the
 // transfer path, where it is not; it names the path, says what the browser lacks, shows the Worker's errors and
-// pauses the machine while the page is hidden unless the setting keeps it running; and it wears NCode's theme, in
-// the brand's typeface from the page's own origin, with the licence of each font in the build.
+// pauses the machine while the page is hidden unless the setting keeps it running; its ROM manager keeps the images
+// across a reload, names and warns about each, empties a slot, keeps, renames and deletes profiles, and shows why
+// where it cannot read its stored index; it keeps the machine running on a profile that lacks an image and runs it
+// from power-on again on one that holds the three; and it wears NCode's theme, in the brand's typeface from the
+// page's own origin, with the licence of each font in the build.
 
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { crc32 as zlibCrc32 } from 'node:zlib';
 import type { Browser, Page } from 'playwright-core';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
-import { ROM_SIZES } from '../../docs/lookups/roms.ts';
+import { ROM_SIZES } from '../../packages/web/src/lookups/roms.ts';
 import { VICE_WINDOW_FIRST_LINE } from '../../docs/lookups/vice-screens.ts';
 import { MODEL_6569 } from '../../packages/core/src/protocol/layout.ts';
 import { visibleWindow } from '../../packages/core/src/protocol/video.ts';
 import { COLOUR_NAMES, DEFAULT_PALETTE, PALETTES } from '../../packages/web/src/lookups/palettes.ts';
 import { letterbox, pixelAspect } from '../../packages/web/src/presenter/geometry.ts';
+import { UNREADABLE_INDEX } from '../../packages/web/src/roms/manager.ts';
+import { KERNAL_WITHOUT_BASIC } from '../../packages/web/src/roms/warnings.ts';
 import { FONT_FOLDER, FONT_LICENSES, ISOLATION_HEADERS } from '../../packages/web/vite.config.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { readOpenRoms } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
 import { OPEN_ROMS_FETCHED } from '../roms.ts';
-import { ORIGIN, ROOT, routeBuild, startChromium } from './browser.ts';
+import { BROWSER_TIMEOUT, ORIGIN, ROOT, routeBuild, startChromium } from './browser.ts';
 
 const WEB = path.join(ROOT, 'packages', 'web');
 /** Building the page and starting Chromium. */
@@ -54,6 +61,13 @@ const FRAMES_WHILE_HIDDEN = 25;
 const HIDDEN_START_MS = 1_000;
 /** How long the frames of a paused machine are watched: a running machine passes `FRAMES_WHILE_HIDDEN` in half of it. */
 const HIDDEN_WATCH_MS = 1_000;
+/** The frames the machine must run past the count read as a profile is put in use: half a second of a PAL machine. */
+const FRAMES_AFTER_SWITCH = 25;
+/**
+ * The frames the machine runs before a test selects the profile that holds the three images again: two seconds of a PAL
+ * machine, so the count a restart starts again from zero stays below it for longer than the page shows a count.
+ */
+const FRAMES_BEFORE_SWITCH = 100;
 const HIDE =
   "Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); " +
   "document.dispatchEvent(new Event('visibilitychange'));";
@@ -67,6 +81,24 @@ const NO_WEBGL2 =
   'HTMLCanvasElement.prototype.getContext = function (type, ...rest) { ' +
   "return type === 'webgl2' ? null : getContext.call(this, type, ...rest); };";
 const SCREEN_SIZE = "[document.getElementById('screen').width, document.getElementById('screen').height]";
+/** Leaves the page without the origin private file system and IndexedDB, as a browser that keeps nothing. */
+const NO_STORAGE =
+  'delete StorageManager.prototype.getDirectory; ' +
+  "Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: undefined });";
+/**
+ * Writes an index file that holds no JSON where the ROM manager keeps its index in the origin private file system, the
+ * file `index.json` of the folder `roms`, as `INDEX_FILE` and `ROM_FOLDER` of `browser-store.ts` name them.
+ */
+const WRITE_INDEX_NOT_JSON =
+  "navigator.storage.getDirectory().then((root) => root.getDirectoryHandle('roms', { create: true }))" +
+  ".then((folder) => folder.getFileHandle('index.json', { create: true })).then((file) => file.createWritable())" +
+  ".then(async (writable) => { await writable.write('not JSON'); await writable.close(); })";
+/** The SHA-1 and the CRC32 of a KERNAL image of zeros, which matches no known dump. */
+const ZEROS_SHA1 = createHash('sha1').update(new Uint8Array(ROM_SIZES.kernal)).digest('hex');
+const ZEROS_CRC32 = zlibCrc32(new Uint8Array(ROM_SIZES.kernal)).toString(16).padStart(8, '0');
+/** The name a test gives the profile in use, and a name of blanks alone, which the ROM manager refuses. */
+const PROFILE_NAME = 'Commodore';
+const BLANK_NAME = '   ';
 /** The brand's typeface for the page's text, as `css/fonts.css` names it. */
 const BRAND_FONT = 'Instrument Sans Variable';
 /** Loads the brand's typeface for the page's title and returns the family and status of each face it loaded. */
@@ -140,7 +172,7 @@ describe('the page in Chromium', () => {
       await browser.close();
     }
     await rm(site, { recursive: true, force: true });
-  });
+  }, BROWSER_TIMEOUT);
 
   /** Opens the built page with `headers` on every response, running `initScript` first where one is given. */
   async function open(context: TestContext, headers: Readonly<Record<string, string>>, initScript = ''): Promise<Page> {
@@ -179,6 +211,12 @@ describe('the page in Chromium', () => {
     };
   }
 
+  /** Picks the image of one slot once the Worker is ready. */
+  async function chooseRom(page: Page, slot: string, bytes: Uint8Array): Promise<void> {
+    await page.waitForSelector(`#rom-${slot}:enabled`, { state: 'attached', timeout: PAGE_TIMEOUT });
+    await page.setInputFiles(`#rom-${slot}`, { name: `${slot}.rom`, mimeType: FILE_TYPE, buffer: Buffer.from(bytes) });
+  }
+
   async function chooseProgram(page: Page, bytes: number[]): Promise<void> {
     await page.waitForSelector('#program:enabled', { state: 'attached', timeout: PAGE_TIMEOUT });
     await page.setInputFiles('#program', { name: 'test.prg', mimeType: FILE_TYPE, buffer: Buffer.from(bytes) });
@@ -199,6 +237,19 @@ describe('the page in Chromium', () => {
 
   async function frames(page: Page): Promise<number> {
     return Number(await page.locator('#status-frames').textContent());
+  }
+
+  /**
+   * Runs the machine on the three images of the first profile, then puts in use a second profile that holds only a
+   * KERNAL, and waits until the page shows it.
+   */
+  async function useKernalOnlyProfile(page: Page): Promise<void> {
+    await chooseRoms(page, zeroRoms());
+    await waitForText(page, 'status-run-state', 'running');
+    await page.click('#rom-new-profile');
+    await waitForText(page, 'rom-kernal-identity', 'empty');
+    await chooseRom(page, 'kernal', zeroRoms().kernal);
+    await waitForText(page, 'rom-kernal-identity', 'unknown dump');
   }
 
   it.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)(
@@ -372,5 +423,165 @@ describe('the page in Chromium', () => {
     await page.evaluate(HIDE);
     const hidden = await frames(page);
     await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeGreaterThan(hidden + FRAMES_WHILE_HIDDEN);
+  });
+
+  it('runs the machine on the stored ROM images after a reload', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await chooseRoms(page, zeroRoms());
+    await waitForText(page, 'status-run-state', 'running');
+    await page.reload();
+    await waitForText(page, 'status-run-state', 'running');
+    expect(await page.locator('#status-run-state').textContent()).toBe('running');
+  });
+
+  it('shows the error for a stored ROM index it cannot read', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('#rom-kernal:enabled', { state: 'attached', timeout: PAGE_TIMEOUT });
+    await page.evaluate(WRITE_INDEX_NOT_JSON);
+    await page.reload();
+    await page.waitForSelector('#error', { timeout: PAGE_TIMEOUT });
+    expect(await page.locator('#error').textContent()).toBe(UNREADABLE_INDEX);
+  });
+
+  it('names a chosen image that matches no dump an unknown dump', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await chooseRom(page, 'kernal', zeroRoms().kernal);
+    await waitForText(page, 'rom-kernal-identity', 'unknown dump');
+    expect(await page.locator('#rom-kernal-identity').textContent()).toBe('unknown dump');
+  });
+
+  it('shows the CRC32 of a chosen image', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await chooseRom(page, 'kernal', zeroRoms().kernal);
+    await waitForText(page, 'rom-kernal-crc32', ZEROS_CRC32);
+    expect(await page.locator('#rom-kernal-crc32').textContent()).toBe(ZEROS_CRC32);
+  });
+
+  it('warns about a chosen image that matches no dump', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await chooseRom(page, 'basic', zeroRoms().basic);
+    await page.waitForSelector('#rom-warning-unknown-dump-basic', { timeout: PAGE_TIMEOUT });
+    expect(await page.locator('#rom-warning-unknown-dump-basic').textContent()).toBe(
+      `The BASIC image is an unknown dump, SHA-1 ${ZEROS_SHA1}: it runs as it is.`,
+    );
+  });
+
+  it('warns about a KERNAL without a BASIC', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await chooseRom(page, 'kernal', zeroRoms().kernal);
+    await page.waitForSelector('#rom-warning-kernal-without-basic-kernal', { timeout: PAGE_TIMEOUT });
+    expect(await page.locator('#rom-warning-kernal-without-basic-kernal').textContent()).toBe(KERNAL_WITHOUT_BASIC);
+  });
+
+  it('puts a new empty profile in use', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await chooseRom(page, 'kernal', zeroRoms().kernal);
+    await waitForText(page, 'rom-kernal-identity', 'unknown dump');
+    await page.click('#rom-new-profile');
+    await waitForText(page, 'rom-kernal-identity', 'empty');
+    expect(await page.locator('#rom-profile').inputValue()).toBe('profile-2');
+  });
+
+  it('shows the images of the profile it selects', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await chooseRom(page, 'kernal', zeroRoms().kernal);
+    await waitForText(page, 'rom-kernal-identity', 'unknown dump');
+    await page.click('#rom-new-profile');
+    await waitForText(page, 'rom-kernal-identity', 'empty');
+    await page.selectOption('#rom-profile', 'profile-1');
+    await waitForText(page, 'rom-kernal-identity', 'unknown dump');
+    expect(await page.locator('#rom-kernal-identity').textContent()).toBe('unknown dump');
+  });
+
+  it('keeps the machine running as a profile that lacks an image is put in use', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await useKernalOnlyProfile(page);
+    const switched = await frames(page);
+    await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeGreaterThan(switched + FRAMES_AFTER_SWITCH);
+    expect(await page.locator('#status-run-state').textContent()).toBe('running');
+  });
+
+  it('shows no error as a profile that lacks an image is put in use', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await useKernalOnlyProfile(page);
+    const switched = await frames(page);
+    await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeGreaterThan(switched + FRAMES_AFTER_SWITCH);
+    expect(await page.locator('#error').count()).toBe(0);
+  });
+
+  it('runs the machine from power-on as a profile that holds the three images is selected again', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await useKernalOnlyProfile(page);
+    await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeGreaterThan(FRAMES_BEFORE_SWITCH);
+    const before = await frames(page);
+    await page.selectOption('#rom-profile', 'profile-1');
+    await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeLessThan(before);
+    await waitForText(page, 'status-run-state', 'running');
+    expect(await page.locator('#status-run-state').textContent()).toBe('running');
+  });
+
+  it('says the ROM images are kept for the session where the browser keeps nothing', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, NO_STORAGE);
+    await page.waitForSelector('#rom-storage-session', { timeout: PAGE_TIMEOUT });
+    expect(await page.locator('#rom-storage-session').textContent()).toMatch(/^This browser keeps nothing/);
+  });
+
+  it('says nothing of the session where the browser keeps the ROM images', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('#rom-kernal:enabled', { state: 'attached', timeout: PAGE_TIMEOUT });
+    expect(await page.locator('#rom-storage-session').count()).toBe(0);
+  });
+
+  it('empties the slot whose image is removed', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await chooseRom(page, 'kernal', zeroRoms().kernal);
+    await waitForText(page, 'rom-kernal-identity', 'unknown dump');
+    await page.click('#rom-kernal-remove');
+    await waitForText(page, 'rom-kernal-identity', 'empty');
+    expect(await page.locator('#rom-kernal-identity').textContent()).toBe('empty');
+  });
+
+  it('renames the profile in use', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('#rom-rename-profile:enabled', { timeout: PAGE_TIMEOUT });
+    await page.fill('#rom-profile-name', PROFILE_NAME);
+    await page.click('#rom-rename-profile');
+    const option = page.locator('#rom-profile option', { hasText: PROFILE_NAME });
+    await option.waitFor({ state: 'attached', timeout: PAGE_TIMEOUT });
+    expect(await option.getAttribute('value')).toBe('profile-1');
+  });
+
+  it('shows the error for a profile name of blanks', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('#rom-rename-profile:enabled', { timeout: PAGE_TIMEOUT });
+    await page.fill('#rom-profile-name', BLANK_NAME);
+    await page.click('#rom-rename-profile');
+    await page.waitForSelector('#error', { timeout: PAGE_TIMEOUT });
+    expect(await page.locator('#error').textContent()).toBe('a ROM profile needs a name');
+  });
+
+  it('puts the first profile left in use as the profile in use is deleted', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('#rom-new-profile:enabled', { timeout: PAGE_TIMEOUT });
+    await page.click('#rom-new-profile');
+    await page.waitForSelector('#rom-delete-profile:enabled', { timeout: PAGE_TIMEOUT });
+    await page.click('#rom-delete-profile');
+    await expect.poll(() => page.locator('#rom-profile').inputValue(), { timeout: PAGE_TIMEOUT }).toBe('profile-1');
+  });
+
+  it('keeps the only profile from being deleted', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('#rom-new-profile:enabled', { timeout: PAGE_TIMEOUT });
+    expect(await page.locator('#rom-delete-profile').isDisabled()).toBe(true);
   });
 });

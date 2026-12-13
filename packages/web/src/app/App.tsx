@@ -1,19 +1,24 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The first page: it starts the Worker, shows the screen, takes the ROM images and a `.prg` the user picks for this
-// session, loads and runs the program, pauses the machine while the page is hidden unless the setting keeps it
-// running, and shows the status block in the performance panel (docs/designs/emulator-design.md, sections 5 and 8).
+// The first page: it starts the Worker, shows the screen, keeps the user's ROM images in the ROM manager and runs the
+// machine on the profile in use once it holds a KERNAL, a BASIC and a character ROM, loads and runs a `.prg` the user
+// picks, pauses the machine while the page is hidden unless the setting keeps it running, and shows the status block
+// in the performance panel (docs/designs/emulator-design.md, sections 5, 8 and 9).
 
 import { Alert, Box, Button, Container, FormControlLabel, Stack, Switch, Typography } from '@mui/material';
 import { STATUS_INTERVAL_MS, type TransportMode } from '@ncode-c64/core/protocol';
 import { type ChangeEvent, type ReactElement, useEffect, useRef, useState } from 'react';
+import type { RomKind } from '../lookups/roms.ts';
 import { detectCapabilities, transportMode } from '../machine/capabilities.ts';
 import { MachineClient, type RomImages } from '../machine/client.ts';
 import { readStatus, type StatusView } from '../machine/status.ts';
 import { HiddenPause } from '../machine/visibility.ts';
 import { Presenter, present } from '../presenter/presenter.ts';
+import { openRomBackend, romLock } from '../roms/browser-store.ts';
+import { RomManager } from '../roms/manager.ts';
 import { PerformancePanel } from './PerformancePanel.tsx';
+import { RomPanel } from './RomPanel.tsx';
 
 /**
  * The frames after a power-on before the page loads a program, since the KERNAL's cold start wipes a program loaded
@@ -22,15 +27,8 @@ import { PerformancePanel } from './PerformancePanel.tsx';
  */
 export const PROGRAM_AFTER_FRAMES = 150;
 
-type RomSlot = keyof RomImages;
-
-const ROM_SLOTS: readonly { readonly slot: RomSlot; readonly label: string }[] = [
-  { slot: 'kernal', label: 'KERNAL' },
-  { slot: 'basic', label: 'BASIC' },
-  { slot: 'chargen', label: 'Character ROM' },
-];
-
-type ChosenRoms = Partial<Record<RomSlot, File>>;
+/** The slots the machine runs on: the 1541's image waits for the true drive. */
+const MACHINE_SLOTS: readonly RomKind[] = ['kernal', 'basic', 'chargen'];
 
 function errorText(failure: unknown): string {
   return failure instanceof Error ? failure.message : String(failure);
@@ -49,6 +47,38 @@ function createPresenter(target: HTMLCanvasElement): Presenter | string {
     return new Presenter(target);
   } catch (failure: unknown) {
     return errorText(failure);
+  }
+}
+
+/** The images of the profile in use that the machine runs on, or undefined while the profile lacks one of them. */
+async function machineImages(roms: RomManager): Promise<RomImages | undefined> {
+  const { kernal, basic, chargen } = await roms.images();
+  if (kernal === undefined || basic === undefined || chargen === undefined) {
+    return undefined;
+  }
+  return { kernal: kernal.buffer, basic: basic.buffer, chargen: chargen.buffer };
+}
+
+/**
+ * The ROM manager over the storage the browser offers, which it changes in turn with the page's other tabs under the
+ * Web Lock they share where the browser has one; it asks for persistent storage as it stores its first image.
+ */
+async function openRoms(): Promise<RomManager> {
+  return RomManager.open(await openRomBackend(), {
+    persist: async () => navigator.storage.persist(),
+    lock: romLock(),
+  });
+}
+
+/**
+ * Installs `images` in the machine and powers it on, then runs it unless `paused`, as the page keeps it while hidden
+ * unless the setting keeps it running.
+ */
+async function boot(machine: MachineClient, images: RomImages, paused: boolean): Promise<void> {
+  await machine.setRoms(images);
+  await machine.power(true);
+  if (!paused) {
+    await machine.run();
   }
 }
 
@@ -74,7 +104,9 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
   const [client, setClient] = useState<MachineClient | null>(null);
   const [status, setStatus] = useState<StatusView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [roms, setRoms] = useState<ChosenRoms>({});
+  const [roms, setRoms] = useState<RomManager | null>(null);
+  // Counts the ROM manager's changes, a count nothing reads: `showRomChange` sets it so React renders the page again.
+  const [, setRomChanges] = useState(0);
   const [running, setRunning] = useState(false);
   // The machine has run since its ROM images were set: the pause while the page is hidden starts only then, since a
   // `run` that the Worker takes after a pause would undo it.
@@ -100,10 +132,21 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
     worker.onerror = (event) => setError(event.message);
     const stop = present(presenter, machine.frames);
     const timer = setInterval(() => setStatus(readStatus(machine.status())), STATUS_INTERVAL_MS);
-    machine.init().then(
-      () => setClient(machine),
-      (failure: unknown) => setError(errorText(failure)),
-    );
+    Promise.all([machine.init(), openRoms()])
+      .then(async ([, manager]) => {
+        setClient(machine);
+        setRoms(manager);
+        const images = await machineImages(manager);
+        if (images !== undefined) {
+          setRunning(true);
+          await boot(machine, images, document.hidden && !keepRunningWanted.current);
+          setStarted(true);
+        }
+      })
+      .catch((failure: unknown) => {
+        setRunning(false);
+        setError(errorText(failure));
+      });
     return () => {
       clearInterval(timer);
       stop();
@@ -129,35 +172,98 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
     };
   }, [client, started]);
 
-  const start = (machine: MachineClient, chosen: ChosenRoms) => {
-    const { kernal, basic, chargen } = chosen;
-    if (kernal === undefined || basic === undefined || chargen === undefined) {
-      return;
-    }
-    setRunning(true);
-    setError(null);
-    (async () => {
-      const [k, b, c] = await Promise.all([kernal.arrayBuffer(), basic.arrayBuffer(), chargen.arrayBuffer()]);
-      await machine.setRoms({ kernal: k, basic: b, chargen: c });
-      await machine.power(true);
-      await machine.run();
-      setStarted(true);
-    })().catch((failure: unknown) => {
-      setRunning(false);
-      setStarted(false);
-      setRoms({});
-      setError(errorText(failure));
-    });
+  /** Renders the page again on the ROM manager's index, which it keeps outside React's state, after a change. */
+  const showRomChange = () => setRomChanges((count) => count + 1);
+
+  /** Shows the ROM manager's change, then runs the machine on the profile in use once it holds the three images. */
+  const restart = (machine: MachineClient, manager: RomManager) => {
+    machineImages(manager)
+      .then(async (images) => {
+        showRomChange();
+        if (images === undefined) {
+          return;
+        }
+        setRunning(true);
+        setError(null);
+        await boot(machine, images, document.hidden && !keepRunningWanted.current);
+        setStarted(true);
+      })
+      .catch((failure: unknown) => {
+        setRunning(false);
+        setStarted(false);
+        setError(errorText(failure));
+      });
   };
 
-  const chooseRom = (slot: RomSlot) => (event: ChangeEvent<HTMLInputElement>) => {
-    const file = takeFile(event);
-    if (file === undefined || client === null) {
+  const chooseRom = (slot: RomKind, file: File) => {
+    if (client === null || roms === null) {
       return;
     }
-    const chosen = { ...roms, [slot]: file };
-    setRoms(chosen);
-    start(client, chosen);
+    file
+      .arrayBuffer()
+      .then((data) => roms.add(slot, new Uint8Array(data)))
+      .then(() => {
+        if (MACHINE_SLOTS.includes(slot)) {
+          restart(client, roms);
+        } else {
+          showRomChange();
+        }
+      })
+      .catch((failure: unknown) => setError(errorText(failure)));
+  };
+
+  const createProfile = () => {
+    if (client === null || roms === null) {
+      return;
+    }
+    roms.createProfile().then(
+      () => restart(client, roms),
+      (failure: unknown) => setError(errorText(failure)),
+    );
+  };
+
+  const selectProfile = (id: string) => {
+    if (client === null || roms === null) {
+      return;
+    }
+    roms.selectProfile(id).then(
+      () => restart(client, roms),
+      (failure: unknown) => setError(errorText(failure)),
+    );
+  };
+
+  const renameProfile = (id: string, name: string) => {
+    if (roms === null) {
+      return;
+    }
+    roms.renameProfile(id, name).then(
+      () => showRomChange(),
+      (failure: unknown) => setError(errorText(failure)),
+    );
+  };
+
+  /** Deletes a profile, then runs the machine on the profile in use, which may be another, once it holds the three. */
+  const deleteProfile = (id: string) => {
+    if (client === null || roms === null) {
+      return;
+    }
+    roms.deleteProfile(id).then(
+      () => restart(client, roms),
+      (failure: unknown) => setError(errorText(failure)),
+    );
+  };
+
+  /**
+   * Empties a slot and leaves the machine running on the images it has, as a profile that lacks one of the three does.
+   */
+  const removeRom = (slot: RomKind) => {
+    if (roms === null) {
+      return;
+    }
+    roms.remove(slot).then(
+      () => showRomChange(),
+      (failure: unknown) => setError(errorText(failure)),
+    );
   };
 
   const chooseProgram = (event: ChangeEvent<HTMLInputElement>) => {
@@ -181,7 +287,6 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
     }
   };
 
-  const romsOpen = client !== null && !running;
   const booted = running && status !== null && status.frame >= PROGRAM_AFTER_FRAMES;
   let programLabel = program ?? 'Program (.prg)';
   if (running && !booted) {
@@ -205,13 +310,22 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
             {error}
           </Alert>
         )}
+        {roms !== null && (
+          <RomPanel
+            index={roms.index}
+            slots={roms.slots()}
+            warnings={roms.warnings()}
+            storage={roms.backend.kind}
+            disabled={client === null}
+            onChoose={chooseRom}
+            onCreateProfile={createProfile}
+            onSelectProfile={selectProfile}
+            onRenameProfile={renameProfile}
+            onDeleteProfile={deleteProfile}
+            onRemove={removeRom}
+          />
+        )}
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-          {ROM_SLOTS.map(({ slot, label }) => (
-            <Button key={slot} component="label" variant="outlined" disabled={!romsOpen}>
-              {roms[slot]?.name ?? label}
-              <input id={`rom-${slot}`} type="file" hidden disabled={!romsOpen} onChange={chooseRom(slot)} />
-            </Button>
-          ))}
           <Button component="label" variant="contained" disabled={!booted}>
             {programLabel}
             <input id="program" type="file" accept=".prg" hidden disabled={!booted} onChange={chooseProgram} />

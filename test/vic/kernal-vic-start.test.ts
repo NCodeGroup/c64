@@ -28,7 +28,7 @@ const VIC_TABLE_LENGTH = 47;
 /** Where KERNAL 901227-03 holds the bytes it copies into the registers (docs/references/open-roms.md). */
 const KERNAL_VIC_TABLE = 0xecb9;
 
-/** The dump the table's KERNAL column names (docs/lookups/roms.ts). */
+/** The dump the table's KERNAL column names (packages/web/src/lookups/roms.ts). */
 const KERNAL_PART = '901227-03';
 
 /** A register cell, such as `$D000` or `$D000` to `$D00F`. */

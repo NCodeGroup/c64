@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TestContext } from 'vitest';
 import { OPCODES } from '../docs/lookups/opcodes.ts';
-import { ROM_SIZES, type RomDump } from '../docs/lookups/roms.ts';
+import { ROM_SIZES, type RomDump } from '../packages/web/src/lookups/roms.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { ASSETS_FOLDER, describeRom, ROMS_UNSET, readRomFolder, romFolder } from '../tools/roms.mjs';
 import { DEFAULT_ROM_SECONDS, ROM_SECONDS } from './rom-seconds.ts';

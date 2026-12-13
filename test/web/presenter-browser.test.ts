@@ -105,7 +105,7 @@ describe('the presenter in Chromium', () => {
     if (typeof browser !== 'string') {
       await browser.close();
     }
-  });
+  }, BROWSER_TIMEOUT);
 
   async function open(context: TestContext): Promise<Page> {
     const started = browser;

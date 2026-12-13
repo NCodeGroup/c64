@@ -30,7 +30,7 @@ namespace c64_roms_detail
 inline const char *ROMS_UNSET =
     "C64_ROMS is unset: set it to the folder that holds kernal.bin, basic.bin, chargen.bin and dos1541.bin";
 
-// The sizes of docs/lookups/roms.ts, ROM_SIZES.
+// The sizes of packages/web/src/lookups/roms.ts, ROM_SIZES.
 constexpr std::size_t KERNAL_SIZE = 8192;
 constexpr std::size_t BASIC_SIZE = 8192;
 constexpr std::size_t CHARGEN_SIZE = 4096;

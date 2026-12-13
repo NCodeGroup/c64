@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { ROM_DUMPS, ROM_SIZES } from '../../docs/lookups/roms.ts';
+import { ROM_DUMPS, ROM_SIZES } from '../../packages/web/src/lookups/roms.ts';
 import {
   ASSETS_FOLDER,
   describeRom,

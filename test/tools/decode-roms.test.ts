@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { ROM_SIZES } from '../../docs/lookups/roms.ts';
+import { ROM_SIZES } from '../../packages/web/src/lookups/roms.ts';
 
 const SCRIPT = fileURLToPath(new URL('../../tools/decode-roms.mjs', import.meta.url));
 
