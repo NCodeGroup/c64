@@ -217,8 +217,9 @@ is 1 (section "Grey dots").
   is set, so the pixel after holds the pair (lines 164 to 169); a pixel of one bit is 3 or 0 (lines 172 and 185). The
   colour is `colors[vmode | px]` (line 197), with the colour mode `vmode = vmode11_pipe | vmode16_pipe` (line 195), and
   the table `colors` (lines 133 to 142) gives each mode of one bit a pixel one colour for `px` 0 and 1 and one for 2 and
-  3, such as `COL_D021, COL_D021, COL_CBUF, COL_CBUF` for standard text mode and `COL_VBUF_L, COL_VBUF_L, COL_VBUF_H,
-  COL_VBUF_H` for standard bitmap mode: there a held pair's high bit picks the colour.
+  3, such as `COL_D021, COL_D021, COL_CBUF, COL_CBUF` for standard text mode and
+  `COL_VBUF_L, COL_VBUF_L, COL_VBUF_H, COL_VBUF_H` for standard bitmap mode: there a held pair's high bit picks the
+  colour.
 
 - **ECM in the g-access.** `vicii_fetch_graphics` (`vicii-fetch.c` lines 234 to 273) builds the address, with
   `color_latency` set, as `g_fetch_addr((uint8_t)(vicii.regs[0x11] | (vicii.reg11_delay & 0x20)))` (line 240): BMM of
