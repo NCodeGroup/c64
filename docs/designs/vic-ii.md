@@ -554,7 +554,7 @@ are Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
   `sr.canLoad` allows. A g-access in idle state gives its byte with the video matrix byte and the colour nibble 0: "the
   video matrix data, normally read in the c-accesses, being all "0" bits" (Bauer 3.7.3.9).
 - **The colours** are the oracle's `drawCanvasPixel` (virtualc64-vicii.md, "The drawing functions") and Bauer's 3.7.3.1
-  to 3.7.3.5. The mode is ECM and BMM of `$D011` with MCM of `$D016`, and the colour nibble's bit 3 is the MC flag.
+  to 3.7.3.8. The mode is ECM and BMM of `$D011` with MCM of `$D016`, and the colour nibble's bit 3 is the MC flag.
   Standard text mode: a "1" bit is the colour nibble and a "0" bit is `$D021` (3.7.3.1). Multicolour text mode: with the
   MC flag clear, as standard text, the nibble's colours being 0 to 7; with it set, the pairs "00", "01" and "10" are
   `$D021`, `$D022` and `$D023`, and "11" is the nibble's bits 0 to 2 (3.7.3.2). Standard bitmap mode: a "1" bit is the
@@ -562,9 +562,9 @@ are Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
   "01" the video matrix byte's bits 4 to 7, "10" its bits 0 to 3 and "11" the colour nibble (3.7.3.4). ECM text mode: a
   "1" bit is the colour nibble and a "0" bit the one of `$D021` to `$D024` that the video matrix byte's bits 6 and 7
   pick (3.7.3.5); the g-access holds address lines 9 and 10 low (section 14). The three invalid modes are black, "Of the
-  eight possible bit combinations, three are "invalid" and generate the same output: the color black" (3.7.3), and their
-  story, [#167], tests them. YSCROLL moves the display through the bad line condition of section 8 and needs nothing of
-  the sequencer.
+  eight possible bit combinations, three are "invalid" and generate the same output: the color black" (3.7.3), and keep
+  their graphics data as the bullet "The invalid modes" says. YSCROLL moves the display through the bad line condition
+  of section 8 and needs nothing of the sequencer.
 - **Multicolour pixels.** Where MCM is set and BMM or the MC flag is, two bits of the shift register make one pixel
   twice as wide (Bauer 3.7.3.2, 3.7.3.4). `VIC_SR_MC_FLOP`, set by each load and toggled after each pixel, takes two new
   bits where it is set; the pixel after holds them. `VIC_SR_COLOR_BITS` holds the bits of the pixel drawn last, so a
@@ -574,6 +574,20 @@ are Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
 - **ECM and XSCROLL.** The video matrix byte that picks the background colour in ECM text mode is the one loaded last,
   so with XSCROLL above 0 the pixels left of a line's first load take the colour that the line before's last character
   picked, as the oracle's do.
+- **The invalid modes.** ECM with MCM, ECM with BMM, and all three bits draw black, yet "the graphics data sequencer
+  internally generates valid graphics data that can trigger sprite collisions even in this mode" (Bauer 3.7.3.6), and
+  the two invalid bitmap modes' pixels "can still be read out with the sprite collision trick" (3.7.3.7, 3.7.3.8). Their
+  g-access reads ECM text mode's address or the bitmap's, with address lines 9 and 10 low (section 14). The drawing
+  shifts their graphics data as the mode without ECM does: invalid text mode as multicolour text mode, two bits a pixel
+  where the MC flag is set and one elsewhere; invalid bitmap mode 1 as standard bitmap mode, one bit a pixel; invalid
+  bitmap mode 2 as multicolour bitmap mode, two bits a pixel. So each pixel has that mode's colour bits, and
+  `VIC_SR_COLOR_BITS` carries a cycle's last ones into the next cycle; only the colour is black, the `default` of the
+  oracle's switch. A pixel is foreground where its colour bits have bit 1 set in a mode that takes two bits a pixel, and
+  where they are 1 in any other, as the oracle's `drawCanvasPixel` decides it (virtualc64-vicii.md, "One pixel") and
+  Bauer's tables give it: "0" background and "1" foreground, and with two bits "00" and "01" background and "10" and
+  "11" foreground (3.7.3.6 to 3.7.3.8). The sprites' priority and collisions take that foreground from each pixel's
+  colour bits: "by setting the sprites to appear behind the foreground graphics, the foreground graphics will actually
+  become visible as black pixels overlaying the sprite image" (3.8.2).
 - **The border unit.** The main and the vertical flip-flop and the vertical one's set condition of Bauer 3.9 are three
   bits of the byte `VIC_BORDER`. `checkBorder()` ports `checkVerticalFrameFF`, `checkFrameFlipflopsLeft`,
   `checkFrameFlipflopsRight`, `setVerticalFrameFF` and `setMainFrameFF` of VICII.cpp. It runs in the frame logic, before
@@ -606,9 +620,9 @@ are Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
   its file through vitest's `toMatchFileSnapshot`, which writes a file that is missing and, where `CI` is set, fails
   instead. A golden frame proves that the frame is unchanged; that it is right is a second test's, which draws the
   screen's memory by the mode's rule and compares the window.
-- **What the later stories of [#6] build on this:** the tests of the invalid modes ([#167]); the sprites with
-  `spriteDma`, the second-phase s-accesses and `SprExp` (Q6), also in the opened border; and the collision registers and
-  their interrupts.
+- **What the later stories of [#6] build on this:** the sprites with `spriteDma`, the second-phase s-accesses and
+  `SprExp` (Q6), also in the opened border; and the sprites' priority, the collision registers and their interrupts,
+  which read the foreground of the graphics from the colour bits, in the invalid modes too.
 
 ### 16. The light pen
 
@@ -813,5 +827,4 @@ whose expected values come from Bauer and the lookup.
 [#5]: https://github.com/NCodeGroup/c64/issues/5
 [#6]: https://github.com/NCodeGroup/c64/issues/6
 [#45]: https://github.com/NCodeGroup/c64/issues/45
-[#167]: https://github.com/NCodeGroup/c64/issues/167
 [#173]: https://github.com/NCodeGroup/c64/issues/173
