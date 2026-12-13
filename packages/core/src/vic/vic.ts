@@ -46,16 +46,22 @@ import {
   VIC_REGS_PENDING,
   VIC_SIZE,
   VIC_SPRITE_COLLISION,
+  VIC_SPRITE_COLOR_BITS,
   VIC_SPRITE_COUNT,
   VIC_SPRITE_CRUNCH,
   VIC_SPRITE_DATA,
   VIC_SPRITE_DATA_SIZE,
   VIC_SPRITE_DISPLAY,
+  VIC_SPRITE_DISPLAY_DELAYED,
   VIC_SPRITE_DMA,
   VIC_SPRITE_EXP,
   VIC_SPRITE_MC,
   VIC_SPRITE_MC_BASE,
+  VIC_SPRITE_MC_FLOP,
   VIC_SPRITE_POINTER,
+  VIC_SPRITE_SR,
+  VIC_SPRITE_SR_ACTIVE,
+  VIC_SPRITE_X_FLOP,
   VIC_SR_CHAR,
   VIC_SR_COLOR,
   VIC_SR_COLOR_BITS,
@@ -93,7 +99,9 @@ import {
 } from './vic-table.ts';
 
 // The registers the core reads or writes by number, as offsets from $D000 (Bauer 3.2).
+export const REG_SPRITE_X = 0x00; // $D000: the low eight bits of sprite 0's X; sprite n's are two registers further
 export const REG_SPRITE_Y = 0x01; // $D001: sprite 0's Y; sprite n's is two registers further for each n
+export const REG_SPRITE_X_MSB = 0x10; // $D010: MxX8, bit 8 of each sprite's X
 export const REG_CTRL1 = 0x11; // $D011: RST8, ECM, BMM, DEN, RSEL, YSCROLL
 export const REG_RASTER = 0x12; // $D012
 export const REG_LPX = 0x13; // $D013: the light pen's X
@@ -104,11 +112,17 @@ export const REG_SPRITE_EXPAND_Y = 0x17; // $D017: MxYE, a sprite's Y expansion 
 export const REG_MEMPTR = 0x18; // $D018
 export const REG_IRR = 0x19; // $D019
 export const REG_IMR = 0x1a; // $D01A
+export const REG_SPRITE_PRIORITY = 0x1b; // $D01B: MxDP, set where a sprite is behind the foreground
+export const REG_SPRITE_MC = 0x1c; // $D01C: MxMC, a sprite's multicolour bit
+export const REG_SPRITE_EXPAND_X = 0x1d; // $D01D: MxXE, a sprite's X expansion bit
 export const REG_SPRITE_COLLISION = 0x1e; // $D01E: sprite-sprite collisions
 export const REG_DATA_COLLISION = 0x1f; // $D01F: sprite-data collisions
 export const REG_BORDER = 0x20; // $D020: the border colour EC
 export const REG_COLOR_FIRST = REG_BORDER; // $D020: the first colour register
 export const REG_BACKGROUND0 = 0x21; // $D021: background colour 0, B0C
+export const REG_SPRITE_MC0 = 0x25; // $D025: sprite multicolour 0, the colour of a sprite's bits "01"
+export const REG_SPRITE_MC1 = 0x26; // $D026: sprite multicolour 1, the colour of a sprite's bits "11"
+export const REG_SPRITE_COLOR = 0x27; // $D027: sprite 0's colour, of its bits "10"; sprite n's is n registers further
 export const REG_UNUSED_FIRST = 0x2f; // $D02F: the first unused register
 
 // The bits of $D011, $D018, $D019 and $D01A the core reads.
@@ -126,6 +140,8 @@ export const MEMPTR_CB = 0x0e; // the character base CB13 to CB11
 export const MEMPTR_CB13 = 0x08; // the bitmap base CB13
 export const IRQ_SOURCES = 0x0f; // the four interrupt bits of $D019 and $D01A
 export const IRR_RASTER = 0x01; // the raster interrupt's bit
+export const IRR_DATA_COLLISION = 0x02; // IMBC, the bit of a sprite-data collision (Bauer 3.12)
+export const IRR_SPRITE_COLLISION = 0x04; // IMMC, the bit of a sprite-sprite collision
 export const IRR_LIGHT_PEN = 0x08; // ILP, the light pen interrupt's bit (Bauer 3.12)
 
 // The light pen's input LP (Bauer 3.11): the sources that pull it low, as the bits of `lpLines`. LP is low while any of
@@ -154,6 +170,7 @@ export const DISPLAY_STATE_MASK = 0x01; // the display state is one bit
 export const MC_MASK = 0x3f;
 export const MC_LAST = 63;
 export const SPRITE_BYTES = 3;
+export const SPRITE_SR_BYTES = 4; // the bytes of a sprite's shift register in the block, the lowest first
 // The crunch of Bauer 3.8 rule 7a: MCBASE's bits 5, 3 and 1 are those MCBASE and MC both have, and its bits 4, 2 and
 // 0 those either has.
 export const CRUNCH_BOTH = 0x2a;
@@ -280,6 +297,10 @@ export class Vic {
   refresh = 0;
   spriteDma = 0; // one bit per sprite whose DMA is on
   spriteDisplay = 0; // one bit per sprite whose display is on (Bauer 3.8 rule 4)
+  spriteDisplayDelayed = 0; // spriteDisplay one step behind in the step after SprDisp, whose first four pixels it enables
+  spriteSrActive = 0; // one bit per sprite whose shift register runs
+  spriteMcFlop = 0; // one bit per sprite, its multicolour flip-flop: set where the next pixel takes two new bits
+  spriteXFlop = 0; // one bit per sprite, its X expansion flip-flop: set where the next pixel shifts
   spriteExp = 0xff; // the Y expansion flip-flops, one bit per sprite
   spriteCrunch = 0; // the bits of $D017 a write cleared whose flip-flops were clear, until the step of SprCrunch
   spriteCollision = 0; // $D01E
@@ -327,6 +348,10 @@ export class Vic {
   readonly spritePointer: Uint8Array;
   /** The three bytes each sprite's s-accesses read, sprite 0's first, a view on the block. */
   readonly spriteData: Uint8Array;
+  /** Each sprite's shift register: 24 bits of data, shifted left in a 32-bit word. `flush()` writes it into the block. */
+  readonly spriteSr = new Uint32Array(VIC_SPRITE_COUNT);
+  /** The colour bits of the pixel each sprite drew last, 0 to 3. `flush()` writes them into the block. */
+  readonly spriteColorBits = new Uint8Array(VIC_SPRITE_COUNT);
 
   private readonly lines: LineState;
   private readonly memory: VicMemory;
@@ -388,6 +413,12 @@ export class Vic {
     // The sprites as the oracle's _didReset leaves them: MCBASE 63 and the expansion flip-flops set.
     this.spriteExp = 0xff;
     this.spriteDisplay = 0;
+    this.spriteDisplayDelayed = 0;
+    this.spriteSrActive = 0;
+    this.spriteMcFlop = 0;
+    this.spriteXFlop = 0;
+    this.spriteSr.fill(0);
+    this.spriteColorBits.fill(0);
     this.spriteCrunch = 0;
     this.spriteCollision = 0;
     this.dataCollision = 0;
@@ -1066,6 +1097,19 @@ export class Vic {
     this.u8[VIC_REFRESH] = this.refresh;
     this.u8[VIC_SPRITE_DMA] = this.spriteDma;
     this.u8[VIC_SPRITE_DISPLAY] = this.spriteDisplay;
+    this.u8[VIC_SPRITE_DISPLAY_DELAYED] = this.spriteDisplayDelayed;
+    this.u8[VIC_SPRITE_SR_ACTIVE] = this.spriteSrActive;
+    this.u8[VIC_SPRITE_MC_FLOP] = this.spriteMcFlop;
+    this.u8[VIC_SPRITE_X_FLOP] = this.spriteXFlop;
+    for (let n = 0; n < VIC_SPRITE_COUNT; n++) {
+      const sr = this.spriteSr[n]!;
+      const at = VIC_SPRITE_SR + n * SPRITE_SR_BYTES;
+      this.u8[at] = sr & 0xff;
+      this.u8[at + 1] = (sr >>> 8) & 0xff;
+      this.u8[at + 2] = (sr >>> 16) & 0xff;
+      this.u8[at + 3] = sr >>> 24;
+      this.u8[VIC_SPRITE_COLOR_BITS + n] = this.spriteColorBits[n]!;
+    }
     this.u8[VIC_SPRITE_EXP] = this.spriteExp;
     this.u8[VIC_SPRITE_CRUNCH] = this.spriteCrunch;
     this.u8[VIC_SPRITE_COLLISION] = this.spriteCollision;
@@ -1132,6 +1176,15 @@ export class Vic {
     this.refresh = this.u8[VIC_REFRESH]!;
     this.spriteDma = this.u8[VIC_SPRITE_DMA]!;
     this.spriteDisplay = this.u8[VIC_SPRITE_DISPLAY]!;
+    this.spriteDisplayDelayed = this.u8[VIC_SPRITE_DISPLAY_DELAYED]!;
+    this.spriteSrActive = this.u8[VIC_SPRITE_SR_ACTIVE]!;
+    this.spriteMcFlop = this.u8[VIC_SPRITE_MC_FLOP]!;
+    this.spriteXFlop = this.u8[VIC_SPRITE_X_FLOP]!;
+    for (let n = 0; n < VIC_SPRITE_COUNT; n++) {
+      const at = VIC_SPRITE_SR + n * SPRITE_SR_BYTES;
+      this.spriteSr[n] = this.u8[at]! | (this.u8[at + 1]! << 8) | (this.u8[at + 2]! << 16) | (this.u8[at + 3]! << 24);
+      this.spriteColorBits[n] = this.u8[VIC_SPRITE_COLOR_BITS + n]! & PAIR_BITS;
+    }
     this.spriteExp = this.u8[VIC_SPRITE_EXP]!;
     this.spriteCrunch = this.u8[VIC_SPRITE_CRUNCH]!;
     this.spriteCollision = this.u8[VIC_SPRITE_COLLISION]!;
