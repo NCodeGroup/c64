@@ -12,6 +12,7 @@ import { CORE_VERSION } from '../../packages/core/src/index.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { ROMS_UNSET } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
+import { CYCLES_PER_FRAME } from '../machine-helpers.ts';
 import { c64StartText } from '../headless/c64-start-state-cases.ts';
 import { OPEN_ROMS_FETCHED, romsEnv, writeNopRoms } from '../roms.ts';
 
@@ -44,6 +45,13 @@ function envStart(cycles: number): string {
   const file = join(dir, `env-${cycles}.start.json`);
   writeFileSync(file, c64StartText({ roms: 'env', stop: { cycles } }));
   return file;
+}
+
+// Runs the script with `args` on a folder of ROMs that hold only NOPs, which needs no fetched file.
+function runOnNopRoms(args: string[]) {
+  const folder = join(dir, 'nop-roms');
+  writeNopRoms(folder);
+  return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', maxBuffer: 1 << 26, env: romsEnv(folder) });
 }
 
 function expected(): string {
@@ -190,6 +198,7 @@ describe('tools/trace.mjs', { timeout: NODE_TIMEOUT }, () => {
     ['no arguments', [], 'usage'],
     ['--start without a value', ['--start'], '--start needs a file'],
     ['--out without a value', ['--start', START, '--out'], '--out needs a file'],
+    ['--frame without a value', ['--start', START, '--frame'], '--frame needs a file'],
     ['an unknown option', ['--bogus'], 'unknown option --bogus'],
     ['a positional argument', ['--start', START, 'extra'], 'unexpected argument extra'],
   ] as [string, string[], string][])('exits 2 on a usage error: %s', (_label, args, text) => {
@@ -233,6 +242,42 @@ describe('tools/trace.mjs', { timeout: NODE_TIMEOUT }, () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('no-such-image.bin');
+  });
+
+  it('writes the last whole frame of the run to the --frame file', () => {
+    const frame = join(dir, 'last.frame.txt');
+
+    const result = runOnNopRoms(['--start', envStart(2 * CYCLES_PER_FRAME + 100), '--frame', frame]);
+
+    expect(result.status).toBe(0);
+    expect(readFileSync(frame, 'utf8')).toBe(`#ncode-c64-frame 384 284 16 104\n${'0*384\n'.repeat(284)}`);
+  });
+
+  it('exits 1 on --frame for a run that ends before its first frame is complete', () => {
+    const frame = join(dir, 'short.frame.txt');
+
+    const result = runOnNopRoms(['--start', envStart(CYCLES_PER_FRAME - 1), '--frame', frame]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('trace: the run ends before its first frame is complete');
+  });
+
+  it('exits 2 on --frame with a start state of scope cpu', () => {
+    const frame = join(dir, 'cpu.frame.txt');
+
+    const result = run(['--start', START, '--frame', frame]);
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('trace: --frame needs a start state of scope c64');
+  });
+
+  it('exits 1 when the --frame file cannot be written', () => {
+    const frame = join(dir, 'no-such-folder', 'frame.txt');
+
+    const result = runOnNopRoms(['--start', envStart(CYCLES_PER_FRAME), '--frame', frame]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('no-such-folder');
   });
 
   it('exits 1 when the --out file cannot be opened', () => {
