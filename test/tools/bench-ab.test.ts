@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -79,6 +79,18 @@ describe('tools/bench-ab.mjs', { timeout: NODE_TIMEOUT }, () => {
 
     expect(result.status).toBe(3);
     expect(result.stderr).toContain("bench-ab: cannot load the base's core at");
+  });
+
+  it('exits 3 when the core --base-dir names exports no C64Machine or STOP_JAM', () => {
+    const folder = join(dir, 'shapeless');
+    mkdirSync(join(folder, 'packages/core/src'), { recursive: true });
+    writeFileSync(join(folder, 'packages/core/src/machine.ts'), 'export const NOTHING = 0;\n');
+    const reason = 'it exports no C64Machine with setRoms and runPlain, or no STOP_JAM';
+
+    const result = run(['--base-dir', folder, '--rounds', '1', '--frames', '1']);
+
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain(`bench-ab: cannot load the base's core at ${folder}: ${reason}\n`);
   });
 
   it.each([
