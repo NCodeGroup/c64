@@ -179,13 +179,15 @@ describe('RomManager.warnings', () => {
 });
 
 describe('RomManager.createProfile', () => {
-  it('adds an empty profile named after its number and puts it in use', async () => {
+  it('adds an empty profile named after its number', async () => {
+    const { manager } = await open();
+    expect(await manager.createProfile()).toEqual({ id: 'profile-2', name: 'Profile 2', slots: {} });
+  });
+
+  it('puts the profile it adds in use', async () => {
     const { manager } = await open();
     const profile = await manager.createProfile();
-    expect([profile, manager.profile]).toEqual([
-      { id: 'profile-2', name: 'Profile 2', slots: {} },
-      { id: 'profile-2', name: 'Profile 2', slots: {} },
-    ]);
+    expect(manager.profile).toBe(profile);
   });
 
   it('leaves the slots of the profile it leaves as they were', async () => {
