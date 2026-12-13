@@ -16,6 +16,7 @@
         openRomBackend,
         ROM_DATABASE,
         ROM_FOLDER,
+        romLock,
       } from '/packages/web/src/roms/browser-store.ts';
       import { RomManager } from '/packages/web/src/roms/manager.ts';
 
@@ -46,6 +47,15 @@
         const writable = await (await folder.getFileHandle(INDEX_FILE, { create: true })).createWritable();
         await writable.write(text);
         await writable.close();
+      }
+
+      /** Has the backend `opened` run `then` once it writes an image, before the manager that writes it lists it. */
+      function afterImageWrite(opened, then) {
+        const writeImage = opened.writeImage.bind(opened);
+        opened.writeImage = async (sha1, bytes) => {
+          await writeImage(sha1, bytes);
+          await then();
+        };
       }
 
       const SCOPES = {
@@ -114,6 +124,45 @@
         },
         async chosen(scope) {
           return (await (scope === 'browser' ? openRomBackend() : openRomBackend(SCOPES[scope]()))).kind;
+        },
+        async openWhileStoring(kind, fill) {
+          const lock = romLock();
+          const stored = await backend(kind);
+          const manager = await RomManager.open(stored, { lock });
+          const other = await backend(kind);
+          let opened;
+          afterImageWrite(stored, () => {
+            opened = RomManager.open(other, { lock });
+          });
+          await manager.add('kernal', new Uint8Array(KERNAL_BYTES).fill(fill));
+          await opened;
+          return stored.listImages();
+        },
+        async addWhileStoring(kind, fill) {
+          const lock = romLock();
+          const stored = await backend(kind);
+          const manager = await RomManager.open(stored, { lock });
+          const other = await RomManager.open(await backend(kind), { lock });
+          let created;
+          afterImageWrite(stored, () => {
+            created = other.createProfile();
+          });
+          await manager.add('kernal', new Uint8Array(KERNAL_BYTES).fill(fill));
+          await created;
+          return (await RomManager.open(await backend(kind))).index.profiles.map((profile) => profile.slots);
+        },
+        async heldLocks(fill) {
+          const stored = await backend('opfs');
+          const manager = await RomManager.open(stored, { lock: romLock() });
+          let held = [];
+          afterImageWrite(stored, async () => {
+            held = (await navigator.locks.query()).held.map((lock) => lock.name);
+          });
+          await manager.add('kernal', new Uint8Array(KERNAL_BYTES).fill(fill));
+          return held;
+        },
+        async noLock() {
+          return romLock({ navigator: {} }) ?? null;
         },
       };
     </script>

@@ -4,8 +4,9 @@
 // The ROM manager's storage in Chromium (docs/decisions/1035-browser-tests-drive-chromium-through-playwright-core.md):
 // it identifies an image by its SHA-1 there and keeps it and its profile across a reload, in the origin private file
 // system and in IndexedDB; it lists and deletes the images it keeps; it reads an empty store as holding nothing, and
-// keeps every image where its index file holds no JSON; and it keeps the images in IndexedDB or in memory where the
-// browser lacks or refuses the origin private file system.
+// keeps every image where its index file holds no JSON; two managers of one origin keep each other's images and
+// profiles under the Web Lock they share; and it keeps the images in IndexedDB or in memory where the browser lacks or
+// refuses the origin private file system.
 
 import { createHash } from 'node:crypto';
 import type { Browser, Page } from 'playwright-core';
@@ -32,6 +33,10 @@ interface Harness {
   otherDeleteError(): Promise<string | null>;
   laterDatabase(): Promise<string | null>;
   chosen(scope: ScopeName): Promise<string>;
+  openWhileStoring(kind: BackendKind, fill: number): Promise<string[]>;
+  addWhileStoring(kind: BackendKind, fill: number): Promise<RomProfile['slots'][]>;
+  heldLocks(fill: number): Promise<string[]>;
+  noLock(): Promise<unknown>;
 }
 
 type HarnessWindow = typeof globalThis & { c64: Harness };
@@ -42,6 +47,8 @@ const KERNAL = new Uint8Array(ROM_SIZES.kernal).fill(FILL);
 const KERNAL_SHA1 = createHash('sha1').update(KERNAL).digest('hex');
 /** The text of an index file that holds no JSON, as a write cut short may leave it. */
 const NOT_JSON = 'not JSON';
+/** The Web Lock the ROM managers take around each change, as ROM_LOCK of browser-store.ts names it. */
+const ROM_LOCK = 'ncode-c64-roms';
 /** The table the page identifies against: the KERNAL above, as a known dump. */
 const DUMPS: readonly RomDump[] = [
   {
@@ -226,4 +233,42 @@ describe('the ROM storage in Chromium', () => {
       );
     },
   );
+
+  it.for(BACKENDS)(
+    'keeps the image one manager stores as another opens in %s',
+    { timeout: BROWSER_TIMEOUT },
+    async (kind, context) => {
+      const page = await open(context);
+      expect(
+        await page.evaluate(([k, fill]) => (globalThis as HarnessWindow).c64.openWhileStoring(k, fill), [
+          kind,
+          FILL,
+        ] as const),
+      ).toEqual([KERNAL_SHA1]);
+    },
+  );
+
+  it.for(BACKENDS)(
+    'keeps the profile one manager adds as another stores an image in %s',
+    { timeout: BROWSER_TIMEOUT },
+    async (kind, context) => {
+      const page = await open(context);
+      expect(
+        await page.evaluate(([k, fill]) => (globalThis as HarnessWindow).c64.addWhileStoring(k, fill), [
+          kind,
+          FILL,
+        ] as const),
+      ).toEqual([{ kernal: KERNAL_SHA1 }, {}]);
+    },
+  );
+
+  it('holds the Web Lock of the ROM managers as it stores an image', { timeout: BROWSER_TIMEOUT }, async (context) => {
+    const page = await open(context);
+    expect(await page.evaluate((fill) => (globalThis as HarnessWindow).c64.heldLocks(fill), FILL)).toEqual([ROM_LOCK]);
+  });
+
+  it('takes no lock where the browser lacks the Web Locks API', { timeout: BROWSER_TIMEOUT }, async (context) => {
+    const page = await open(context);
+    expect(await page.evaluate(() => (globalThis as HarnessWindow).c64.noLock())).toBeNull();
+  });
 });

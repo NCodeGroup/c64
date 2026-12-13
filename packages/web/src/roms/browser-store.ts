@@ -7,6 +7,7 @@
 // first, its `createWritable` or refuses it; and memory alone, for the session, where it has neither. This module runs
 // only in a browser: test/web/rom-store-browser.test.ts tests it in Chromium.
 
+import type { RomLock } from './manager.ts';
 import { MemoryBackend, type RomBackend, type RomIndex } from './store.ts';
 
 /** The folder of the origin private file system that holds the images and the index. */
@@ -22,6 +23,8 @@ export const IMAGE_STORE = 'images';
 /** Its object store that holds the index under INDEX_KEY. */
 export const INDEX_STORE = 'index';
 export const INDEX_KEY = 'index';
+/** The Web Lock the ROM managers of the origin's tabs take around each change to the storage. */
+export const ROM_LOCK = 'ncode-c64-roms';
 
 /** The name of the error the origin private file system throws for a file that is not there. */
 const NOT_FOUND = 'NotFoundError';
@@ -221,4 +224,18 @@ export async function openRomBackend(scope: StorageScope = globalThis): Promise<
     }
   }
   return new MemoryBackend();
+}
+
+/** The parts of the page's global scope that `romLock` reads. */
+export interface LockScope {
+  readonly navigator: { readonly locks?: LockManager };
+}
+
+/**
+ * The lock the ROM managers of the origin's tabs share, the Web Lock ROM_LOCK, where `scope` has the Web Locks API, so
+ * they change the storage one at a time; undefined where it lacks it, as a manager of the session alone needs none.
+ */
+export function romLock(scope: LockScope = globalThis): RomLock | undefined {
+  const locks = scope.navigator.locks;
+  return locks === undefined ? undefined : (work) => locks.request(ROM_LOCK, work);
 }
