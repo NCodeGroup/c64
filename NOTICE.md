@@ -252,7 +252,9 @@ page names; `pnpm-lock.yaml` pins the rest.
 ### ROM checksums
 
 - **What:** the part numbers, sizes, SHA-1 and CRC32 of known dumps of Commodore's ROMs, read from VICE's sources and
-  the images it ships. The images are Commodore's, and none is committed, shipped or downloaded.
+  the images it ships, and checked against the ROM definitions of MAME (<https://github.com/mamedev/mame>, tag
+  `mame0289`), whose `c64.cpp` and `c1541.cpp` are BSD-3-Clause, copyright Curt Coder. Only the hashes are used, as
+  facts. The images are Commodore's, and none is committed, shipped or downloaded.
 - **Files from it:** `packages/web/src/lookups/roms.ts`.
 
 ## Test Suites the Project Runs
