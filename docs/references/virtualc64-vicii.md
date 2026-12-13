@@ -174,8 +174,11 @@ checkForRasterIrq();` all immediately, in the CPU's cycle.
 
 - **When a cycle draws.** A cycle function runs its first-phase parts in the order "Phi1.1 Frame logic", "Phi1.2 Draw",
   "Phi1.3 Fetch". The draw part is the macro `DRAW`, `drawCanvas(); drawBorder();` unless the line is a vertical
-  blanking line, in the functions of cycles 14 to 60 (`VICIICycles.cpp` lines 383 to 706); the other cycles draw no
-  canvas. On the 6569 a vertical blanking line is one below 16 or from 300 on (`VICII.cpp` lines 259 to 273).
+  blanking line, in the functions of cycles 14 to 61 (`VICIICycles.cpp` lines 383 to 706). The function of cycle 18 has
+  `DRAW17` (line 487) and that of cycle 56 `DRAW55` (line 555), which call `drawBorder17()` and `drawBorder55()` in
+  place of `drawBorder()`, and that of cycle 59 `DRAW59` (line 647), which is `DRAW` under another name (`VICII.h` lines
+  1528 to 1531). The other cycles draw no canvas. On the 6569 a vertical blanking line is one below 16 or from 300 on
+  (`VICII.cpp` lines 259 to 273).
 - **Which pixels a cycle draws.** Eight, at the X coordinates `8 * (n - 15)` to `8 * (n - 15) + 7` for the function of
   cycle `n`: the function of cycle 17 compares the left border at X 24 and that of cycle 18 at X 31, and `sr.canLoad =
   true` in the function of cycle 18 (line 486) lets the first character load at X 24, the left edge of the 40-column
