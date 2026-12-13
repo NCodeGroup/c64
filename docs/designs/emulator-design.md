@@ -669,25 +669,33 @@ runs at its own speed to within the sound card's clock error, and can never run 
 ### 8. The shader pipeline
 
 The presenter lives on the main thread and draws with WebGL2 on a canvas created with `desynchronized: true`,
-`alpha: false` and `antialias: false`. Each `requestAnimationFrame`:
+`alpha: false` and `antialias: false`; its code is in `packages/web/src/presenter/`. Each `requestAnimationFrame`:
 
 1. **Take:** take the newest frame (4.2 or 4.6) and copy its pixels into a private `Uint8Array`, so no WebGL call
-   reads shared memory.
-2. **Upload:** `texSubImage2D` into `uFrame`, an `R8` texture of 520 × 312 with `NEAREST` filtering.
+   reads shared memory. `SharedFrames` takes it from the video triple buffer and `TransferFrames` from the newest
+   `frame` message, giving each transferred buffer back to the Worker.
+2. **Upload:** `texSubImage2D` into `uFrame`, an `R8` texture of the frame's size with `NEAREST` filtering, allocated
+   again only when the size changes.
 3. **Pass "decode":** look each index up in `uPalette`, an `RGBA8` texture 16 wide, and write the cropped visible
-   window into a framebuffer at the machine's own resolution.
+   window, `visibleWindow` of `@ncode-c64/core/protocol` (4.2), into a framebuffer at the machine's own resolution.
 4. **Pass "pal"** (optional): blend chroma between neighbouring lines and soften it horizontally.
 5. **Pass "bloom"** (optional): a bright pass at half size, then a separable blur at quarter size.
 6. **Pass "screen":** draw to the canvas, at the canvas's size in device pixels: curvature, a sharp-bilinear
    horizontal filter, the scanline profile, the shadow mask from fragment coordinates, the bloom added, a vignette.
-   With the TV look off, this pass only scales with the sharp-bilinear filter.
+   With the TV look off, this pass only scales with the sharp-bilinear filter, on both axes.
 
-The picture is letterboxed at the model's pixel aspect ratio, a uniform whose value per model is a lookup with its own
-source. The palette is data: sixteen RGB triples per palette from `docs/lookups/`, Colodore by default
-([palettes.md](../references/palettes.md)). The TV frame is SVG or CSS around the canvas, never part of the shader.
-On `webglcontextlost` the presenter rebuilds its textures and programs.
+The picture is letterboxed at the model's pixel aspect ratio, a pixel's width over its height, from the lookup
+`packages/web/src/lookups/pixel-aspect.ts` and its source [pixel-aspect-ratio.md](../references/pixel-aspect-ratio.md);
+the canvas outside the letterbox is black. The palette is data: sixteen RGB triples per palette from
+`packages/web/src/lookups/palettes.ts`, Colodore by default ([palettes.md](../references/palettes.md)). The TV frame is
+SVG or CSS around the canvas, never part of the shader. On `webglcontextlost` the presenter drops its textures and
+programs; on `webglcontextrestored` it rebuilds them and shows the last frame again. The presenter shows the 6569's
+frames and throws for another model's, whose visible window and pixel aspect ratio come with that model.
 
-Shaders are presentation, not emulation: screenshot tests compare palette-index frames, never shader output.
+Shaders are presentation, not emulation: screenshot tests compare palette-index frames, never shader output. The
+presenter's own test, `test/web/presenter-browser.test.ts`, reads its canvas back in Chromium and compares it with the
+frame mapped through the palette, on both paths and after a lost context
+([ADR-1035](../decisions/1035-browser-tests-drive-chromium-through-playwright-core.md)).
 
 ### 9. The ROM manager
 
