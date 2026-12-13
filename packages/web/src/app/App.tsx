@@ -244,7 +244,9 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
     );
   };
 
-  /** Empties a slot and leaves the machine running on the images it has, as a profile that lacks one of the three does. */
+  /**
+   * Empties a slot and leaves the machine running on the images it has, as a profile that lacks one of the three does.
+   */
   const removeRom = (slot: RomKind) => {
     if (roms === null) {
       return;

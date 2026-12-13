@@ -41,7 +41,11 @@
 
       const SCOPES = {
         noCreateWritable: () => ({ navigator, indexedDB, FileSystemFileHandle: { prototype: {} } }),
-        refusedOpfs: () => ({ navigator: { storage: { getDirectory: async () => refuse() } }, indexedDB, FileSystemFileHandle }),
+        refusedOpfs: () => ({
+          navigator: { storage: { getDirectory: async () => refuse() } },
+          indexedDB,
+          FileSystemFileHandle,
+        }),
         neither: () => ({ navigator: {} }),
         refusedIndexedDb: () => ({ navigator: {}, indexedDB: { open: refuse } }),
       };

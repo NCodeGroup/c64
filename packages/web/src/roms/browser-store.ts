@@ -176,7 +176,7 @@ export class IndexedDbBackend implements RomBackend {
     await this.change(store, (objects) => objects.put(value, key));
   }
 
-  /** Makes the request `change` makes of `store` in a transaction of its own, resolving once the transaction commits. */
+  /** Makes the request `change` makes of `store` in a transaction of its own, resolving once that commits. */
   private async change(store: string, change: (objects: IDBObjectStore) => IDBRequest): Promise<void> {
     const transaction = this.database.transaction(store, 'readwrite');
     change(transaction.objectStore(store));
