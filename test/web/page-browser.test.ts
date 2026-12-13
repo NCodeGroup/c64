@@ -19,7 +19,7 @@ import { MODEL_6569 } from '../../packages/core/src/protocol/layout.ts';
 import { visibleWindow } from '../../packages/core/src/protocol/video.ts';
 import { COLOUR_NAMES, DEFAULT_PALETTE, PALETTES } from '../../packages/web/src/lookups/palettes.ts';
 import { letterbox, pixelAspect } from '../../packages/web/src/presenter/geometry.ts';
-import { ISOLATION_HEADERS } from '../../packages/web/vite.config.ts';
+import { FONT_FOLDER, FONT_LICENSES, ISOLATION_HEADERS } from '../../packages/web/vite.config.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { readOpenRoms } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
@@ -78,8 +78,6 @@ const BODY_BACKGROUND = 'getComputedStyle(document.body).backgroundColor';
 /** The brand's page colour, `background.default` of `mui/instrument.json`, in the light and the dark scheme. */
 const LIGHT_PAGE = 'rgb(233, 233, 228)';
 const DARK_PAGE = 'rgb(10, 10, 8)';
-/** The licences of the brand's fonts, vendored beside them and written into the build's `assets/`. */
-const FONT_LICENSES = ['OFL-Instrument-Sans.txt', 'OFL-Martian-Mono.txt'];
 
 interface OpenRoms {
   kernal: Uint8Array;
@@ -363,7 +361,7 @@ describe('the page in Chromium', () => {
   it('ships the licence of each brand font beside the fonts', async () => {
     const read = (folder: string) =>
       Promise.all(FONT_LICENSES.map((name) => readFile(path.join(folder, name), 'utf8')));
-    expect(await read(path.join(site, 'assets'))).toEqual(await read(path.join(WEB, 'vendor', 'brand', 'fonts')));
+    expect(await read(path.join(site, FONT_FOLDER))).toEqual(await read(path.join(WEB, 'vendor', 'brand', 'fonts')));
   });
 
   it('keeps running while hidden where the setting was on at the start', { timeout: PAGE_TIMEOUT }, async (context) => {
