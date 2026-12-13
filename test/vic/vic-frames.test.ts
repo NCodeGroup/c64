@@ -5,6 +5,7 @@
 // screen in standard text mode, and a bitmap screen, a multicolour text screen, a multicolour bitmap screen, an ECM
 // text screen and a screen in each of the three invalid modes on a machine whose KERNAL is one jump to itself. Each
 // screen is also compared with its memory drawn by the mode's rule, which holds whoever wrote the golden frame.
+
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { C64Machine, RomSet } from '../../packages/core/src/index.ts';
