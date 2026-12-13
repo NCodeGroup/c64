@@ -8,6 +8,8 @@ import { INPUT_KEYS_HI, INPUT_KEYS_LO } from '../input/input.ts';
 import { C64Machine } from '../machine.ts';
 import type { RomSet } from '../machine.ts';
 import { INP_WORD_COUNT, SLOT_INJECT, SLOT_INPUT_LATCH } from '../state/layout.ts';
+import { PIXELS_PER_CYCLE } from '../vic/vic.ts';
+import { frameText } from './c64-frame.ts';
 import type { PreparedC64Start } from './c64-start-state.ts';
 import { C64TraceWriter } from './c64-trace-writer.ts';
 import { ORACLE_MAGIC } from './cpu-machine.ts';
@@ -96,4 +98,30 @@ export function traceC64Start(
   const stop = machine.runTo(cycles);
   writer.end();
   return stop;
+}
+
+/** The error of a frame asked of a run that stops before its first frame's last cycle. */
+export const NO_FRAME = 'the run ends before its first frame is complete';
+
+/**
+ * Runs the start state as `traceC64Start` does, to its stop, and also returns the last frame complete at the stop as
+ * `frameText` writes it: the frame as it stands after the last cycle of the last whole frame the run holds.
+ */
+export function traceC64StartFrame(
+  start: PreparedC64Start,
+  roms: RomSet,
+  startSha256: string,
+  sink: TraceSink,
+): { stop: number; frame: string } {
+  const writer = new C64TraceWriter(sink);
+  const machine = new HeadlessC64(start, roms, writer);
+  const frameCycles = (machine.vic.frameWidth / PIXELS_PER_CYCLE) * machine.vic.frameHeight;
+  const boundary = start.stopCycles - (start.stopCycles % frameCycles);
+  if (boundary === 0) throw new Error(NO_FRAME);
+  writer.header(startSha256);
+  let stop = machine.runTo(boundary);
+  const frame = frameText(machine.vic);
+  if (boundary < start.stopCycles) stop = machine.runTo(start.stopCycles);
+  writer.end();
+  return { stop, frame };
 }
