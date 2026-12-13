@@ -41,6 +41,15 @@ import { PROTOCOL_VERSION } from '../protocol/messages.ts';
 import { STOP_DEBUG_CART, STOP_FRAME, STOP_JAM } from '../machine.ts';
 import { type FrameSink, SharedFrameSink, TransferFrameSink } from './frame-sink.ts';
 import { createC64ShellMachine, type ShellMachine } from './machine.ts';
+import {
+  BASIC_START,
+  KEYBOARD_BUFFER,
+  KEYBOARD_COUNT,
+  parsePrg,
+  screenShowsReady,
+  startKeys,
+  VARTAB,
+} from './program.ts';
 import { PACER_TICK_MS, systemTimers, type Timers, TimerPacer } from './pacer.ts';
 import { FrameStats, StatusBlock } from './status.ts';
 
@@ -71,9 +80,6 @@ const UNSUPPORTED_TYPES: ReadonlySet<string> = new Set([
   'mediaRead',
 ]);
 
-/** The command types a later step serves; until then they answer `unsupported` too. */
-const PENDING_TYPES: ReadonlySet<string> = new Set(['loadProgram']);
-
 class ShellError extends Error {
   readonly code: ErrorCode;
 
@@ -89,6 +95,7 @@ const MS_PER_SECOND = 1000;
 const US_PER_SECOND = 1e6;
 const INT32_MAX = 2 ** 31 - 1;
 const INT32_MIN = -(2 ** 31);
+const ADDRESS_DIGITS = 4;
 
 export class WorkerShell {
   private readonly port: WorkerPort;
@@ -112,6 +119,7 @@ export class WorkerShell {
   private readonly lastInput = new Int32Array(CTL_INPUT_WORDS);
   private readonly scratch = new Int32Array(CTL_INPUT_WORDS);
   private pendingInput: Int32Array | undefined;
+  private pendingKeys: Uint8Array | undefined;
   private disposed = false;
 
   constructor(port: WorkerPort, options: ShellOptions = {}) {
@@ -199,8 +207,11 @@ export class WorkerShell {
       case 'input':
         this.input(message);
         break;
+      case 'loadProgram':
+        this.loadProgram(message);
+        break;
       default:
-        if (UNSUPPORTED_TYPES.has(type) || PENDING_TYPES.has(type)) {
+        if (UNSUPPORTED_TYPES.has(type)) {
           throw new ShellError('unsupported', `${type} is not served yet`);
         }
         throw new ShellError('message', `unknown message type ${type}`);
@@ -242,6 +253,7 @@ export class WorkerShell {
       this.frameNumber = 0;
       this.stats.clear();
       this.frameMs = 0;
+      this.pendingKeys = undefined;
       this.lastFrameCycle = this.machine?.cycle ?? 0;
       this.setRunState(RUN_PAUSED);
     } else {
@@ -367,6 +379,58 @@ export class WorkerShell {
     this.pendingInput = words.slice();
   }
 
+  private loadProgram(message: Fields): void {
+    if (this.runState === RUN_OFF) {
+      throw new ShellError('state', 'the machine is off');
+    }
+    const data = message.data;
+    if (!(data instanceof ArrayBuffer) && !(data instanceof Uint8Array)) {
+      throw new ShellError('message', 'loadProgram needs data as an ArrayBuffer or a Uint8Array');
+    }
+    if (typeof message.name !== 'string') {
+      throw new ShellError('message', 'loadProgram needs name as a string');
+    }
+    if (typeof message.run !== 'boolean') {
+      throw new ShellError('message', 'loadProgram needs run as a boolean');
+    }
+    let program: { load: number; body: Uint8Array };
+    try {
+      program = parsePrg(new Uint8Array(data));
+    } catch (error) {
+      if (error instanceof RangeError) {
+        throw new ShellError('program', error.message);
+      }
+      throw error;
+    }
+    const { load, body } = program;
+    const machine = this.machine as ShellMachine;
+    machine.poke(load, body);
+    if (load === BASIC_START) {
+      const end = load + body.length;
+      machine.poke(VARTAB, Uint8Array.of(end & 0xff, end >> 8));
+    }
+    const address = load.toString(16).padStart(ADDRESS_DIGITS, '0');
+    this.post({
+      type: 'log',
+      level: 'info',
+      message: `loaded ${message.name}: ${body.length} bytes at $${address}`,
+    });
+    if (message.run) {
+      this.pendingKeys = startKeys(load);
+      this.tryAutostart();
+    }
+  }
+
+  private tryAutostart(): void {
+    const machine = this.machine;
+    if (this.pendingKeys === undefined || machine === undefined || !screenShowsReady(machine.ram)) {
+      return;
+    }
+    machine.poke(KEYBOARD_BUFFER, this.pendingKeys);
+    machine.poke(KEYBOARD_COUNT, Uint8Array.of(this.pendingKeys.length));
+    this.pendingKeys = undefined;
+  }
+
   private runCycles(budget: number): void {
     const machine = this.machine;
     if (machine === undefined) {
@@ -394,6 +458,7 @@ export class WorkerShell {
   }
 
   private onFrame(): void {
+    this.tryAutostart();
     const machine = this.machine;
     if (machine === undefined || this.sink === undefined || this.status === undefined) {
       return;
