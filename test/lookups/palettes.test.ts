@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { COLOUR_NAMES, DEFAULT_PALETTE, PALETTES, SCREENSHOT_PALETTE } from '../../docs/lookups/palettes.ts';
+import {
+  COLOUR_NAMES,
+  DEFAULT_PALETTE,
+  PALETTES,
+  SCREENSHOT_PALETTE,
+} from '../../packages/web/src/lookups/palettes.ts';
 
 // The data rows of the table in docs/references/palettes.md, section "RGB values (hex RRGGBB), from VICE `.vpl` files".
 const TABLE = `| 0 black | 000000 | 000000 | 000000 | 000000 |

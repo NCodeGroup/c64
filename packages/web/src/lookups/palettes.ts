@@ -13,6 +13,10 @@
 // Pepto and the VICE team for them. None of the sources states terms for the values; docs/references.md keeps that
 // question open.
 //
+// pepto-ntsc.vpl, which writes some values unpadded, such as black as `0  0  0` and brown as `42 38 0`, was read
+// again at VICE's tag 3.10.0, commit 4d283a2e7dd59b7e378524878e81ecc7826b700c, on 2026-12-13: its sixteen values
+// equal peptoNtsc's below.
+//
 // Colour order (docs/references/vic-ii-bauer.md, section 3.3): 0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green,
 // 6 blue, 7 yellow, 8 orange, 9 brown, 10 light red, 11 dark grey, 12 medium grey, 13 light green, 14 light blue,
 // 15 light grey.
