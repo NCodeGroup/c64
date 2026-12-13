@@ -73,6 +73,20 @@
         async otherError() {
           return failure((await backend('opfs')).readImage('..'));
         },
+        async listed(kind) {
+          return (await backend(kind)).listImages();
+        },
+        async deleted(kind, sha1) {
+          const opened = await backend(kind);
+          await opened.deleteImage(sha1);
+          return (await opened.readImage(sha1)) ?? null;
+        },
+        async deleteMissing(kind, sha1) {
+          return failure((await backend(kind)).deleteImage(sha1));
+        },
+        async otherDeleteError() {
+          return failure((await backend('opfs')).deleteImage('..'));
+        },
         async laterDatabase() {
           await new Promise((resolve) => {
             indexedDB.open(ROM_DATABASE, 2).onsuccess = (event) => {

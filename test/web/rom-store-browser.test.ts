@@ -24,6 +24,10 @@ interface Harness {
   empty(kind: BackendKind, sha1: string): Promise<[unknown, unknown]>;
   notJson(): Promise<unknown>;
   otherError(): Promise<string | null>;
+  listed(kind: BackendKind): Promise<string[]>;
+  deleted(kind: BackendKind, sha1: string): Promise<unknown>;
+  deleteMissing(kind: BackendKind, sha1: string): Promise<string | null>;
+  otherDeleteError(): Promise<string | null>;
   laterDatabase(): Promise<string | null>;
   chosen(scope: ScopeName): Promise<string>;
 }
@@ -140,6 +144,44 @@ describe('the ROM storage in Chromium', () => {
       ).toEqual([null, null]);
     },
   );
+
+  it.for(BACKENDS)('lists the images it keeps in %s', { timeout: BROWSER_TIMEOUT }, async (kind, context) => {
+    const page = await open(context);
+    await storeAndReload(page, kind);
+    expect(await page.evaluate((k) => (globalThis as HarnessWindow).c64.listed(k), kind)).toEqual([KERNAL_SHA1]);
+  });
+
+  it.for(BACKENDS)('deletes an image it keeps in %s', { timeout: BROWSER_TIMEOUT }, async (kind, context) => {
+    const page = await open(context);
+    await storeAndReload(page, kind);
+    expect(
+      await page.evaluate(([k, sha1]) => (globalThis as HarnessWindow).c64.deleted(k, sha1), [
+        kind,
+        KERNAL_SHA1,
+      ] as const),
+    ).toBeNull();
+  });
+
+  it.for(BACKENDS)(
+    'deletes an image it does not keep in %s without an error',
+    { timeout: BROWSER_TIMEOUT },
+    async (kind, context) => {
+      const page = await open(context);
+      expect(
+        await page.evaluate(([k, sha1]) => (globalThis as HarnessWindow).c64.deleteMissing(k, sha1), [
+          kind,
+          KERNAL_SHA1,
+        ] as const),
+      ).toBeNull();
+    },
+  );
+
+  it('passes on an error of the file system other than a missing file as it deletes an image', {
+    timeout: BROWSER_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context);
+    expect(await page.evaluate(() => (globalThis as HarnessWindow).c64.otherDeleteError())).toBe('TypeError');
+  });
 
   it('reads an index file that holds no JSON as no index', { timeout: BROWSER_TIMEOUT }, async (context) => {
     const page = await open(context);
