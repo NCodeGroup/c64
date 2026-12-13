@@ -72,9 +72,9 @@ export const CPU_JAMMED = 42;
 export const CPU_KIND = 43;
 export const CPU_DATA = 44;
 
-// The `VIC ` block, layout version 3 (docs/designs/vic-ii.md section 3).
+// The `VIC ` block, layout version 4 (docs/designs/vic-ii.md section 3).
 export const VIC_FOURCC = 0x56494320;
-export const VIC_VERSION = 3;
+export const VIC_VERSION = 4;
 export const VIC_SIZE = 256;
 export const VIC_RASTER = 16; // Uint16
 export const VIC_LINE = 18; // Uint16
@@ -104,6 +104,7 @@ export const VIC_SR_COLOR = 184; // Uint8: its colour nibble
 export const VIC_G1 = 185; // Uint8 x 3: the newest g-access's byte, video matrix byte, and colour nibble and fresh bit
 export const VIC_G2 = 188; // Uint8 x 3: the same, one cycle older
 export const VIC_REGS_DELAYED = 191; // Uint8 x 64: the registers one step behind VIC_REGS
+export const VIC_BORDER = 255; // Uint8: the border unit's main and vertical flip-flops and the vertical set condition
 
 // The `MEM ` block, layout version 1 (docs/designs/cpu.md section 8): RAM, colour RAM, the processor port, the
 // cartridge port's GAME and EXROM lines and the VIC-II's bank bits.
