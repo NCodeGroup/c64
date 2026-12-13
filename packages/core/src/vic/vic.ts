@@ -187,6 +187,8 @@ const COLLISION_CLEAR_MASK = COLLISION_CLEAR_SPRITE | COLLISION_CLEAR_DATA;
 // A sprite's shift register (spriteSr of VICII.h): 24 bits of data in a 32-bit word, whose bits 23 and 22 a pixel takes,
 // bit 23 alone as the bits "10" without multicolour. It runs until the word and the colour bits are empty.
 export const SPRITE_SR_TOP = 22;
+const SPRITE_PAIR_MC0 = 0x01; // a sprite pixel's bits "01", which take the colour of $D025
+const SPRITE_X_MSB_SHIFT = 8; // a sprite's MxX8 is bit 8 of its X coordinate
 // A step's eight pixels as a mask, the leftmost in the highest bit, as a byte of graphics data has them.
 export const PIXELS_ALL = 0xff;
 export const PIXEL_FIRST = 0x80;
@@ -1000,7 +1002,8 @@ export class Vic {
         const frozen = (freeze & bit) !== 0;
         if ((active & bit) === 0) {
           // A displayed sprite's register starts where its X is the pixel's, with both flip-flops set.
-          const spriteX = delayed[REG_SPRITE_X + 2 * n]! | (((delayed[REG_SPRITE_X_MSB]! >> n) & 1) << 8);
+          const spriteX =
+            delayed[REG_SPRITE_X + 2 * n]! | (((delayed[REG_SPRITE_X_MSB]! >> n) & 1) << SPRITE_X_MSB_SHIFT);
           if (frozen || x + i !== spriteX) continue;
           active |= bit;
           xFlop |= bit;
@@ -1022,7 +1025,8 @@ export class Vic {
         if (bits === 0) continue;
         // The lowest sprite owns the pixel, and shows where the border is open and the foreground is not in front.
         if (drawn === 0 && (open & pixel) !== 0 && ((foreground & pixel) === 0 || (priority & bit) === 0)) {
-          const register = bits === PAIR_HIGH ? REG_SPRITE_COLOR + n : bits === 1 ? REG_SPRITE_MC0 : REG_SPRITE_MC1;
+          const register =
+            bits === PAIR_HIGH ? REG_SPRITE_COLOR + n : bits === SPRITE_PAIR_MC0 ? REG_SPRITE_MC0 : REG_SPRITE_MC1;
           frame[p + i] = colors[register]! & COLOR_BITS;
         }
         drawn |= bit;
