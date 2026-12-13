@@ -129,6 +129,11 @@ export const BORDER_LOWER_RSEL1 = 251;
 export const BORDER_LOWER_RSEL0 = 247;
 // The cycles whose border is cut within the cycle: the left edge with 38 columns, whose first seven pixels are border,
 // and the right edge with 38 columns, whose last pixel is (oracle's drawBorder17 and drawBorder55).
+// The lines whose cycles all compare the vertical flip-flop, by the raster counter, which reaches 312 at power-on.
+const BORDER_COMPARE_LINES = new Uint8Array(313);
+for (const line of [BORDER_UPPER_RSEL1, BORDER_UPPER_RSEL0, BORDER_LOWER_RSEL1, BORDER_LOWER_RSEL0]) {
+  BORDER_COMPARE_LINES[line] = 1;
+}
 export const BORDER_CUT_LEFT_CYCLE = 18;
 export const BORDER_CUT_RIGHT_CYCLE = 56;
 export const BORDER_CUT_LEFT_PIXELS = 7;
@@ -337,10 +342,7 @@ export class Vic {
     if (
       (e & BORDER_MARKS) !== 0 ||
       k === 1 ||
-      raster === BORDER_UPPER_RSEL1 ||
-      raster === BORDER_UPPER_RSEL0 ||
-      raster === BORDER_LOWER_RSEL1 ||
-      raster === BORDER_LOWER_RSEL0
+      BORDER_COMPARE_LINES[raster] !== 0
     ) {
       this.checkBorder(k, e, mainBefore, verticalBefore);
     }
