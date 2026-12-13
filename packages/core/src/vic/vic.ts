@@ -1,9 +1,9 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The VIC-II's raster and bus timing core and its display unit's bus accesses on the 6569, as docs/designs/vic-ii.md
-// describes. Its logic is ported from VCCore/Components/VICII/VICII.cpp, VICIICycles.cpp and VICIIMemory.cpp of
-// VirtualC64 v6.2, commit 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a.
+// The VIC-II's raster and bus timing core, its display unit's bus accesses and its border unit on the 6569, as
+// docs/designs/vic-ii.md describes. Its logic is ported from VCCore/Components/VICII/VICII.cpp, VICIICycles.cpp and
+// VICIIMemory.cpp of VirtualC64 v6.2, commit 9ca323a3d51a68aa7a888ad7d948fac8b26ac89a.
 //
 // VirtualC64: Copyright (C) Dirk W. Hoffmann. www.dirkwhoffmann.de
 // Those files are dual-licensed, GPL-3.0-or-later OR MPL-2.0, and are used under GPL-3.0-or-later (ADR-1009).
@@ -14,6 +14,7 @@ import { checkBlock } from '../state/block.ts';
 import {
   VIC_BA_COUNT,
   VIC_BAD_LINE,
+  VIC_BORDER,
   VIC_COLOR_LINE,
   VIC_DEN_SEEN,
   VIC_DISPLAY_STATE,
@@ -48,6 +49,10 @@ import {
   compileVicTable,
   VT_BA_BAD_LINE,
   VT_BA_SPRITES,
+  VT_MARK_BRD_L0,
+  VT_MARK_BRD_L1,
+  VT_MARK_BRD_R0,
+  VT_MARK_BRD_R1,
   VT_MARK_RC,
   VT_MARK_VC,
   VT_PHI1_G,
@@ -77,11 +82,13 @@ export const REG_UNUSED_FIRST = 0x2f; // $D02F: the first unused register
 
 // The bits of $D011, $D018, $D019 and $D01A the core reads.
 export const CTRL1_YSCROLL = 0x07;
+export const CTRL1_RSEL = 0x08;
 export const CTRL1_DEN = 0x10;
 export const CTRL1_BMM = 0x20;
 export const CTRL1_ECM = 0x40;
 export const CTRL1_RST8 = 0x80;
 export const CTRL2_XSCROLL = 0x07;
+export const CTRL2_CSEL = 0x08;
 export const MEMPTR_VM = 0xf0; // the video matrix base, whose sprite pointers the p-access reads
 export const MEMPTR_CB = 0x0e; // the character base CB13 to CB11
 export const MEMPTR_CB13 = 0x08; // the bitmap base CB13
@@ -109,9 +116,33 @@ const COLOR_BITS = 0x0f;
 // The frame (docs/designs/emulator-design.md, section 4.2; docs/designs/vic-ii.md, section 15): a cycle is eight
 // pixels wide (Bauer 3.4).
 export const PIXELS_PER_CYCLE = 8;
-// The display window's first and last raster line with RSEL set (Bauer 3.4): outside them the border is closed.
-export const WINDOW_FIRST_LINE = 0x33;
-export const WINDOW_LAST_LINE = 0xfa;
+// The cycles whose step draws the canvas and the border: the oracle's cycle functions 14 to 61 draw, and the other
+// steps show the border colour, which the presenter crops (docs/designs/vic-ii.md, section 15).
+export const DRAW_FIRST_CYCLE = 14;
+export const DRAW_LAST_CYCLE = 61;
+// The border unit's comparison values of the vertical flip-flop with RSEL set and clear (Bauer 3.9). The horizontal
+// ones, 24 and 31 on the left and 344 and 335 on the right, are the cycles of the lookup's marks BrdL1, BrdL0, BrdR1
+// and BrdR0.
+export const BORDER_UPPER_RSEL1 = 51;
+export const BORDER_UPPER_RSEL0 = 55;
+export const BORDER_LOWER_RSEL1 = 251;
+export const BORDER_LOWER_RSEL0 = 247;
+// The cycles whose border is cut within the cycle: the left edge with 38 columns, whose first seven pixels are border,
+// and the right edge with 38 columns, whose last pixel is (oracle's drawBorder17 and drawBorder55).
+// The lines whose cycles all compare the vertical flip-flop, by the raster counter, which reaches 312 at power-on.
+const BORDER_COMPARE_LINES = new Uint8Array(313);
+for (const line of [BORDER_UPPER_RSEL1, BORDER_UPPER_RSEL0, BORDER_LOWER_RSEL1, BORDER_LOWER_RSEL0]) {
+  BORDER_COMPARE_LINES[line] = 1;
+}
+export const BORDER_CUT_LEFT_CYCLE = 18;
+export const BORDER_CUT_RIGHT_CYCLE = 56;
+export const BORDER_CUT_LEFT_PIXELS = 7;
+// The marks of the cycles in which the main flip-flop is compared.
+const BORDER_MARKS = VT_MARK_BRD_L0 | VT_MARK_BRD_L1 | VT_MARK_BRD_R0 | VT_MARK_BRD_R1;
+// The bits of the border unit's byte in the block.
+export const BORDER_MAIN = 0x01;
+export const BORDER_VERTICAL = 0x02;
+export const BORDER_SET_COND = 0x04;
 
 // A g-access's result as VIC_G1 and VIC_G2 hold it, three bytes each: its byte, the video matrix byte and the colour
 // nibble of its character, and a bit that is set until the result is one cycle old (gAccessResult of VICII.h).
@@ -173,6 +204,9 @@ export class Vic {
   srColor = 0; // its colour nibble
   g1 = 0; // the newest g-access's result
   g2 = 0; // the result one cycle older, which the sequencer loads
+  borderMain = 0; // the main border flip-flop: 1 shows the border colour
+  borderVertical = 0; // the vertical border flip-flop: 1 keeps the main one set and stops the sequencer
+  borderSetCond = 0; // 1 when the line has reached the lower comparison value, which sets the vertical flip-flop
   /**
    * The frame: one palette index per pixel, `frameWidth` by `frameHeight`, rows by the line of the frame and columns
    * in cycle order (docs/designs/vic-ii.md, section 15). It is no part of the state block.
@@ -249,6 +283,9 @@ export class Vic {
     this.srColor = 0;
     this.g1 = 0;
     this.g2 = 0;
+    this.borderMain = 0;
+    this.borderVertical = 0;
+    this.borderSetCond = 0;
     this.frame.fill(0);
     this.lines.irqLine &= ~IRQ_VIC;
     this.lines.baLow &= ~BA_VIC;
@@ -283,6 +320,7 @@ export class Vic {
         this.vcBase = 0; // Bauer 3.7 rule 1, where beginFrame() of VICII.cpp does it
       } else this.raster = this.raster + 1;
       if (this.line === BAD_LINE_FIRST) this.denSeen = (regs[REG_CTRL1]! & CTRL1_DEN) !== 0 ? 1 : 0;
+      this.borderSetCond = 0; // beginScanline() of VICII.cpp
       this.checkRaster(this.raster);
     } else if (k === 2 && this.line === 0) {
       // Line 0 resets the counter one cycle late: Bauer 3.4, and cycle2 of VICIICycles.cpp.
@@ -297,11 +335,17 @@ export class Vic {
       this.denSeen !== 0
         ? 1
         : 0;
-    this.draw(k);
+    const e = this.table[k]!;
+    // The flip-flops as the cycle starts are the ones the draw shows; the frame logic changes them for the next cycle.
+    const mainBefore = this.borderMain;
+    const verticalBefore = this.borderVertical;
+    if ((e & BORDER_MARKS) !== 0 || k === 1 || BORDER_COMPARE_LINES[raster] !== 0) {
+      this.checkBorder(k, e, mainBefore, verticalBefore);
+    }
+    this.draw(k, mainBefore, verticalBefore);
     // The g-access results grow one cycle older: gAccessResult of VICII.h, a TimeDelayed of two cycles.
     this.g2 = this.g1;
     this.g1 &= ~G_FRESH;
-    const e = this.table[k]!;
     let address = ADDRESS_IDLE; // the idle access, and a sprite's data while its DMA is off
     let latch = 0; // a g-access's fresh bit, video matrix byte and colour nibble
     switch ((e >> VT_PHI1_SHIFT) & 7) {
@@ -368,6 +412,8 @@ export class Vic {
     }
     // The display state starts at the end of the step that sees a bad line: VICSetDisplayState of VICII.cpp.
     if (this.badLine !== 0) this.displayState = 1;
+    // endScanline() of VICII.cpp: a line that reached the lower comparison value sets the vertical flip-flop.
+    if (k === this.cyclesPerLine && this.borderSetCond !== 0) this.borderVertical = 1;
     if ((this.irr & this.imr) !== 0) lines.irqLine |= IRQ_VIC;
     else lines.irqLine &= ~IRQ_VIC;
     if (this.regsPending !== 0) {
@@ -378,34 +424,79 @@ export class Vic {
   }
 
   /**
-   * Writes the eight pixels of cycle `k` into the frame (docs/designs/vic-ii.md, section 15): the border's, or the
-   * graphics sequencer's in standard text mode and in standard bitmap mode. Ported from drawBorder,
-   * drawCanvasSlowPath, drawCanvasPixel and loadShiftRegister of VICIIDraw.cpp.
+   * The frame logic of the border unit (docs/designs/vic-ii.md, section 15) in the first phase of cycle `k`, whose
+   * lookup entry is `e`: the vertical flip-flop's comparisons in every cycle and the main flip-flop's in the cycles of
+   * the marks BrdL1, BrdL0, BrdR0 and BrdR1. `mainBefore` and `verticalBefore` are the flip-flops as the cycle began,
+   * the oracle's `delayed` ones: a flip-flop changes only when its new value differs from them. Ported from
+   * checkVerticalFrameFF, checkFrameFlipflopsLeft, checkFrameFlipflopsRight, setVerticalFrameFF and setMainFrameFF of
+   * VICII.cpp.
    */
-  private draw(k: number): void {
+  private checkBorder(k: number, e: number, mainBefore: number, verticalBefore: number): void {
+    const regs = this.regs;
+    const ctrl1 = regs[REG_CTRL1]!;
+    const rsel = (ctrl1 & CTRL1_RSEL) !== 0;
+    const raster = this.raster;
+    if (raster === (rsel ? BORDER_UPPER_RSEL1 : BORDER_UPPER_RSEL0)) {
+      // Bauer 3.9 rules 3 and 5: the upper comparison clears the vertical flip-flop at once when DEN is set.
+      if ((ctrl1 & CTRL1_DEN) !== 0 && verticalBefore !== 0) this.borderVertical = 0;
+    } else if (raster === (rsel ? BORDER_LOWER_RSEL1 : BORDER_LOWER_RSEL0)) {
+      // Bauer 3.9 rules 2 and 4: the lower comparison sets it at the end of the line, or in the first cycle.
+      this.borderSetCond = 1;
+    }
+    if (k === 1 && this.borderSetCond !== 0 && verticalBefore === 0) this.borderVertical = 1;
+    const csel = (regs[REG_CTRL2]! & CTRL2_CSEL) !== 0;
+    if ((e & (csel ? VT_MARK_BRD_L1 : VT_MARK_BRD_L0)) !== 0) {
+      // Bauer 3.9 rule 6: the left comparison clears the main flip-flop unless the vertical one is set.
+      if (this.borderVertical === 0 && this.borderSetCond === 0 && mainBefore !== 0) this.borderMain = 0;
+    } else if ((e & (csel ? VT_MARK_BRD_R1 : VT_MARK_BRD_R0)) !== 0) {
+      // Bauer 3.9 rule 1: the right comparison sets the main flip-flop.
+      if (mainBefore === 0) this.borderMain = 1;
+    }
+  }
+
+  /**
+   * Writes the eight pixels of cycle `k` into the frame (docs/designs/vic-ii.md, section 15): the canvas, the
+   * graphics sequencer's output in standard text mode and in standard bitmap mode, under the border, which the main
+   * flip-flop shows. Ported from drawBorder, drawBorder17, drawBorder55, drawCanvasSlowPath, drawCanvasPixel and
+   * loadShiftRegister of VICIIDraw.cpp. `mainBefore` and `verticalBefore` are the flip-flops as the cycle began.
+   */
+  private draw(k: number, mainBefore: number, verticalBefore: number): void {
     const regs = this.regs;
     const delayed = this.regsDelayed;
     const p = this.line * this.frameWidth + (k - 1) * PIXELS_PER_CYCLE;
     const q = p >> 2;
     const frame32 = this.frame32;
-    const g = this.g2;
-    if ((g & G_FRESH) === 0 || this.raster < WINDOW_FIRST_LINE || this.raster > WINDOW_LAST_LINE) {
-      // The border is closed. A colour written in the cycle before shows from the second pixel.
-      const border = (regs[REG_BORDER]! & COLOR_BITS) * WORD_OF_COLOR;
-      frame32[q] = (border & 0xffffff00) | (delayed[REG_BORDER]! & COLOR_BITS);
+    const frame = this.frame;
+    // A colour written in the cycle before shows from the second pixel.
+    const border = (regs[REG_BORDER]! & COLOR_BITS) * WORD_OF_COLOR;
+    const borderFirst = (border & 0xffffff00) | (delayed[REG_BORDER]! & COLOR_BITS);
+    if (k < DRAW_FIRST_CYCLE || k > DRAW_LAST_CYCLE) {
+      // The blanking shows the border colour, which the presenter crops.
+      frame32[q] = borderFirst;
       frame32[q + 1] = border;
-      this.srData = 0; // eight shifts under the border empty the register
       return;
     }
+    const g = this.g2;
+    const mainNow = this.borderMain;
+    // The sequencer loads in the cycles 18 to 57, and not while the vertical flip-flop is set.
+    const loads = (g & G_FRESH) !== 0 && verticalBefore === 0;
+    if (mainBefore !== 0 && mainNow !== 0 && !loads && this.srData === 0) {
+      // Nothing of the canvas shows or changes under a closed border: the shift register stays empty.
+      frame32[q] = borderFirst;
+      frame32[q + 1] = border;
+      return;
+    }
+    const cutLeft = k === BORDER_CUT_LEFT_CYCLE && mainBefore !== 0 && mainNow === 0;
     const xscroll = delayed[REG_CTRL2]! & CTRL2_XSCROLL;
-    if (xscroll === 0 && this.regsPending === 0) {
-      const data = g & G_DATA;
-      const char = (g >> G_CHAR_SHIFT) & 0xff;
-      const color = (g >> G_COLOR_SHIFT) & COLOR_BITS;
-      this.srChar = char;
-      this.srColor = color;
+    if (xscroll === 0 && this.regsPending === 0 && (loads || this.srData === 0)) {
+      if (loads) {
+        this.srChar = (g >> G_CHAR_SHIFT) & 0xff;
+        this.srColor = (g >> G_COLOR_SHIFT) & COLOR_BITS;
+      }
+      const data = loads ? g & G_DATA : 0;
+      const char = this.srChar;
       this.srData = 0;
-      let one = color;
+      let one = this.srColor;
       let zero = regs[REG_BACKGROUND0]! & COLOR_BITS;
       if ((regs[REG_CTRL1]! & CTRL1_BMM) !== 0) {
         one = char >> 4;
@@ -415,29 +506,36 @@ export class Vic {
       const flip = (one ^ zero) * WORD_OF_COLOR;
       frame32[q] = base ^ (flip & NIBBLE_MASKS[data >> 4]!);
       frame32[q + 1] = base ^ (flip & NIBBLE_MASKS[data & 0x0f]!);
-      return;
-    }
-    const frame = this.frame;
-    let ctrl1 = delayed[REG_CTRL1]!;
-    let background = delayed[REG_BACKGROUND0]! & COLOR_BITS;
-    let data = this.srData;
-    for (let i = 0; i < PIXELS_PER_CYCLE; i++) {
-      if (i === xscroll) {
-        data = g & G_DATA;
-        this.srChar = (g >> G_CHAR_SHIFT) & 0xff;
-        this.srColor = (g >> G_COLOR_SHIFT) & COLOR_BITS;
+    } else {
+      let ctrl1 = delayed[REG_CTRL1]!;
+      let background = delayed[REG_BACKGROUND0]! & COLOR_BITS;
+      let data = this.srData;
+      for (let i = 0; i < PIXELS_PER_CYCLE; i++) {
+        if (loads && i === xscroll) {
+          data = g & G_DATA;
+          this.srChar = (g >> G_CHAR_SHIFT) & 0xff;
+          this.srColor = (g >> G_COLOR_SHIFT) & COLOR_BITS;
+        }
+        // A write of the cycle before: a colour shows from the second pixel, the bits it set in $D011 from the fifth
+        // and the bits it cleared from the seventh.
+        if (i === 1) background = regs[REG_BACKGROUND0]! & COLOR_BITS;
+        else if (i === 4) ctrl1 |= regs[REG_CTRL1]!;
+        else if (i === 6) ctrl1 = regs[REG_CTRL1]!;
+        const one = (data & 0x80) !== 0;
+        if ((ctrl1 & CTRL1_BMM) !== 0) frame[p + i] = one ? this.srChar >> 4 : this.srChar & COLOR_BITS;
+        else frame[p + i] = one ? this.srColor : background;
+        data = (data << 1) & 0xff;
       }
-      // A write of the cycle before: a colour shows from the second pixel, the bits it set in $D011 from the fifth
-      // and the bits it cleared from the seventh.
-      if (i === 1) background = regs[REG_BACKGROUND0]! & COLOR_BITS;
-      else if (i === 4) ctrl1 |= regs[REG_CTRL1]!;
-      else if (i === 6) ctrl1 = regs[REG_CTRL1]!;
-      const one = (data & 0x80) !== 0;
-      if ((ctrl1 & CTRL1_BMM) !== 0) frame[p + i] = one ? this.srChar >> 4 : this.srChar & COLOR_BITS;
-      else frame[p + i] = one ? this.srColor : background;
-      data = (data << 1) & 0xff;
+      this.srData = data;
     }
-    this.srData = data;
+    // The border overlays the canvas: the whole cycle, or the cut part of the cycle that has an edge of 38 columns.
+    if (mainBefore !== 0) {
+      frame[p] = delayed[REG_BORDER]! & COLOR_BITS;
+      const count = cutLeft ? BORDER_CUT_LEFT_PIXELS : PIXELS_PER_CYCLE;
+      for (let i = 1; i < count; i++) frame[p + i] = regs[REG_BORDER]! & COLOR_BITS;
+    } else if (k === BORDER_CUT_RIGHT_CYCLE && mainNow !== 0) {
+      frame[p + PIXELS_PER_CYCLE - 1] = delayed[REG_BORDER]! & COLOR_BITS;
+    }
   }
 
   /** True when the VIC-II owns the second phase: from the fourth consecutive cycle of BA low. */
@@ -554,6 +652,8 @@ export class Vic {
     this.u8[VIC_G2] = this.g2 & 0xff;
     this.u8[VIC_G2 + 1] = (this.g2 >> 8) & 0xff;
     this.u8[VIC_G2 + 2] = this.g2 >> 16;
+    this.u8[VIC_BORDER] =
+      this.borderMain * BORDER_MAIN + this.borderVertical * BORDER_VERTICAL + this.borderSetCond * BORDER_SET_COND;
   }
 
   /** Reads the block back, at a cycle boundary; refuses a bad block and then changes no field. */
@@ -594,5 +694,9 @@ export class Vic {
     this.srColor = this.u8[VIC_SR_COLOR]! & COLOR_BITS;
     this.g1 = (this.u8[VIC_G1]! | (this.u8[VIC_G1 + 1]! << 8) | (this.u8[VIC_G1 + 2]! << 16)) & G_MASK;
     this.g2 = (this.u8[VIC_G2]! | (this.u8[VIC_G2 + 1]! << 8) | (this.u8[VIC_G2 + 2]! << 16)) & G_MASK;
+    const border = this.u8[VIC_BORDER]!;
+    this.borderMain = (border & BORDER_MAIN) !== 0 ? 1 : 0;
+    this.borderVertical = (border & BORDER_VERTICAL) !== 0 ? 1 : 0;
+    this.borderSetCond = (border & BORDER_SET_COND) !== 0 ? 1 : 0;
   }
 }
