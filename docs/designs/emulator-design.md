@@ -209,10 +209,10 @@ The loop keeps four forms of its own:
   [ADR-1029](../decisions/1029-the-time-of-day-counts-the-mains-pulses-through-vices-divider.md),
   [vice-cia-tod.md](../references/vice-cia-tod.md)).
 
-The order is read from the oracle's source, and the nineteen scope `c64` comparisons of section 11.4 hold it and forms
-(a) and (b) over every chip's columns; `c64-cia1-tod` and `c64-cia2-tod` hold the time of day up to its first tenth,
-where (d) leaves the oracle, and `c64-cia1-tod-alarm` and `c64-cia2-tod-alarm` hold its alarm, raised by a write while
-the clock stands still; the CIA's tests and VICE's `CIA/tod` programs hold (d), and (c) holds for the events the machine
+The order is read from the oracle's source, and the twenty scope `c64` comparisons of section 11.4 hold it and forms (a)
+and (b) over every chip's columns; `c64-cia1-tod` and `c64-cia2-tod` hold the time of day up to its first tenth, where
+(d) leaves the oracle, and `c64-cia1-tod-alarm` and `c64-cia2-tod-alarm` hold its alarm, raised by a write while the
+clock stands still; the CIA's tests and VICE's `CIA/tod` programs hold (d), and (c) holds for the events the machine
 has. Scope `cpu` runs no chip but the CPU. A VICE test program the order fails overrules the oracle, as ADR-1014 says:
 VICE's `CIA/tod` and `CIA/irqdelay` programs run in the harness of [#64](https://github.com/NCodeGroup/c64/issues/64),
 and `VICII/rasterirq` holds one program, a screenshot test that needs pixels
@@ -298,7 +298,7 @@ Events at the same cycle fire in ascending slot order, which makes runs repeatab
 | 7 | `INJECT`: a trace start state's or a harness's RAM write (section 11.3) |
 | 8, 9 | `DRIVE8`, `DRIVE9`: a sleeping drive's wake-up |
 | 10 | `EXPANSION`: a cartridge's or the REU's timed event |
-| 11 | `LIGHT_PEN` |
+| 11 | `LIGHT_PEN`: the light pen's pulse on the VIC-II's LP input, one cycle a frame at the pixel `I_PEN` names ([the VIC-II's design](vic-ii.md), section 16) |
 | 12–31 | reserved |
 
 Delays of one to a few cycles (CIA timer start, the CIA's interrupt delay, the CPU's interrupt recognition) are never
@@ -385,7 +385,7 @@ fallback's `input` message.
 | 21 | `I_JOY2` | Control port 2, the same bits |
 | 22 | `I_POT1` | Port 1 paddles or mouse: X in bits 0–7, Y in bits 8–15 |
 | 23 | `I_POT2` | Port 2, the same |
-| 24 | `I_PEN` | Light pen: X in bits 0–15, Y in bits 16–30, bit 31 active |
+| 24 | `I_PEN` | Light pen: X in bits 0–15, the frame's column; Y in bits 16–30, the frame's line; bit 31 active, the pen sees the screen |
 | 25–31 | reserved | |
 
 `pa` is the CIA1 port A line that selects the key and `pb` the port B line that reads it; RESTORE is not in the matrix
@@ -977,8 +977,8 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
 | Oracle comparisons | Trace equality | section 11.1 | Open ROMs or `C64_ROMS` |
 | VICE `x64sc` screenshots | A second opinion where the oracle skips a behaviour | [vice.md](../references/vice.md) | `C64_ROMS`, a VICE install |
 
-The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, nineteen files. CI runs all
-of them on every push, on Linux and on Windows, on the Open ROMs; each is equal to the oracle up to the skip
+The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, twenty files. CI runs all of
+them on every push, on Linux and on Windows, on the Open ROMs; each is equal to the oracle up to the skip
 `peddle-pla-stack-read`, which the boot meets in cycle 3 of `PLA`, and `c64-cia1-sdr-switch` also up to the skip
 `vice-sdr-switch-flag`:
 
@@ -999,6 +999,9 @@ of them on every push, on Linux and on Windows, on the Open ROMs; each is equal 
 - `c64-golden`: a short program with a raster interrupt, whose trace is also kept as a golden file.
 - `c64-vic-raster-irq`: a raster interrupt every three lines, bad lines and the held CPU included.
 - `c64-vic-compare-312`: a write to `$D012` in every cycle of the line, among them cycle 63 of line 311.
+- `c64-vic-lightpen`: CIA 1's PB4 pulled low and released in a loop, so the VIC-II latches LPX and LPY in the step after
+  a falling edge, once a frame, and latches LPX 209 and LPY 0 in cycle 2 of line 0 where the loop holds LP low across
+  the frame's start.
 - `c64-cia1-timer-irq`: CIA 1's timer A and the timer B that counts its underflows, with the IRQ.
 - `c64-cia2-timer-nmi`: the same timers on CIA 2, with the NMI.
 - `c64-cia1-tod`: CIA 1's time of day on a 50 Hz input, started and read through its latch in a loop, up to its

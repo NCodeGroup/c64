@@ -193,7 +193,12 @@ constants of `packages/core/src/state/layout.ts`.
 | 191    | `VIC_REGS_DELAYED`  | `Uint8` x 64 | The registers one step behind `VIC_REGS`, a `Uint8Array` view on the block                                              |
 | 255    | `VIC_SR_MC_FLOP`    | `Uint8`      | The multicolour flip-flop: 1 where the next multicolour pixel takes two new bits (section 15)                           |
 | 256    | `VIC_SR_COLOR_BITS` | `Uint8`      | The colour bits of the pixel drawn last, one or two                                                                     |
-| 257    | —                   | 7 bytes      | Padding to a multiple of 8                                                                                              |
+| 257    | `VIC_LP_X`          | `Uint8`      | LPX, `$D013`: the light pen's latched X coordinate, shifted right by one (section 16)                                   |
+| 258    | `VIC_LP_Y`          | `Uint8`      | LPY, `$D014`: the low eight bits of its latched raster line                                                             |
+| 259    | `VIC_LP_LINES`      | `Uint8`      | The sources that pull LP low: bit 0 `LP_CIA1`, CIA 1's PB4; bit 1 `LP_PEN`, the input block's light pen                 |
+| 260    | `VIC_LP_EDGE`       | `Uint8`      | 1 from a falling edge of LP to the end of the next step, which latches it                                               |
+| 261    | `VIC_LP_TRIGGERED`  | `Uint8`      | 1 from the frame's light pen trigger to the frame's end: one trigger a frame                                            |
+| 262    | —                   | 2 bytes      | Padding to a multiple of 8                                                                                              |
 
 - `regs`, `videoMatrix` and `colorLine` are `Uint8Array` views on the block. Every other field is a numeric field of
   the class, written by `flush()` and read by `adopt()` at a cycle boundary (ADR-1007).
@@ -204,7 +209,8 @@ constants of `packages/core/src/state/layout.ts`.
   `VIC_RASTER` is above 312, whose `VIC_BA_COUNT` is above 4 or whose `VIC_VMLI` is above 40, and masks every other
   field to its width.
 - A change that adds fields raises the layout version in the same change: phase 2's are at version 2, the pixels' fields
-  of section 15 at version 3, and the multicolour flip-flop and colour bits at version 4.
+  of section 15 at version 3, and the multicolour flip-flop, the colour bits and the light pen's fields of section 16 at
+  version 4.
 
 ### 4. How the step reads the lookup
 
@@ -385,7 +391,9 @@ first-phase access, and its byte is stored in `lastPhi1`:
 | `$12`                      | `raster & $ff`                                    |
 | `$19`                      | `irr \| $70`, and `$80` when `irr & imr` is not 0 |
 | `$1A`                      | `imr \| $f0`                                      |
-| `$13`, `$14`, `$1E`, `$1F` | 0: the light pen and the collisions are [#6]'s    |
+| `$13`                      | `VIC_LP_X` (section 16)                           |
+| `$14`                      | `VIC_LP_Y`                                        |
+| `$1E`, `$1F`               | 0: the collisions are [#6]'s                      |
 | `$16`                      | `regs \| $c0`                                     |
 | `$18`                      | `regs \| $01`                                     |
 | `$20` to `$2E`             | `regs \| $f0`                                     |
@@ -576,8 +584,35 @@ are Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
   screen's memory by the mode's rule and compares the window.
 - **What the later stories of [#6] build on this:** the tests of the invalid modes; the border's flip-flops in place of
   the fixed window; the sprites with `spriteDma`, the second-phase s-accesses and `SprExp` (Q6); the collision registers
-  and their interrupts; the light pen with scheduler slot `LIGHT_PEN`; and the address a g-access reads after a write
-  that sets BMM onto the character ROM (Q11).
+  and their interrupts; and the address a g-access reads after a write that sets BMM onto the character ROM (Q11).
+
+### 16. The light pen
+
+The light pen is the oracle's, read in [virtualc64-vicii.md](../references/virtualc64-vicii.md), "The light pen", and
+Bauer's 3.11 ([vic-ii-bauer.md](../references/vic-ii-bauer.md), "3.10 DEN, 3.11 Light pen, 3.12 IRQ, 3.13 refresh").
+
+- **The input.** LP is low while any of its sources pulls it. `VIC_LP_LINES` holds a bit for each: `LP_CIA1` for bit 4
+  of CIA 1's port B, which `Cia1` sets through `setLp` each time it computes port B, as the oracle's `CIA1::updatePB`
+  does, the keyboard and joystick lines included; and `LP_PEN` for the input block's light pen. `setLp(source, low)`
+  sets `VIC_LP_EDGE` where LP falls: where the first source pulls it.
+- **The latch.** The step after the edge's cycle latches it at its end, as the oracle's `processDelayedActions` does,
+  unless `VIC_LP_TRIGGERED` is set or the line is the frame's last, 311, and the cycle not its first: LPX is the
+  lookup's X coordinate of the step's cycle shifted right by one, LPY the raster's low eight bits, and the latch sets
+  ILP in `$D019` and `VIC_LP_TRIGGERED`. A write of PB4 in cycle 20 latches in cycle 21, whose X coordinate is `$03c`,
+  so LPX is `$1e`, Bauer's example.
+- **The frame's start.** The step of cycle 1 of line 0 clears `VIC_LP_TRIGGERED`: "The trigger is not released until the
+  start of the next frame" (Bauer 3.11). The step of cycle 2 of line 0 latches LPX 209 and LPY 0, `LPX_FRAME_START` and
+  `LPY_FRAME_START`, and sets ILP where LP is low, as the oracle's `checkForLightpenIrqAtStartOfFrame` does, so LP held
+  low triggers once a frame with no new edge.
+- **The interrupt.** ILP pulls the IRQ line in the step that sets it where `$D01A` enables it, as a raster interrupt
+  does and as Bauer 3.12 says of every latch bit. The oracle sets the bit from an edge but loses its update of the line
+  (Q8); the trace's `irqs` shows the bit either way.
+- **The pen.** The machine's scheduler slot `LIGHT_PEN`, `SLOT_LIGHT_PEN`, pulls `LP_PEN` low for one step where the
+  input block's `I_PEN` ([the whole design](emulator-design.md), section 4.3) names a pixel of the frame, X its column
+  and Y its line: the step that draws that pixel, of cycle `floor(X / 8) + 1` in line Y (section 15), which latches the
+  edge, once a frame. `cyclesUntil(line, cycle)` gives the cycles from the step about to run to that step. A latch of
+  the input block aims the pulse again; a pen that is not active, or that names no pixel of the frame, pulls nothing.
+- **Registers.** `$D013` reads `VIC_LP_X` and `$D014` reads `VIC_LP_Y`; a write to either is ignored (section 10).
 
 ## Security Analysis
 
@@ -710,7 +745,7 @@ test or comparison that confirms or overturns it. VICE's test programs are named
 | Q5  | The line and cycle of the VIC-II at the trace's cycle 0                                                                                                                                                                                            | Cycle 1 of line 0 in cycle 0, the read of `$FFFC` (section 12)           | Settled: the oracle's offset, set and recorded in [the CPU's design](cpu.md), D8; every comparison of scope `c64` holds it |
 | Q6  | Whether the `SprExp` test of cycle 56 sees a write to `$D017` of the same cycle: Bauer says "in the second phase of cycle 56"                                                                                                                      | Settled for the oracle: a step mark. Its `cycle56` toggles the flip-flop from the written `$D017` before the CPU's access of that cycle, so a write of cycle 56 is not seen ([virtualc64-vicii.md](../references/virtualc64-vicii.md)) | VICE's `VICII/spritedma`, in the sprites story of [#6]                                                               |
 | Q7  | The nibble a c-access reads before the VIC-II holds the bus: Bauer's "the lower 4 bits of the opcode after the access to $d011", which both emulators take from RAM at the program counter                                                         | The oracle's (section 14)                                                | VICE's `VICII/colorfetchbug`, by screenshot, in [#6]: its readme says a real C64 shows colour RAM's colours on lines whose bad line starts after cycle 14 ([vice-testprogs.md](../references/vice-testprogs.md))                                                            |
-| Q8  | The light pen: `$D013`, `$D014`, ILP and the trigger through CIA 1                                                                                                                                                                                 | Reads 0, never triggers                                                  | A story of [#6]; VICE's `VICII/lp-trigger`                                                                                             |
+| Q8 | The light pen: whether ILP pulls the IRQ line when an edge latches it. The oracle sets ILP inside `processDelayedActions`, after that function's update of the line, and the update it asks for is cleared ([virtualc64-vicii.md](../references/virtualc64-vicii.md), "The light pen") | ILP pulls the line in the step that latches it (section 16), as Bauer 3.12 says of every latch bit | The latch is settled for the oracle: `c64-vic-lightpen`, with the interrupt disabled. VICE's `VICII/lp-trigger`, in a story of [#6] |
 | Q9  | Whether an open-bus read in the oracle returns its `dataBusPhi1`                                                                                                                                                                                   | `lastPhi1` (section 9)                                                   | Settled: the oracle's `Memory.cpp` reads it ([virtualc64-memory.md](../references/virtualc64-memory.md))                               |
 | Q10 | The 8565's and the NTSC chips' differences: the counter's reset line, the tables' sprite cycles                                                                                                                                                    | The 6569 only                                                            | E5 ([the lookups' README](../lookups/README.md))                                                                                       |
 | Q11 | Whether the g-access in the cycle after a write that changes BMM reads the written BMM: the oracle's `gAccessAddr65x` reads the written and the delayed BMM together there, and mixes the two addresses when the new one is in the character ROM | BMM is set when the written or the delayed register has it (section 14); the mixed address is not built | The oracle's trace in scope `c64`; VICE's `VICII/split-tests/modesplit`, in a story of [#6] that also builds the mixed address, for which `VicMemory` must say whether an address is in the character ROM |
