@@ -46,7 +46,7 @@ Environment variable `EMUDIR` selects the emulator binary directory; the default
 
 ## Implications for this project
 
-- Build a headless runner: write to `$D7FF` ends the run with that exit code; a cycle limit guards hangs; a screenshot at exit is compared with `references/<test>.png` after palette mapping (VICE reference screenshots use the Pepto PAL palette; see `palettes.md`).
+- Build a headless runner: write to `$D7FF` ends the run with that exit code; a cycle limit guards hangs; a screenshot at exit is compared with `references/<test>.prg.png` after palette mapping (VICE reference screenshots use the Pepto PAL palette; see `palettes.md`).
 - Many tests need specific chip models (old/new CIA, 6581/8580, VIC-II revision, PAL/NTSC): the runner must be able to select the model per test from the options column.
 - Assembling tests from source needs `acme` (some use 64tass, e.g. the Lorenz sources); prebuilt `.prg` files are committed in the repository.
 - The set `vice-testprogs` of `test/data.lock.json` pins these programs at the commit above, fetched by `node tools/fetch-test-data.mjs vice-testprogs` and never committed; `VICII/rasterirq/rasterirq_hold.prg` is of type `screenshot` in `testbench/c64-testlist.in`, so it gives a verdict only with pixels ([#6](https://github.com/NCodeGroup/c64/issues/6)); the `interrupts/irqdma` programs are of type `exitcode` and turn sprites on through `$D015`, so they give one only with sprite DMA ([#6](https://github.com/NCodeGroup/c64/issues/6)).
@@ -60,6 +60,35 @@ Read 2026-12-08 at the pin: https://raw.githubusercontent.com/libsidplayfp/VICE-
 - "On real C64s, the colors are mid grey (which is the color stored in $d800 ... $d827), which one would expect since the VIC c-accesses read 12 bits at a time."
 - On its timing, counting the first cycle of a line as 0, the readme says that vscroll "is updated in cycle 15 (when first cycle is counted as zero), hence" the badline state "is active in cycle 16", and that it "disables idle mode but display logic recognize it in cycle 17."
 - The readme links VICE's bug 1627, https://sourceforge.net/p/vice-emu/bugs/1627/, which this summary did not read.
+
+## Reference screenshots
+
+Read 2026-12-13. VICE's source at tag `3.10.0`, commit `4d283a2e7dd59b7e378524878e81ecc7826b700c` of https://github.com/VICE-Team/svn-mirror ([vice.md](vice.md)), fetched from `https://raw.githubusercontent.com/VICE-Team/svn-mirror/4d283a2e7dd59b7e378524878e81ecc7826b700c/<path>`; two references of this module at the pin, fetched from `https://raw.githubusercontent.com/libsidplayfp/VICE-testprogs/e7aa2aab2e5ac4208fcd53acd4bb237902149e4f/<path>`; and the PNG specification, https://www.w3.org/TR/png-3/, "Portable Network Graphics (PNG) Specification (Third Edition)", W3C Recommendation 24 June 2025, SHA-256 `a3ac82bb9eb8664b93961a2a9ff6def3d70e3a9f63d92721143c1f391d04edec` as fetched.
+
+| File | SHA-256 |
+| --- | --- |
+| `vice/src/viciisc/vicii-timing.h` | `2487b9811ad6417964c33206c3ced5725818debb0b47a2fe1dde88baa179b7df` |
+| `vice/src/viciisc/vicii-timing.c` | `a059fa6ddddd812202fb5456546fe65e68dc0413764b2f5b93ad848f0b9ffb71` |
+| `vice/src/viciisc/vicii-resources.c` | `17d69dd7a82a5df267ad82b6a6647d5a650862a21e4cb156a3087b34c22bf845` |
+| `vice/src/viciisc/vicii.c` | `e61451296c0084b8506bf808a1fcac6109fca81bc3c126fa75f68231ad7c09ba` |
+| `vice/src/viciisc/viciitypes.h` | `c6178cc2e026dcd85640a3ab4b9cd6609713731560e0bbbe4b1a7d8764588493` |
+| `vice/src/vicii.h` | `868e88f8d2c53c76d3fb299b40ac6169008c14b8d0f3b16ebbe732ce11731f92` |
+| `VICII/colorfetchbug/references/main.prg.png` | `11b47ecc8a7f87a718356053d52913b20f82576ccd21982653e0aba76d7fc5da` |
+| `VICII/dentest/references/den01-49-0.prg.png` | `fcffeb1c7745f5a5877510991206d7ccd2c0630f04ee4d77bdafb2ab33d06c1f` |
+
+- The default border mode: the resource `VICIIBorderMode` defaults to `VICII_NORMAL_BORDERS` (`vicii-resources.c` line 156), which `vicii.h` defines as 0 (lines 44 to 47). The testbench's readme asks for references "taken with default screen dimensions" (section "How results are reported" above).
+- The screen per video standard: `vicii_timing_set` (`vicii-timing.c` line 36) sets the border widths and the first and last displayed line from the video standard and the border mode; normal borders is the `default` of each standard's switch (lines 51, 76, 101 and 127), and PAL is the default of the standards' switch (lines 124 and 125). With normal borders, `vicii-timing.h` (lines 31, 32, 38, 39, 45, 46, 68, 69, 95, 96, 102 and 103) gives, in hexadecimal, with the VIC-II model of each standard:
+
+| Model | Left border | Right border | First line | Last line |
+| --- | --- | --- | --- | --- |
+| 6569 | 20 | 20 | 10 | 11f |
+| 6567R8 | 20 | 20 | 1c | 112 |
+| 6567R56A | 20 | 20 | 1c | 112 |
+
+- The 6569's row is PAL's, `VICII_SCREEN_PAL_NORMAL_LEFTBORDERWIDTH` to `VICII_PAL_NORMAL_LAST_DISPLAYED_LINE`, the last two with the comments `16` and `287`; the 6567R8's is NTSC's and the 6567R56A's NTSCOLD's, whose line constants carry the comments `8 + 20` and `254 + 20`, which this summary did not read further.
+- The canvas: `vicii_set_geometry` (`vicii.c` lines 170 to 186) makes it `screen_leftborderwidth + VICII_SCREEN_XPIX + screen_rightborderwidth` wide and `last_displayed_line - first_displayed_line + 1` high, with `VICII_SCREEN_XPIX` 320 (`viciitypes.h` line 36), and places the graphics at `screen_leftborderwidth` and line `VICII_NO_BORDER_FIRST_DISPLAYED_LINE`, 51 (`vicii-timing.h` line 92). So a PAL screen is 384 by 272 pixels, raster lines 16 to 287, and the 40-column window's first pixel is its column 32 and its first line its row 35.
+- The two references: each is a PNG file of 384 by 272 pixels, bit depth 8, colour type 6, "Truecolor with alpha", not interlaced, and every pixel is one of the sixteen colours of the Pepto PAL palette ([palettes.md](palettes.md)). `den01-49-0.prg.png` shows a border of light blue, `6c5eb5`, around a window of blue, `352879`, with white text, `ffffff`, from column 32 to 351 and row 35 to 234: the 320 by 200 pixels of the window of RSEL and CSEL set.
+- The PNG file (the specification's sections 5.2, 5.3, 5.5, 9.2, 9.4 and 11.2.1): the eight bytes `89 50 4E 47 0D 0A 1A 0A`, then chunks of a four-byte big-endian length of the data, a four-byte type, the data and a CRC-32 of the type and the data; `IHDR` first, 13 bytes of width, height, bit depth, colour type, compression method, filter method and interlace method; the image is the deflate stream of the `IDAT` chunks joined, each scanline led by a filter type byte, 0 None, 1 Sub, 2 Up, 3 Average or 4 Paeth, applied to bytes with `a` the byte one pixel left, `b` the byte above and `c` the one above and left, and the Paeth predictor `p = a + b - c`, then whichever of `a`, `b` and `c` is nearest to `p`, in that order on a tie. Colour type 2 is "Truecolor", an R,G,B triple per pixel, and 6 adds an alpha sample.
 
 ## The CPU, CIA and interrupt programs
 
