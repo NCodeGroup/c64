@@ -5,9 +5,7 @@
 // loads `packages/core/src/machine.ts` from both, powers a machine of each on one workload and alternates rounds of
 // frames between them, base first in even rounds and head first in odd ones, after one round of each that it doesn't
 // count. Each standard prints the median of the rounds' ratios of the head's time to the base's, with its quartiles.
-// Separate processes, as tools/bench-compare.mjs runs, spread by several points per pair on a shared machine; rounds in
-// one process spread less, so a change of a few points shows. It gates nothing (docs/designs/emulator-design.md,
-// section 12).
+// It gates nothing (docs/designs/emulator-design.md, section 12).
 // Usage: node tools/bench-ab.mjs --base-dir <folder> [--rounds <n>] [--frames <n>] [--workload <folder>]
 // Exit code: 0 after the comparison, 1 when the workload jams or its images can't be read, 2 on a usage error, 3 when a
 // core can't be loaded.
