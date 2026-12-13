@@ -21,13 +21,18 @@ import {
   RUN_OFF,
   RUN_PAUSED,
   RUN_RUNNING,
+  S_EMU_US_AVG,
+  S_EMU_US_WORST,
   S_FRAME,
   S_MODEL,
   S_PACER,
   S_PATH,
   S_RUN_STATE,
+  S_SPEED_PPM,
+  S_WARNINGS,
   STATUS_INTERVAL_MS,
   VIDEO_BYTES,
+  WARN_SLOW,
 } from '../protocol/layout.ts';
 import type { ErrorCode, FromWorkerMessage, TransportMode } from '../protocol/messages.ts';
 import { PROTOCOL_VERSION } from '../protocol/messages.ts';
@@ -35,7 +40,7 @@ import { STOP_DEBUG_CART, STOP_FRAME, STOP_JAM } from '../machine.ts';
 import { type FrameSink, SharedFrameSink, TransferFrameSink } from './frame-sink.ts';
 import { createC64ShellMachine, type ShellMachine } from './machine.ts';
 import { PACER_TICK_MS, systemTimers, type Timers, TimerPacer } from './pacer.ts';
-import { StatusBlock } from './status.ts';
+import { FrameStats, StatusBlock } from './status.ts';
 
 /** The side of a message channel the shell talks to: a browser worker scope or a worker thread's parent port. */
 export interface WorkerPort {
@@ -78,6 +83,11 @@ class ShellError extends Error {
 
 type Fields = Record<string, unknown>;
 
+const MS_PER_SECOND = 1000;
+const US_PER_SECOND = 1e6;
+const INT32_MAX = 2 ** 31 - 1;
+const INT32_MIN = -(2 ** 31);
+
 export class WorkerShell {
   private readonly port: WorkerPort;
   private readonly timers: Timers;
@@ -91,6 +101,10 @@ export class WorkerShell {
   private sink: FrameSink | undefined;
   private frameNumber = 0;
   private lastFrameCycle = 0;
+  private readonly stats = new FrameStats();
+  private frameMs = 0;
+  private lastStatusTime = 0;
+  private lastStatusCycle = 0;
   private runState = RUN_OFF;
   private disposed = false;
 
@@ -217,6 +231,8 @@ export class WorkerShell {
     if (on) {
       this.machine?.powerOn();
       this.frameNumber = 0;
+      this.stats.clear();
+      this.frameMs = 0;
       this.lastFrameCycle = this.machine?.cycle ?? 0;
       this.setRunState(RUN_PAUSED);
     } else {
@@ -240,6 +256,8 @@ export class WorkerShell {
     }
     if (this.runState === RUN_PAUSED) {
       this.setRunState(RUN_RUNNING);
+      this.lastStatusTime = this.timers.now();
+      this.lastStatusCycle = this.machine?.cycle ?? 0;
       this.pacer?.start(this.timers.now());
       this.armTick();
     }
@@ -266,6 +284,11 @@ export class WorkerShell {
       this.status.set(S_RUN_STATE, this.runState);
       this.status.set(S_FRAME, this.frameNumber);
       this.status.setCycle(this.machine.cycle);
+      this.status.set(S_EMU_US_AVG, this.stats.average);
+      this.status.set(S_EMU_US_WORST, this.stats.worst);
+      const slow = this.stats.average > (this.machine.frameCycles / this.machine.clockHz) * US_PER_SECOND;
+      const warnings = this.status.get(S_WARNINGS);
+      this.status.set(S_WARNINGS, slow ? warnings | WARN_SLOW : warnings & ~WARN_SLOW);
     }
   }
 
@@ -305,7 +328,9 @@ export class WorkerShell {
     let left = budget;
     while (left > 0 && this.runState === RUN_RUNNING) {
       const before = machine.cycle;
+      const t0 = this.timers.now();
       const stop = machine.run(left);
+      this.frameMs += this.timers.now() - t0;
       left -= machine.cycle - before;
       if (stop & STOP_DEBUG_CART) {
         this.post({ type: 'debugExit', code: machine.debugExit, cycle: machine.cycle });
@@ -331,6 +356,8 @@ export class WorkerShell {
     if (delta < machine.frameCycles) {
       return;
     }
+    this.stats.push(Math.round(this.frameMs * 1000));
+    this.frameMs = 0;
     this.frameNumber++;
     this.status.set(S_FRAME, this.frameNumber);
     this.status.setCycle(machine.cycle);
@@ -442,6 +469,21 @@ export class WorkerShell {
   }
 
   private statusTick(): void {
+    const machine = this.machine;
+    if (this.status !== undefined && machine !== undefined) {
+      const now = this.timers.now();
+      const elapsedMs = now - this.lastStatusTime;
+      let ppm = 0;
+      if (this.runState === RUN_RUNNING && elapsedMs > 0) {
+        const expected = (elapsedMs * machine.clockHz) / MS_PER_SECOND;
+        ppm = Math.round(((machine.cycle - this.lastStatusCycle) / expected - 1) * US_PER_SECOND);
+        ppm = Math.min(INT32_MAX, Math.max(INT32_MIN, ppm));
+      }
+      this.status.set(S_SPEED_PPM, ppm);
+      this.lastStatusTime = now;
+      this.lastStatusCycle = machine.cycle;
+    }
+    this.refreshStatus();
     if (this.mode === 'transfer' && this.status !== undefined) {
       this.post({ type: 'status', words: this.status.snapshot() });
     }
