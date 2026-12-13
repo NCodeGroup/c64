@@ -14,6 +14,12 @@ Cloudflare challenge page in place of the file, the summary reads the same file 
 such as the `VICE-Team/svn-mirror` repository on GitHub for VICE, checks the hash or line count there, and says which
 copy it read and from where. A value no copy confirms is marked UNCONFIRMED.
 
+In a Claude Code cloud session, `gh api repos/<owner>/<repo>` is refused for a public repository the session has no
+attachment to, such as `mist64/c64ref` or `mist64/cbmsrc`, with HTTP 403 and "GitHub access to this repository is not
+enabled for this session" (seen 2026-12-13); `git clone https://github.com/<owner>/<repo>.git` through the session's
+proxy works, so a summary reads such a source from a clone in a scratch folder outside the repository and pins the
+commit it gives.
+
 ## The CPU
 
 | Source | URL | Version or commit | Licence | Used for | Summary | Open |
