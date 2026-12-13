@@ -35,6 +35,14 @@ const GIT_TIMEOUT = 30_000;
 // Linux.
 const NO_LINKS = process.platform === 'win32';
 
+// Where CI is true, as in the CI workflow's build-and-test job, whose ubuntu-latest runner has CMake, a test that
+// cannot start CMake fails instead of skipping, as REQUIRE_TEST_DATA in test/cpu/harte-runner.ts makes a test fail
+// that lacks fetched test data.
+const REQUIRE_CMAKE = process.env.CI === 'true';
+
+// The tests that configure or build a runner start CMake, so they skip where it cannot be started.
+const NO_CMAKE = spawnSync('cmake', ['--version']).error !== undefined && !REQUIRE_CMAKE;
+
 const dir = mkdtempSync(join(tmpdir(), 'c64-oracle-'));
 const upstream = join(dir, 'upstream');
 const lockDir = join(dir, 'lock');
@@ -333,7 +341,7 @@ describe('tools/oracle/fetch.mjs', { timeout: GIT_TIMEOUT }, () => {
     expect(result.stderr).toContain('applying 0001-test.patch failed');
   });
 
-  it('exits 4 and names the configure step when CMake cannot configure the runner', () => {
+  it.skipIf(NO_CMAKE)('exits 4 and names the configure step when CMake cannot configure the runner', () => {
     const lock = writeLock(join(dir, 'configure-lock'), JSON.parse(readFileSync(goodLock, 'utf8')));
     mkdirSync(join(dir, 'configure-lock', 'src'));
     writeFileSync(
@@ -402,7 +410,7 @@ describe('tools/oracle/fetch.mjs', { timeout: GIT_TIMEOUT }, () => {
     expect(result.stderr).toContain(runner);
   });
 
-  it('exits 1 and names the runner when the build does not produce it', () => {
+  it.skipIf(NO_CMAKE)('exits 1 and names the runner when the build does not produce it', () => {
     const lock = writeLock(join(dir, 'no-runner-lock'), JSON.parse(readFileSync(goodLock, 'utf8')));
     mkdirSync(join(dir, 'no-runner-lock', 'src'));
     writeFileSync(

@@ -19,6 +19,7 @@ const TRACE = fileURLToPath(new URL('../trace/', import.meta.url));
 const CI = fileURLToPath(new URL('../../.github/workflows/ci.yml', import.meta.url));
 const C64_START = /^c64-.*\.start\.json$/; // a start state of scope c64 in TRACE
 const SECOND_FRAME_END = 39_312; // the cycles of two frames of 312 lines of 63 cycles
+const FIFTH_FRAME_END = 98_280; // the cycles of five frames of 312 lines of 63 cycles
 
 /** The bytes of `test/trace/<path>`, a file a start state there names: the loader `parseC64StartState` takes. */
 function loadTrace(path: string): Uint8Array {
@@ -153,6 +154,19 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
       '1144006611440066bb440011114411111144006611440066',
       '0066ab44006aab440066ab44',
     ]);
+  });
+
+  // Line 153 of the fifth frame: a write of $D016 in cycle 43 sets MCM, so the step of cycle 44 draws its first four
+  // pixels in standard text mode, the colour nibble's grey (c) on the background's blue (6), and from the fifth in
+  // multicolour text mode's colours, whose pairing follows from the eighth: a set bit shows as the pair 10, $D023's
+  // black (0).
+  it('c64-vic-mcm-split shows the colours of a write that sets MCM from the fifth pixel of the next step', () => {
+    const text = readFileSync(resolve(TRACE, 'c64-vic-mcm-split.start.json'), 'utf8');
+    const start = { ...parseC64StartState(text, loadTrace), stopCycles: FIFTH_FRAME_END };
+    const { frame } = traceC64StartFrame(start, readOpenRoms(), '', { write: () => {} });
+    const runs = frame.split('\n')[1 + 153 - FRAME_WINDOW.top]!.trim().split(' ');
+    const row = runs.map((run) => run[0]!.repeat(Number(run.slice(2)))).join('');
+    expect(row.slice(232 + COLUMN_OF_X0 - FRAME_WINDOW.left).slice(0, 8)).toBe('666c0000');
   });
 
   it('c64-cia1-timer-irq reads $DC0D in the handler of CIA 1', () => {
@@ -322,7 +336,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(open).toEqual([52, 64, 69, 128, 133, 192, 197]);
   });
 
-  it('the folder holds exactly the twenty-four start states of scope c64', () => {
+  it('the folder holds exactly the twenty-five start states of scope c64', () => {
     const names = readdirSync(TRACE)
       .filter((name) => C64_START.test(name))
       .sort();
@@ -348,6 +362,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
         'c64-vic-bmm-charrom',
         'c64-vic-compare-312',
         'c64-vic-lightpen',
+        'c64-vic-mcm-split',
         'c64-vic-raster-irq',
         'c64-vic-side-border',
         'c64-vic-sprite-dma',

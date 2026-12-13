@@ -112,3 +112,122 @@ describe("Vic sprites' shift registers", () => {
     expect(pixels(vic, CELL_X + 7, 4)).toEqual([C[0], C[0], NEW_COLOR, NEW_COLOR]);
   });
 });
+
+// Sprite 0 from X 340, the fifth pixel of the step of cycle 57, with only bit 14 of its first row set, counting from
+// the first bit shown: the bit reaches X 354, the third pixel of the step of cycle 59, which follows sprite 0's first
+// data cycle, 58. The step of cycle 60 follows its last data cycle, 59.
+const BEFORE_DATA_X = 340;
+const BIT_14 = 0x000200;
+const AFTER_FIRST_DATA_X = 352;
+const AFTER_LAST_DATA_X = 360;
+// A row whose first bit is clear and second set.
+const SECOND_BIT = 0x400000;
+
+/** Sprite 0 from X 340, only bit 14 of its first row set, run through line LINE with the right border open. */
+function acrossDataCycles(): V.Vic {
+  const rig = place(spriteRig(), 0, BEFORE_DATA_X, [BIT_14]);
+  ran(rig, R.LINE, AFTER_BORDER_COMPARE).borderMain = 0;
+  return ran(rig);
+}
+
+describe("Vic sprites' data cycles", () => {
+  it('holds the colour bits of a sprite in the last five pixels of the step after its first data cycle', () => {
+    // Bits 12 and 13 are clear and bit 14 is set; from the fourth pixel the register shifts no more, so the clear
+    // bit 15 does not show.
+    expect(pixels(acrossDataCycles(), AFTER_FIRST_DATA_X, 8)).toEqual([B, B, C[0], C[0], C[0], C[0], C[0], C[0]]);
+  });
+
+  it('stops the register of a sprite from the third pixel of the step after its last data cycle', () => {
+    expect(pixels(acrossDataCycles(), AFTER_LAST_DATA_X, 3)).toEqual([C[0], C[0], B]);
+  });
+
+  it('starts a sprite at the eighth pixel of the step after its data cycles with the bytes they read', () => {
+    // Until the load the register holds the bytes of the data bus, $FF00FF, whose first bits are set.
+    const rig = place(spriteRig(), 0, AFTER_LAST_DATA_X + 7, [SECOND_BIT]);
+    ran(rig, R.LINE - 1, AFTER_BORDER_COMPARE).borderMain = 0;
+    expect(pixels(ran(rig, R.LINE - 1), AFTER_LAST_DATA_X + 7, 3, R.LINE - 1)).toEqual([B, C[0], B]);
+  });
+});
+
+// The step of cycle 59 follows SprDisp, the mark of cycle 58: X 355 is its fourth pixel and X 356 its fifth.
+const AFTER_SPR_DISP = 59;
+const FOURTH_AFTER_SPR_DISP_X = 355;
+// The byte at $3FFF, which the idle access reads as the second byte of a sprite whose DMA is off.
+const IDLE_ADDRESS = 0x3fff;
+const IDLE_BYTE = 0x0f;
+// Sprite 3 from X 360, the first pixel of the step of cycle 60, which follows SprDisp: its sixteen pixels up to
+// LAST_SHOWN_X are drawn in the line of its Y, before its data cycles, 1 and 2 of the next line.
+const BEFORE_SPRITE_3_DATA_X = 360;
+
+describe("Vic sprites' display", () => {
+  it('starts a sprite that SprDisp displays only from the fifth pixel of the step after it', () => {
+    const rig = place(spriteRig(), 3, FOURTH_AFTER_SPR_DISP_X, [0]);
+    place(rig, 4, FOURTH_AFTER_SPR_DISP_X + 1, [0]);
+    expect(ran(rig, R.LINE - 1, AFTER_SPR_DISP).spriteSrActive).toBe(0x10);
+  });
+
+  it('shows the idle bytes in the first line of a sprite whose X is before its data cycles', () => {
+    // Sprite 3 reads its bytes in cycles 1 and 2, so in the line of its Y its register holds the bytes of the line
+    // before, whose DMA was off: $FF and $FF from the data bus around the idle access's byte, $0F.
+    const rig = place(spriteRig(), 3, BEFORE_SPRITE_3_DATA_X, [0]);
+    rig.memory.bytes.set(IDLE_ADDRESS, IDLE_BYTE);
+    ran(rig, R.LINE - 1, AFTER_BORDER_COMPARE).borderMain = 0;
+    const c = C[3];
+    expect(pixels(ran(rig, R.LINE - 1), BEFORE_SPRITE_3_DATA_X, 16, R.LINE - 1)).toEqual([
+      ...new Array(8).fill(c),
+      B,
+      B,
+      B,
+      B,
+      c,
+      c,
+      c,
+      c,
+    ]);
+  });
+});
+
+// Every second bit of a row set, the first among them: each pixel of an unexpanded sprite alternates.
+const EVERY_SECOND_BIT = 0xaaaaaa;
+// Bit 14 set, bits 15 and 16 clear and bits 17 to 19 set, counting from the first bit shown.
+const PAIRS_AFTER_BIT_14 = 0x000270;
+const NEXT_CELL_X = CELL_X + 8;
+const PAIR_11 = 0x03;
+
+describe("Vic sprites' register writes", () => {
+  it('stretches the bits of a sprite from the seventh pixel of the step after a write of $D01D', () => {
+    const vic = ran(place(spriteRig(), 0, CELL_X, [EVERY_SECOND_BIT]), R.LINE, STEP_OF_CELL);
+    vic.write(V.REG_SPRITE_EXPAND_X, 0x01);
+    vic.cycle();
+    // Bits 8 to 13 take a pixel each, and bit 14 the seventh and eighth pixels.
+    const c = C[0];
+    expect(pixels(vic, NEXT_CELL_X, 8)).toEqual([c, B, c, B, c, B, c, c]);
+  });
+
+  it('clears the multicolour flip-flop of a sprite at the eighth pixel of the step after a write of $D01C', () => {
+    const vic = ran(place(spriteRig(), 0, CELL_X, [PAIRS_AFTER_BIT_14]), R.LINE, STEP_OF_CELL);
+    vic.write(V.REG_SPRITE_MC, 0x01);
+    vic.cycle();
+    vic.cycle();
+    // The eighth pixel holds the seventh's bit 14 in the sprite's colour, then the next pair, bits 16 and 17, 01, and
+    // the pair after it, bits 18 and 19, 11, show two pixels each.
+    expect(pixels(vic, NEXT_CELL_X + 6, 6)).toEqual([C[0], C[0], R.MC0, R.MC0, R.MC1, R.MC1]);
+  });
+
+  it("keeps running an expanded multicolour sprite's register set to an empty word and a held pair", () => {
+    const rig = place(spriteRig(), 0, CELL_X, [0]);
+    rig.vic.write(V.REG_SPRITE_EXPAND_X, 0x01);
+    rig.vic.write(V.REG_SPRITE_MC, 0x01);
+    const vic = ran(rig, R.LINE, STEP_OF_CELL);
+    // No program empties the word while a pair is held, since a row's bits stay in the word for eight shifts after it
+    // shows them, so the test sets the register: the word empty, the pair 11 held, and the flip-flops set to shift
+    // without taking a new pair. The pair shows in the first pixel and, the register still running, in the second.
+    vic.spriteSr[0] = 0;
+    vic.spriteColorBits[0] = PAIR_11;
+    vic.spriteMcFlop = 0;
+    vic.spriteXFlop = 0x01;
+    vic.spriteSrActive = 0x01;
+    vic.cycle();
+    expect(pixels(vic, NEXT_CELL_X, 3)).toEqual([R.MC1, R.MC1, B]);
+  });
+});

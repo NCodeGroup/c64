@@ -506,6 +506,21 @@ describe('Vic pixels', () => {
     expect(digits(vic.frame, line, NEXT_COLUMN + 4, 1)).toBe(want.toString(16));
   });
 
+  it('shows the high bit of a held pair of multicolour text in the fifth pixel after a write that clears MCM', () => {
+    const { vic } = drawn(TEXT, 0x14, MULTICOLOR | 1);
+    const line = 100;
+    runTo(vic, line, WRITE_CYCLE);
+    vic.write(0x16, 0x09);
+    runTo(vic, line, WRITE_CYCLE + 1);
+    const { vc, data } = cellAfterWrite(line);
+    // With XSCROLL 1 the fourth pixel takes bits 5 and 4 as a pair of multicolour text mode, the colour nibble's MC
+    // flag being set, and the fifth holds them in standard text mode's colours: the pair's high bit picks the colour
+    // nibble or background colour 0, where the oracle takes the low bit (docs/designs/vic-ii.md, section 15). In line
+    // 100 the character's bits 5 and 4 differ and its colour nibble has the MC flag.
+    const want = (data & 0x20) !== 0 ? colorAt(vc) : BACKGROUND;
+    expect(digits(vic.frame, line, NEXT_COLUMN + 4, 1)).toBe(want.toString(16));
+  });
+
   it('clears the multicolour flip-flop before the eighth pixel of the cycle after a write that sets MCM', () => {
     const { vic } = drawn(TEXT, 0x14, 0x09);
     const line = 100;

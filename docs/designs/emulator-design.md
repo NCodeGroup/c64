@@ -210,7 +210,7 @@ The loop keeps four forms of its own:
   [ADR-1029](../decisions/1029-the-time-of-day-counts-the-mains-pulses-through-vices-divider.md),
   [vice-cia-tod.md](../references/vice-cia-tod.md)).
 
-The order is read from the oracle's source, and the twenty-four scope `c64` comparisons of section 11.4 hold it and
+The order is read from the oracle's source, and the twenty-five scope `c64` comparisons of section 11.4 hold it and
 forms (a) and (b) over every chip's columns; `c64-cia1-tod` and `c64-cia2-tod` hold the time of day up to its first
 tenth, where (d) leaves the oracle, and `c64-cia1-tod-alarm` and `c64-cia2-tod-alarm` hold its alarm, raised by a write
 while the clock stands still; the CIA's tests and VICE's `CIA/tod` programs hold (d), and (c) holds for the events the
@@ -1034,7 +1034,7 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
 | Oracle comparisons | Trace equality, and with `--frame` the pixels of the last whole frame | sections 11.1 and 11.5 | Open ROMs or `C64_ROMS` |
 | VICE `x64sc` screenshots | A second opinion where the oracle skips a behaviour | [vice.md](../references/vice.md) | `C64_ROMS`, a VICE install |
 
-The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, twenty-four files. CI runs
+The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, twenty-five files. CI runs
 all of them on every push, on Linux and on Windows, on the Open ROMs; each is equal to the oracle up to the skip
 `peddle-pla-stack-read`, which the boot meets in cycle 3 of `PLA`, and `c64-cia1-sdr-switch` also up to the skip
 `vice-sdr-switch-flag`:
@@ -1069,6 +1069,12 @@ all of them on every push, on Linux and on Windows, on the Open ROMs; each is eq
   acknowledges their interrupts; a second, of 68 cycles, also writes `$D017`, `$D01D`, `$D01C`, `$D01B`, `$D027` and
   `$D025` and moves sprite 7 a pixel a turn, so that each write falls in every cycle of the line. The frame comparison
   of section 11.5 holds the sprites' pixels.
+- `c64-vic-mcm-split`: the program of `c64-vic-sprite-pixels` with its sprites off, whose second loop, of 74 cycles,
+  also writes `$D016` with bit 0 clear, so that each write falls in every cycle of the line and changes MCM, CSEL and
+  XSCROLL in the middle of a line. XSCROLL stays even, so each load sets the multicolour flip-flop at an even pixel and
+  the fifth pixel of a step takes a new pair: no pixel holds a pair into standard text mode after a write that clears
+  MCM, where the core shows the pair's high bit and the oracle its low one ([the VIC-II design](vic-ii.md), section 15).
+  The frame comparison of section 11.5 holds the pixel from which a write's MCM shows.
 - `c64-vic-lightpen`: CIA 1's PB4 pulled low and released in a loop, so the VIC-II latches LPX and LPY in the step after
   a falling edge, once a frame, and latches LPX 209 and LPY 0 in cycle 2 of line 0 where the loop holds LP low across
   the frame's start.

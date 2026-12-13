@@ -616,6 +616,10 @@ are Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
   bit a pixel, as from the fifth pixel after a write that clears MCM, shows the pair's high bit: VICE's table `colors`
   reads it so, and its reference screenshot of `VICII/split-tests/modesplit` shows it, where the oracle's switch takes
   the low bit ([vic-ii-models.md](../references/vic-ii-models.md), "The graphics pipeline at VICE's tag 3.10.0").
+  `test/vic/vic-pixels.test.ts` tests it in multicolour bitmap and multicolour text mode. The oracle's frame differs
+  from the core's in such a pixel, so no start state the oracle compares holds one: `c64-vic-mcm-split` writes `$D016`
+  in every cycle of a line with XSCROLL even, so each load sets the flip-flop at an even pixel and the fifth pixel takes
+  a new pair ([emulator-design.md](emulator-design.md), section 11.4).
 - **ECM and XSCROLL.** The video matrix byte that picks the background colour in ECM text mode is the one loaded last,
   so with XSCROLL above 0 the pixels left of a line's first load take the colour that the line before's last character
   picked, as the oracle's do.
