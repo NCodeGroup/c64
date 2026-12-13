@@ -22,6 +22,12 @@ const HZSYNC6_CYCLES_EARLIER = 143;
 const HZSYNC6_CYCLES_LATER = 153;
 const HZSYNC6_FRAMES_EARLIER = 7;
 const HZSYNC6_FRAMES_LATER = 3;
+/**
+ * Room for the test that moves hzsync6's first sync cycle by cycle, 299 replays of its 256 passes, while a full run
+ * loads the machine: alone it takes about 250 ms, and on 2026-12-13 a full local run on Windows took 5.8 s for it, past
+ * vitest's 5,000 ms default.
+ */
+const HZSYNC6_SWEEP_TIMEOUT = 30_000;
 
 /** Runs the mains' events up to `cycle`, each pulse counted in the first cycle of the raster line after it is due. */
 function runTo(rig: CiaRig, cycle: number): void {
@@ -198,7 +204,9 @@ describe("VICE's hzsync programs, replayed on the time of day", () => {
     expect(hzsync6Failures(0)).toBeLessThanOrEqual(HZSYNC6_TOLERATED);
   });
 
-  it('hzsync6 passes with its first sync 143 cycles earlier to 153 later than measured, and fails next to them', () => {
+  it('hzsync6 passes with its first sync 143 cycles earlier to 153 later than measured, and fails next to them', {
+    timeout: HZSYNC6_SWEEP_TIMEOUT,
+  }, () => {
     const failures: number[] = [];
     for (let shift = -HZSYNC6_CYCLES_EARLIER; shift <= HZSYNC6_CYCLES_LATER; shift++) {
       failures.push(hzsync6Failures(shift));
