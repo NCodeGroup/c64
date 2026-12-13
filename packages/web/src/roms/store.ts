@@ -37,6 +37,10 @@ export interface RomBackend {
   /** The image with SHA-1 `sha1`, or undefined where none is kept, as after the browser evicts it. */
   readImage(sha1: string): Promise<Uint8Array<ArrayBuffer> | undefined>;
   writeImage(sha1: string, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
+  /** Deletes the image with SHA-1 `sha1`; one it doesn't keep is no error. */
+  deleteImage(sha1: string): Promise<void>;
+  /** The SHA-1 of each image it keeps. */
+  listImages(): Promise<string[]>;
 }
 
 /** The profile a new index starts with. */
@@ -81,5 +85,13 @@ export class MemoryBackend implements RomBackend {
 
   async writeImage(sha1: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
     this.images.set(sha1, bytes.slice());
+  }
+
+  async deleteImage(sha1: string): Promise<void> {
+    this.images.delete(sha1);
+  }
+
+  async listImages(): Promise<string[]> {
+    return [...this.images.keys()];
   }
 }

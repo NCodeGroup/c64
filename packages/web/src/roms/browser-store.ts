@@ -25,6 +25,13 @@ export const INDEX_KEY = 'index';
 
 /** The name of the error the origin private file system throws for a file that is not there. */
 const NOT_FOUND = 'NotFoundError';
+/** The name of an image's file, its SHA-1 in hexadecimal; the folder's other files, such as INDEX_FILE, hold none. */
+const IMAGE_NAME = /^[0-9a-f]{40}$/;
+
+/** Whether `error` is the one the origin private file system throws for a file that is not there. */
+function isMissing(error: unknown): boolean {
+  return error instanceof DOMException && error.name === NOT_FOUND;
+}
 
 /** Keeps the images and the index in the folder ROM_FOLDER of the origin private file system. */
 export class OpfsBackend implements RomBackend {
@@ -67,12 +74,32 @@ export class OpfsBackend implements RomBackend {
     await this.write(sha1, bytes);
   }
 
+  async deleteImage(sha1: string): Promise<void> {
+    try {
+      await this.folder.removeEntry(sha1);
+    } catch (error) {
+      if (!isMissing(error)) {
+        throw error;
+      }
+    }
+  }
+
+  async listImages(): Promise<string[]> {
+    const names: string[] = [];
+    for await (const name of this.folder.keys()) {
+      if (IMAGE_NAME.test(name)) {
+        names.push(name);
+      }
+    }
+    return names;
+  }
+
   /** The file `name` of the folder, or undefined where the folder has none. */
   private async read(name: string): Promise<File | undefined> {
     try {
       return await (await this.folder.getFileHandle(name)).getFile();
     } catch (error) {
-      if (error instanceof DOMException && error.name === NOT_FOUND) {
+      if (isMissing(error)) {
         return undefined;
       }
       throw error;
@@ -131,14 +158,28 @@ export class IndexedDbBackend implements RomBackend {
     await this.put(IMAGE_STORE, sha1, bytes);
   }
 
+  async deleteImage(sha1: string): Promise<void> {
+    await this.change(IMAGE_STORE, (objects) => objects.delete(sha1));
+  }
+
+  async listImages(): Promise<string[]> {
+    const objects = this.database.transaction(IMAGE_STORE, 'readonly').objectStore(IMAGE_STORE);
+    return (await settle(objects.getAllKeys())).map(String);
+  }
+
   private async get(store: string, key: string): Promise<unknown> {
     return await settle(this.database.transaction(store, 'readonly').objectStore(store).get(key));
   }
 
   /** Puts `value` under `key` in `store`, resolving once its transaction commits. */
   private async put(store: string, key: string, value: unknown): Promise<void> {
+    await this.change(store, (objects) => objects.put(value, key));
+  }
+
+  /** Makes the request `change` makes of `store` in a transaction of its own, resolving once the transaction commits. */
+  private async change(store: string, change: (objects: IDBObjectStore) => IDBRequest): Promise<void> {
     const transaction = this.database.transaction(store, 'readwrite');
-    transaction.objectStore(store).put(value, key);
+    change(transaction.objectStore(store));
     await new Promise<void>((resolve, reject) => {
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error);
