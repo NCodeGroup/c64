@@ -144,6 +144,11 @@ const ECM_TEXT = CTRL1_ECM; // the mode of ECM text, the last of the valid modes
 const PAIR_BITS = 0x03; // the two colour bits of a multicolour pixel
 const ECM_BACKGROUND_SHIFT = 6; // a character's bits 6 and 7 pick ECM text's background colour (Bauer 3.7.3.5)
 
+/** The graphics mode of `ctrl1`, a value of $D011, and `ctrl2`, one of $D016: ECM, BMM and MCM at their own bits. */
+function graphicsMode(ctrl1: number, ctrl2: number): number {
+  return (ctrl1 & MODE_BITS) | (ctrl2 & CTRL2_MCM);
+}
+
 // The frame (docs/designs/emulator-design.md, section 4.2; docs/designs/vic-ii.md, section 15): a cycle is eight
 // pixels wide (Bauer 3.4).
 export const PIXELS_PER_CYCLE = 8;
@@ -571,7 +576,7 @@ export class Vic {
     }
     const cutLeft = k === BORDER_CUT_LEFT_CYCLE && mainBefore !== 0 && mainNow === 0;
     const xscroll = delayed[REG_CTRL2]! & CTRL2_XSCROLL;
-    const mode = (regs[REG_CTRL1]! & MODE_BITS) | (regs[REG_CTRL2]! & CTRL2_MCM);
+    const mode = graphicsMode(regs[REG_CTRL1]!, regs[REG_CTRL2]!);
     if (
       xscroll === 0 &&
       this.regsPending === 0 &&
@@ -582,7 +587,7 @@ export class Vic {
     } else {
       let ctrl1 = delayed[REG_CTRL1]!;
       let ctrl2 = delayed[REG_CTRL2]!;
-      let pixelMode = (ctrl1 & MODE_BITS) | (ctrl2 & CTRL2_MCM);
+      let pixelMode = graphicsMode(ctrl1, ctrl2);
       let colors = delayed;
       let data = this.srData;
       let flop = this.srMcFlop;
@@ -594,10 +599,10 @@ export class Vic {
         if (i === 1) colors = regs;
         else if (i === 4) {
           ctrl1 |= regs[REG_CTRL1]!;
-          pixelMode = (ctrl1 & MODE_BITS) | (regs[REG_CTRL2]! & CTRL2_MCM);
+          pixelMode = graphicsMode(ctrl1, regs[REG_CTRL2]!);
         } else if (i === 6) {
           ctrl1 = regs[REG_CTRL1]!;
-          pixelMode = (ctrl1 & MODE_BITS) | (regs[REG_CTRL2]! & CTRL2_MCM);
+          pixelMode = graphicsMode(ctrl1, regs[REG_CTRL2]!);
         } else if (i === 7) {
           if ((ctrl2 & CTRL2_MCM) === 0 && (regs[REG_CTRL2]! & CTRL2_MCM) !== 0) flop = 0;
           ctrl2 = regs[REG_CTRL2]!;
