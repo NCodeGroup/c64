@@ -15,7 +15,8 @@ import {
   STOP_JAM,
 } from '../packages/core/src/index.ts';
 
-export const CYCLES_PER_FRAME = 312 * 63; // the 6569's lines times its cycles per line (docs/lookups/vic-cycles.ts)
+// The 6569's lines times its cycles per line (packages/core/src/lookups/vic-cycles.ts).
+export const CYCLES_PER_FRAME = 312 * 63;
 const SCREEN = 0x0400; // screen RAM at power-on (c64-screen.md)
 const COLUMNS = 40;
 const ROWS = 25;

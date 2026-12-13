@@ -29,7 +29,7 @@ import {
 const TIMEOUT = 60_000;
 const LIMIT = 4_000_000; // cycles from power-on: the boot and the program's two frames end well before it
 const FRAME_WIDTH = 504; // the 6569's 63 cycles of eight pixels (docs/designs/vic-ii.md, section 15)
-const FRAME_LINES = 312; // its lines (docs/lookups/vic-cycles.ts)
+const FRAME_LINES = 312; // its lines (packages/core/src/lookups/vic-cycles.ts)
 const SCREEN = VICE_SCREENS[SCREENSHOT_MODEL];
 const LEFT = WINDOW_COLUMN - SCREEN.leftBorder; // the frame's column of the screenshot's first pixel
 const RGB = PALETTES[SCREENSHOT_PALETTE].rgb;
