@@ -16,6 +16,8 @@ const MISSING_CHROMIUM = '/c64-test/no-chromium-here';
 const BUILD_FOLDER = 'folder.js';
 const INDEX_TEXT = '<!doctype html><title>site</title>';
 const SCRIPT_TEXT = 'export const site = 1;';
+/** The bytes of a font file in the site: the signature a WOFF2 file starts with. */
+const FONT_BYTES = Buffer.from('wOF2');
 /** A script both in the site's root and in the folder that holds the site, which a path that leaves the site reaches. */
 const OUTSIDE = 'outside.js';
 
@@ -97,6 +99,7 @@ describe('serveBuild', () => {
     await writeFile(path.join(site, 'index.html'), INDEX_TEXT);
     await mkdir(path.join(site, 'assets'));
     await writeFile(path.join(site, 'assets', 'page.js'), SCRIPT_TEXT);
+    await writeFile(path.join(site, 'assets', 'font.woff2'), FONT_BYTES);
     await writeFile(path.join(site, 'site.json'), '{}');
     await mkdir(path.join(site, BUILD_FOLDER));
   });
@@ -113,6 +116,11 @@ describe('serveBuild', () => {
   it('serves a .js file as text/javascript, as it is', async () => {
     const served = await serveBuild(`${ORIGIN}/assets/page.js`, site);
     expect([served.status, served.contentType, served.body.toString()]).toEqual([200, 'text/javascript', SCRIPT_TEXT]);
+  });
+
+  it('serves a .woff2 file as font/woff2, as it is', async () => {
+    const served = await serveBuild(`${ORIGIN}/assets/font.woff2`, site);
+    expect([served.status, served.contentType, served.body]).toEqual([200, 'font/woff2', FONT_BYTES]);
   });
 
   it('refuses another origin', async () => {

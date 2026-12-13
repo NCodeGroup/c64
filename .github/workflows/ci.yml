@@ -55,7 +55,8 @@ jobs:
       # Each source file starts with the copyright line and the SPDX license line (ADR-0027).
       - name: Check the file headers
         run: ./.template/Test-FileHeaders.ps1
-      # Biome's formatter and linter, with the rules in biome.json (ADR-0201).
+      # Biome's formatter and linter, with the rules in biome.json (ADR-0201), then the check that the files vendored
+      # from NCodeGroup/brand match packages/web/vendor/brand/brand.lock.json (ADR-0095).
       - name: Lint
         if: hashFiles('package.json') != ''
         run: pnpm run lint

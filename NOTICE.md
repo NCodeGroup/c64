@@ -216,6 +216,27 @@ page names; `pnpm-lock.yaml` pins the rest.
   build time from its release, and an end-to-end test.
 - **Files from it:** none.
 
+### NCode Brand
+
+- **What:** NCode's look, by NCode Group: the data of its MUI theme, its stylesheet of fonts and its two typefaces.
+  <https://github.com/NCodeGroup/brand>
+- **Version:** the release v0.28.0, whose archive `brand-0.28.0.tar.gz`, SHA-256
+  `4e90ce707b9dee21498b875ccd8ade9487ff9099c1802ef55fccaa133bd2a65a`, carries an attestation that its `publish.yml`
+  built it for the tag.
+- **Licence:** the theme's data, the stylesheet and `vendor-brand.mjs` are Apache-2.0, Copyright NCode Group, as the
+  release's `LICENSE.txt` and `COPYRIGHT.txt` say. Instrument Sans, Copyright 2022 The Instrument Sans Project
+  Authors, and Martian Mono, Copyright 2020 The Martian Mono Project Authors, are under the SIL Open Font License 1.1,
+  whose texts are vendored beside the fonts and shipped beside them in the build's `assets/`. The names NCode and NCode
+  Group are trademarks of NCode Group, which the files' licences do not cover.
+- **Use:** the page's theme and typefaces, never the C64's screen
+  ([ADR-0095](docs/decisions/project-template/0095-a-web-frontend-uses-typescript-react-and-mui-and-a-documentation-site-uses-starlight.md),
+  item 3). `vendor-brand.mjs` took the files from the release once it verified the archive's attestation, and
+  `pnpm run lint` checks them against `brand.lock.json`; another release is taken with
+  `node packages/web/vendor/brand/vendor-brand.mjs --update <version> --lock packages/web/vendor/brand/brand.lock.json`.
+- **Files from it:** every file in `packages/web/vendor/brand/` but `brand.lock.json`: `vendor-brand.mjs`,
+  `LICENSE.txt` and `COPYRIGHT.txt`; `mui/instrument.json` and `css/fonts.css`, Apache-2.0; and the six `.woff2` files
+  in `fonts/`, OFL-1.1, with `fonts/OFL-Instrument-Sans.txt` and `fonts/OFL-Martian-Mono.txt`.
+
 ## Data Copied as Facts
 
 ### Palettes: Colodore, Pepto and VICE

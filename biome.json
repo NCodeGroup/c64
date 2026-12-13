@@ -11,7 +11,8 @@
       "**/*.cts",
       "**/*.tsx",
       "!!**/.claude",
-      "!!**/.template"
+      "!!**/.template",
+      "!!**/vendor"
     ]
   },
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },

@@ -4,9 +4,10 @@
 // The page as Vite builds it, in Chromium (docs/decisions/1035-browser-tests-drive-chromium-through-playwright-core.md):
 // it plays a .prg on the Open ROMs on the shared-memory path, where the page is cross-origin isolated, and on the
 // transfer path, where it is not; it names the path, says what the browser lacks, shows the Worker's errors and
-// pauses the machine while the page is hidden unless the setting keeps it running.
+// pauses the machine while the page is hidden unless the setting keeps it running; and it wears NCode's theme, in
+// the brand's typeface from the page's own origin, with the licence of each font in the build.
 
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Browser, Page } from 'playwright-core';
@@ -18,7 +19,7 @@ import { MODEL_6569 } from '../../packages/core/src/protocol/layout.ts';
 import { visibleWindow } from '../../packages/core/src/protocol/video.ts';
 import { COLOUR_NAMES, DEFAULT_PALETTE, PALETTES } from '../../packages/web/src/lookups/palettes.ts';
 import { letterbox, pixelAspect } from '../../packages/web/src/presenter/geometry.ts';
-import { ISOLATION_HEADERS } from '../../packages/web/vite.config.ts';
+import { FONT_FOLDER, FONT_LICENSES, ISOLATION_HEADERS } from '../../packages/web/vite.config.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { readOpenRoms } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
@@ -66,6 +67,17 @@ const NO_WEBGL2 =
   'HTMLCanvasElement.prototype.getContext = function (type, ...rest) { ' +
   "return type === 'webgl2' ? null : getContext.call(this, type, ...rest); };";
 const SCREEN_SIZE = "[document.getElementById('screen').width, document.getElementById('screen').height]";
+/** The brand's typeface for the page's text, as `css/fonts.css` names it. */
+const BRAND_FONT = 'Instrument Sans Variable';
+/** Loads the brand's typeface for the page's title and returns the family and status of each face it loaded. */
+const LOAD_BRAND_FONT =
+  `document.fonts.load('600 40px "${BRAND_FONT}"', 'NCode C64')` +
+  ".then((faces) => faces.map((face) => [face.family.replaceAll('\"', ''), face.status]))";
+const TITLE_FONT = "getComputedStyle(document.querySelector('h1')).fontFamily";
+const BODY_BACKGROUND = 'getComputedStyle(document.body).backgroundColor';
+/** The brand's page colour, `background.default` of `mui/instrument.json`, in the light and the dark scheme. */
+const LIGHT_PAGE = 'rgb(233, 233, 228)';
+const DARK_PAGE = 'rgb(10, 10, 8)';
 
 interface OpenRoms {
   kernal: Uint8Array;
@@ -316,6 +328,40 @@ describe('the page in Chromium', () => {
     const page = await open(context, ISOLATION_HEADERS, NO_WEBGL2);
     await page.waitForSelector('#error');
     expect(await page.locator('#error').textContent()).toBe('the canvas has no WebGL2 context');
+  });
+
+  it("sets the page's title in the brand's typeface", { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('h1');
+    const family = (await page.evaluate(TITLE_FONT)) as string;
+    expect(family.split(', ')[0]).toBe(`"${BRAND_FONT}"`);
+  });
+
+  it("loads the brand's typeface from the page's own origin", { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('h1');
+    expect(await page.evaluate(LOAD_BRAND_FONT)).toEqual([[BRAND_FONT, 'loaded']]);
+  });
+
+  it("draws the page on the brand's page colour", { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('h1');
+    expect(await page.evaluate(BODY_BACKGROUND)).toBe(LIGHT_PAGE);
+  });
+
+  it("draws the page on the brand's dark page colour where the system is dark", {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('h1');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect.poll(() => page.evaluate(BODY_BACKGROUND), { timeout: PAGE_TIMEOUT }).toBe(DARK_PAGE);
+  });
+
+  it('ships the licence of each brand font beside the fonts', async () => {
+    const read = (folder: string) =>
+      Promise.all(FONT_LICENSES.map((name) => readFile(path.join(folder, name), 'utf8')));
+    expect(await read(path.join(site, FONT_FOLDER))).toEqual(await read(path.join(WEB, 'vendor', 'brand', 'fonts')));
   });
 
   it('keeps running while hidden where the setting was on at the start', { timeout: PAGE_TIMEOUT }, async (context) => {
