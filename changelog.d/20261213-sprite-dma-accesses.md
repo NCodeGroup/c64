@@ -1,0 +1,3 @@
+### Added
+
+- The VIC-II's sprites run their DMA on the 6569, ported from VirtualC64 v6.2: a sprite enabled in `$D015` starts its DMA in cycle 55 or 56 of the line its Y names, reads its pointer and three data bytes a line, stops the CPU for them, and ends after 21 lines, or 42 with its bit of `$D017` set, with the crunch of MCBASE by a write that clears that bit in cycle 15. A read clears `$D01E` and `$D01F`, and the `VIC ` block holds the sprites' state at layout version 6. The sprites' pixels are not drawn. Section 17 of [docs/designs/vic-ii.md](docs/designs/vic-ii.md) is the design. ([#191](https://github.com/NCodeGroup/c64/issues/191))

@@ -33,15 +33,16 @@ entry here, in the same pull request. The site's build writes `licenses.txt` fro
   GPL-2.0-or-later for its copy of reSID.
 - **Use:** the first source each chip is ported from, and the reference oracle the emulator's traces are compared
   with. The oracle is fetched and built by `tools/oracle/`; nothing of it is committed.
-- **Files from it:** `packages/core/src/vic/vic.ts`, whose logic is ported from `VICII.cpp`, `VICIICycles.cpp` and
-  `VICIIMemory.cpp` of `VCCore/Components/VICII/`, used under GPL-3.0-or-later; `packages/core/src/memory/bank-map.ts`
-  and `packages/core/src/memory/c64-bus.ts`, whose logic is ported from `Components/Memory/Memory.cpp`,
-  `Components/CPU/CPU.cpp` and `Components/VICII/VICIIMemory.cpp` of `VCCore/`, used under GPL-3.0-or-later;
-  `packages/core/src/cia/cia.ts`, but for its serial register, which follows VICE, `packages/core/src/cia/cia1.ts` and
-  `packages/core/src/cia/cia2.ts`, whose logic is ported from `Components/CIA/CIA.cpp`, `Components/CIA/CIARegs.cpp` and
-  `Components/CIA/TOD.cpp` of `VCCore/`, `cia2.ts` also following the wiring in `Components/VICII/VICIIMemory.cpp`,
-  `Ports/SerialPort.cpp` and `Components/C64.cpp` of `VCCore/`, used under GPL-3.0-or-later; `tools/oracle/patches/`
-  holds the lines its one patch changes in two of the core's CMake files, used under GPL-3.0-or-later
+- **Files from it:** `packages/core/src/vic/vic.ts`, whose logic is ported from `VICII.cpp`, `VICII.h`,
+  `VICIICycles.cpp`, `VICIIMemory.cpp` and `VICIIDraw.cpp` of `VCCore/Components/VICII/`, used under GPL-3.0-or-later;
+  `packages/core/src/memory/bank-map.ts` and `packages/core/src/memory/c64-bus.ts`, whose logic is ported from
+  `Components/Memory/Memory.cpp`, `Components/CPU/CPU.cpp` and `Components/VICII/VICIIMemory.cpp` of `VCCore/`, used
+  under GPL-3.0-or-later; `packages/core/src/cia/cia.ts`, but for its serial register, which follows
+  VICE, `packages/core/src/cia/cia1.ts` and `packages/core/src/cia/cia2.ts`, whose logic is ported from
+  `Components/CIA/CIA.cpp`, `Components/CIA/CIARegs.cpp` and `Components/CIA/TOD.cpp` of `VCCore/`, `cia2.ts` also
+  following the wiring in `Components/VICII/VICIIMemory.cpp`, `Ports/SerialPort.cpp` and `Components/C64.cpp` of
+  `VCCore/`, used under GPL-3.0-or-later; `tools/oracle/patches/` holds the lines its one patch changes in two of the
+  core's CMake files, used under GPL-3.0-or-later
   ([ADR-1009](docs/decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md), item 2).
 
 ### VICE
