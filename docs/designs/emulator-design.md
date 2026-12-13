@@ -710,7 +710,9 @@ The ROM manager is in `packages/web`; the Worker only receives bytes.
   `createWritable` is missing, and memory alone, for the session, where both are. One file per image, named by its
   SHA-1, or one IndexedDB record keyed by it, and an index that lists each image as
   `{ sha1, crc32, size, kind, part, label, addedAt }`, with the profiles and the one in use. The page asks for
-  persistent storage when the first ROM is stored. Nothing is uploaded anywhere.
+  persistent storage when the first ROM is stored. An image is kept while a profile holds it: the manager deletes its
+  bytes once no profile does, and, as it opens, those of each stored image its index doesn't list, such as the images
+  of an index of another shape that it replaced. Nothing is uploaded anywhere.
 - **Identification:** by size, then SHA-1 against the table of known dumps, `packages/web/src/lookups/roms.ts`, with
   CRC32 shown for the user. Sizes are 8,192 bytes for a KERNAL or BASIC, 4,096 for a character ROM and 16,384 for a
   1541 ROM; SHA-1 is the key, because two KERNAL revisions share VICE's 16-bit checksum
@@ -721,7 +723,9 @@ The ROM manager is in `packages/web`; the Worker only receives bytes.
   without a BASIC, about a slot that holds a known dump of another kind, such as BASIC in the KERNAL slot, about Open
   ROMs images mixed with any other KERNAL or BASIC, which their own rules forbid
   ([open-roms.md](../references/open-roms.md)), and about an empty 1541 slot when a disk is mounted on a true drive.
-  The Open ROMs warning comes with the Open ROMs profile, in E4, and the 1541 warning with the true drive, in E6.
+  The Open ROMs warning comes with the Open ROMs profile, in E4, and the 1541 warning with the true drive, in E6. The
+  user adds, renames and deletes profiles and empties a slot; the manager never deletes the last profile, and deleting
+  the profile in use puts the first one left in use.
 - **The Open ROMs profile** is built in ([ADR-1012](../decisions/1012-the-site-offers-the-mega65-open-roms-as-a-free-rom-profile.md)):
   its three images are files of the site, checked against the SHA-256 in the asset lock before use. It has no 1541 ROM.
 - **Embeds:** an embed has no access to the site's stored ROMs; the host page passes images in, and they are held in
