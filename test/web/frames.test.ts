@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { MODEL_6567R8, MODEL_6569, VIDEO_BYTES } from '../../packages/core/src/protocol/layout.ts';
+import { MODEL_6567R8, MODEL_6569, VIDEO_BYTES, VIDEO_SLOT_BYTES } from '../../packages/core/src/protocol/layout.ts';
 import type { FrameMessage } from '../../packages/core/src/protocol/messages.ts';
 import { SharedFrameSink } from '../../packages/core/src/worker/frame-sink.ts';
 import { SharedFrames, TransferFrames } from '../../packages/web/src/presenter/frames.ts';
@@ -18,6 +18,11 @@ function makeFrame(seed: number): Uint8Array {
     frame[i] = (i + seed) & PALETTE_MASK;
   }
   return frame;
+}
+
+/** A frame of exactly the bytes a video slot holds, as one row. */
+function makeSlotFrame(): Uint8Array {
+  return Uint8Array.from({ length: VIDEO_SLOT_BYTES }, (_, i) => i & PALETTE_MASK);
 }
 
 function infoOf(
@@ -117,6 +122,23 @@ describe('SharedFrames', () => {
     sink.publish(makeFrame(2), infoOf(8));
     expect(frames.take()?.frameNumber).toBe(8);
   });
+
+  it.each([
+    { name: 'no width', width: 0, height: HEIGHT },
+    { name: 'no height', width: WIDTH, height: 0 },
+    { name: 'one byte more than a slot holds', width: VIDEO_SLOT_BYTES + 1, height: 1 },
+  ])('throws RangeError for a frame of $name', ({ width, height }) => {
+    const { sink, frames } = make();
+    sink.publish(new Uint8Array(0), { ...infoOf(7), width, height });
+    expect(() => frames.take()).toThrow(RangeError);
+  });
+
+  it('takes a frame of exactly the bytes a slot holds', () => {
+    const { sink, frames } = make();
+    const pixels = makeSlotFrame();
+    sink.publish(pixels, { ...infoOf(7), width: VIDEO_SLOT_BYTES, height: 1 });
+    expect(frames.take()?.pixels).toEqual(pixels);
+  });
 });
 
 describe('TransferFrames', () => {
@@ -189,5 +211,26 @@ describe('TransferFrames', () => {
     const refused = messageOf(makeFrame(9), new ArrayBuffer(WIDTH * HEIGHT), 8, MODEL_6567R8);
     ignoreRefusal(() => frames.receive(refused));
     expect(taken?.pixels).toEqual(makeFrame(3));
+  });
+
+  it.each([
+    { name: 'no width', width: 0, height: HEIGHT },
+    { name: 'no height', width: WIDTH, height: 0 },
+    { name: 'a fractional width', width: WIDTH + 0.5, height: HEIGHT },
+    { name: 'one byte more than a slot holds', width: VIDEO_SLOT_BYTES + 1, height: 1 },
+  ])('throws RangeError for a message of a frame of $name', ({ width, height }) => {
+    const { frames } = make();
+    const buffer = new ArrayBuffer(VIDEO_SLOT_BYTES + 1);
+    const message: FrameMessage = { type: 'frame', buffer, width, height, frameNumber: 7, model: MODEL_6569 };
+    expect(() => frames.receive(message)).toThrow(RangeError);
+  });
+
+  it('takes a message of exactly the bytes a slot holds', () => {
+    const { frames } = make();
+    const pixels = makeSlotFrame();
+    const buffer = new ArrayBuffer(VIDEO_SLOT_BYTES);
+    new Uint8Array(buffer).set(pixels);
+    frames.receive({ type: 'frame', buffer, width: VIDEO_SLOT_BYTES, height: 1, frameNumber: 7, model: MODEL_6569 });
+    expect(frames.take()?.pixels).toEqual(pixels);
   });
 });
