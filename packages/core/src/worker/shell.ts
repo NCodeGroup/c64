@@ -96,6 +96,9 @@ const US_PER_SECOND = 1e6;
 const INT32_MAX = 2 ** 31 - 1;
 const INT32_MIN = -(2 ** 31);
 const ADDRESS_DIGITS = 4;
+const US_PER_MS = 1000;
+const BYTE_BITS = 8;
+const BYTE_MASK = 0xff;
 
 export class WorkerShell {
   private readonly port: WorkerPort;
@@ -407,7 +410,7 @@ export class WorkerShell {
     machine.poke(load, body);
     if (load === BASIC_START) {
       const end = load + body.length;
-      machine.poke(VARTAB, Uint8Array.of(end & 0xff, end >> 8));
+      machine.poke(VARTAB, Uint8Array.of(end & BYTE_MASK, end >> BYTE_BITS));
     }
     const address = load.toString(16).padStart(ADDRESS_DIGITS, '0');
     this.post({
@@ -468,7 +471,7 @@ export class WorkerShell {
     if (delta < machine.frameCycles) {
       return;
     }
-    this.stats.push(Math.round(this.frameMs * 1000));
+    this.stats.push(Math.round(this.frameMs * US_PER_MS));
     this.frameMs = 0;
     this.frameNumber++;
     this.status.set(S_FRAME, this.frameNumber);
@@ -541,7 +544,7 @@ export class WorkerShell {
       this.ctlWords = words;
       Atomics.store(words, C_MAGIC, CTL_MAGIC);
       Atomics.store(words, C_VERSION, CTL_LAYOUT_VERSION);
-      status = new StatusBlock(new Int32Array(ctl, CTL_STATUS_FIRST * 4, CTL_STATUS_WORDS));
+      status = new StatusBlock(new Int32Array(ctl, CTL_STATUS_FIRST * Int32Array.BYTES_PER_ELEMENT, CTL_STATUS_WORDS));
     } else {
       status = new StatusBlock(new Int32Array(CTL_STATUS_WORDS));
     }
