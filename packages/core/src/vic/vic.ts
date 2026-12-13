@@ -633,11 +633,14 @@ export class Vic {
       let bits = this.srColorBits;
       for (let i = 0; i < PIXELS_PER_CYCLE; i++) {
         // A write of the cycle before: a colour shows from the second pixel, the bits it set in $D011 and MCM's mode
-        // from the fifth, the bits it cleared in $D011 from the seventh, and MCM's shifting from the eighth, where a set
-        // MCM clears the flip-flop before the load.
+        // from the fifth, BMM it cleared from the sixth (Q14), the other bits it cleared in $D011 from the seventh, and
+        // MCM's shifting from the eighth, where a set MCM clears the flip-flop before the load.
         if (i === 1) colors = regs;
         else if (i === 4) {
           ctrl1 |= regs[REG_CTRL1]!;
+          pixelMode = graphicsMode(ctrl1, regs[REG_CTRL2]!);
+        } else if (i === 5) {
+          ctrl1 &= regs[REG_CTRL1]! | ~CTRL1_BMM;
           pixelMode = graphicsMode(ctrl1, regs[REG_CTRL2]!);
         } else if (i === 6) {
           ctrl1 = regs[REG_CTRL1]!;
