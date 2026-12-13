@@ -62,6 +62,11 @@ const vicFields: readonly Field[] = [
   ['VIC_REGS_DELAYED', L.VIC_REGS_DELAYED, 191, 64, 1],
   ['VIC_SR_MC_FLOP', L.VIC_SR_MC_FLOP, 255, 1],
   ['VIC_SR_COLOR_BITS', L.VIC_SR_COLOR_BITS, 256, 1],
+  ['VIC_LP_X', L.VIC_LP_X, 257, 1],
+  ['VIC_LP_Y', L.VIC_LP_Y, 258, 1],
+  ['VIC_LP_LINES', L.VIC_LP_LINES, 259, 1],
+  ['VIC_LP_EDGE', L.VIC_LP_EDGE, 260, 1],
+  ['VIC_LP_TRIGGERED', L.VIC_LP_TRIGGERED, 261, 1],
 ];
 
 const memFields: readonly Field[] = [
