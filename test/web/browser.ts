@@ -26,6 +26,9 @@ export const CHROMIUM_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swifts
 
 const OK = 200;
 const NOT_FOUND = 404;
+const SERVER_ERROR = 500;
+/** The `code` of the error `readFile` throws for a path where nothing is. */
+const MISSING = 'ENOENT';
 const CONTENT_TYPES: Record<string, string> = { '.ts': 'text/javascript', '.html': 'text/html' };
 
 export interface Served {
@@ -36,13 +39,16 @@ export interface Served {
 
 const NOT_SERVED: Served = { status: NOT_FOUND, contentType: 'text/plain', body: 'not found' };
 
-/** What the server answers for `url`: a `.ts` or `.html` file of the repository, or not found. */
-export async function serve(url: string): Promise<Served> {
+/**
+ * What the server answers for `url`: a `.ts` or `.html` file under `root`, not found where there is none, or a server
+ * error naming the path and the error where reading it fails otherwise.
+ */
+export async function serve(url: string, root = ROOT): Promise<Served> {
   const parsed = new URL(url);
   if (parsed.origin !== ORIGIN) {
     return NOT_SERVED;
   }
-  const relative = path.relative(ROOT, path.resolve(ROOT, `.${decodeURIComponent(parsed.pathname)}`));
+  const relative = path.relative(root, path.resolve(root, `.${decodeURIComponent(parsed.pathname)}`));
   if (relative.startsWith('..') || path.isAbsolute(relative)) {
     return NOT_SERVED;
   }
@@ -53,9 +59,13 @@ export async function serve(url: string): Promise<Served> {
   }
   let text: string;
   try {
-    text = await readFile(path.join(ROOT, relative), 'utf8');
-  } catch {
-    return NOT_SERVED;
+    text = await readFile(path.join(root, relative), 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === MISSING) {
+      return NOT_SERVED;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    return { status: SERVER_ERROR, contentType: 'text/plain', body: `${relative}: ${message}` };
   }
   return { status: OK, contentType, body: extension === '.ts' ? stripTypeScriptTypes(text) : text };
 }

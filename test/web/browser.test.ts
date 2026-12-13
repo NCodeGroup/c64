@@ -1,10 +1,16 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { describe, expect, it } from 'vitest';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ORIGIN, serve, startChromium } from './browser.ts';
 
 const NOT_FOUND = 404;
+const SERVER_ERROR = 500;
+/** A folder whose name ends in `.ts`, which `serve` takes for a file and fails to read. */
+const FOLDER = 'folder.ts';
 const MISSING_CHROMIUM = '/c64-test/no-chromium-here';
 
 describe('serve', () => {
@@ -46,6 +52,29 @@ describe('serve', () => {
   it('refuses a file that does not exist', async () => {
     const served = await serve(`${ORIGIN}/test/web/no-such-file.ts`);
     expect(served.status).toBe(NOT_FOUND);
+  });
+});
+
+describe('serve, for a path it cannot read', () => {
+  let root = '';
+
+  beforeAll(async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'c64-serve-'));
+    await mkdir(path.join(root, FOLDER));
+  });
+
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('answers a server error', async () => {
+    const served = await serve(`${ORIGIN}/${FOLDER}`, root);
+    expect(served.status).toBe(SERVER_ERROR);
+  });
+
+  it('names the path and the error', async () => {
+    const served = await serve(`${ORIGIN}/${FOLDER}`, root);
+    expect(served.body.split(': ').slice(0, 2)).toEqual([FOLDER, 'EISDIR']);
   });
 });
 
