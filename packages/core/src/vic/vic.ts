@@ -631,7 +631,10 @@ export class Vic {
       let data = this.srData;
       let flop = this.srMcFlop;
       let bits = this.srColorBits;
-      let held = 0; // the pixel before's display: 1 where its bits were a pair of a mode of two bits a pixel
+      // The pixel before's display: 1 where its bits were a pair of a mode of two bits a pixel. It starts at 0 in each
+      // step and needs no field in the state block, since the first pixel's colour mode is the one the step before
+      // ended with: the delayed registers hold what the last pixel read, so the rule it carries never acts there.
+      let held = 0;
       for (let i = 0; i < PIXELS_PER_CYCLE; i++) {
         // A write of the cycle before: a colour shows from the second pixel, the bits it set in $D011 and MCM's mode
         // from the fifth, BMM it cleared from the sixth (Q14), the other bits it cleared in $D011 from the seventh, and
