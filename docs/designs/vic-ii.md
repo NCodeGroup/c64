@@ -588,10 +588,12 @@ are Bauer's, 3.7.3 ([vic-ii-bauer.md](../references/vic-ii-bauer.md)).
   empty under the main flip-flop, where the multicolour flip-flop keeps its state. FLI and VSP have no code of their
   own: they follow from the bad line condition of section 8, which `$D011` changes mid-line, and the unit tests of
   `test/vic/vic-border.test.ts` draw both.
-- **One character at a time.** A step with XSCROLL 0, no write pending, one of the five valid modes and either a load or
-  an empty shift register draws its eight pixels from the loaded byte, as two 32-bit words in a mode of two colours and
-  pair by pair in a multicolour one, as the oracle's `drawCanvasFastPath` does; every other step, the invalid modes'
-  included, runs the loop of eight pixels. The two give the same pixels and the same fields, and the unit tests of both
+- **One character at a time.** A step of the blanking, or of a closed border with the shift register empty and nothing
+  to load, writes its eight pixels in `cycle()` itself, as two 32-bit words of the border colour, without a call to
+  `draw()`. A step with XSCROLL 0, no write pending, one of the five valid modes and either a load or an empty shift
+  register draws its eight pixels from the loaded byte, as two 32-bit words in a mode of two colours and pair by pair in
+  a multicolour one, as the oracle's `drawCanvasFastPath` does; every other step, the invalid modes' included, runs the
+  loop of eight pixels. The fast path and the loop give the same pixels and the same fields, and the unit tests of both
   compare whole lines.
 - **Golden frames.** `test/vic/golden/` holds whole frames as text, a header line `#ncode-c64-frame <width> <height>`
   and one line per raster line of runs `<index>*<count>`, the index one hexadecimal digit. A test compares a frame with

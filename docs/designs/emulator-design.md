@@ -1102,6 +1102,14 @@ job runs `node tools/bench-compare.mjs`, which:
 A base fails this way when a story changes the workload or the interface the harness drives; its pull request is not
 gated, and the commit after it is.
 
+`node tools/bench-ab.mjs --base-dir <folder>` compares the cores of two checkouts, for a plan that speeds up a step, and
+gates nothing. It loads `packages/core/src/machine.ts` from this checkout, the head, and from the checkout the folder
+holds, the base, into one Node.js process, powers on a machine of each on the Open ROMs, or on the images of the folder
+`--workload <folder>` names, and alternates rounds of 100 frames (`--frames <n>`) between them: one round of each that
+it doesn't count, then 40 rounds (`--rounds <n>`), base first in even rounds and head first in odd ones. Each standard
+prints the median of the rounds' ratios of the head's time to the base's, with its quartiles. Both machines run in one
+process, where the pairs `tools/bench-compare.mjs` runs are separate processes.
+
 A pull request that adds a chip's output and carries the label `benchmark-exempt`, which only someone with write access
 sets, is exempt from the limit of 1.10
 ([ADR-1033](../decisions/1033-a-story-that-adds-a-chips-output-may-land-above-the-benchmark-gate.md)). The job first

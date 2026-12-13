@@ -163,13 +163,13 @@ export const BORDER_UPPER_RSEL1 = 51;
 export const BORDER_UPPER_RSEL0 = 55;
 export const BORDER_LOWER_RSEL1 = 251;
 export const BORDER_LOWER_RSEL0 = 247;
-// The cycles whose border is cut within the cycle: the left edge with 38 columns, whose first seven pixels are border,
-// and the right edge with 38 columns, whose last pixel is (oracle's drawBorder17 and drawBorder55).
 // The lines whose cycles all compare the vertical flip-flop, by the raster counter, which reaches 312 at power-on.
 const BORDER_COMPARE_LINES = new Uint8Array(313);
 for (const line of [BORDER_UPPER_RSEL1, BORDER_UPPER_RSEL0, BORDER_LOWER_RSEL1, BORDER_LOWER_RSEL0]) {
   BORDER_COMPARE_LINES[line] = 1;
 }
+// The cycles whose border is cut within the cycle: the left edge with 38 columns, whose first seven pixels are border,
+// and the right edge with 38 columns, whose last pixel is (oracle's drawBorder17 and drawBorder55).
 export const BORDER_CUT_LEFT_CYCLE = 18;
 export const BORDER_CUT_RIGHT_CYCLE = 56;
 export const BORDER_CUT_LEFT_PIXELS = 7;
@@ -420,7 +420,19 @@ export class Vic {
     if ((e & BORDER_MARKS) !== 0 || k === 1 || BORDER_COMPARE_LINES[raster] !== 0) {
       this.checkBorder(k, e, mainBefore, verticalBefore);
     }
-    this.draw(k, mainBefore, verticalBefore);
+    if (k < DRAW_FIRST_CYCLE || k > DRAW_LAST_CYCLE) {
+      // The blanking shows the border colour, which the presenter crops.
+      this.fillBorder(k);
+    } else if (
+      mainBefore !== 0 &&
+      this.borderMain !== 0 &&
+      (verticalBefore !== 0 || (this.g2 & G_FRESH) === 0) &&
+      this.srData === 0
+    ) {
+      // Nothing of the canvas shows or changes under a closed border: the shift register stays empty.
+      this.srColorBits = 0;
+      this.fillBorder(k);
+    } else this.draw(k, mainBefore, verticalBefore);
     // The g-access results grow one cycle older: gAccessResult of VICII.h, a TimeDelayed of two cycles.
     this.g2 = this.g1;
     this.g1 &= ~G_FRESH;
@@ -543,37 +555,21 @@ export class Vic {
   /**
    * Writes the eight pixels of cycle `k` into the frame (docs/designs/vic-ii.md, section 15): the canvas, the
    * graphics sequencer's output in the five valid modes and black in the three invalid ones, under the border, which
-   * the main flip-flop shows. Ported from drawBorder, drawBorder17, drawBorder55, drawCanvasFastPath,
-   * drawCanvasSlowPath, drawCanvasPixel and loadShiftRegister of VICIIDraw.cpp. `mainBefore` and `verticalBefore` are
-   * the flip-flops as the cycle began.
+   * the main flip-flop shows. `cycle()` calls it for every step of the cycles 14 to 61 but one of a closed border with
+   * an empty shift register and nothing to load, which `fillBorder()` writes. Ported from drawBorder, drawBorder17,
+   * drawBorder55, drawCanvasFastPath, drawCanvasSlowPath, drawCanvasPixel and loadShiftRegister of VICIIDraw.cpp.
+   * `mainBefore` and `verticalBefore` are the flip-flops as the cycle began.
    */
   private draw(k: number, mainBefore: number, verticalBefore: number): void {
     const regs = this.regs;
     const delayed = this.regsDelayed;
     const p = this.line * this.frameWidth + (k - 1) * PIXELS_PER_CYCLE;
     const q = p >> 2;
-    const frame32 = this.frame32;
     const frame = this.frame;
-    // A colour written in the cycle before shows from the second pixel.
-    const border = (regs[REG_BORDER]! & COLOR_BITS) * WORD_OF_COLOR;
-    const borderFirst = (border & 0xffffff00) | (delayed[REG_BORDER]! & COLOR_BITS);
-    if (k < DRAW_FIRST_CYCLE || k > DRAW_LAST_CYCLE) {
-      // The blanking shows the border colour, which the presenter crops.
-      frame32[q] = borderFirst;
-      frame32[q + 1] = border;
-      return;
-    }
     const g = this.g2;
     const mainNow = this.borderMain;
     // The sequencer loads in the cycles 18 to 57, and not while the vertical flip-flop is set.
     const loads = (g & G_FRESH) !== 0 && verticalBefore === 0;
-    if (mainBefore !== 0 && mainNow !== 0 && !loads && this.srData === 0) {
-      // Nothing of the canvas shows or changes under a closed border: the shift register stays empty.
-      this.srColorBits = 0;
-      frame32[q] = borderFirst;
-      frame32[q + 1] = border;
-      return;
-    }
     const cutLeft = k === BORDER_CUT_LEFT_CYCLE && mainBefore !== 0 && mainNow === 0;
     const xscroll = delayed[REG_CTRL2]! & CTRL2_XSCROLL;
     const mode = graphicsMode(regs[REG_CTRL1]!, regs[REG_CTRL2]!);
@@ -635,6 +631,17 @@ export class Vic {
     } else if (k === BORDER_CUT_RIGHT_CYCLE && mainNow !== 0) {
       frame[p + PIXELS_PER_CYCLE - 1] = delayed[REG_BORDER]! & COLOR_BITS;
     }
+  }
+
+  /**
+   * Fills the eight pixels of cycle `k` with the border colour: the first with the colour one step behind, so a colour
+   * written in the cycle before shows from the second pixel.
+   */
+  private fillBorder(k: number): void {
+    const q = (this.line * this.frameWidth + (k - 1) * PIXELS_PER_CYCLE) >> 2;
+    const border = (this.regs[REG_BORDER]! & COLOR_BITS) * WORD_OF_COLOR;
+    this.frame32[q] = (border & 0xffffff00) | (this.regsDelayed[REG_BORDER]! & COLOR_BITS);
+    this.frame32[q + 1] = border;
   }
 
   /**
