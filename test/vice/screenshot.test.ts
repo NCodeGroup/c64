@@ -20,6 +20,7 @@ import { decodePng, type Rgba } from './png.ts';
 import {
   compareScreenshot,
   DIFFERENT,
+  drawByte,
   runScreenshot,
   SAME,
   SCREENSHOT_MODEL,
@@ -36,6 +37,7 @@ const FRAME_LINES = VIC_GEOMETRY['6569'].lines;
 const SCREEN = VICE_SCREENS[SCREENSHOT_MODEL];
 const LEFT = WINDOW_COLUMN - SCREEN.leftBorder; // the frame's column of the screenshot's first pixel
 const RGB = PALETTES[SCREENSHOT_PALETTE].rgb;
+const BLACK = 0;
 const RED = 2;
 const BLUE = 6;
 // The load address $0801, then the suite's BASIC line 2016 SYS02062 and the end of the program (lorenz-suite.md).
@@ -199,6 +201,42 @@ describe('the comparison of a screenshot with its reference', () => {
       2 * 384,
       imageOf(384, 272, (_, y) => (y >= 270 ? DIFFERENT : SAME)),
     ]);
+  });
+});
+
+describe('a byte drawn over a screenshot', () => {
+  const DRAWN = { row: 7, column: 5, byte: 0x8a, foreground: RED, background: BLUE };
+  const SHOWN = [RED, BLUE, BLUE, BLUE, RED, BLUE, RED, BLUE]; // $8A, bit 7 first
+  const black = () => imageOf(16, 8, () => RGB[BLACK]!);
+
+  it('draws each set bit in the foreground and each clear bit in the background, bit 7 first', () => {
+    const image = drawByte(black(), DRAWN);
+    const row = Array.from({ length: 8 }, (_, i) => pixel(image, DRAWN.column + i, DRAWN.row));
+    expect(row).toEqual(SHOWN.map((index) => bytesOf(RGB[index]!)));
+  });
+
+  it('changes no pixel outside its eight', () => {
+    const image = drawByte(black(), DRAWN);
+    const drawn = (x: number, y: number) => y === DRAWN.row && x >= DRAWN.column && x < DRAWN.column + 8;
+    expect(image).toEqual(imageOf(16, 8, (x, y) => RGB[drawn(x, y) ? SHOWN[x - DRAWN.column]! : BLACK]!));
+  });
+
+  it('leaves the image it draws over as it was', () => {
+    const image = black();
+    drawByte(image, DRAWN);
+    expect(image).toEqual(black());
+  });
+
+  it('refuses a byte that runs past the right edge', () => {
+    expect(() => drawByte(black(), { ...DRAWN, column: 9 })).toThrow(
+      'a byte at column 9 of row 7 leaves an image of 16 by 8',
+    );
+  });
+
+  it('refuses a byte below the last row', () => {
+    expect(() => drawByte(black(), { ...DRAWN, row: 8 })).toThrow(
+      'a byte at column 5 of row 8 leaves an image of 16 by 8',
+    );
   });
 });
 
