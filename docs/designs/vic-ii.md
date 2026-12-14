@@ -902,7 +902,8 @@ Options: the flip-flops of Bauer 3.9 as rules of the specification, with the ver
 oracle's functions, which compare in every cycle and change a flip-flop only against its `delayed` value.
 
 Chosen: the oracle's. It is the reference of the comparison in scope `c64`, and VICE's `VICII/border` programs, which
-decide between them where they differ, are a later story's (Q12). The three bits share the block's byte 255.
+`test/vice/vicii.txt` runs and which decide between them where they differ, give the verdict (Q12). The three bits
+share the block's byte 255.
 
 ## Open Questions
 
