@@ -68,7 +68,9 @@ import {
   KIND_JAM,
   KIND_READ,
   KIND_WRITE,
+  STATE_CLI,
   STATE_COUNT,
+  STATE_SEI,
   VALID_STEP,
   WRITE_STEP,
 } from './cpu-states.ts';
@@ -198,7 +200,14 @@ export class Cpu6510 {
     const lines = this.lines;
     const st = this.state;
     if (lines.baLow !== 0 && WRITE_STEP[st] === 0) {
-      // RDY is low and this step reads: do nothing, repeat it next cycle.
+      // RDY is low and this step reads: it makes no bus access and runs again next cycle. CLI and SEI change I
+      // before their read, so a held one has acted: CLI clears I in every held cycle, and SEI polls the IRQ with the
+      // old I and sets I in its first one (docs/designs/cpu.md, section 7).
+      if (st === STATE_CLI) this.p &= 0xfb;
+      else if (st === STATE_SEI && this.held === 0) {
+        this.doIrq = this.irqSeen & ((this.p >> 2) ^ 1) & 1;
+        this.p |= 0x04;
+      }
       this.held = 1;
       this.kind = KIND_HELD;
     } else {
@@ -242,7 +251,8 @@ export class Cpu6510 {
           break;
 
         case 0x582:
-          // IMPLIED_CLI: R pc; poll; I = 0 (the poll saw the old I: the instruction acts one late)
+          // IMPLIED_CLI: R pc; poll; I = 0 (the poll saw the old I: the instruction acts one late). After a held
+          // cycle the poll sees I clear: the held branch of cycle() cleared it.
           this.read(this.pc);
           this.poll();
           this.p &= 0xfb;
@@ -250,9 +260,11 @@ export class Cpu6510 {
           break;
 
         case 0x782:
-          // IMPLIED_SEI: R pc; poll; I = 1 (the poll saw the old I: the instruction acts one late)
+          // IMPLIED_SEI: R pc; poll; I = 1 (the poll saw the old I: the instruction acts one late). After a held
+          // cycle only the NMI is polled: the held branch of cycle() polled the IRQ and set I.
           this.read(this.pc);
-          this.poll();
+          if (this.held !== 0) this.doNmi = this.nmiSeen;
+          else this.poll();
           this.p |= 0x04;
           this.state = FETCH;
           break;
