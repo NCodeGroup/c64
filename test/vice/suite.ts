@@ -30,7 +30,9 @@ import { VICII_PROGRAMS, type ViciiProgram, viciiReference } from './vicii-progr
 
 const VICE_DATA = join(TEST_DATA, 'vice-testprogs');
 const FETCH = 'run node tools/fetch-test-data.mjs vice-testprogs';
-/** The CIA of VICE's VIC-II programs: testbench/c64-testlist.in names none for them, so the old one, as for the others. */
+/**
+ * The CIA of VICE's VIC-II programs: testbench/c64-testlist.in names none for them, so the old one, as for the others.
+ */
 const VICII_CIA: ViceCia = 'old';
 /**
  * A floor under the cycles a run makes in a millisecond: a test's timeout is its limit over this. The slowest pass ran
@@ -148,7 +150,8 @@ function viciiShot(context: TestContext, program: ViciiProgram): ViciiShot {
   const folder = mkdtempSync(join(tmpdir(), 'vice-vicii-'));
   const { differences } = compareScreenshot(shot.image, reference, folder, basename(program.path, '.prg'));
   if (differences === 0) rmSync(folder, { recursive: true, force: true });
-  const message = `${ending(program.path, VICII_CIA, shot.run)}; ${differences} pixels differ, the images are in ${folder}`;
+  const end = ending(program.path, VICII_CIA, shot.run);
+  const message = `${end}; ${differences} pixels differ, the images are in ${folder}`;
   return { differences, folder, message };
 }
 

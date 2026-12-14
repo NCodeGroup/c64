@@ -13,9 +13,11 @@
 // 150534581209 and 150534581601), https://github.com/NCodeGroup/c64/actions/runs/48943395069 (jobs 150533447085 and
 // 150533447332) and https://github.com/NCodeGroup/c64/actions/runs/48943049692 (jobs 150532474118 and 150532474349),
 // scaled the same way: the tool prints them from job 150463589332's log without those three programs' lines, then those
-// six logs. hzsync1 and hzsync3 took 1.1 s. A program the table lacks took less than 2 s and is expected to take
-// DEFAULT_ROM_SECONDS, the mean of those programs. test/rom-sequencer.ts holds the seconds of each test file, measured
-// apart, by which the files are ordered.
+// six logs. hzsync1 and hzsync3 took 1.1 s. A program the table lacks took less than 2 s, except those of
+// test/vice/vicii.txt, which no run of CI's ROM tests has timed yet (docs/references/vice-testprogs.md, "The VIC-II
+// programs", gives the planning run's times), and is expected to take DEFAULT_ROM_SECONDS, the mean of the programs
+// that took less. test/rom-sequencer.ts holds the seconds of each test file, measured apart, by which the files are
+// ordered.
 
 import type { ViceCia } from './vice/runner.ts';
 
