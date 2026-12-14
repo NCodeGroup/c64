@@ -241,8 +241,8 @@ Read on 2026-12-14 at the pin, fetched from
   `test/vice/vicii.txt` expects `bug 235` of `videomode1.prg`, [#235](https://github.com/NCodeGroup/c64/issues/235)
   being the Bug of the eight other lines that failed and that VICE marks with `comment:unsafe reference`, and `bug 237`
   of `test-136-2a.prg`, [#237](https://github.com/NCodeGroup/c64/issues/237); it expects 156 lines to pass and 12 to be
-  Bugs. Each line that differs there gets a Bug of its own or joins one, and its line, the counts and the bullets that
-  name it change.
+  Bugs. Each line that differed from its reference or wrote a failure to `$D7FF` in those attempts is one of those 12
+  `bug` lines, and names the Bug that records it, one of its own or one it shares with the lines that fail alike.
 - The run took 84.6 s for one run of each line, 55 s of it `spritegap2.prg` and `spritegap3.prg`, about 27.5 s and
   281,650,000 cycles each, and `VICII/split-tests/spritescan/spritescan.prg` 9.7 s. Split as `ROMS_SHARD` splits the
   lines into three parts, by their order, the parts took 12.9 s, 36.1 s and 35.6 s.
