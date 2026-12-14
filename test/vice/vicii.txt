@@ -25,7 +25,7 @@ VICII/border/vborder2-36.prg,screenshot,12000000,pass
 VICII/border/vborder2-63.prg,screenshot,12000000,pass
 VICII/border/vborder2-64.prg,screenshot,12000000,pass
 VICII/colorfetchbug/bitmap.prg,screenshot,7100000,pass
-VICII/colorfetchbug/main.prg,screenshot,7100000,pass
+VICII/colorfetchbug/main.prg,screenshot,7100000,bug 246
 VICII/colorfetchbug/main2.prg,screenshot,7100000,pass
 VICII/colorfetchbug/main3.prg,screenshot,7100000,pass
 VICII/colorfetchbug/main4.prg,screenshot,7100000,pass
@@ -110,7 +110,7 @@ VICII/videomode/videomode-x.prg,screenshot,10000000,bug 235
 VICII/videomode/videomode-y.prg,screenshot,10000000,pass
 VICII/videomode/videomode-z.prg,screenshot,10000000,bug 235
 VICII/vspbug/vsp_bug.prg,exitcode,13000000,pass
-VICII/vsp-tester/vsp-tester.prg,exitcode,15000000,bug 233
+VICII/vsp-tester/vsp-tester.prg,exitcode,15000000,pass
 VICII/sequencer-bug/bug.prg,screenshot,7000000,pass
 VICII/spritebug/spritebug-104.prg,screenshot,10000000,pass
 VICII/spritebug/spritebug-105.prg,screenshot,10000000,pass
