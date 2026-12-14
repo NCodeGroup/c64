@@ -83,6 +83,14 @@ Each column gives the byte the start writes to the register last. What a read re
 
 A comparison of the core's run on the Open ROMs with a reference made on Commodore's ROMs, such as VICE's screenshots, adjusts for each register marked "yes" that the program reads without writing it first, as the local run of modesplit's whole screen wrote `$D022` as 1 after the start for ECM's background colour 1 ([vice-testprogs.md](vice-testprogs.md), "VICII/split-tests/modesplit").
 
+## Where a program sees the Open ROMs differ
+
+Read on 2026-12-14: the Open ROMs' `kernal_generic.rom` and `basic_generic.rom` as `packages/web/assets.lock.json` pins them, Commodore's KERNAL 901227-03 in the c64ref disassembly that section "VIC-II registers after the start" names, and the programs of VICE's `VICII/` folder at the pin of [vice-testprogs.md](vice-testprogs.md), run on 2026-12-14 in a Linux container with the harness of `test/vice/` (section "The VIC-II programs" there).
+
+- The IRQ entry. Commodore's KERNAL enters an IRQ at `$FF48` (`c64disasm_en.txt` lines 9223 to 9233): `PHA`, `TXA`, `PHA`, `TYA`, `PHA`, `TSX`, `LDA $0104,X`, `AND #$10`, `BEQ $FF58` and `JMP ($0314)`, 29 cycles from `$FF48` to the handler for an IRQ. The Open ROMs' vector at `$FFFE` holds `$EA53`, whose bytes `48 8A 48 98 48 D8 BA BD 04 01 29 10 D0 0B AD 15 03 F0 03 6C 14 03` add a `CLD` after the pushes, branch past the IRQ's path with `BNE`, and read `$0315` with `LDA` and `BEQ` before `JMP ($0314)`: 36 cycles, 7 more. A program that steadies the raster with interrupts through `$0314` runs 7 cycles later on the Open ROMs: `den01-49-0.prg` and `den01-49-1.prg` of `VICII/dentest` show idle data on lines where their references show text. Written over the Open ROMs' bytes from `$EA53`, Commodore's 19 bytes from `$FF48` give the same timing.
+- `$FEBC`. Commodore's KERNAL ends its NMI handler there with `PLA`, `TAY`, `PLA`, `TAX`, `PLA` and `RTI` (`c64disasm_en.txt` lines 9137 to 9142), and programs jump there to leave an interrupt. The Open ROMs hold other code there, `02 E6 C4 60`, and `$02` jams the CPU: `VICII/spritey/spritey.prg` and `VICII/frodotests/text26.prg` jam on the Open ROMs.
+- `SYS(2080)`. The BASIC lines of `vicii_reg_timing.prg`, `vicii_reg_timing-a5.prg` and `vicii_reg_timing-ff.prg` of `VICII/vicii_timing`, line 2014, and of `VICII/spritevssprite/spritevssprite.prg`, line 2019, start with `SYS(2080)`. The Open ROMs' BASIC stops them with `?SYNTAX ERROR IN 2014` and `?SYNTAX ERROR IN 2019`; VICE's references of the three `vicii_reg_timing` programs, made on Commodore's ROMs, show them running.
+
 ## Repo layout
 
 `3rdparty/ assets/ bin/ doc/ src/ strings/ testsuite/ tools/`, `CONFIG.md`, `STATUS.md`, `CREDITS.md`, `CONTRIBUTORS.md`, `Makefile`. The toolchain for building the ROMs was not checked (see `doc/Development.md`): UNCONFIRMED.
