@@ -235,4 +235,15 @@ describe('Vic display unit', () => {
     ]);
     expect([vic.vc, vic.vmli, vic.rc]).toEqual([34, 34, 1]);
   });
+
+  it('reads $38FF in the g-access of the step that finds a bad line condition in idle state (Q17)', () => {
+    // Line $31 has no bad line with YSCROLL 3. YSCROLL 1, written in cycle 20, makes one: the step of cycle 21 finds
+    // the condition in idle state, the cycle that triggers a DMA delay, and enters display state at its end.
+    const rig = createVic();
+    rig.vic.write(0x18, 0x14);
+    rig.vic.write(0x11, 0x1b);
+    runTo(rig.vic, 0x31, 20);
+    rig.vic.write(0x11, 0x19);
+    expect(stepOne(rig).phi1).toBe(0x38ff);
+  });
 });
