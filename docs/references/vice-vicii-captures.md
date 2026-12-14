@@ -239,3 +239,79 @@ History at the pin (the clone's `git log`, read 2026-12-14):
 
 So the zerox captures show the `videomode` and `modesplit` programs as they were before 2025, and the photographs show
 `vicii_reg_timing.prg` as `8ac555a` built it, before `9ac4dbc` and `d97d716`.
+
+## Measuring the captures
+
+Made by a planning run on 2026-12-14 in the planning session's Linux container, with Python 3.13.18 and Pillow 13.0.0
+for the PNG files, and the core at commit `34d83be3686bd2538814c051442959e961c3c077` on Node.js 26.15.0 for its screens.
+Only the original PNG captures are read: the GIFs hold 256 colours.
+
+The core's screens come from each program run on the Open ROMs patched and compared as
+[vice-testprogs.md](vice-testprogs.md), "The VIC-II programs", says. Each scored span below holds only pixels that are
+the same in the three runs of the bullet "Comparing on the Open ROMs" of "Reference screenshots", except `videomode-v`
+row 100, columns 228 to 231, taken from a run with the glyphs of `#` and the digits copied from the reference of
+`videomode-y`; in its columns 230 and 231 the core's and the reference's rows agree, cyan 3.
+
+The method has four steps.
+
+1. Geometry. On each capture line of screenshot rows 150 to 230, the window's left and right edges are where the luma
+   crosses halfway between the border's (capture x 20 to 59) and the window's (x 300 to 419). The mean edges are at x
+   88.88 and 637.87 on the 6569R1 captures and 88.45 and 637.00 on the 6569R5 captures, 320 columns apart: 1.7156 and
+   1.7142 capture pixels a column. The window's top and bottom edges are at about lines 73.45 and 473.55, 200 rows
+   apart: 2.000 lines a row. So screenshot row r is capture lines 2r + 4 and 2r + 5, and column c spans capture x
+   L + (c - 32)s to L + (c - 31)s, with L the left edge and s the scale.
+
+   The grid captures confirm the mapping: `crtemulation/grid/grid.png` (its readme: 'This "test" shows a grid-like
+   pattern which may be helpful when comparing screenshots from different source, in particular when resizing is
+   involved.') shows one-pixel white lines whose columns vary by row. A least-squares fit of the line centres of 174
+   rows, 13,740 centres, to grid.png's columns gives centre = 34.00 + 1.7142(c + 0.5) on `6569r1_grid.png`,
+   33.76 + 1.7142(c + 0.5) on `6569R5_1886_S_grid.png` and 34.36 + 1.7142(c + 0.5) on `8565r2_grid.png`, with residuals
+   of median 0.04 and 0.05, 95th percentile 0.13 and 0.13, and maximum 1.44 and 0.64 capture pixels on the two 6569
+   captures: under one column.
+
+   The response to one pixel: a one-pixel white line of the grid peaks at luma 90 on the 6569R1 capture, 219 on the
+   6569R5 capture and 168 on the 8565R2 capture, against 255 of the white border, 2 capture pixels wide at half height.
+2. Colours per chip. For each palette index, the mean Y = 0.299R + 0.587G + 0.114B of the capture pixel nearest the
+   centre of each pixel whose five pixels around it in its row hold that index in the core's and the reference's screen
+   alike, over the seven `videomode` captures of the chip and both lines of each row. Cyan, 3, has no such run: its Y is
+   twice the mean over a stretch of eight pixels alternating cyan with a sampled colour, less that colour's Y (494
+   capture lines). The table:
+
+   | Index | Colour | Samples | 6569R1 Y | 6569R5 Y |
+   | --- | --- | --- | --- | --- |
+   | 0 | black | 9,158 | 4 | 4 |
+   | 2 | red | 3,436 | 62 | 83 |
+   | 3 | cyan | 494 lines of alternating stretches | 163 | 179 |
+   | 6 | blue | 786,218 | 62 | 63 |
+   | 7 | yellow | 26 | 250 | 255 |
+   | e | light blue | 546,628 | 132 | 127 |
+
+3. Prediction. The core's row and the reference's row, each pixel's Y spread over the capture pixels it covers, capture
+   pixel x covering [x - 0.5, x + 0.5), with no blur.
+4. Score. Over the capture pixels from the left edge of the span's first column to the right edge of its last, on both
+   lines of the row, the sum of squared differences of Y between the capture and each prediction. The verdict is "core"
+   where the core's sum is under half the reference's, "reference" where the reference's is under half the core's, and
+   "undecided" otherwise.
+
+Check of the row mapping: reading the lines of the row above or below raises the smaller sum of each of the five spans
+of rows 100 and 105 other than `videomode-v` row 105 to more than twice its value at the row.
+
+The edge readout, for an edge between black and blue: where the mean Y of the row's two lines crosses 33, halfway
+between black (4) and blue (63), interpolated linearly between capture pixels; a screen's edge after column c is at
+capture x L + (c + 1 - 32)s. Where both screens agree, at `videomode1` row 36 after column 187, the capture's edge falls
+0.25 capture pixels left of the screens' on the 6569R5 and 0.76 on the 6569R1.
+
+What the measurement cannot resolve:
+
+- On the 6569R1, red and blue have the same luma ([palettes.md](palettes.md), "The Pepto / Colodore model", luma levels
+  "mc/fr": red 10/8 and blue 8/8, so level 8 for both on the first revision; Y 62 for both on the captures), so a pixel
+  that is red in one screen and blue in the other is not told apart there.
+- A single pixel of the 6569R1 reaches about a third of its full luma (90 of 255), so a one-pixel difference reads
+  weakly.
+- Chroma is smeared over several columns (a black pixel next to blue reads U = B - Y of 51 on the 6569R5 and 72 on the
+  6569R1, against 23 for a black run), so U and V are not used.
+- The captures show the programs of 2017 (section "When each file was made"), so a pixel the later programs draw from
+  text the old ones did not draw is not comparable.
+- Two chips, of unknown temperature, cannot show how much the splits vary (`videomode/readme.txt` lines 1 to 5).
+- The 8565R2 capture is not measured, since `test/vice/vicii.txt` runs these lines as a 6569.
+- `vicii_timing` has no capture.
