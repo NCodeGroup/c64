@@ -14,13 +14,17 @@ import { BaseSequencer, type TestSpecification } from 'vitest/node';
  * times the verbose reporter printed for the file's tests, by the file's path from the repository's root.
  * test/rom-seconds.ts holds the seconds of each program, which split the programs between the parts. The two tables
  * are measured apart: that one scales medians to one runner and gives a program under 2 s a default, so a file's sum
- * there differs from its seconds here. Each is refreshed from the logs of a run of the ROM tests.
+ * there differs from its seconds here. Each is refreshed from the logs of a run of the ROM tests. The entry of
+ * test/vice/vice-vicii.test.ts comes from no such run: it is the planning run's, the sum of the times its programs
+ * took in the part of three that took longest, measured on 2026-12-14 in a Linux container
+ * (docs/references/vice-testprogs.md, "The VIC-II programs").
  */
 export const ROM_FILE_SECONDS: Readonly<Record<string, number>> = {
   'test/vice/vice-cia.test.ts': 171,
   'test/lorenz/lorenz-1.test.ts': 115.6,
   'test/lorenz/lorenz-2.test.ts': 62.6,
   'test/vice/vice-cpu.test.ts': 47.1,
+  'test/vice/vice-vicii.test.ts': 36.1,
   'test/lorenz/lorenz-3.test.ts': 21.2,
   'test/vice/vice-interrupts.test.ts': 5.5,
 };

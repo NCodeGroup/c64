@@ -1,0 +1,155 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The list of VICE's VIC-II programs against VICE's own list (docs/references/vice-testprogs.md, "The VIC-II
+// programs"), and the refusals of its parser.
+
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { parseViciiPrograms, VICII_PROGRAMS, type ViciiProgram, viciiReference } from './vicii-programs.ts';
+
+function written(p: ViciiProgram): string {
+  return p.expect === 'pass' ? 'pass' : `bug ${p.expect.bug}`;
+}
+
+function find(path: string): ViciiProgram | undefined {
+  return VICII_PROGRAMS.find((p) => p.path === path);
+}
+
+/** The lines whose path starts with `folder`. */
+function inFolder(folder: string): ViciiProgram[] {
+  return VICII_PROGRAMS.filter((p) => p.path.startsWith(folder));
+}
+
+describe("the list of VICE's VIC-II programs", () => {
+  it("holds the 168 lines of VICE's list in VICII/ of type exitcode or screenshot that name no NTSC standard", () => {
+    expect(VICII_PROGRAMS.length).toBe(168);
+  });
+
+  it('lists each program once', () => {
+    expect(new Set(VICII_PROGRAMS.map((p) => p.path)).size).toBe(168);
+  });
+
+  it('expects a pass from 156 lines and one of the four Bugs from twelve', () => {
+    const counts: Record<string, number> = {};
+    for (const p of VICII_PROGRAMS) counts[written(p)] = (counts[written(p)] ?? 0) + 1;
+    expect(counts).toEqual({ pass: 156, 'bug 233': 1, 'bug 234': 1, 'bug 235': 9, 'bug 237': 1 });
+  });
+
+  it('checks 139 lines by screenshot and 29 by exit code', () => {
+    expect(VICII_PROGRAMS.filter((p) => p.check === 'screenshot').length).toBe(139);
+    expect(VICII_PROGRAMS.filter((p) => p.check === 'exitcode').length).toBe(29);
+  });
+
+  it("gives each line the cycle limit of its program in VICE's list", () => {
+    expect(find('VICII/spritegap/spritegap2.prg')?.limit).toBe(1_000_000_000);
+  });
+
+  it("expects VICE's references from the programs of the VIC-II design's Q2, Q6, Q7 and Q12", () => {
+    const folders: [string, number][] = [
+      ['VICII/dentest/', 21],
+      ['VICII/spritedma/', 2],
+      ['VICII/colorfetchbug/', 5],
+      ['VICII/border/', 19],
+    ];
+    for (const [folder, count] of folders) {
+      const lines = inFolder(folder);
+      expect(lines.length, folder).toBe(count);
+      for (const p of lines) expect([p.check, p.expect], p.path).toEqual(['screenshot', 'pass']);
+    }
+  });
+
+  it("expects a pass from the light pen's programs of the VIC-II design's Q8", () => {
+    const lines: [string, string][] = [
+      ['VICII/lp-trigger/test1.prg', 'screenshot'],
+      ['VICII/lp-trigger/test2.prg', 'exitcode'],
+      ['VICII/lplatency/lplatency.prg', 'exitcode'],
+      ['VICII/split-tests/lightpen/lightpen.prg', 'exitcode'],
+    ];
+    for (const [path, check] of lines) expect([find(path)?.check, find(path)?.expect], path).toEqual([check, 'pass']);
+  });
+
+  it('runs VICII/rasterirq/rasterirq_hold.prg and VICII/split-tests/modesplit/modesplit.prg by screenshot', () => {
+    for (const path of ['VICII/rasterirq/rasterirq_hold.prg', 'VICII/split-tests/modesplit/modesplit.prg']) {
+      expect([find(path)?.check, find(path)?.expect], path).toEqual(['screenshot', 'pass']);
+    }
+  });
+});
+
+/** The set vice-testprogs of test/data.lock.json. */
+function lockedSet(): { repository: string; commit: string; path: string; files: Record<string, string> } {
+  const lock = JSON.parse(readFileSync(new URL('../data.lock.json', import.meta.url), 'utf8'));
+  return lock.sets['vice-testprogs'];
+}
+
+/** The files the list runs: each program, and the reference of each screenshot line. */
+function runFiles(): string[] {
+  return VICII_PROGRAMS.flatMap((p) => (p.check === 'screenshot' ? [p.path, viciiReference(p.path)] : [p.path]));
+}
+
+describe('the VIC-II programs in the set vice-testprogs of the lock', () => {
+  it('pins the set at the commit of libsidplayfp/VICE-testprogs that vice-testprogs.md names', () => {
+    const set = lockedSet();
+    expect([set.repository, set.commit, set.path]).toEqual([
+      'libsidplayfp/VICE-testprogs',
+      'e7aa2aab2e5ac4208fcd53acd4bb237902149e4f',
+      '',
+    ]);
+  });
+
+  it('runs 307 files: each program, and the reference of each screenshot line', () => {
+    expect(runFiles().length).toBe(307);
+  });
+
+  it('holds each file the list runs, and no other file of VICII/', () => {
+    const files = Object.keys(lockedSet().files).filter((f) => f.startsWith('VICII/'));
+    expect(files.toSorted()).toEqual(runFiles().toSorted());
+  });
+});
+
+describe("the parser of the list of VICE's VIC-II programs", () => {
+  it('skips comments and blank lines', () => {
+    expect(parseViciiPrograms('# a comment\n\nVICII/a.prg,exitcode,5,pass\n')).toEqual([
+      { path: 'VICII/a.prg', check: 'exitcode', limit: 5, expect: 'pass' },
+    ]);
+  });
+
+  it('reads the number of a Bug', () => {
+    expect(parseViciiPrograms('VICII/a.prg,exitcode,5,bug 7\n')).toEqual([
+      { path: 'VICII/a.prg', check: 'exitcode', limit: 5, expect: { bug: 7 } },
+    ]);
+  });
+
+  it('reads a screenshot line that ends in a carriage return', () => {
+    expect(parseViciiPrograms('VICII/b/c.prg,screenshot,6,pass\r\n')).toEqual([
+      { path: 'VICII/b/c.prg', check: 'screenshot', limit: 6, expect: 'pass' },
+    ]);
+  });
+
+  it('reads the largest safe integer as a cycle limit', () => {
+    expect(parseViciiPrograms(`VICII/a.prg,exitcode,${Number.MAX_SAFE_INTEGER},pass\n`)).toEqual([
+      { path: 'VICII/a.prg', check: 'exitcode', limit: Number.MAX_SAFE_INTEGER, expect: 'pass' },
+    ]);
+  });
+
+  it.each([
+    ['VICII/a.prg,exitcode,1', /line 1: 3 fields, not 4/],
+    ['CPU/a.prg,exitcode,1,pass', /CPU\/a\.prg is not a program of VICII\//],
+    ['VICII/../a.prg,exitcode,1,pass', /VICII\/\.\.\/a\.prg is not a program of VICII\//],
+    ['VICII/a.prg,analyzer,1,pass', /the check analyzer is not exitcode or screenshot/],
+    ['VICII/a.prg,exitcode,0,pass', /the limit 0 is not a cycle count/],
+    ['VICII/a.prg,exitcode,9007199254740993,pass', /the limit 9007199254740993 is not a cycle count/],
+    ['VICII/a.prg,exitcode,1,fail', /fail is not pass or bug <n>/],
+    ['VICII/a.prg,exitcode,1,pass\nVICII/a.prg,screenshot,2,pass', /line 2: VICII\/a\.prg is listed twice/],
+  ])('refuses %j', (text, message) => {
+    expect(() => parseViciiPrograms(text)).toThrow(message);
+  });
+});
+
+describe('viciiReference', () => {
+  it("names the reference VICE's testbench compares a program's screen with", () => {
+    expect(viciiReference('VICII/split-tests/modesplit/modesplit.prg')).toBe(
+      'VICII/split-tests/modesplit/references/modesplit.prg.png',
+    );
+  });
+});

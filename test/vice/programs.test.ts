@@ -76,18 +76,13 @@ describe("the list of VICE's programs", () => {
     expect(runs.size).toBe(251);
     expect(files.filter((f) => runs.has(f)).length).toBe(251);
     const others = files.filter((f) => !runs.has(f));
-    const unrun = ['VICII/rasterirq/rasterirq_hold.prg', 'interrupts/irq-ackn-bug/irq-ack-vicii.prg'];
-    // test/vice/modesplit.test.ts runs the program and compares its screen with the reference.
-    const screenshots = [
-      'VICII/split-tests/modesplit/modesplit.prg',
-      'VICII/split-tests/modesplit/references/modesplit.prg.png',
-    ];
-    const listed = [...unrun, ...screenshots];
-    expect(others.filter((f) => !f.startsWith('interrupts/irqdma/') && !listed.includes(f))).toEqual([]);
-    expect(others).toContain('interrupts/irq-ackn-bug/irq-ack-vicii.prg');
+    // test/vice/vicii-programs.test.ts checks the files of VICII/, which test/vice/vicii.txt lists.
+    expect(others.filter((f) => !f.startsWith('interrupts/irqdma/') && !f.startsWith('VICII/'))).toEqual([
+      'interrupts/irq-ackn-bug/irq-ack-vicii.prg',
+    ]);
   });
 
-  it('runs no program that needs a picture or a key, as VICII/rasterirq and interrupts/nmitest do', () => {
+  it('runs no program of VICII/, which test/vice/vicii.txt lists, and none of interrupts/nmitest', () => {
     for (const p of VICE_PROGRAMS) {
       expect(p.path.startsWith('VICII/') || p.path.startsWith('interrupts/nmitest/'), p.path).toBe(false);
     }

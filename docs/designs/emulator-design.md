@@ -215,9 +215,10 @@ forms (a) and (b) over every chip's columns; `c64-cia1-tod` and `c64-cia2-tod` h
 tenth, where (d) leaves the oracle, and `c64-cia1-tod-alarm` and `c64-cia2-tod-alarm` hold its alarm, raised by a write
 while the clock stands still; the CIA's tests and VICE's `CIA/tod` programs hold (d), and (c) holds for the events the
 machine has. Scope `cpu` runs no chip but the CPU. A VICE test program the order fails overrules the oracle, as ADR-1014
-says: VICE's `CIA/tod` and `CIA/irqdelay` programs run in the harness of
-[#64](https://github.com/NCodeGroup/c64/issues/64), and `VICII/rasterirq` holds one program, a screenshot test that
-needs pixels ([#78](https://github.com/NCodeGroup/c64/issues/78); [vice-testprogs.md](../references/vice-testprogs.md)).
+says: the harness of [#64](https://github.com/NCodeGroup/c64/issues/64) runs VICE's `CIA/tod` and `CIA/irqdelay`
+programs, and `VICII/rasterirq` holds one program, `VICII/rasterirq/rasterirq_hold.prg`, which `test/vice/vicii.txt`
+runs by screenshot and whose verdict on this order is [#78](https://github.com/NCodeGroup/c64/issues/78)'s
+([vice-testprogs.md](../references/vice-testprogs.md)).
 
 No comparison holds the expansion port's step or the sample after it: neither runner steps the expansion port in
 scope `c64` (section 11.1), and no start state plugs a cartridge. The cycle of ADR-1027 is read from the oracle's
@@ -1142,6 +1143,14 @@ line's cycle limit, VICE's timeout, counted from power-on. A line's `cia-new` ru
 timer B bug. A line expects a pass, a failure or no write, as VICE's list does, or the failure an open Bug records,
 or names what the program needs and is not run: an NTSC VIC-II, the drive, or the VIC-II's sprites
 ([vice-testprogs.md](../references/vice-testprogs.md), "The CPU, CIA and interrupt programs").
+
+The same harness runs the programs `test/vice/vicii.txt` lists: every line of type `exitcode` or `screenshot` with a
+program in VICE's `VICII/` that names no NTSC standard and not `vicii-new`, 168 lines that VICE runs on the PAL 6569 or
+its default, the C64C's 8565. Each runs on the old CIA. A line of type `screenshot` takes the frame when the program
+writes `$D7FF` or reaches its limit, crops it to the 384 by 272 pixels of VICE's PAL screen, maps it through the Pepto
+palette and compares it pixel for pixel with the program's plain reference, `references/<program>.png`, the one VICE
+compares a 6569 run with. A line expects a pass, or the failure an open Bug records
+([vice-testprogs.md](../references/vice-testprogs.md), "The VIC-II programs").
 
 The exact `x64sc` command line is UNCONFIRMED in [vice.md](../references/vice.md); the story that wires the
 differential screenshots runs it first and records the working options.

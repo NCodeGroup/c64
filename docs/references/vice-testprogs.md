@@ -49,7 +49,7 @@ Environment variable `EMUDIR` selects the emulator binary directory; the default
 - Build a headless runner: write to `$D7FF` ends the run with that exit code; a cycle limit guards hangs; a screenshot at exit is compared with `references/<test>.prg.png` after palette mapping (VICE reference screenshots use the Pepto PAL palette; see `palettes.md`).
 - Many tests need specific chip models (old/new CIA, 6581/8580, VIC-II revision, PAL/NTSC): the runner must be able to select the model per test from the options column.
 - Assembling tests from source needs `acme` (some use 64tass, e.g. the Lorenz sources); prebuilt `.prg` files are committed in the repository.
-- The set `vice-testprogs` of `test/data.lock.json` pins these programs at the commit above, fetched by `node tools/fetch-test-data.mjs vice-testprogs` and never committed; `VICII/rasterirq/rasterirq_hold.prg` is of type `screenshot` in `testbench/c64-testlist.in`, so it gives a verdict only with pixels ([#6](https://github.com/NCodeGroup/c64/issues/6)); the `interrupts/irqdma` programs are of type `exitcode` and turn sprites on through `$D015`, so they give one only with sprite DMA ([#6](https://github.com/NCodeGroup/c64/issues/6)). `VICII/split-tests/modesplit/modesplit.prg` and its reference `references/modesplit.prg.png` are in the set for `test/vice/modesplit.test.ts`, which compares its whole screen with the reference (section `VICII/split-tests/modesplit` below).
+- The set `vice-testprogs` of `test/data.lock.json` pins these programs at the commit above, fetched by `node tools/fetch-test-data.mjs vice-testprogs` and never committed; the `interrupts/irqdma` programs are of type `exitcode` and turn sprites on through `$D015`, so they give a verdict only with sprite DMA ([#6](https://github.com/NCodeGroup/c64/issues/6)). The set also holds each program `test/vice/vicii.txt` lists and the reference of each of its screenshot lines, `VICII/rasterirq/rasterirq_hold.prg` and `VICII/split-tests/modesplit/modesplit.prg` among them (section "The VIC-II programs" below).
 
 ## `VICII/colorfetchbug`
 
@@ -76,7 +76,7 @@ Read 2026-12-13 at the pin, fetched from `https://raw.githubusercontent.com/libs
 - Each line of `section1` writes `$D011` in this order: `$1b` (text), `$5b` ("illegal text"), `$3b` ("mc bitmap"), `$7b` ("illegal bitmap1") and `$5b` ("ECM"), with MCM set in `$D016` from before the first `$5b` to before the `$7b`. The last write clears BMM with ECM set, from the bitmap at `$0000` to the ECM text at `$1800`, in the character ROM: the case of the oracle's `gAccessAddr65x` ([virtualc64-vicii.md](virtualc64-vicii.md)).
 - In the core's run of the program (docs/designs/vic-ii.md, section 14), the g-access in the step after that write is the one of cycle 50, VMLI 34, of raster lines 60 + 8g to 65 + 8g for group g, 0 to 7, with RC 1 to 6 and VC 74 + 40g: the bitmap addresses `$0251` to `$0256`, `$0391` to `$0396`, `$04D1` to `$04D6`, `$0611` to `$0616` and on, mixed to `$1A51` to `$1A56`, `$1A91` to `$1A96`, `$1AD1` to `$1AD6` and `$1A11` to `$1A16`, in groups 0 to 3 and again in 4 to 7, which ECM's mask makes `$1851` and so on: the character ROM's bytes `$851` to `$856`, `$891` to `$896`, `$8D1` to `$8D6` and `$811` to `$816`.
 - Those cells are the screenshot's rows 44 + 8g to 49 + 8g, row being raster line minus 16, and columns 304 + g to 311 + g. In the reference their set pixels are light blue, `$E`, and their clear ones white, `1`, ECM's background colour 1 for characters from `$40`; read as bytes, row by row, they are `06 00 06 06 06 06` in groups 0 and 4, `00 7C 66 60 60 60` in 1 and 5, `00 7E 0C 18 30 7E` in 2 and 6, and `60 60 7C 66 66 7C` in 3 and 7.
-- The whole screen, against the core's run on the Open ROMs (docs/designs/vic-ii.md, sections 14 and 15), with `$D022` written 1 after the start, the white the reference shows as ECM's background colour 1, which the Open ROMs leave 0 where Commodore's KERNAL writes 1 ([open-roms.md](open-roms.md#vic-ii-registers-after-the-start)), and every pixel left out that changes where the character generator's bytes are inverted or XORed with `$55`, as the bullet "Comparing on the Open ROMs" of section "Reference screenshots" below says. Counting a line's cycles from 1, as section 14 does, each line of `section1` writes `$D011` `$1b` in cycle 7, `$D016` with MCM clear in 11 and with it set in 19, `$D011` `$5b` in 25 and `$3b` in 31, `$D016` with MCM clear in 37, and `$D011` `$7b` in 43 and `$5b` in 49. The step of cycle `n` draws the X coordinates `8 * (n - 15)` to `8 * (n - 15) + 7` (section 15), which are the screenshot's columns X + 8, its column 32 being X 24 (section "Reference screenshots" below). The reference differs from what VICE's and the oracle's code draw in the three places of the next bullets ([vic-ii-models.md](vic-ii-models.md), "The graphics pipeline at VICE's tag 3.10.0"; [virtualc64-vicii.md](virtualc64-vicii.md), "The drawing functions"), and with the core's rules for them the two agree in every other pixel left in (a local run, 2026-12-13). Those adjustments describe only that local run: `test/vice/modesplit.test.ts` runs the program unchanged on Commodore's ROMs and compares every pixel of its screenshot with the reference, leaving none out.
+- The whole screen, against the core's run on the Open ROMs (docs/designs/vic-ii.md, sections 14 and 15), with `$D022` written 1 after the start, the white the reference shows as ECM's background colour 1, which the Open ROMs leave 0 where Commodore's KERNAL writes 1 ([open-roms.md](open-roms.md#vic-ii-registers-after-the-start)), and every pixel left out that changes where the character generator's bytes are inverted or XORed with `$55`, as the bullet "Comparing on the Open ROMs" of section "Reference screenshots" below says. Counting a line's cycles from 1, as section 14 does, each line of `section1` writes `$D011` `$1b` in cycle 7, `$D016` with MCM clear in 11 and with it set in 19, `$D011` `$5b` in 25 and `$3b` in 31, `$D016` with MCM clear in 37, and `$D011` `$7b` in 43 and `$5b` in 49. The step of cycle `n` draws the X coordinates `8 * (n - 15)` to `8 * (n - 15) + 7` (section 15), which are the screenshot's columns X + 8, its column 32 being X 24 (section "Reference screenshots" below). The reference differs from what VICE's and the oracle's code draw in the three places of the next bullets ([vic-ii-models.md](vic-ii-models.md), "The graphics pipeline at VICE's tag 3.10.0"; [virtualc64-vicii.md](virtualc64-vicii.md), "The drawing functions"), and with the core's rules for them the two agree in every other pixel left in (a local run, 2026-12-13). Those adjustments describe only that local run: its line of `test/vice/vicii.txt` runs the program unchanged on Commodore's ROMs and compares every pixel of its screenshot with the reference, leaving none out.
 - Column 293, X 285, the sixth pixel of cycle 50, in the 48 rows 44 + 8g to 49 + 8g: in the step after the write of `$5b` in cycle 49, which clears BMM with ECM set, the reference shows ECM text mode's colours, white `1` or light blue `$E`, from this pixel on, where both emulators' code clears every mode bit of `$D011` from the seventh pixel and draws the invalid mode's black here. In the step after the write of `$3b` in cycle 31, which clears ECM with BMM and MCM set, the reference keeps the sixth pixel, column 149, black in the same rows: there ECM's clear shows from the seventh pixel.
 - Columns 162 to 171 of rows 60 to 81, groups 2 to 4: the g-access of cycle 32, after the write of `$3b` in cycle 31 that clears ECM, reads the bitmap's address with lines 9 and 10 low, as ECM's mask does, where both emulators' code reads ECM from the written `$D011` alone. In raster line 76, row 60, VC 136 and RC 1, `$0441` holds the video matrix's `$5F` and `$0041` the bitmap's `$3C`, at `$8441` and `$8041` of bank 2, and the reference's pixels from the load at XSCROLL 2 in cycle 34, light blue `$E` for the pairs `11` and blue `6` for `00`, are those of `$3C` in multicolour bitmap mode. In groups 0, 1 and 5 to 7 both addresses hold `$3C`.
 - Column 196, X 188, the fifth pixel of cycle 38, in rows 68 to 73, group 3, whose XSCROLL 3 loads at the fourth pixel: after the write of `$D016` in cycle 37 that clears MCM, the fifth pixel holds the pair the fourth took in multicolour bitmap mode and is drawn in standard bitmap mode's colours, and the reference shows the colour of the pair's high bit, light grey `$F`, as VICE's table `colors` gives it, where the oracle's switch takes the low bit, green `5`.
@@ -164,6 +164,88 @@ https://github.com/VICE-Team/svn-mirror/blob/3.10.0/vice/src/autostart.c.
   the boot left it failed `CIA/tod/hour-test.prg` and `ampmtest.prg` with "?OUT OF DATA ERROR IN 50". With the
   timer B bug on, the new CIA failed `CIA/cia-timer/cia-timer-newcias.prg` and `cia3new`, `cia3anew`, `cia4new`
   and `cia8new` of `CIA/ciavarious/`; VICE gives the bug to the old model alone (`docs/references/cia-6526.md`).
+
+## The VIC-II programs
+
+Read on 2026-12-14 at the pin, fetched from
+`https://raw.githubusercontent.com/libsidplayfp/VICE-testprogs/e7aa2aab2e5ac4208fcd53acd4bb237902149e4f/<path>`:
+`testbench/c64-testlist.in`, `testbench/testbench.sh`, `testbench/x64sc-hooks.sh`, the readmes of `VICII/dentest`,
+`VICII/spritedma`, `VICII/lp-trigger`, `VICII/vsp-tester`, `VICII/spritevssprite`, `VICII/vicii_timing` and
+`VICII/videomode`, and the sources `VICII/lp-trigger/test1.s` and `test2.s` and `VICII/lplatency/lplatency.asm`.
+
+- `c64-testlist.in` has 361 lines in `VICII/`: 279 of type `screenshot`, 37 of type `exitcode`, 41 `interactive` and 4
+  `analyzer`. Their options name the video standard, `vicii-pal`, `vicii-ntsc` or `vicii-ntscold`, and the chip's age,
+  `vicii-old` or `vicii-new`, and add `warn:` and `comment:` notes; no line of `VICII/` names a CIA, a disk or a
+  cartridge.
+- `x64sc-hooks.sh` starts VICE's x64sc with `-model c64c` (line 3), a C64C with its 8565, and gives its default chip as
+  `emu_default_videosubtype="8565"` (line 53). `vicii-pal` adds `-pal` (lines 66 to 68); `vicii-old` with PAL adds
+  `-VICIImodel 6569` and `vicii-new` with PAL `-VICIImodel 8565` (lines 78 to 94). So a line that names `vicii-old` runs
+  on the 6569, and a line that names neither runs on the 8565.
+- `testbench.sh` picks a line's reference in `getscreenshotname` (lines 213 to 329): `references/<program>-<chip>.png`
+  where it exists, the chip being 6569 for a line that names `vicii-old` and 8565 otherwise, then
+  `references/<program>-ntsc.png` or `-ntscold.png` for an NTSC line, then `references/<program>.png`. No reference of
+  `VICII/` at the pin is named for the 6569, so the plain reference is the one VICE compares a 6569 run with. 11
+  programs of `vicii-pal` lines that name no age have a `-8565` reference beside the plain one, which VICE compares its
+  8565 run with: `VICII/colorsplit/colorsplit.prg`, `VICII/greydot/greydot.prg`, `VICII/lp-trigger/test1.prg`,
+  `VICII/rasterirq/rasterirq_hold.prg`, `VICII/screenpos/screenpos.prg`, `VICII/sequencer-bug/bug.prg` and
+  `spriteenable1.prg` to `spriteenable5.prg` of `VICII/spriteenable`.
+- `test/vice/vicii.txt` lists the 168 lines of type `exitcode` or `screenshot` that name no NTSC standard and not
+  `vicii-new`: 139 of type `screenshot` and 29 of type `exitcode`, 168 programs, with limits from 6,500,000 cycles to
+  1,000,000,000 (`VICII/split-tests/lightpen`, `spritescan` and `VICII/spritegap/spritegap2.prg` and `spritegap3.prg`).
+  32 name `vicii-old`; 15 name no video standard, and run on the 6569 here as the lines that name one do. Each runs on
+  the old CIA, as a line of `test/vice/programs.txt` without `cia-new` does, and each screenshot line is compared with
+  the program's plain reference.
+- `VICII/lp-trigger/test1.s` and `test2.s` and `VICII/lplatency/lplatency.asm` write `$01` or `$00` to `$D01A`
+  (`test1.s` lines 13 and 14, `test2.s` lines 178 and 179, `lplatency.asm` lines 69 and 70): none of them enables the
+  light pen's interrupt. `VICII/lp-trigger/readme.txt` says `test2.prg` "will pass on "old" VICII (6569)".
+- `VICII/spritedma/readme.txt`: `D017-54.PRG` and `D017-57.PRG` "both should display a sprite with only 23 lines".
+- A planning run on 2026-12-14, in the planning session's Linux container (Node.js 26.15, 4 cores of an Intel Xeon at
+  2.30 GHz), ran every line of the list once with the harness of `test/vice/` on the Open ROMs, with Commodore's IRQ
+  entry written over the Open ROMs' and Commodore's start values written to the VIC-II's registers after the start
+  ([open-roms.md](open-roms.md#where-a-program-sees-the-open-roms-differ)), and compared each screenshot line as section
+  "Reference screenshots" above says. A pixel the core draws from the character generator is left out, so such a
+  comparison checks where the core draws text, idle data, bitmap or border, but not the glyphs; the eight
+  `VICII/videomode` lines left out 60,562 to 63,840 of the window's 64,000 pixels each. The two lines whose programs
+  jump to `$FEBC` ran with Commodore's code there, and the four whose BASIC line calls `SYS(2080)` with `SYS 2080`.
+- In that run 156 lines matched: 27 lines of type `exitcode` wrote `$00`, and 129 screenshot lines matched their
+  reference, among them the 21 of `VICII/dentest`, the 19 of `VICII/border` but `border-mcbm.prg`, `d017-54.prg` and
+  `d017-57.prg` of `VICII/spritedma`, every pixel of both on the Open ROMs as they are, the 5 of `VICII/colorfetchbug`,
+  where each of the 1,632 cells of 8 by 8 pixels of `main.prg` to `main4.prg` holds the colours of the reference's cell,
+  `VICII/lp-trigger/test1.prg`, `VICII/rasterirq/rasterirq_hold.prg` and `VICII/split-tests/modesplit/modesplit.prg`.
+  `VICII/lp-trigger/test2.prg`, `VICII/lplatency/lplatency.prg` and `VICII/split-tests/lightpen/lightpen.prg` wrote
+  `$00`.
+- Two lines differed in that run where their screens show what the boot leaves in RAM, so it gave them no verdict:
+  `VICII/border/border-mcbm.prg` differed in 18,746 pixels of the window, rows 35 to 234, where it shows a bitmap from
+  screen and colour RAM, and `VICII/spritefetchbug/test-136-2a.prg` in 160 pixels of rows 43 to 80, where its sprite
+  shows the bytes at `$0440`, in the screen, which holds the Open ROMs' start message.
+- Ten lines failed. `VICII/vsp-tester/vsp-tester.prg` wrote `$FF` after 1,621,331 cycles and showed `3FFF` as the
+  address of the idle byte in the cycle that triggers the DMA delay, where its readme says the 6569 reads `$38FF`
+  ("Ordinarily idle bytes are sourced from $3fff ... When DMA delay is triggered on real hardware the idle byte is
+  instead sourced from $38ff (6569 VICs) or $3807 (8565/8566 VICs) in the cycle the delay is triggered").
+  `VICII/spritevssprite/spritevssprite.prg`, which "examines the case when two (identical) sprites collide at the exact
+  same vertical and horizontal position" and reads `$D01E` twice a line, wrote `$FF` after 997,802 cycles.
+  `vicii_reg_timing.prg`, `-a5.prg` and `-ff.prg` of `VICII/vicii_timing` each differed in 45 pixels, at column 109 of
+  rows 172 to 178, columns 120 to 127 of rows 180 to 186 and columns 353 to 355 of rows 197 to 210; `videomode2.prg`
+  differed in 1 pixel of row 110, `videomode-v.prg` in 6 of rows 100 to 105, `videomode-w.prg` in 1 of row 100, and
+  `videomode-x.prg` and `videomode-z.prg` in 3 of row 105, while `videomode1.prg` and `videomode-y.prg` matched.
+  `c64-testlist.in` marks the lines of the three `vicii_timing` programs and of all seven `videomode` programs,
+  `videomode1.prg` and `videomode-y.prg` among them, with `comment:unsafe reference`, on its lines 991 to 993 and 1002
+  to 1008. `VICII/videomode/readme.txt` says the splits "are delayed by a varying amount of pixels - caused by
+  propagation delays and analog side effects. the amount of delay may depend on the type of VICII, and the temperature
+  of the chip", and that each plain reference was "matched against my breadbox(m1) (gpz,17/12/2025)".
+- All of that is the planning run's, on the Open ROMs patched and compared as the bullets above say. CI's ROM tests run
+  each line on Commodore's ROMs and compare every pixel: on 2026-12-14, in attempts 1 and 2 of
+  https://github.com/NCodeGroup/c64/actions/runs/49194339739 on commit `66c16258996a4248032b303a68621ba3075e7ecb`,
+  `VICII/videomode/videomode1.prg` differed from its reference in 2 pixels and `VICII/spritefetchbug/test-136-2a.prg` in
+  160 pixels, in both attempts, while every other line ended as the list expected and ROM tests (2/3) passed. So
+  `test/vice/vicii.txt` expects `bug 235` of `videomode1.prg`, [#235](https://github.com/NCodeGroup/c64/issues/235)
+  being the Bug of the eight other lines that failed and that VICE marks with `comment:unsafe reference`, and `bug 237`
+  of `test-136-2a.prg`, [#237](https://github.com/NCodeGroup/c64/issues/237); it expects 156 lines to pass and 12 to be
+  Bugs. Each line that differed from its reference or wrote a failure to `$D7FF` in those attempts is one of those 12
+  `bug` lines, and names the Bug that records it, one of its own or one it shares with the lines that fail alike.
+- The run took 84.6 s for one run of each line, 55 s of it `spritegap2.prg` and `spritegap3.prg`, about 27.5 s and
+  281,650,000 cycles each, and `VICII/split-tests/spritescan/spritescan.prg` 9.7 s. Split as `ROMS_SHARD` splits the
+  lines into three parts, by their order, the parts took 12.9 s, 36.1 s and 35.6 s.
 
 ## Reset and RDY
 
