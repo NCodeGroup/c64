@@ -1,0 +1,153 @@
+# VICE's VIC-II captures and photographs
+
+This summary covers `VICII/videomode`, `VICII/split-tests/modesplit` and `VICII/vicii_timing` of VICE's test programs:
+how their references were made, what their `screenshots/` folders hold, a measurement of the zerox captures where the
+core's screen differs from the reference ([vice-testprogs.md](vice-testprogs.md), "The VIC-II programs"), and the
+photographs of `vicii_reg_timing.prg`. The set is fetched by `node tools/fetch-test-data.mjs vice-testprogs` and never
+committed, and no image of it is stored in the repository.
+
+## Sources
+
+Read 2026-12-14 at the pin of [vice-testprogs.md](vice-testprogs.md#pin), commit
+`e7aa2aab2e5ac4208fcd53acd4bb237902149e4f` of `libsidplayfp/VICE-testprogs` (SVN r46309), the set `vice-testprogs` of
+`test/data.lock.json`, from a clone made with `git clone --filter=blob:none
+https://github.com/libsidplayfp/VICE-testprogs.git` in a scratch folder outside the repository, each file read at the
+pin with `git cat-file -p e7aa2aab2e5ac4208fcd53acd4bb237902149e4f:<path>`; the same bytes are served at
+`https://raw.githubusercontent.com/libsidplayfp/VICE-testprogs/e7aa2aab2e5ac4208fcd53acd4bb237902149e4f/<path>`. The
+files' history is that clone's `git log` at the pin. Lines are counted as `wc -l` counts them; SHA-256 is of the bytes.
+
+The collection has no licence file ([vice-testprogs.md](vice-testprogs.md#licence)); the summary quotes the readmes
+briefly and copies no image.
+
+| File | Bytes | Lines | SHA-256 |
+| --- | --- | --- | --- |
+| `VICII/split-tests/modesplit/README.txt` | 2,752 | 121 | `6c6279c45b4520dbdf475e0aa557a0a9d1a17394005594c518409eb6c3380584` |
+| `VICII/split-tests/modesplit/modesplit.prg` | 2,052 | — | `30155e1249056589f4139bbf5f31d138cca723febeac550ef4e44a4a73214a37` |
+| `VICII/split-tests/modesplit/references/modesplit.prg.png` | 8,799 | — | `d102212d5e64b8a6736221d6886f8d9784b1aa5f2b88c3e9fb232fddcedfb8f7` |
+| `VICII/split-tests/modesplit/screenshots/anim4zerox.sh` | 351 | 11 | `39ad5703891feb1473846f174799ac10c66420c30731e8a362bed90b2b1507c1` |
+| `VICII/split-tests/modesplit/screenshots/modesplit-6567r8.jpg` | 1,500,828 | — | `4afd289c10af9a305a590822d70b13c002fb7aa8b30a7ae5b1bd702d414a589d` |
+| `VICII/split-tests/modesplit/screenshots/modesplit-6569r3.jpg` | 2,429,295 | — | `20c13ec2f4e72d9452ac071ffa3da7080d373be5964f1cc010e9a6f1f73714ed` |
+| `VICII/split-tests/modesplit/screenshots/modesplit-6572.jpg` | 1,021,171 | — | `d2497a6cfcfccee5e2609a52e83a56fc07dc9acb65dc44f32dfe3a77607733d4` |
+| `VICII/split-tests/modesplit/screenshots/modesplit-8562r4.jpg` | 1,500,342 | — | `e390217d838b296c63baa2673964745cc6a493e6763ca03470fe643daeb4ff15` |
+| `VICII/split-tests/modesplit/screenshots/modesplit-8564.jpg` | 1,526,408 | — | `517c704873061f1b9e16e93c539bda40b5645f99a027b8158b7a509d51e570da` |
+| `VICII/split-tests/modesplit/screenshots/modesplit-8564r5.jpg` | 1,497,916 | — | `d81a2feddb329aeca1c1a4de816c994626b19edaeed69b15a5d537e1fed0e7a7` |
+| `VICII/split-tests/modesplit/screenshots/modesplit-8565.jpg` | 583,580 | — | `095572cce5a559f08c3f3b9fdfd05d480f4d8763edeff49155ff7e8d0c023274` |
+| `VICII/split-tests/modesplit/screenshots/readme.txt` | 821 | 26 | `6ba9557b73fb6c1549a5bf06b3d7f664492da24a2c309d92d13108def063457b` |
+| `VICII/split-tests/modesplit/screenshots/zerox-6569r1/6569r1_modesplit.png` | 615,912 | — | `d9132924802c22892b75b2a31d78e3bfd49d30f767367b71eb6b950adfac2965` |
+| `VICII/split-tests/modesplit/screenshots/zerox-6569r5_1886_s/6569R5_1886_S_modesplit.png` | 612,278 | — | `c17187461d5a1774a309763fe19140dd597fc7c4d2dd25c22ad667a85732b3a6` |
+| `VICII/split-tests/modesplit/screenshots/zerox-8565r2/8565r2_modesplit.png` | 639,610 | — | `d7af0f7352b86b57abacb883a594b8fd4f74860a7bc3e3c6b2b519a433e3d7d5` |
+| `VICII/vicii_timing/Makefile` | 905 | 23 | `790091f565ab388146ccfa43dab3890e4bb93178749301376cf81c4b89e2e431` |
+| `VICII/vicii_timing/readme.txt` | 432 | 12 | `ed1d69ee27112d84706f8db171715326ffb273df0a0cb5620f51b60e18cba69a` |
+| `VICII/vicii_timing/references/vicii_reg_timing-a5.prg.png` | 19,112 | — | `49c047cd9b1a3f07ea5be5479a02b4e9e2cef2a7eb0e9f834c602d793928bb4f` |
+| `VICII/vicii_timing/references/vicii_reg_timing-ff.prg.png` | 19,071 | — | `8b2a4beed9abdbef95c9f66a045ddf391a7cdfef4c58da36dc33bd6b2d443dca` |
+| `VICII/vicii_timing/references/vicii_reg_timing.prg.png` | 19,112 | — | `3e326cb4a30a79c8b83c3126cded53f946d914627e1011537d88c7e5532b0d6a` |
+| `VICII/vicii_timing/screenshots/gpz_6569R5_4786_15.jpg` | 5,470,152 | — | `5e4cee85f59fe6e99fa9a86ca3cf15cbd3402ac869cfc2e420fcae7b9d1baf27` |
+| `VICII/vicii_timing/screenshots/gpz_8565R2_0288_22.jpg` | 4,811,817 | — | `5f86d5689d9599cd4d3e08022818d7110436a3f0c0a59fa12d1163d7ee80e43a` |
+| `VICII/vicii_timing/screenshots/mr_ammo_6569R5_1886_S.png` | 4,567,978 | — | `cb5719abf517666f5d4472f52ebda86ff8124092b98b0b498ab583a6254b7edf` |
+| `VICII/vicii_timing/vicii_reg_timing-a5.prg` | 11,009 | — | `b032137bdc8a0346115c956be3f9b08c2fd696952a6e542bae44b7d3e51aadd2` |
+| `VICII/vicii_timing/vicii_reg_timing-ff.prg` | 11,009 | — | `baf5dd35285404b9fc9cfeea2eea155710fea6a92ee205705548ad5952263553` |
+| `VICII/vicii_timing/vicii_reg_timing.prg` | 11,009 | — | `9ad68bda6c9c8d44d7fcdcf77631a0eed87347d72a0272f66e7dc0eceb81794d` |
+| `VICII/videomode/readme.txt` | 3,948 | 128 | `6613cb1fa6caeeb020f3bfde11fe70d62ba6c33014e7a35ad39564ad540bf388` |
+| `VICII/videomode/references/videomode-v.prg.png` | 5,454 | — | `c811943821ce33db18d1fcfeb18df36169a599ef941e5d8b7dba12cdb6b877c3` |
+| `VICII/videomode/references/videomode-w.prg.png` | 1,297 | — | `997ad74ead276714cb6f46165a9e94e090c551a58ee7e946c0d26c6d5e9f9303` |
+| `VICII/videomode/references/videomode-x.prg.png` | 5,458 | — | `819b9af0661b7f676ac7ecac3e5924f894b8be7302787bbaca867c2b1fe61427` |
+| `VICII/videomode/references/videomode-y.prg.png` | 5,491 | — | `65cf6da01ee05495bb3b25422ee210ee6108074f03d815538d1c2108c06fe0c1` |
+| `VICII/videomode/references/videomode-z.prg.png` | 5,422 | — | `31739e1a599322ab383823399e9abbad00fb73930e40d4ef9c39f22b10bc6d26` |
+| `VICII/videomode/references/videomode1.prg.png` | 5,399 | — | `9a1986c35e2164029f48de332fcb10f716b571f4b7dbac64a7729897346e583a` |
+| `VICII/videomode/references/videomode2.prg.png` | 5,588 | — | `d0293a5886426933a1a54927cd8ca1701c5e4f876d01d2b6378f662cbccec075` |
+| `VICII/videomode/screenshots/Makefile` | 7,716 | 80 | `2baef6704457eb3df5ba212df8d1dd51ace45372b55947d01fec1c27f2d66611` |
+| `VICII/videomode/screenshots/anim4all.sh` | 1,563 | 39 | `7dbd743fe67b478e4aea276ffcb11e61c36480eee0e1be5d7d7a8eb886bf6d3e` |
+| `VICII/videomode/screenshots/anim4zerox.sh` | 435 | 14 | `4d5f1f17ec393332e14ce435aed9149a0279be62c073e79850f1051d389eb4f7` |
+| `VICII/videomode/screenshots/readme.txt` | 739 | 17 | `9e7c278e6e70bf7c204e49598bb582e335829b06a6ad33c4f00e57f877cddd22` |
+| `VICII/videomode/screenshots/zerox-6569r1/6569r1_grid.png` | 171,292 | — | `fff642a49309958d078de52656e397b5c34037173c25e28c7a3ea04efeec6e03` |
+| `VICII/videomode/screenshots/zerox-6569r1/6569r1_videomode-v.png` | 456,072 | — | `20fc416863240b20b88afb7504ecba0dc4cdbec645445158bb94a38c3e6fe7ed` |
+| `VICII/videomode/screenshots/zerox-6569r1/6569r1_videomode-w.png` | 458,577 | — | `f7dab871b262a75d9b4877892f223001739df1ac92c66a078fdefcf52759c451` |
+| `VICII/videomode/screenshots/zerox-6569r1/6569r1_videomode-x.png` | 454,134 | — | `1d68fd8e1f2f12989b5e0fced6105057ca5fae339be1a13a64c50078c5f7ee51` |
+| `VICII/videomode/screenshots/zerox-6569r1/6569r1_videomode-y.png` | 457,665 | — | `d3634df889820e51c20d779443b44de650cc9d1de9ab9aece4d5652a4cad8b22` |
+| `VICII/videomode/screenshots/zerox-6569r1/6569r1_videomode-z.png` | 461,369 | — | `2b7d0a4471d02784f9da191cabe74139495baf06e8e7a87a2ff53a352c32c3d2` |
+| `VICII/videomode/screenshots/zerox-6569r1/6569r1_videomode1.png` | 447,075 | — | `055ff20e7561f5f8cf6cd41a68826a76c58102f671c321ba06c232c7ffdd7789` |
+| `VICII/videomode/screenshots/zerox-6569r1/6569r1_videomode2.png` | 444,350 | — | `72039f0b5890c09b0e0b67cd423e420b38d8847c4214dd1d4c08be952f36bb4f` |
+| `VICII/videomode/screenshots/zerox-6569r1/readme.txt` | 196 | 8 | `6bc766bc37f537b18fca18148daca860b791fcac7e2ef9d28fa3d803e97d9519` |
+| `VICII/videomode/screenshots/zerox-6569r5_1886_s/6569R5_1886_S_grid.png` | 180,729 | — | `2374bacb6c082fe4176ef839fae3f3f78bf1540315c551831273156a60f562ee` |
+| `VICII/videomode/screenshots/zerox-6569r5_1886_s/6569R5_1886_S_videomode-v.png` | 412,410 | — | `fd4907de65d5383e4737901da17c57b19a0b7b1be9d7e39c55a37a4815d3971e` |
+| `VICII/videomode/screenshots/zerox-6569r5_1886_s/6569R5_1886_S_videomode-w.png` | 413,195 | — | `f86c0c7c2ac6efb677df216535f3affb16046c6e9c0dd2767cfe51014692d95c` |
+| `VICII/videomode/screenshots/zerox-6569r5_1886_s/6569R5_1886_S_videomode-x.png` | 409,351 | — | `4cdc25a36707d6331ac59a6259d1ad3e8d2922d5efa8ca98b76bb5e143c787ca` |
+| `VICII/videomode/screenshots/zerox-6569r5_1886_s/6569R5_1886_S_videomode-y.png` | 414,323 | — | `075be1f7718c9d11f0f3d5507a788a90ef055d40ffe3c7fd54341fe31b72ec78` |
+| `VICII/videomode/screenshots/zerox-6569r5_1886_s/6569R5_1886_S_videomode-z.png` | 419,229 | — | `75f53e2b44cdca3507ec60c7d3390c3706b4abe4dd9dfabe0f8cfb9fcb5d52a4` |
+| `VICII/videomode/screenshots/zerox-6569r5_1886_s/6569R5_1886_S_videomode1.png` | 402,117 | — | `4d7739ab6f905334a6d4ad414951f47acf2fb916b39ed731b861bb5d2e046f57` |
+| `VICII/videomode/screenshots/zerox-6569r5_1886_s/6569R5_1886_S_videomode2.png` | 399,189 | — | `c9c48cf32b755816aaeff5d85e4a1b159e98e3b8929e1ce48f1c9ccf07d44950` |
+| `VICII/videomode/screenshots/zerox-6569r5_1886_s/readme.txt` | 198 | 9 | `b3dd4b7a0644230937af2fc442591ab7e2eeb282b9f93cfeb4b3f69a41269eb7` |
+| `VICII/videomode/screenshots/zerox-8565r2/8565r2_grid.png` | 140,004 | — | `2ff60abb8b8d5932091e418e89c6f78dc0b26446cf15e2ac1cca41bea3acb299` |
+| `VICII/videomode/screenshots/zerox-8565r2/readme.txt` | 203 | 9 | `b6483b425b0ff9e2262cdbeb5f6aefea8de894ae5d5ba07bb0fc216b80e82ab9` |
+| `VICII/videomode/videomode-v.prg` | 420 | — | `697214e26a7854c31a5db3177c98b1f78dab44c6981fd14b1dbefdea69e8d8a2` |
+| `VICII/videomode/videomode-w.prg` | 421 | — | `8dee78944bc9b26dfb01b6cdb8afd4ee06b720213735ddf4bedc8d326928bd10` |
+| `VICII/videomode/videomode-x.prg` | 421 | — | `48e2a53ca5f5c6ca38d85293e631a1b02674a9a0b2c6ad527235bca3736f1e3d` |
+| `VICII/videomode/videomode-y.prg` | 421 | — | `9f7c2b9626e158b6c0e32efcdcfb50c10f3e1f25662e00af3e94a976d781519c` |
+| `VICII/videomode/videomode-z.prg` | 437 | — | `3c237a2667a5ce5a6221b165490b971291e3832b6f88c7d5e5364a199905041d` |
+| `VICII/videomode/videomode1.prg` | 390 | — | `2fe625b427a0553dead3b33de2f576fefa6607bb025e04417aca3d7810398fc6` |
+| `VICII/videomode/videomode2.prg` | 442 | — | `982042852f5f74e55499c8f0de368d66e3a30a05af694dde09c798456254d80e` |
+| `crtemulation/grid/grid.png` | 1,153 | — | `50462017a93e6b2c2d9b14153055cc40f8ca9a14bf1ee874aa98f8ac48ae8363` |
+| `crtemulation/grid/readme.txt` | 151 | 3 | `07b100a57fa7b162d1185b604605a4675f06aceedd117bbc21aa3ee21d5543fe` |
+| `testbench/c64-testlist.in` | 115,948 | 1733 | `3b6f119112e0e602a670e7fd309da38821d7710d4b5d78ad29f4c8b06b98f1b7` |
+
+## How the references were made
+
+The testbench asks for references taken in VICE "with default screen dimensions, with CRT emulation disabled" in the
+"pepto" palette ([vice-testprogs.md](vice-testprogs.md), "How results are reported").
+
+`testbench/c64-testlist.in` (2026-12-14): lines 983 to 986 list `modesplit.prg` with `vicii-pal,vicii-old`,
+`vicii-pal,vicii-new`, `vicii-ntsc` and `vicii-ntscold`, with no `comment:`; lines 991 to 996 list
+`vicii_reg_timing.prg`, `-a5.prg` and `-ff.prg`, each with `vicii-old` and with `vicii-new`, and the options
+`warn:vicfetch,comment:unsafe reference`; lines 1002 to 1015 list the seven programs `videomode1.prg`,
+`videomode2.prg` and `videomode-v.prg` to `videomode-z.prg`, each with `vicii-old` and with `vicii-new`, and their NTSC
+lines 1017 to 1038 too, all with `comment:unsafe reference`.
+
+`VICII/videomode/readme.txt` (2026-12-14), lines 1 to 5: "these tests show various mid-line splits between graphic
+modes. these splits do not become effective at character boundaries (as one would expect) but they are delayed by a
+varying amount of pixels - caused by propagation delays and analog side effects. the amount of delay may depend on the
+type of VICII, and the temperature of the chip."
+
+Same readme, lines 7 to 8: "see the screenshots directory for captures from real hardware, compared to the reference
+pictures used for the test suite."; lines 10 to 11: "what kind of splits do actually vary between setups (and
+temperature) is still yet to be determined, more captures from real hardware are needed."
+
+Same readme, line 14: 'The reference "screenshots" were crafted to match the supposed expected results.'; lines 16
+to 17: "CAUTION: since this is a tedious and error prone process, there might still be errors left. Corrections
+welcome!"; lines 20 to 21: "NOTE: it may be notable that, for 8565, the references kept here are all very similar
+(identical expect for some pixels) to the output of hoxs64."
+
+Same readme, lines 24 to 58: for each of the seven programs, `<program>.prg.png (PAL 6569)` "- matched against my
+breadbox(m1) (gpz,17/12/2025)" and `<program>.prg-8565.png` "- matched against my C64C(m7) (gpz,18/12/2025)"; line 56,
+for `videomode-z.prg.png` only: "- matches screenshot (zerox 6569r1,r5)".
+
+Same readme, lines 62 to 78: `videomode-v` "- matches: unseen-nogreydot, unseen-greydot" and "- with zerox-8565r2
+shows a one pixel difference in the bottom white dotted line"; `videomode-x` "- shows a one pixel difference in the
+transition of the bottom red line to the red/cyan pattern. hard to tell what is right" and "- zerox-6569r5_1886_s does
+not match the reference, it seems to match the 8565 reference (?)"; `videomode-z` "- matches: zerox-8565r2" and "-
+shows a one pixel difference in the transition of the bottom black line to the red/cyan pattern. hard to tell what is
+right"; `videomode2` "- shows some one pixel differences. hard to tell what is right". Lines 80 to 84, TODO: "- we
+need more, and more detailed screenshots so the references can be fixed and verified" and "- additional reference (and
+testsuite support) for 6569r1 might be needed". Lines 88 to 127 give each program's sequence of modes.
+
+`VICII/split-tests/modesplit/README.txt` (2026-12-14), line 4: the same sentence 'The reference "screenshots" were
+crafted to match the supposed expected results.'; lines 6 to 7: the same CAUTION; lines 9 to 18:
+`modesplit.prg.png (PAL 6569)` "(matched against my Breadbox, gpz 15/12/2025)", `modesplit.prg-8565.png (PAL 8565)`
+"(matched against my C64C, gpz 15/12/2025)", `modesplit.prg-8565early.png (PAL 8565)` "(created from the above, gpz
+15/12/2025 - happens to match hoxs64 exactly)", `modesplit.prg-ntsc.png (NTSC 6567)` and
+`modesplit.prg-8562.png (NTSC 8562)` "(matched against screenshot(s), gpz 15/12/2025)"; lines 20 to 22: "-R04: changed
+code to use videobank 2 ($8000-$bfff) and fill entire videoram with known pattern(s)- this way no garbage will show up
+anywhere and automatic testing becomes much more predictable :)".
+
+`VICII/vicii_timing/readme.txt` (2026-12-14), 12 lines, says nothing of how the references were made: line 1
+"vicii_timing.prg - combined videomode/color split test by peter wendrich"; lines 6 to 10: "the differently compiled
+tests fill the "bitmap" (charset) data with different patterns. the original tests uses 0x5a, while the alternative one
+uses 0xa5 or 0xff respectively." and "the only difference(s) caused by this are visible in the EMM and E+B tests."
+
+The only statements on how the `vicii_timing` references were made are commit messages at the pin (git log,
+2026-12-14): `8ac555a87a31df35a07637aae432f87c8edfd7b5`, 2019-05-29 15:46:54 UTC, "remove the stabilization debug
+rasters to make screenshots more compareable. tweak references to match real c64 better", and
+`d97d7167fb941a148714145f4c1d6f2c501e726b`, 2020-01-09 02:36:52 UTC, "updated and fixed with some different patterns
+for the bitmap data. the references probably still need tweaking, its very hard to see on a CRT".
+
+So, by their readmes, the references of `VICII/videomode` and `VICII/split-tests/modesplit` are pictures made to match
+C64s, not screenshots of VICE; the `vicii_timing` references were tweaked to match a C64 by their commit messages.
