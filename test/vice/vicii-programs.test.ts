@@ -126,6 +126,12 @@ describe("the parser of the list of VICE's VIC-II programs", () => {
     ]);
   });
 
+  it('reads the largest safe integer as a cycle limit', () => {
+    expect(parseViciiPrograms(`VICII/a.prg,exitcode,${Number.MAX_SAFE_INTEGER},pass\n`)).toEqual([
+      { path: 'VICII/a.prg', check: 'exitcode', limit: Number.MAX_SAFE_INTEGER, expect: 'pass' },
+    ]);
+  });
+
   it.each([
     ['VICII/a.prg,exitcode,1', /line 1: 3 fields, not 4/],
     ['CPU/a.prg,exitcode,1,pass', /CPU\/a\.prg is not a program of VICII\//],
