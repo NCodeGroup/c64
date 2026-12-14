@@ -23,12 +23,12 @@ describe("the list of VICE's programs", () => {
     const counts: Record<string, number> = {};
     for (const p of VICE_PROGRAMS) counts[written(p)] = (counts[written(p)] ?? 0) + 1;
     expect(counts).toEqual({
-      pass: 255,
+      pass: 274,
       fail: 24,
       timeout: 17,
       'needs ntsc': 5,
       'needs drive': 1,
-      'needs sprites': 40,
+      'needs sprites': 21,
     });
     expect(VICE_PROGRAMS.filter((p) => p.cia === 'new').length).toBe(74);
     expect(new Set(VICE_PROGRAMS.map((p) => p.path)).size).toBe(294);
@@ -58,6 +58,12 @@ describe("the list of VICE's programs", () => {
     }
   });
 
+  it('expects a pass from the 19 lines of interrupts/irqdma, which time interrupts under sprite DMA', () => {
+    const lines = VICE_PROGRAMS.filter((p) => p.path.startsWith('interrupts/irqdma/'));
+    expect(lines.length).toBe(19);
+    expect(lines.filter((p) => p.expect !== 'pass').map((p) => p.path)).toEqual([]);
+  });
+
   it('lists interrupts/irq-ackn-bug/irq-ack-vicii.prg as needing sprites, as its ss-col row shows', () => {
     const line = find('interrupts/irq-ackn-bug/irq-ack-vicii.prg', 'old');
     expect(line?.expect, "its first failing check needs the VIC-II's sprites").toEqual({ needs: 'sprites' });
@@ -73,13 +79,11 @@ describe("the list of VICE's programs", () => {
     ]);
     const runs = new Set(VICE_PROGRAMS.filter((p) => !written(p).startsWith('needs ')).map((p) => p.path));
     const files = Object.keys(set.files);
-    expect(runs.size).toBe(251);
-    expect(files.filter((f) => runs.has(f)).length).toBe(251);
+    expect(runs.size).toBe(267);
+    expect(files.filter((f) => runs.has(f)).length).toBe(267);
     const others = files.filter((f) => !runs.has(f));
     // test/vice/vicii-programs.test.ts checks the files of VICII/, which test/vice/vicii.txt lists.
-    expect(others.filter((f) => !f.startsWith('interrupts/irqdma/') && !f.startsWith('VICII/'))).toEqual([
-      'interrupts/irq-ackn-bug/irq-ack-vicii.prg',
-    ]);
+    expect(others.filter((f) => !f.startsWith('VICII/'))).toEqual(['interrupts/irq-ackn-bug/irq-ack-vicii.prg']);
   });
 
   it('runs no program of VICII/, which test/vice/vicii.txt lists, and none of interrupts/nmitest', () => {
