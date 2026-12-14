@@ -12,7 +12,7 @@ import {
   NMI_RESTORE,
 } from '../../packages/core/src/clock/lines.ts';
 import type { Cpu6510 } from '../../packages/core/src/cpu/cpu.ts';
-import { FETCH, KIND_FETCH, KIND_HELD, KIND_READ } from '../../packages/core/src/cpu/cpu-states.ts';
+import { FETCH, KIND_FETCH, KIND_HELD, KIND_READ, OP_IRQ, OP_NMI } from '../../packages/core/src/cpu/cpu-states.ts';
 import { createCpu, RecordingBus } from './helpers.ts';
 
 /** A CPU at `at` over a `RecordingBus` whose handlers are NOPs: the IRQ vector is `$0300`, the NMI vector `$0400`. */
@@ -263,6 +263,67 @@ describe('where the poll differs', () => {
     expect(cpu.kind).toBe(KIND_READ);
     expect(cpu.addr).toBe(0x0500);
     expect(cpu.state).toBe(0x1012);
+  });
+});
+
+describe('CLI and SEI in cycles RDY holds', () => {
+  const IRQ_SECOND_CYCLE = (OP_IRQ << 4) | 2;
+  const NMI_SECOND_CYCLE = (OP_NMI << 4) | 2;
+
+  it('takes a pending IRQ right after a CLI that RDY held', () => {
+    const { bus, lines, cpu } = boot([0x58, 0xea, 0xea], 0x0200, 0x04);
+    lines.irqLine = IRQ_CIA1;
+    run(cpu, 1);
+    lines.baLow = BA_EXPANSION;
+    run(cpu, 2);
+    lines.baLow = 0;
+    run(cpu, 2);
+    expect(cpu.state).toBe(IRQ_SECOND_CYCLE);
+    expect(cpu.addr).toBe(0x0201);
+    run(cpu, 6);
+    expect(bus.ram[0x01fc]).toBe(0x01);
+    expect(bus.ram[0x01fb]).toBe(0x20);
+    expect(cpu.pc).toBe(0x0300);
+  });
+
+  it('takes no IRQ after a SEI that first saw it in a held cycle', () => {
+    const { lines, cpu } = boot([0x78, 0xea, 0xea]);
+    run(cpu, 1);
+    lines.baLow = BA_EXPANSION;
+    lines.irqLine = IRQ_CIA1;
+    run(cpu, 2);
+    lines.baLow = 0;
+    run(cpu, 2);
+    expect(cpu.kind).toBe(KIND_FETCH);
+    expect(cpu.addr).toBe(0x0201);
+    expect(cpu.p & 0x04).toBe(0x04);
+  });
+
+  it('takes an IRQ seen before the hold after a SEI that RDY held', () => {
+    const { bus, lines, cpu } = boot([0x78, 0xea, 0xea]);
+    lines.irqLine = IRQ_CIA1;
+    run(cpu, 1);
+    lines.baLow = BA_EXPANSION;
+    run(cpu, 2);
+    lines.baLow = 0;
+    run(cpu, 2);
+    expect(cpu.state).toBe(IRQ_SECOND_CYCLE);
+    expect(cpu.addr).toBe(0x0201);
+    run(cpu, 6);
+    expect(bus.ram[0x01fb]).toBe(0x24);
+    expect(cpu.pc).toBe(0x0300);
+  });
+
+  it('takes an NMI first seen in a held cycle after a SEI that RDY held', () => {
+    const { lines, cpu } = boot([0x78, 0xea, 0xea]);
+    run(cpu, 1);
+    lines.baLow = BA_EXPANSION;
+    lines.nmiLine = NMI_CIA2;
+    run(cpu, 2);
+    lines.baLow = 0;
+    run(cpu, 2);
+    expect(cpu.state).toBe(NMI_SECOND_CYCLE);
+    expect(cpu.addr).toBe(0x0201);
   });
 });
 
