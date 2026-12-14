@@ -1143,6 +1143,14 @@ timer B bug. A line expects a pass, a failure or no write, as VICE's list does, 
 or names what the program needs and is not run: an NTSC VIC-II, the drive, or the VIC-II's sprites
 ([vice-testprogs.md](../references/vice-testprogs.md), "The CPU, CIA and interrupt programs").
 
+The same harness runs the programs `test/vice/vicii.txt` lists: every line of type `exitcode` or `screenshot` with a
+program in VICE's `VICII/` that names no NTSC standard and not `vicii-new`, 168 lines that VICE runs on the PAL 6569 or
+its default, the C64C's 8565. Each runs on the old CIA. A line of type `screenshot` takes the frame when the program
+writes `$D7FF` or reaches its limit, crops it to the 384 by 272 pixels of VICE's PAL screen, maps it through the Pepto
+palette and compares it pixel for pixel with the program's plain reference, `references/<program>.png`, the one VICE
+compares a 6569 run with. A line expects a pass, or the failure an open Bug records
+([vice-testprogs.md](../references/vice-testprogs.md), "The VIC-II programs").
+
 The exact `x64sc` command line is UNCONFIRMED in [vice.md](../references/vice.md); the story that wires the
 differential screenshots runs it first and records the working options.
 
