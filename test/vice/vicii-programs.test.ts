@@ -8,6 +8,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseViciiPrograms, VICII_PROGRAMS, type ViciiProgram, viciiReference } from './vicii-programs.ts';
 
+// The line whose reference, a screenshot of VICE, shows the byte at $3FFF where the 6569 reads $38FF
+// (docs/references/vice-testprogs.md, "VICII/vsp-tester"; docs/designs/vic-ii.md, Q17).
+const DMA_DELAY_REFERENCE = 'VICII/colorfetchbug/main.prg';
+
 function written(p: ViciiProgram): string {
   return p.expect === 'pass' ? 'pass' : `bug ${p.expect.bug}`;
 }
@@ -33,7 +37,7 @@ describe("the list of VICE's VIC-II programs", () => {
   it('expects a pass from 156 lines and one of the four Bugs from twelve', () => {
     const counts: Record<string, number> = {};
     for (const p of VICII_PROGRAMS) counts[written(p)] = (counts[written(p)] ?? 0) + 1;
-    expect(counts).toEqual({ pass: 156, 'bug 233': 1, 'bug 234': 1, 'bug 235': 9, 'bug 237': 1 });
+    expect(counts).toEqual({ pass: 156, 'bug 234': 1, 'bug 235': 9, 'bug 237': 1, 'bug 246': 1 });
   });
 
   it('checks 139 lines by screenshot and 29 by exit code', () => {
@@ -45,18 +49,28 @@ describe("the list of VICE's VIC-II programs", () => {
     expect(find('VICII/spritegap/spritegap2.prg')?.limit).toBe(1_000_000_000);
   });
 
-  it("expects VICE's references from the programs of the VIC-II design's Q2, Q6, Q7 and Q12", () => {
+  it("expects VICE's references from the programs of the VIC-II design's Q2, Q6, Q7 and Q12 but the one of Q17", () => {
     const folders: [string, number][] = [
       ['VICII/dentest/', 21],
       ['VICII/spritedma/', 2],
-      ['VICII/colorfetchbug/', 5],
+      ['VICII/colorfetchbug/', 4],
       ['VICII/border/', 19],
     ];
     for (const [folder, count] of folders) {
-      const lines = inFolder(folder);
+      const lines = inFolder(folder).filter((p) => p.path !== DMA_DELAY_REFERENCE);
       expect(lines.length, folder).toBe(count);
       for (const p of lines) expect([p.check, p.expect], p.path).toEqual(['screenshot', 'pass']);
     }
+  });
+
+  it('records the line whose reference shows the byte at $3FFF in a cycle that triggers a DMA delay as a Bug', () => {
+    const line = find(DMA_DELAY_REFERENCE);
+    expect([line?.check, line?.expect]).toEqual(['screenshot', { bug: 246 }]);
+  });
+
+  it('expects a pass from VICII/vsp-tester/vsp-tester.prg, which reads the address of that byte', () => {
+    const line = find('VICII/vsp-tester/vsp-tester.prg');
+    expect([line?.check, line?.expect]).toEqual(['exitcode', 'pass']);
   });
 
   it("expects a pass from the light pen's programs of the VIC-II design's Q8", () => {

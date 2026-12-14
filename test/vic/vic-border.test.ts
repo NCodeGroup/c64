@@ -7,7 +7,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { VIC_BORDER } from '../../packages/core/src/state/layout.ts';
-import { BORDER_MAIN, BORDER_SET_COND, BORDER_VERTICAL, type Vic } from '../../packages/core/src/vic/vic.ts';
+import {
+  ADDRESS_DMA_DELAY,
+  ADDRESS_IDLE,
+  BORDER_MAIN,
+  BORDER_SET_COND,
+  BORDER_VERTICAL,
+  type Vic,
+} from '../../packages/core/src/vic/vic.ts';
 import { byteAt, colorAt, createVic, OPCODE_NIBBLE, runTo, type VicRig } from './helpers.ts';
 
 const WIDTH = 504; // 63 cycles of 8 pixels
@@ -47,9 +54,9 @@ function fakePixel(rc: number, bit: number): number {
   return (byteAt(0x1000 | (FAKE_CHAR << 3) | rc) & (0x80 >> bit)) !== 0 ? FAKE_COLOR : BACKGROUND;
 }
 
-/** A pixel of the idle state: the byte at `$3FFF`, black where it has a bit set. */
-function idlePixel(bit: number): number {
-  return (byteAt(0x3fff) & (0x80 >> bit)) !== 0 ? 0 : BACKGROUND;
+/** A pixel of the idle state: the byte the g-access read at `address`, black where it has a bit set. */
+function idlePixel(bit: number, address = ADDRESS_IDLE): number {
+  return (byteAt(address) & (0x80 >> bit)) !== 0 ? 0 : BACKGROUND;
 }
 
 /** The text screen of 40 columns by 25 rows, whose first row is in line 51, at the X coordinate `x` of line `line`. */
@@ -190,9 +197,10 @@ describe('Vic border unit', () => {
 
     it('shifts the line right by the cycles after cycle 14 and keeps VC short, as VSP does (Bauer 3.14.6)', () => {
       // YSCROLL 3 written in cycle 16 of line 51, which had YSCROLL 4: the bad line starts in cycle 17, and the c- and
-      // g-accesses begin two cycles late, so the first two characters are the idle state's and the next three the
-      // fake ones. RC is 7, as the last row left it, since no bad line cleared it in cycle 14 (Bauer 3.7.2), so the line
-      // draws the eighth pixel row, and VC ends the line at 38, which RC 7 takes as VCBASE in cycle 58.
+      // g-accesses begin two cycles late, so the first two characters are the idle state's, the second read at $38FF
+      // in the step that finds the bad line (Q17), and the next three the fake ones. RC is 7, as the last row left it,
+      // since no bad line cleared it in cycle 14 (Bauer 3.7.2), so the line draws the eighth pixel row, and VC ends the
+      // line at 38, which RC 7 takes as VCBASE in cycle 58.
       const { vic } = drawn(TEXT_YSCROLL_4, COLUMNS_40);
       runTo(vic, FIRST_LINE, 16);
       vic.write(REG_CTRL1, TEXT);
@@ -201,7 +209,7 @@ describe('Vic border unit', () => {
         const column = (x - WINDOW_X) >> 3;
         const bit = (x - WINDOW_X) & 7;
         if (x < WINDOW_X || x >= WINDOW_X + WINDOW_WIDTH) return BORDER;
-        if (column < 2) return idlePixel(bit);
+        if (column < 2) return idlePixel(bit, column === 0 ? ADDRESS_IDLE : ADDRESS_DMA_DELAY);
         return column < 5 ? fakePixel(7, bit) : textPixel(column - 2, 7, bit);
       };
       expect(differences(vic, vsp, FIRST_LINE, FIRST_LINE)).toEqual([]);
