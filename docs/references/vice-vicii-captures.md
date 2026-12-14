@@ -315,3 +315,95 @@ What the measurement cannot resolve:
 - Two chips, of unknown temperature, cannot show how much the splits vary (`videomode/readme.txt` lines 1 to 5).
 - The 8565R2 capture is not measured, since `test/vice/vicii.txt` runs these lines as a 6569.
 - `vicii_timing` has no capture.
+
+## The core's differences on the captures
+
+The differences are those of [vice-testprogs.md](vice-testprogs.md), "The VIC-II programs" (the planning run of
+2026-12-14). For `videomode1.prg` they are those of the core's run with the glyphs of `#` and the digits copied from the
+reference of `videomode-y`, which differs from the reference in row 40, columns 92 (core 6, reference 0) and 95 (core 6,
+reference e): two pixels, as many as CI's ROM tests report for that line ([vice-testprogs.md](vice-testprogs.md)); CI's
+log does not name them.
+
+The spans, with the colours as palette indexes (0 black, 2 red, 3 cyan, 6 blue, 7 yellow, e light blue):
+
+| Program | Row | Columns scored | Columns that differ | Core | Reference | 6569R1: Y error of the core and the reference | 6569R5: Y error of the core and the reference |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `videomode-v.prg` | 100 | 230 to 241 | 232, 233, 234, 235, 239 | e, e, 2, 2, 6 | 2, 6, 6, 6, 2 | 24,763 and 2,306: reference | 358 and 25,480: core |
+| `videomode-v.prg` | 105 | 187 to 191 | 189 | 7 | 2 | 21,097 and 31,648: undecided | 23,977 and 21,562: undecided |
+| `videomode-w.prg` | 100 | 235 to 239 | 237 | 6 | 0 | 2,469 and 7,361: core | 1,277 and 8,133: core |
+| `videomode-x.prg` | 105 | 132 to 137 | 134, 135 | 2, 2 | 6, 6 | 3,156 and 3,157: undecided | 111 and 2,263: core |
+| `videomode-x.prg` | 105 | 283 to 287 | 285 | e | 2 | 8,958 and 15,458: undecided | 908 and 8,653: core |
+| `videomode-z.prg` | 105 | 214 to 225 | 216, 221, 223 | 2, 3, 3 | 3, 2, 2 | 85,258 and 33,913: reference | 901 and 76,984: core |
+
+The pixels, each with the capture's Y at the pixel's centre, the mean of the row's two lines, then the Y of the core's
+colour and of the reference's colour on that capture:
+
+| Program | Row | Column | Core | Reference | 6569R1: capture; core, reference | 6569R5: capture; core, reference |
+| --- | --- | --- | --- | --- | --- | --- |
+| `videomode-v.prg` | 100 | 232 | e | 2 | 80; 132, 62 | 132; 127, 83 |
+| `videomode-v.prg` | 100 | 233 | e | 6 | 70; 132, 62 | 132; 127, 63 |
+| `videomode-v.prg` | 100 | 234 | 2 | 6 | 64; 62, 62 | 83; 83, 63 |
+| `videomode-v.prg` | 100 | 235 | 2 | 6 | 65; 62, 62 | 83; 83, 63 |
+| `videomode-v.prg` | 100 | 239 | 6 | 2 | 59; 62, 62 | 62; 63, 83 |
+| `videomode-v.prg` | 105 | 189 | 7 | 2 | 165; 250, 62 | 151; 255, 83 |
+| `videomode-w.prg` | 100 | 237 | 6 | 0 | 43; 62, 4 | 62; 63, 4 |
+| `videomode-x.prg` | 105 | 134 | 2 | 6 | 75; 62, 62 | 82; 83, 63 |
+| `videomode-x.prg` | 105 | 135 | 2 | 6 | 66; 62, 62 | 79; 83, 63 |
+| `videomode-x.prg` | 105 | 285 | e | 2 | 110; 132, 62 | 137; 127, 83 |
+| `videomode-z.prg` | 105 | 216 | 2 | 3 | 164; 62, 163 | 78; 83, 179 |
+| `videomode-z.prg` | 105 | 221 | 3 | 2 | 97; 163, 62 | 177; 179, 83 |
+| `videomode-z.prg` | 105 | 223 | 3 | 2 | 87; 163, 62 | 173; 179, 83 |
+
+`videomode1` row 40 and `videomode2` row 110 are read as edges. Neither capture shows the row of `#` nor the row of
+digits that the references show, text the programs of 2025-12-20 write; where the screens hold that text, the captures
+show blue. So colours are not compared there, and column 95 of `videomode1` row 40 (core 6, reference e), a pixel of
+that text, is not comparable. The black of the band before the text is comparable, and the edge readout gives it:
+
+| Program | Row | Edge | Core's edge after column | Reference's edge after column | 6569R1: capture x; core, reference | 6569R5: capture x; core, reference |
+| --- | --- | --- | --- | --- | --- | --- |
+| `videomode1.prg` | 40 | end of the band, column 92 | 91 | 92 | 193.97; 191.82, 193.53: reference | 193.44; 191.30, 193.02: reference |
+| `videomode2.prg` | 110 | end of the band, column 149 | 148 | 149 | 289.93; 289.61, 291.32: core | 289.42; 289.01, 290.73: core |
+| `videomode1.prg` | 36 | to black, both screens alike | 187 | 187 | 355.75; 356.51, 356.51 | 355.62; 355.87, 355.87 |
+
+The core's edges hold whatever the character generator holds: in each of its four runs (the bytes as they are,
+inverted, XORed with `$55`, and with the copied glyphs), `videomode1` row 40 is black up to column 91 and not black from
+column 92, and `videomode2` row 110 holds blue, 6, at column 149 (a planning run, 2026-12-14).
+
+The `videomode2` edge is the weaker reading: before it, the captures show black (Y 6 to 11), where both screens show the
+red and cyan of the band, so the 2017 program's band differs there from the one at the pin, and only the edge's place is
+read.
+
+Reading the measurement:
+
+- The 6569R5 capture agrees with the core in every luma span it decides, 5 of 6 (`videomode-v` row 105 is undecided on
+  both captures), and at the `videomode2` edge, and with the reference at the `videomode1` edge.
+- The 6569R1 capture agrees with the core at `videomode-w` row 100 and the `videomode2` edge, with the reference at
+  `videomode-v` row 100, `videomode-z` row 105 and the `videomode1` edge, and decides neither span of `videomode-x` row
+  105, where columns 134 and 135 are red against blue.
+- So the two 6569s differ from each other at `videomode-v` row 100 and `videomode-z` row 105.
+- The readme's line 56 says the `videomode-z` reference "matches screenshot (zerox 6569r1,r5)": at row 105 the
+  measurement finds that for the 6569R1 only.
+
+`VICII/split-tests/modesplit`: `test/vice/vicii.txt` expects its line to pass, so it has no differing pixel to measure;
+its captures date from 2017-11-11, before the program moved to bank 2 on 2025-12-15.
+
+## The photographs of vicii_reg_timing
+
+The photographs of `vicii_reg_timing` were examined on 2026-12-14, whole and in crops of the rows labelled BMM, ECM and
+E+B. `gpz_6569R5_4786_15.jpg` and `mr_ammo_6569R5_1886_S.png` show the whole screen, border and window, with the text
+legible and each pixel a separate dot, about 10 photograph pixels a C64 pixel across the window (the row of digits, 320
+pixels wide, spans about 3,250 photograph pixels).
+
+What they cannot show:
+
+- The column of a pixel, without a fit of the curved screen and the lens.
+- A palette index, since the colours are the camera's, white-balanced and exposed over 2 to 3 frames (0.04 s, 1/17 s).
+- The program at the pin. At rows 188 to 194, columns 109 to 127, right of the label E+B, the references at the pin show
+  vertical bars of light grey, f (`vicii_reg_timing.prg` and `-a5.prg`), or solid light grey (`-ff.prg`), and both
+  photographs show horizontal lines: they show `8ac555a`'s program, before `9ac4dbc` and `d97d716`.
+
+So no value is read from them at the 45 pixels of [vice-testprogs.md](vice-testprogs.md), "The VIC-II programs"
+(column 109 of rows 172 to 178, core 0 and reference c; columns 120 to 127 of rows 180 to 186, light grey f against
+black 0; columns 353 and 355 of rows 197 to 210, core 0 and reference orange 8).
+
+`gpz_8565R2_0288_22.jpg` shows an 8565R2, which `test/vice/vicii.txt` does not run.
