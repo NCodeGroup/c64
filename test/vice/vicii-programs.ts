@@ -6,7 +6,7 @@
 // programs"), and holds the corrections of the references that a decision record makes (ADR-1037).
 
 import { readFileSync } from 'node:fs';
-import type { ScreenshotByte } from './screenshot.ts';
+import { BLACK, BLUE, type ScreenshotByte } from './screenshot.ts';
 
 /** How a program gives its verdict: its byte at `$D7FF`, or its screen against its reference screenshot. */
 export type ViciiCheck = 'exitcode' | 'screenshot';
@@ -34,8 +34,6 @@ const PATH = /^VICII\/[A-Za-z0-9._/-]+\.prg$/;
 const LIMIT = /^[1-9][0-9]*$/;
 const BUG = /^bug ([1-9][0-9]*)$/;
 const ADR = /^adr ([1-9][0-9]*)$/;
-const BLACK = 0; // the palette indexes of the corrections' colours (docs/references/palettes.md)
-const BLUE = 6;
 
 /** A decision record's correction of a reference screenshot: the byte the 6569 shows where the reference differs. */
 export interface ViciiCorrection {

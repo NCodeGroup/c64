@@ -21,6 +21,9 @@ export const WINDOW_COLUMN = 136;
 /** The colours of the difference image: black where the images agree, magenta where they differ. */
 export const SAME = 0x000000;
 export const DIFFERENT = 0xff00ff;
+/** The palette indexes of black and blue (docs/references/palettes.md, "Colour index and name"). */
+export const BLACK = 0;
+export const BLUE = 6;
 const BYTES_PER_PIXEL = 4;
 const OPAQUE = 0xff;
 const BYTE_PIXELS = 8; // a byte of graphics shows one pixel per bit, bit 7 first

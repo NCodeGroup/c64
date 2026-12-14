@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PIXELS_PER_CYCLE, VIC_GEOMETRY } from '../../packages/core/src/index.ts';
-import { PALETTES, SCREENSHOT_PALETTE } from '../../packages/web/src/lookups/palettes.ts';
+import { COLOUR_NAMES, PALETTES, SCREENSHOT_PALETTE } from '../../packages/web/src/lookups/palettes.ts';
 import { VICE_SCREENS, VICE_WINDOW_FIRST_LINE, VICE_WINDOW_WIDTH } from '../../docs/lookups/vice-screens.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { readOpenRoms } from '../../tools/roms.mjs';
@@ -18,6 +18,8 @@ import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
 import { OPEN_ROMS_FETCHED } from '../roms.ts';
 import { decodePng, type Rgba } from './png.ts';
 import {
+  BLACK,
+  BLUE,
   compareScreenshot,
   DIFFERENT,
   drawByte,
@@ -37,9 +39,7 @@ const FRAME_LINES = VIC_GEOMETRY['6569'].lines;
 const SCREEN = VICE_SCREENS[SCREENSHOT_MODEL];
 const LEFT = WINDOW_COLUMN - SCREEN.leftBorder; // the frame's column of the screenshot's first pixel
 const RGB = PALETTES[SCREENSHOT_PALETTE].rgb;
-const BLACK = 0;
 const RED = 2;
-const BLUE = 6;
 // The load address $0801, then the suite's BASIC line 2016 SYS02062 and the end of the program (lorenz-suite.md).
 const STUB = [0x01, 0x08, 0x0b, 0x08, 0xe0, 0x07, 0x9e, 0x30, 0x32, 0x30, 0x36, 0x32, 0x00, 0x00, 0x00];
 // At $080E: SEI; a red border ($D020) and blue background ($D021); blue in all of colour RAM, so the text is blue on
@@ -255,6 +255,12 @@ describe('a byte drawn over a screenshot', () => {
     expect(() => drawByte(black(), { ...DRAWN, row: -1 })).toThrow(
       'a byte at column 5 of row -1 leaves an image of 16 by 8',
     );
+  });
+});
+
+describe('the palette indexes the harness exports', () => {
+  it('give black as index 0 and blue as index 6', () => {
+    expect([BLACK, BLUE, COLOUR_NAMES[BLACK], COLOUR_NAMES[BLUE]]).toEqual([0, 6, 'black', 'blue']);
   });
 });
 
