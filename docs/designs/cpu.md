@@ -226,7 +226,13 @@ cycle(): void {
   const lines = this.lines;
   const st = this.state;
   if (lines.baLow !== 0 && WRITE_STEP[st] === 0) {
-    this.held = 1;                       // RDY is low and this step reads: do nothing, repeat it next cycle
+    // RDY is low and this step reads: no bus access, and the step runs again next cycle (section 7)
+    if (st === STATE_CLI) this.p &= 0xfb;
+    else if (st === STATE_SEI && this.held === 0) {
+      this.doIrq = this.irqSeen & ((this.p >> 2) ^ 1) & 1;
+      this.p |= 0x04;
+    }
+    this.held = 1;
     this.kind = KIND_HELD;
   } else {
     switch (st) { /* section 5: exactly one this.bus.read or this.bus.write */ }
@@ -251,7 +257,7 @@ cycle(): void {
   loads. The array is read only while BA is low.
 - A case of the `switch` reads `irqSeen` and `nmiSeen` before the end of the cycle updates them, so a poll sees the
   lines as they were at the end of the previous cycle (section 6.1).
-- A case that tests `held` (section 9.3) does so before it is cleared.
+- A case that tests `held` (SEI's, section 7, and those of section 9.3) does so before it is cleared.
 
 ### 5. Micro-steps
 
@@ -433,7 +439,7 @@ vector, where the oracle leaves it to the next poll; no cartridge read pulls NMI
 
 | Instruction | Poll | Source |
 | --- | --- | --- |
-| CLI, SEI | Before the flag changes, so the change takes effect one instruction late | NESdev: they "change the I flag after polling for interrupts"; Peddle, read at the pin |
+| CLI, SEI | Before the flag changes, so the change takes effect one instruction late. Where RDY holds the instruction's last cycle, the flag changes in the first held cycle (section 7) | NESdev: they "change the I flag after polling for interrupts"; Peddle, read at the pin |
 | PLP | In cycle 4, before `p` is loaded | The same |
 | RTI | In cycle 6, with the I that cycle 4 pulled: "RTI restoring the I flag from the stack before polling" | NESdev |
 | Branch not taken | In cycle 2, as any two-cycle instruction | NESdev |
@@ -510,8 +516,10 @@ On the C64 the CPU's RDY input is BA: when BA is low "the processor may do write
 consecutive writes is 3, which occurs during interrupts except -RESET.)"
 ([vic-ii-bauer.md](../references/vic-ii-bauer.md), [6510-cpu.md](../references/6510-cpu.md)).
 
-- The test is the first line of `cycle()`. A held cycle makes no bus access and changes nothing but `held`, `kind` and
-  the two samples; the same step runs again in the next cycle.
+- The test is the first line of `cycle()`. A held cycle makes no bus access, and the same step runs again in the next
+  cycle. It changes nothing but `held`, `kind` and the two samples, except in the last cycle of CLI and of SEI, the two
+  steps whose work Peddle does before its read macro tests RDY ([peddle.md](../references/peddle.md), "RDY"): a held CLI
+  clears I, and a held SEI, in its first held cycle, polls the IRQ with the I it found and then sets I.
 - A held read never reaches the bus, so it acknowledges nothing. This agrees with the PLA, which redirects the dummy
   reads of the three warning cycles to RAM ([c64-pla.md](../references/c64-pla.md)): in this design those reads do
   not happen at all, since the CPU stops on the first one.
@@ -519,7 +527,11 @@ consecutive writes is 3, which occurs during interrupts except -RESET.)"
 - The CPU does not model AEC. When the VIC-II holds the bus in the second phase, BA has been low for three cycles and
   the CPU is held; the VIC-II's own access in that phase is the VIC-II's work.
 - The interrupt samples keep running while the CPU is held, and the poll runs when the held cycle finally completes,
-  with the sample of the cycle before. No summary states what the chip does here: [Q4](#open-questions).
+  with the sample of the cycle before ([Q4](#open-questions)). After a held CLI that poll sees I clear, so an IRQ that
+  is pending is taken right after the CLI, not one instruction late. After a held SEI the completing cycle polls only
+  the NMI, so an IRQ that was pending when the hold began is taken after the SEI, and one first seen during the hold
+  waits for I to clear. The oracle's `c64-cli-sei-held` holds all three cases, and tests 6 and 7 of VICE's
+  `interrupts/irqdma` time them under sprite DMA ([vice-testprogs.md](../references/vice-testprogs.md)).
 
 ### 8. The processor port
 
@@ -865,7 +877,10 @@ and `current()` (the hijack test, made after the sample) with no clock compariso
 Options: a test inside every reading case, as Peddle's macros expand to; one test before the `switch` with a table of
 writing steps.
 
-Chosen: one test. It keeps every reading case free of a branch, and the table is read only while BA is low.
+Chosen: one test. It keeps every reading case free of a branch, and the table is read only while BA is low. Peddle's CLI
+and SEI change I before their read macro makes its test, so the held branch does that work for those two states,
+`STATE_CLI` and `STATE_SEI` (section 7). The only other statements Peddle runs before a read are PLP's poll, which the
+completing cycle repeats, and a hook the fetch calls ([peddle.md](../references/peddle.md), "RDY").
 
 ### D6. The magic constants are configuration
 
