@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PIXELS_PER_CYCLE, VIC_GEOMETRY } from '../../packages/core/src/index.ts';
-import { PALETTES, SCREENSHOT_PALETTE } from '../../packages/web/src/lookups/palettes.ts';
+import { COLOUR_NAMES, PALETTES, SCREENSHOT_PALETTE } from '../../packages/web/src/lookups/palettes.ts';
 import { VICE_SCREENS, VICE_WINDOW_FIRST_LINE, VICE_WINDOW_WIDTH } from '../../docs/lookups/vice-screens.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { readOpenRoms } from '../../tools/roms.mjs';
@@ -18,8 +18,11 @@ import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
 import { OPEN_ROMS_FETCHED } from '../roms.ts';
 import { decodePng, type Rgba } from './png.ts';
 import {
+  BLACK,
+  BLUE,
   compareScreenshot,
   DIFFERENT,
+  drawByte,
   runScreenshot,
   SAME,
   SCREENSHOT_MODEL,
@@ -37,7 +40,6 @@ const SCREEN = VICE_SCREENS[SCREENSHOT_MODEL];
 const LEFT = WINDOW_COLUMN - SCREEN.leftBorder; // the frame's column of the screenshot's first pixel
 const RGB = PALETTES[SCREENSHOT_PALETTE].rgb;
 const RED = 2;
-const BLUE = 6;
 // The load address $0801, then the suite's BASIC line 2016 SYS02062 and the end of the program (lorenz-suite.md).
 const STUB = [0x01, 0x08, 0x0b, 0x08, 0xe0, 0x07, 0x9e, 0x30, 0x32, 0x30, 0x36, 0x32, 0x00, 0x00, 0x00];
 // At $080E: SEI; a red border ($D020) and blue background ($D021); blue in all of colour RAM, so the text is blue on
@@ -199,6 +201,66 @@ describe('the comparison of a screenshot with its reference', () => {
       2 * 384,
       imageOf(384, 272, (_, y) => (y >= 270 ? DIFFERENT : SAME)),
     ]);
+  });
+});
+
+describe('a byte drawn over a screenshot', () => {
+  const DRAWN = { row: 7, column: 5, byte: 0x8a, foreground: RED, background: BLUE };
+  const SHOWN = [RED, BLUE, BLUE, BLUE, RED, BLUE, RED, BLUE]; // $8A, bit 7 first
+  const black = () => imageOf(16, 8, () => RGB[BLACK]!);
+
+  it('draws each set bit in the foreground and each clear bit in the background, bit 7 first', () => {
+    const image = drawByte(black(), DRAWN);
+    const row = Array.from({ length: 8 }, (_, i) => pixel(image, DRAWN.column + i, DRAWN.row));
+    expect(row).toEqual(SHOWN.map((index) => bytesOf(RGB[index]!)));
+  });
+
+  it('changes no pixel outside its eight', () => {
+    const image = drawByte(black(), DRAWN);
+    const drawn = (x: number, y: number) => y === DRAWN.row && x >= DRAWN.column && x < DRAWN.column + 8;
+    expect(image).toEqual(imageOf(16, 8, (x, y) => RGB[drawn(x, y) ? SHOWN[x - DRAWN.column]! : BLACK]!));
+  });
+
+  it('leaves the image it draws over as it was', () => {
+    const image = black();
+    drawByte(image, DRAWN);
+    expect(image).toEqual(black());
+  });
+
+  it('refuses a byte that runs past the right edge', () => {
+    expect(() => drawByte(black(), { ...DRAWN, column: 9 })).toThrow(
+      'a byte at column 9 of row 7 leaves an image of 16 by 8',
+    );
+  });
+
+  it('refuses a byte below the last row', () => {
+    expect(() => drawByte(black(), { ...DRAWN, row: 8 })).toThrow(
+      'a byte at column 5 of row 8 leaves an image of 16 by 8',
+    );
+  });
+
+  it('draws a byte that ends at the right edge of the last row', () => {
+    const image = drawByte(black(), { ...DRAWN, column: 8, row: 7 });
+    const row = Array.from({ length: 8 }, (_, i) => pixel(image, 8 + i, 7));
+    expect(row).toEqual(SHOWN.map((index) => bytesOf(RGB[index]!)));
+  });
+
+  it('refuses a byte left of the first column', () => {
+    expect(() => drawByte(black(), { ...DRAWN, column: -1 })).toThrow(
+      'a byte at column -1 of row 7 leaves an image of 16 by 8',
+    );
+  });
+
+  it('refuses a byte above the first row', () => {
+    expect(() => drawByte(black(), { ...DRAWN, row: -1 })).toThrow(
+      'a byte at column 5 of row -1 leaves an image of 16 by 8',
+    );
+  });
+});
+
+describe('the palette indexes the harness exports', () => {
+  it('give black as index 0 and blue as index 6', () => {
+    expect([BLACK, BLUE, COLOUR_NAMES[BLACK], COLOUR_NAMES[BLUE]]).toEqual([0, 6, 'black', 'blue']);
   });
 });
 
