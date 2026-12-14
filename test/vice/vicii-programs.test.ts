@@ -76,21 +76,34 @@ describe("the list of VICE's VIC-II programs", () => {
   });
 });
 
+/** The set vice-testprogs of test/data.lock.json. */
+function lockedSet(): { repository: string; commit: string; path: string; files: Record<string, string> } {
+  const lock = JSON.parse(readFileSync(new URL('../data.lock.json', import.meta.url), 'utf8'));
+  return lock.sets['vice-testprogs'];
+}
+
+/** The files the list runs: each program, and the reference of each screenshot line. */
+function runFiles(): string[] {
+  return VICII_PROGRAMS.flatMap((p) => (p.check === 'screenshot' ? [p.path, viciiReference(p.path)] : [p.path]));
+}
+
 describe('the VIC-II programs in the set vice-testprogs of the lock', () => {
-  it('has each program and each reference the list runs, and no other file of VICII/, at the pin', () => {
-    const lock = JSON.parse(readFileSync(new URL('../data.lock.json', import.meta.url), 'utf8'));
-    const set = lock.sets['vice-testprogs'];
+  it('pins the set at the commit of libsidplayfp/VICE-testprogs that vice-testprogs.md names', () => {
+    const set = lockedSet();
     expect([set.repository, set.commit, set.path]).toEqual([
       'libsidplayfp/VICE-testprogs',
       'e7aa2aab2e5ac4208fcd53acd4bb237902149e4f',
       '',
     ]);
-    const runs = VICII_PROGRAMS.flatMap((p) =>
-      p.check === 'screenshot' ? [p.path, viciiReference(p.path)] : [p.path],
-    );
-    expect(runs.length).toBe(307);
-    const files = Object.keys(set.files).filter((f) => f.startsWith('VICII/'));
-    expect(files.toSorted()).toEqual(runs.toSorted());
+  });
+
+  it('runs 307 files: each program, and the reference of each screenshot line', () => {
+    expect(runFiles().length).toBe(307);
+  });
+
+  it('holds each file the list runs, and no other file of VICII/', () => {
+    const files = Object.keys(lockedSet().files).filter((f) => f.startsWith('VICII/'));
+    expect(files.toSorted()).toEqual(runFiles().toSorted());
   });
 });
 
