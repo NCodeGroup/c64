@@ -6,7 +6,7 @@
 // expects to time out no byte, and one with a Bug must not write $00; a program that needs what the machine lacks is
 // listed as skipped and never runs (docs/references/vice-testprogs.md, "The CPU, CIA and interrupt programs"). It also
 // registers one test for each line of test/vice/vicii.txt, VICE's VIC-II programs, on the old CIA: a line of type
-// exitcode that the list expects to pass must write $00 to $D7FF, and one with a Bug must not; a line of type
+// exitcode that the list expects to pass must write $00 to $D7FF, and one with a Bug another byte; a line of type
 // screenshot that the list expects to pass must show its reference screenshot pixel for pixel when the program writes
 // $D7FF or reaches its limit, and one with a Bug must not; where they differ, the actual, reference and difference
 // images go into a temporary folder that the test's message names (docs/references/vice-testprogs.md, "The VIC-II
@@ -24,7 +24,7 @@ import { viceRomKey } from '../rom-seconds.ts';
 import { assignRomShards, NEEDS_ROMS, OTHER_SHARD, ROMS_SHARD, requireRoms } from '../roms.ts';
 import { decodePng } from './png.ts';
 import { VICE_PROGRAMS, type ViceNeed, type ViceProgram, viceNeeds } from './programs.ts';
-import { runVice, type ViceCia, type ViceRun } from './runner.ts';
+import { runVice, type ViceCia, type ViceEnd, type ViceRun } from './runner.ts';
 import { compareScreenshot, runScreenshot } from './screenshot.ts';
 import { VICII_PROGRAMS, type ViciiProgram, viciiReference } from './vicii-programs.ts';
 
@@ -156,10 +156,11 @@ function viciiShot(context: TestContext, program: ViciiProgram): ViciiShot {
 }
 
 /** Runs the exitcode line `program` on Commodore's ROMs: its byte at $D7FF, and how its run ended, with the screen. */
-function viciiExit(context: TestContext, program: ViciiProgram): { exit: number; message: string } {
+function viciiExit(context: TestContext, program: ViciiProgram): { exit: number; ended: ViceEnd; message: string } {
   const set = commodoreRoms(context);
   const result = runVice(set, fetched(context, program.path), VICII_CIA, program.limit);
-  return { exit: result.exit, message: `${ending(program.path, VICII_CIA, result)}:\n${result.screen.join('\n')}` };
+  const message = `${ending(program.path, VICII_CIA, result)}:\n${result.screen.join('\n')}`;
+  return { exit: result.exit, ended: result.ended, message };
 }
 
 /** Registers the tests of the lines of test/vice/vicii.txt. */
@@ -190,6 +191,7 @@ export function describeVicii(): void {
       } else if (program.check === 'exitcode') {
         it(`${name} fails as #${expected.bug} records ${NEEDS_ROMS}`, { timeout }, (context) => {
           const result = viciiExit(context, program);
+          expect(result.ended, result.message).toBe('exit');
           expect(result.exit, `${result.message}\nthe program passes: mark it pass in test/vice/vicii.txt`).not.toBe(
             0x00,
           );
