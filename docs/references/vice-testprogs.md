@@ -139,7 +139,7 @@ https://github.com/VICE-Team/svn-mirror/blob/3.10.0/vice/src/autostart.c.
   lines, SHA-256 `cbef9c7e2bc0d47ac9b85b34f24ff69aa876d1e2bebc35b2ca842fc0bb3af0bf`) builds `test1.prg` to `test7.prg`
   and their `b` variants, and `nmidma.asm` (769 lines, SHA-256
   `28f2a02c0a608e1c0f3ddc108cc8fe9437970a20c21defbe88946366935b382e`) `nmitest6.prg` and `nmitest6b.prg`. A program sets
-  `$01` to `$35` and its own vectors (`irqdma.asm`, lines 71 to 74), syncs to a raster interrupt, writes a sprite mask
+  `$01` to `$35` and its own vectors (`irqdma.asm`, lines 71 to 76), syncs to a raster interrupt, writes a sprite mask
   to `$D015` (lines 195 and 196) and starts a CIA timer whose interrupt, CIA 1's IRQ or in the `nmitest` programs CIA
   2's NMI, falls into a sequence of instructions; two timer values give the cycle the interrupt was taken in and the
   cycles the sequence had left. It takes 16,384 such measurements, over the sprite masks and the timer's start values,
