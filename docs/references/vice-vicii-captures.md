@@ -407,3 +407,22 @@ So no value is read from them at the 45 pixels of [vice-testprogs.md](vice-testp
 black 0; columns 353 and 355 of rows 197 to 210, core 0 and reference orange 8).
 
 `gpz_8565R2_0288_22.jpg` shows an 8565R2, which `test/vice/vicii.txt` does not run.
+
+## What other documents say
+
+ADR-1037 ([1037](../decisions/1037-a-measurement-of-the-6569-corrects-a-vice-reference-screenshot.md)), titled "A
+measurement of the 6569 corrects a VICE reference screenshot", says on its line 12: "A reference is a screenshot of
+VICE, not a capture of a C64." By their readmes this holds for none of the references of `VICII/videomode` and
+`VICII/split-tests/modesplit`. The reference the ADR corrects, `VICII/colorfetchbug/references/main.prg.png`, was added
+2022-03-20 (`e44e54b`, "add reference screenshots"), and `VICII/colorfetchbug/readme.txt` says nothing of how it was
+made (both read 2026-12-14). A decision record is not rewritten: the plan for
+[#235](https://github.com/NCodeGroup/c64/issues/235) supersedes or amends it.
+
+`docs/designs/vic-ii.md` ([vic-ii.md](../designs/vic-ii.md)) says "VICE's reference screenshot of
+`VICII/split-tests/modesplit`" in section 14 (the g-access after a write that clears ECM) and section 15 (the pixel from
+which a cleared BMM shows, and the pair's high bit after MCM clears), and its open questions Q13 and Q14 rest on that
+reference. By its readme the reference was "matched against my Breadbox, gpz 15/12/2025"; the plan for #235 rewrites
+those places.
+
+[vice-testprogs.md](vice-testprogs.md) links this summary from "Reference screenshots", "The VIC-II programs" and the
+`modesplit` section.
