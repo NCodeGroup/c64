@@ -187,7 +187,7 @@ describe("the corrections of VICE's references", () => {
     });
   });
 
-  it('correct one reference', () => {
+  it("correct the reference of colorfetchbug's main.prg and no other", () => {
     expect([...VICII_CORRECTIONS.keys()]).toEqual([DMA_DELAY_REFERENCE]);
   });
 });
