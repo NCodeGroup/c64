@@ -4,6 +4,7 @@
 // The list of VICE's VIC-II programs against VICE's own list (docs/references/vice-testprogs.md, "The VIC-II
 // programs"), and the refusals of its parser.
 
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseViciiPrograms, VICII_PROGRAMS, type ViciiProgram, viciiReference } from './vicii-programs.ts';
 
@@ -59,6 +60,24 @@ describe("the list of VICE's VIC-II programs", () => {
     for (const path of ['VICII/rasterirq/rasterirq_hold.prg', 'VICII/split-tests/modesplit/modesplit.prg']) {
       expect([find(path)?.check, find(path)?.expect], path).toEqual(['screenshot', 'pass']);
     }
+  });
+});
+
+describe('the VIC-II programs in the set vice-testprogs of the lock', () => {
+  it('has each program and each reference the list runs, and no other file of VICII/, at the pin', () => {
+    const lock = JSON.parse(readFileSync(new URL('../data.lock.json', import.meta.url), 'utf8'));
+    const set = lock.sets['vice-testprogs'];
+    expect([set.repository, set.commit, set.path]).toEqual([
+      'libsidplayfp/VICE-testprogs',
+      'e7aa2aab2e5ac4208fcd53acd4bb237902149e4f',
+      '',
+    ]);
+    const runs = VICII_PROGRAMS.flatMap((p) =>
+      p.check === 'screenshot' ? [p.path, viciiReference(p.path)] : [p.path],
+    );
+    expect(runs.length).toBe(307);
+    const files = Object.keys(set.files).filter((f) => f.startsWith('VICII/'));
+    expect(files.toSorted()).toEqual(runs.toSorted());
   });
 });
 
