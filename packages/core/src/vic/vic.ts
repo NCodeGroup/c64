@@ -204,6 +204,9 @@ export const BUS_IDLE = 0xff;
 // The g-access's addresses (Bauer 3.7): the idle address, and ECM's mask, which holds address lines 9 and 10 low.
 export const ADDRESS_IDLE = 0x3fff;
 export const ADDRESS_ECM_MASK = 0x39ff;
+// The idle g-access's address in the step that finds a bad line condition in idle state, the cycle that triggers a DMA
+// delay, on the 6569 (docs/references/vice-testprogs.md, "VICII/vsp-tester"; docs/designs/vic-ii.md, section 14).
+export const ADDRESS_DMA_DELAY = 0x38ff;
 // The g-access's address in the step after a write that changes BMM, where the written mode's address is in the
 // character ROM and the other mode's is not: bits 8 to 13 of the first and the low eight bits of the second
 // (gAccessAddr65x of VICIICycles.cpp; docs/designs/vic-ii.md, section 14).
@@ -607,7 +610,7 @@ export class Vic {
           latch |= (this.videoMatrix[this.vmli]! << G_CHAR_SHIFT) | (this.colorLine[this.vmli]! << G_COLOR_SHIFT);
           this.vc = (this.vc + 1) & VC_MASK;
           this.vmli = (this.vmli + 1) & VMLI_MASK;
-        }
+        } else if (this.badLine !== 0) address = ADDRESS_DMA_DELAY;
         if ((ecm & CTRL1_ECM) !== 0) address &= ADDRESS_ECM_MASK;
         break;
       }

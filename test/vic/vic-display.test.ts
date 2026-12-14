@@ -212,7 +212,7 @@ describe('Vic display unit', () => {
     }
     const at = (cycle: number) => rest[cycle - 21]!;
     expect(range(21, 55, (k) => at(k).phi1)).toEqual([
-      0x3fff,
+      0x38ff,
       0x17f8,
       0x17f8,
       0x17f8,
@@ -245,5 +245,23 @@ describe('Vic display unit', () => {
     runTo(rig.vic, 0x31, 20);
     rig.vic.write(0x11, 0x19);
     expect(stepOne(rig).phi1).toBe(0x38ff);
+  });
+
+  it('reads $38FF in that step with ECM set, whose mask leaves the address as it is (Q17)', () => {
+    const rig = createVic();
+    rig.vic.write(0x18, 0x14);
+    rig.vic.write(0x11, 0x5b);
+    runTo(rig.vic, 0x31, 20);
+    rig.vic.write(0x11, 0x59);
+    expect(stepOne(rig).phi1).toBe(0x38ff);
+  });
+
+  it('keeps the byte it read at $38FF in that step as the last VIC byte (Q17)', () => {
+    const rig = createVic();
+    rig.vic.write(0x18, 0x14);
+    rig.vic.write(0x11, 0x1b);
+    runTo(rig.vic, 0x31, 20);
+    rig.vic.write(0x11, 0x19);
+    expect(stepOne(rig).last).toBe(byteAt(0x38ff));
   });
 });
