@@ -74,6 +74,26 @@ const HIDE =
 const SHOW =
   "Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); " +
   "document.dispatchEvent(new Event('visibilitychange'));";
+/**
+ * Holds back the Worker's answer to each `power` command the page sends while `holdingPower` is true, until
+ * `RELEASE_POWER` hands the answers on, so that a test can hide the page while a restart waits for its power-on.
+ */
+const HOLD_POWER_ANSWERS =
+  'globalThis.holdingPower = false; globalThis.heldPowerAnswers = []; const held = new Set(); ' +
+  'const post = Worker.prototype.postMessage; ' +
+  'Worker.prototype.postMessage = function (message, ...rest) { ' +
+  "if (globalThis.holdingPower && message.type === 'power') { held.add(message.requestId); } " +
+  'return post.call(this, message, ...rest); }; ' +
+  "const onmessage = Object.getOwnPropertyDescriptor(Worker.prototype, 'onmessage'); " +
+  "Object.defineProperty(Worker.prototype, 'onmessage', { configurable: true, " +
+  'get() { return onmessage.get.call(this); }, ' +
+  'set(handler) { onmessage.set.call(this, (event) => { ' +
+  "if (event.data.type === 'ok' && held.has(event.data.requestId)) { " +
+  'globalThis.heldPowerAnswers.push(() => handler(event)); } else { handler(event); } }); } });';
+const HOLD_POWER = 'globalThis.holdingPower = true;';
+const POWER_HELD = 'globalThis.heldPowerAnswers.length > 0';
+const RELEASE_POWER =
+  'globalThis.holdingPower = false; for (const deliver of globalThis.heldPowerAnswers.splice(0)) { deliver(); }';
 const NO_WEBASSEMBLY = 'delete globalThis.WebAssembly;';
 /** Leaves every canvas without a WebGL2 context, as a browser without WebGL2 does. */
 const NO_WEBGL2 =
@@ -343,6 +363,26 @@ describe('the page in Chromium', () => {
     await page.evaluate(SHOW);
     await waitForText(page, 'status-run-state', 'running');
     expect(await page.locator('#status-run-state').textContent()).toBe('running');
+  });
+
+  it('keeps the machine paused where the page hides while a chosen image powers it on', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, HOLD_POWER_ANSWERS);
+    await chooseRoms(page, zeroRoms());
+    await waitForText(page, 'status-run-state', 'running');
+    await page.reload();
+    await waitForText(page, 'status-run-state', 'running');
+    await page.evaluate(HOLD_POWER);
+    await chooseRom(page, 'kernal', zeroRoms().kernal);
+    await page.waitForFunction(POWER_HELD, undefined, { timeout: PAGE_TIMEOUT });
+    await page.evaluate(HIDE);
+    await waitForText(page, 'status-run-state', 'paused');
+    await page.evaluate(RELEASE_POWER);
+    await page.waitForTimeout(HIDDEN_WATCH_MS);
+    expect(await page.locator('#status-run-state').textContent(), 'a restart runs the machine the page paused').toBe(
+      'paused',
+    );
   });
 
   it('keeps the machine running while hidden where the setting says so', { timeout: PAGE_TIMEOUT }, async (context) => {
