@@ -215,9 +215,9 @@ forms (a) and (b) over every chip's columns; `c64-cia1-tod` and `c64-cia2-tod` h
 tenth, where (d) leaves the oracle, and `c64-cia1-tod-alarm` and `c64-cia2-tod-alarm` hold its alarm, raised by a write
 while the clock stands still; the CIA's tests and VICE's `CIA/tod` programs hold (d), and (c) holds for the events the
 machine has. Scope `cpu` runs no chip but the CPU. A VICE test program the order fails overrules the oracle, as ADR-1014
-says: VICE's `CIA/tod` and `CIA/irqdelay` programs run in the harness of
-[#64](https://github.com/NCodeGroup/c64/issues/64), and `VICII/rasterirq` holds one program, a screenshot test that
-`test/vice/vicii.txt` runs and whose reading for this order is [#78](https://github.com/NCodeGroup/c64/issues/78)'s
+says: the harness of [#64](https://github.com/NCodeGroup/c64/issues/64) runs VICE's `CIA/tod` and `CIA/irqdelay`
+programs, and `VICII/rasterirq` holds one program, `VICII/rasterirq/rasterirq_hold.prg`, which `test/vice/vicii.txt`
+runs by screenshot and whose verdict on this order is [#78](https://github.com/NCodeGroup/c64/issues/78)'s
 ([vice-testprogs.md](../references/vice-testprogs.md)).
 
 No comparison holds the expansion port's step or the sample after it: neither runner steps the expansion port in
