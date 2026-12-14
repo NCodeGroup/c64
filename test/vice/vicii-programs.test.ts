@@ -22,13 +22,26 @@ function inFolder(folder: string): ViciiProgram[] {
 }
 
 describe("the list of VICE's VIC-II programs", () => {
-  it('holds the 168 lines of type exitcode or screenshot in VICII/ that run on the PAL 6569', () => {
+  it("holds the 168 lines of VICE's list in VICII/ of type exitcode or screenshot that name no NTSC standard", () => {
     expect(VICII_PROGRAMS.length).toBe(168);
+  });
+
+  it('lists each program once', () => {
+    expect(new Set(VICII_PROGRAMS.map((p) => p.path)).size).toBe(168);
+  });
+
+  it('expects a pass from 158 lines and one of the three Bugs from ten', () => {
     const counts: Record<string, number> = {};
     for (const p of VICII_PROGRAMS) counts[written(p)] = (counts[written(p)] ?? 0) + 1;
     expect(counts).toEqual({ pass: 158, 'bug 233': 1, 'bug 234': 1, 'bug 235': 8 });
+  });
+
+  it('checks 139 lines by screenshot and 29 by exit code', () => {
     expect(VICII_PROGRAMS.filter((p) => p.check === 'screenshot').length).toBe(139);
-    expect(new Set(VICII_PROGRAMS.map((p) => p.path)).size).toBe(168);
+    expect(VICII_PROGRAMS.filter((p) => p.check === 'exitcode').length).toBe(29);
+  });
+
+  it("gives each line the cycle limit of its program in VICE's list", () => {
     expect(find('VICII/spritegap/spritegap2.prg')?.limit).toBe(1_000_000_000);
   });
 
@@ -82,11 +95,20 @@ describe('the VIC-II programs in the set vice-testprogs of the lock', () => {
 });
 
 describe("the parser of the list of VICE's VIC-II programs", () => {
-  it('skips comments and blank lines and reads checks and bugs', () => {
-    expect(
-      parseViciiPrograms('# a comment\n\nVICII/a.prg,exitcode,5,bug 7\nVICII/b/c.prg,screenshot,6,pass\r\n'),
-    ).toEqual([
+  it('skips comments and blank lines', () => {
+    expect(parseViciiPrograms('# a comment\n\nVICII/a.prg,exitcode,5,pass\n')).toEqual([
+      { path: 'VICII/a.prg', check: 'exitcode', limit: 5, expect: 'pass' },
+    ]);
+  });
+
+  it('reads the number of a Bug', () => {
+    expect(parseViciiPrograms('VICII/a.prg,exitcode,5,bug 7\n')).toEqual([
       { path: 'VICII/a.prg', check: 'exitcode', limit: 5, expect: { bug: 7 } },
+    ]);
+  });
+
+  it('reads a screenshot line that ends in a carriage return', () => {
+    expect(parseViciiPrograms('VICII/b/c.prg,screenshot,6,pass\r\n')).toEqual([
       { path: 'VICII/b/c.prg', check: 'screenshot', limit: 6, expect: 'pass' },
     ]);
   });
