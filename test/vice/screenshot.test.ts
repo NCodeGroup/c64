@@ -238,6 +238,24 @@ describe('a byte drawn over a screenshot', () => {
       'a byte at column 5 of row 8 leaves an image of 16 by 8',
     );
   });
+
+  it('draws a byte that ends at the right edge of the last row', () => {
+    const image = drawByte(black(), { ...DRAWN, column: 8, row: 7 });
+    const row = Array.from({ length: 8 }, (_, i) => pixel(image, 8 + i, 7));
+    expect(row).toEqual(SHOWN.map((index) => bytesOf(RGB[index]!)));
+  });
+
+  it('refuses a byte left of the first column', () => {
+    expect(() => drawByte(black(), { ...DRAWN, column: -1 })).toThrow(
+      'a byte at column -1 of row 7 leaves an image of 16 by 8',
+    );
+  });
+
+  it('refuses a byte above the first row', () => {
+    expect(() => drawByte(black(), { ...DRAWN, row: -1 })).toThrow(
+      'a byte at column 5 of row -1 leaves an image of 16 by 8',
+    );
+  });
 });
 
 describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)("the screenshot of the test's own program's run", () => {
