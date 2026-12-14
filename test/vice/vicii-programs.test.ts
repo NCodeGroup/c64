@@ -70,9 +70,9 @@ describe("the list of VICE's VIC-II programs", () => {
     }
   });
 
-  it('records the line whose reference shows the byte at $3FFF in a cycle that triggers a DMA delay as a Bug', () => {
+  it('corrects the reference of the line that shows the byte at $3FFF where the 6569 reads $38FF (ADR-1037)', () => {
     const line = find(DMA_DELAY_REFERENCE);
-    expect([line?.check, line?.expect]).toEqual(['screenshot', { bug: 246 }]);
+    expect([line?.check, line?.expect]).toEqual(['screenshot', { adr: 1037 }]);
   });
 
   it('expects a pass from VICII/vsp-tester/vsp-tester.prg, which reads the address of that byte', () => {
