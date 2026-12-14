@@ -217,7 +217,8 @@ while the clock stands still; the CIA's tests and VICE's `CIA/tod` programs hold
 machine has. Scope `cpu` runs no chip but the CPU. A VICE test program the order fails overrules the oracle, as ADR-1014
 says: VICE's `CIA/tod` and `CIA/irqdelay` programs run in the harness of
 [#64](https://github.com/NCodeGroup/c64/issues/64), and `VICII/rasterirq` holds one program, a screenshot test that
-needs pixels ([#78](https://github.com/NCodeGroup/c64/issues/78); [vice-testprogs.md](../references/vice-testprogs.md)).
+`test/vice/vicii.txt` runs and whose reading for this order is [#78](https://github.com/NCodeGroup/c64/issues/78)'s
+([vice-testprogs.md](../references/vice-testprogs.md)).
 
 No comparison holds the expansion port's step or the sample after it: neither runner steps the expansion port in
 scope `c64` (section 11.1), and no start state plugs a cartridge. The cycle of ADR-1027 is read from the oracle's

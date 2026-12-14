@@ -82,7 +82,7 @@ describe("the list of VICE's programs", () => {
     ]);
   });
 
-  it('runs no program that needs a picture or a key, as VICII/rasterirq and interrupts/nmitest do', () => {
+  it('runs no program of VICII/, which test/vice/vicii.txt lists, and none of interrupts/nmitest', () => {
     for (const p of VICE_PROGRAMS) {
       expect(p.path.startsWith('VICII/') || p.path.startsWith('interrupts/nmitest/'), p.path).toBe(false);
     }
