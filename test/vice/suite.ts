@@ -8,11 +8,13 @@
 // registers one test for each line of test/vice/vicii.txt, VICE's VIC-II programs, on the old CIA: a line of type
 // exitcode that the list expects to pass must write $00 to $D7FF, and one with a Bug another byte; a line of type
 // screenshot that the list expects to pass must show its reference screenshot pixel for pixel when the program writes
-// $D7FF or reaches its limit, and one with a Bug must not; where they differ, the actual, reference and difference
-// images go into a temporary folder that the test's message names (docs/references/vice-testprogs.md, "The VIC-II
-// programs"). The programs come from the set vice-testprogs of test/data.lock.json, which tools/fetch-test-data.mjs
-// fetches. Where ROMS_SHARD names a part, as in CI's ROM tests, a folder's tests that run are split between the parts
-// by the seconds test/rom-seconds.ts expects each to take, and each part skips the others' (test/roms.ts).
+// $D7FF or reaches its limit, one that a decision record corrects must show the reference with the record's correction
+// drawn over it (ADR-1037), and one with a Bug must not show its reference; where they differ, the actual, reference
+// and difference images go into a temporary folder that the test's message names (docs/references/vice-testprogs.md,
+// "The VIC-II programs"). The programs come from the set vice-testprogs of test/data.lock.json, which
+// tools/fetch-test-data.mjs fetches. Where ROMS_SHARD names a part, as in CI's ROM tests, a folder's tests that run are
+// split between the parts by the seconds test/rom-seconds.ts expects each to take, and each part skips the others'
+// (test/roms.ts).
 
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,8 +27,8 @@ import { assignRomShards, NEEDS_ROMS, OTHER_SHARD, ROMS_SHARD, requireRoms } fro
 import { decodePng } from './png.ts';
 import { VICE_PROGRAMS, type ViceNeed, type ViceProgram, viceNeeds } from './programs.ts';
 import { runVice, type ViceCia, type ViceEnd, type ViceRun } from './runner.ts';
-import { compareScreenshot, runScreenshot } from './screenshot.ts';
-import { VICII_PROGRAMS, type ViciiProgram, viciiReference } from './vicii-programs.ts';
+import { compareScreenshot, drawByte, runScreenshot, type ScreenshotByte } from './screenshot.ts';
+import { VICII_CORRECTIONS, VICII_PROGRAMS, type ViciiProgram, viciiReference } from './vicii-programs.ts';
 
 const VICE_DATA = join(TEST_DATA, 'vice-testprogs');
 const FETCH = 'run node tools/fetch-test-data.mjs vice-testprogs';
@@ -139,13 +141,15 @@ interface ViciiShot {
 }
 
 /**
- * Runs the screenshot line `program` on Commodore's ROMs and compares its screen with its reference, writing the
- * images into a new temporary folder where they differ and removing the folder where they agree.
+ * Runs the screenshot line `program` on Commodore's ROMs and compares its screen with its reference, with `drawn`
+ * drawn over the reference where it is given, writing the images into a new temporary folder where they differ and
+ * removing the folder where they agree.
  */
-function viciiShot(context: TestContext, program: ViciiProgram): ViciiShot {
+function viciiShot(context: TestContext, program: ViciiProgram, drawn?: ScreenshotByte): ViciiShot {
   const set = commodoreRoms(context);
   const prg = fetched(context, program.path);
-  const reference = decodePng(fetched(context, viciiReference(program.path)));
+  const decoded = decodePng(fetched(context, viciiReference(program.path)));
+  const reference = drawn === undefined ? decoded : drawByte(decoded, drawn);
   const shot = runScreenshot(set, prg, VICII_CIA, program.limit);
   const folder = mkdtempSync(join(tmpdir(), 'vice-vicii-'));
   const { differences } = compareScreenshot(shot.image, reference, folder, basename(program.path, '.prg'));
@@ -188,6 +192,13 @@ export function describeVicii(): void {
             expect(shot.differences, shot.message).toBe(0);
           });
         }
+      } else if ('adr' in expected) {
+        it(`${name} shows its reference screenshot as ADR-${expected.adr} corrects it ${NEEDS_ROMS}`, {
+          timeout,
+        }, (context) => {
+          const shot = viciiShot(context, program, VICII_CORRECTIONS.get(program.path)?.drawn);
+          expect(shot.differences, shot.message).toBe(0);
+        });
       } else if (program.check === 'exitcode') {
         it(`${name} fails as #${expected.bug} records ${NEEDS_ROMS}`, { timeout }, (context) => {
           const result = viciiExit(context, program);
