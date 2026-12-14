@@ -17,6 +17,9 @@ export const OP_JAM_LOOP = 0x103; // the one state 0x1030
 export const RESET_CYCLES_BEFORE_VECTOR = 5;
 // The reset sequence's state that reads $FFFC, the one after those cycles.
 export const STATE_RESET_VECTOR = (OP_RESET << 4) | (RESET_CYCLES_BEFORE_VECTOR + 1);
+// The last cycles of CLI and SEI, the two steps that act in a cycle RDY holds (docs/designs/cpu.md, section 7).
+export const STATE_CLI = 0x582; // the case IMPLIED_CLI of the switch in cpu.ts
+export const STATE_SEI = 0x782; // the case IMPLIED_SEI of the switch in cpu.ts
 export const STATE_COUNT = 0x1040; // every state is below this
 export const KIND_READ = 1; // Cpu6510.kind; 0 before the first cycle
 export const KIND_WRITE = 2; // Cpu6510.kind: a write

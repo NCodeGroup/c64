@@ -18,6 +18,10 @@
 // programs", gives the planning run's times), and is expected to take DEFAULT_ROM_SECONDS, the mean of the programs
 // that took less. test/rom-sequencer.ts holds the seconds of each test file, measured apart, by which the files are
 // ordered.
+//
+// The 19 entries of interrupts/irqdma are no such medians: no run of CI's ROM tests has timed those lines yet. Each
+// took 27.1 to 28.8 s on the Open ROMs in the planning run of 2026-12-14, three lines side by side in a Linux
+// container (docs/references/vice-testprogs.md, "The CPU, CIA and interrupt programs"), and the table gives each 28.
 
 import type { ViceCia } from './vice/runner.ts';
 
@@ -101,4 +105,23 @@ export const ROM_SECONDS: Readonly<Record<string, number>> = {
   'vice:CPU/lax/lax-none.prg,old': 2.2,
   'vice:CPU/lax/lax.prg,old': 2.1,
   'vice:CPU/shxy/shx-test.prg,old': 6.5,
+  'vice:interrupts/irqdma/nmitest6.prg,new': 28,
+  'vice:interrupts/irqdma/nmitest6.prg,old': 28,
+  'vice:interrupts/irqdma/nmitest6b.prg,new': 28,
+  'vice:interrupts/irqdma/nmitest6b.prg,old': 28,
+  'vice:interrupts/irqdma/test1.prg,old': 28,
+  'vice:interrupts/irqdma/test1b.prg,old': 28,
+  'vice:interrupts/irqdma/test2.prg,old': 28,
+  'vice:interrupts/irqdma/test2b.prg,old': 28,
+  'vice:interrupts/irqdma/test3.prg,old': 28,
+  'vice:interrupts/irqdma/test3b.prg,old': 28,
+  'vice:interrupts/irqdma/test4.prg,old': 28,
+  'vice:interrupts/irqdma/test4b.prg,old': 28,
+  'vice:interrupts/irqdma/test5.prg,old': 28,
+  'vice:interrupts/irqdma/test5b.prg,old': 28,
+  'vice:interrupts/irqdma/test6.prg,old': 28,
+  'vice:interrupts/irqdma/test6b.prg,new': 28,
+  'vice:interrupts/irqdma/test6b.prg,old': 28,
+  'vice:interrupts/irqdma/test7.prg,old': 28,
+  'vice:interrupts/irqdma/test7b.prg,old': 28,
 };

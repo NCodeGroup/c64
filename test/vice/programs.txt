@@ -131,25 +131,25 @@ interrupts/irq-ackn-bug/cia1.prg,old,10000000,pass
 interrupts/irq-ackn-bug/cia2new.prg,new,10000000,pass
 interrupts/irq-ackn-bug/cia2.prg,old,10000000,pass
 interrupts/irq-ackn-bug/irq-ack-vicii.prg,old,10000000,needs sprites
-interrupts/irqdma/nmitest6b.prg,old,450000000,needs sprites
-interrupts/irqdma/nmitest6b.prg,new,450000000,needs sprites
-interrupts/irqdma/nmitest6.prg,old,450000000,needs sprites
-interrupts/irqdma/nmitest6.prg,new,450000000,needs sprites
-interrupts/irqdma/test1b.prg,old,450000000,needs sprites
-interrupts/irqdma/test1.prg,old,450000000,needs sprites
-interrupts/irqdma/test2b.prg,old,450000000,needs sprites
-interrupts/irqdma/test2.prg,old,450000000,needs sprites
-interrupts/irqdma/test3b.prg,old,450000000,needs sprites
-interrupts/irqdma/test3.prg,old,450000000,needs sprites
-interrupts/irqdma/test4b.prg,old,450000000,needs sprites
-interrupts/irqdma/test4.prg,old,450000000,needs sprites
-interrupts/irqdma/test5b.prg,old,450000000,needs sprites
-interrupts/irqdma/test5.prg,old,450000000,needs sprites
-interrupts/irqdma/test6b.prg,old,450000000,needs sprites
-interrupts/irqdma/test6b.prg,new,450000000,needs sprites
-interrupts/irqdma/test6.prg,old,450000000,needs sprites
-interrupts/irqdma/test7b.prg,old,450000000,needs sprites
-interrupts/irqdma/test7.prg,old,450000000,needs sprites
+interrupts/irqdma/nmitest6b.prg,old,450000000,pass
+interrupts/irqdma/nmitest6b.prg,new,450000000,pass
+interrupts/irqdma/nmitest6.prg,old,450000000,pass
+interrupts/irqdma/nmitest6.prg,new,450000000,pass
+interrupts/irqdma/test1b.prg,old,450000000,pass
+interrupts/irqdma/test1.prg,old,450000000,pass
+interrupts/irqdma/test2b.prg,old,450000000,pass
+interrupts/irqdma/test2.prg,old,450000000,pass
+interrupts/irqdma/test3b.prg,old,450000000,pass
+interrupts/irqdma/test3.prg,old,450000000,pass
+interrupts/irqdma/test4b.prg,old,450000000,pass
+interrupts/irqdma/test4.prg,old,450000000,pass
+interrupts/irqdma/test5b.prg,old,450000000,pass
+interrupts/irqdma/test5.prg,old,450000000,pass
+interrupts/irqdma/test6b.prg,old,450000000,pass
+interrupts/irqdma/test6b.prg,new,450000000,pass
+interrupts/irqdma/test6.prg,old,450000000,pass
+interrupts/irqdma/test7b.prg,old,450000000,pass
+interrupts/irqdma/test7.prg,old,450000000,pass
 interrupts/irqdummy/irqdummy.prg,old,9000000,pass
 interrupts/irqnmi/irqnmi-new.prg,new,20000000,pass
 interrupts/irqnmi/irqnmi-old.prg,old,20000000,pass

@@ -11,12 +11,12 @@ import config from '../vitest.config.ts';
 import { ROM_FILE_SECONDS, RomFilesFirst, romFilesFirst } from './rom-sequencer.ts';
 
 const LONGEST_FIRST = [
+  'test/vice/vice-interrupts.test.ts',
   'test/vice/vice-cia.test.ts',
   'test/lorenz/lorenz-1.test.ts',
   'test/lorenz/lorenz-2.test.ts',
   'test/vice/vice-cpu.test.ts',
   'test/lorenz/lorenz-3.test.ts',
-  'test/vice/vice-interrupts.test.ts',
 ];
 
 /** The files in the folder `folder` of test/ whose names start with `prefix` and end in .test.ts. */
@@ -37,7 +37,7 @@ describe('ROM_FILE_SECONDS', () => {
 describe('romFilesFirst', () => {
   const path = (file: string): string => file;
 
-  it("puts the suites' files longest first, VICE's CIA programs first of all", () => {
+  it("puts the suites' files longest first, VICE's interrupt programs first of all", () => {
     expect(romFilesFirst(LONGEST_FIRST.toReversed(), path)).toEqual(LONGEST_FIRST);
   });
 

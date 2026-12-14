@@ -210,14 +210,15 @@ The loop keeps four forms of its own:
   [ADR-1029](../decisions/1029-the-time-of-day-counts-the-mains-pulses-through-vices-divider.md),
   [vice-cia-tod.md](../references/vice-cia-tod.md)).
 
-The order is read from the oracle's source, and the twenty-five scope `c64` comparisons of section 11.4 hold it and
-forms (a) and (b) over every chip's columns; `c64-cia1-tod` and `c64-cia2-tod` hold the time of day up to its first
-tenth, where (d) leaves the oracle, and `c64-cia1-tod-alarm` and `c64-cia2-tod-alarm` hold its alarm, raised by a write
-while the clock stands still; the CIA's tests and VICE's `CIA/tod` programs hold (d), and (c) holds for the events the
-machine has. Scope `cpu` runs no chip but the CPU. A VICE test program the order fails overrules the oracle, as ADR-1014
-says: the harness of [#64](https://github.com/NCodeGroup/c64/issues/64) runs VICE's `CIA/tod` and `CIA/irqdelay`
-programs, and `VICII/rasterirq` holds one program, `VICII/rasterirq/rasterirq_hold.prg`, which `test/vice/vicii.txt`
-runs by screenshot and whose verdict on this order is [#78](https://github.com/NCodeGroup/c64/issues/78)'s
+The order is read from the oracle's source, and the twenty-six scope `c64` comparisons of section 11.4 hold it and forms
+(a) and (b) over every chip's columns; `c64-cia1-tod` and `c64-cia2-tod` hold the time of day up to its first tenth,
+where (d) leaves the oracle, and `c64-cia1-tod-alarm` and `c64-cia2-tod-alarm` hold its alarm, raised by a write while
+the clock stands still; the CIA's tests and VICE's `CIA/tod` programs hold (d), and (c) holds for the events the machine
+has. Scope `cpu` runs no chip but the CPU. A VICE test program the order fails overrules the oracle, as ADR-1014 says:
+the harness of [#64](https://github.com/NCodeGroup/c64/issues/64) runs VICE's `CIA/tod` and `CIA/irqdelay` programs and
+the 19 lines of `interrupts/irqdma`, which time a CIA's IRQ or NMI under sprite DMA and which `test/vice/programs.txt`
+expects to pass, and `VICII/rasterirq` holds one program, `VICII/rasterirq/rasterirq_hold.prg`, which
+`test/vice/vicii.txt` runs by screenshot and expects to show its reference
 ([vice-testprogs.md](../references/vice-testprogs.md)).
 
 No comparison holds the expansion port's step or the sample after it: neither runner steps the expansion port in
@@ -1047,8 +1048,8 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
 | Oracle comparisons | Trace equality, and with `--frame` the pixels of the last whole frame | sections 11.1 and 11.5 | Open ROMs or `C64_ROMS` |
 | VICE `x64sc` screenshots | A second opinion where the oracle skips a behaviour | [vice.md](../references/vice.md) | `C64_ROMS`, a VICE install |
 
-The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, twenty-five files. CI runs
-all of them on every push, on Linux and on Windows, on the Open ROMs; each is equal to the oracle up to the skip
+The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, twenty-six files. CI runs all
+of them on every push, on Linux and on Windows, on the Open ROMs; each is equal to the oracle up to the skip
 `peddle-pla-stack-read`, which the boot meets in cycle 3 of `PLA`, and `c64-cia1-sdr-switch` also up to the skip
 `vice-sdr-switch-flag`:
 
@@ -1112,6 +1113,10 @@ all of them on every push, on Linux and on Windows, on the Open ROMs; each is eq
 - `c64-jam`: a JAM opcode, with `j` lines from cycle 112 and the `ram` pattern.
 - `c64-pla-held`: a loop of `PLA` and `PHA` over the bad lines, with a `PLA` whose third cycle is the first cycle of BA
   low, from cycle 6248.
+- `c64-cli-sei-held`: a loop of `CLI` and `SEI` over the bad lines, with CIA 1's timer A pulling the IRQ every 41 cycles
+  and CIA 2's the NMI every 113, so that a bad line holds a `CLI` and a `SEI` with an interrupt pending before the hold
+  and first seen in it: a `CLI` from cycle 9272, and a `SEI` from cycles 5240, 5744 and 48584
+  ([the CPU's design](cpu.md), section 7).
 
 `test/trace/commodore-boot.start.json` boots Commodore's ROMs (`"roms": "env"`) for 5,000,000 cycles, through the
 KERNAL's RAM test and its two reads of `$DD00`, at cycles 168 and 2,060,416 (measured on 2026-12-08 and recorded in
