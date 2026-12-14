@@ -267,6 +267,69 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[6_293]).toBe(`6293 b s 8010 48 00 c 8010 00 00 00 00 37 v 063 39 71 ${chips}`);
   });
 
+  // The loop at $8038 is CLI, SEI and JMP $8038; CIA 1's timer A pulls the IRQ every 41 cycles and CIA 2's the NMI
+  // every 113, and the bad lines hold the CPU. The handlers are at $803D and $8041.
+  it('c64-cli-sei-held takes an IRQ that is pending at a CLI a bad line holds right after the CLI', () => {
+    const lines = linesOf('c64-cli-sei-held', 9_324);
+    expect(lines[9_271]).toBe(
+      '9271 b s 8038 58 01 c 8038 11 00 00 ff 35 v 093 0b 71 1 0026 ffff 81 01 00 2 0034 ffff 00 01 00 p 2f 35',
+    );
+    expect(lines[9_272]).toBe('9272 b h 8039 -- 05 v 093 0c 71 1 0025 ffff 81 01 00 2 0033 ffff 00 01 00 p 2f 35');
+    expect(lines[9_314]).toBe('9314 b h 8039 -- 0d v 093 36 71 1 0024 ffff 81 01 00 2 0009 ffff 00 01 00 p 2f 35');
+    expect(lines[9_315]).toBe('9315 b r 8039 78 01 v 093 37 71 1 0023 ffff 81 01 00 2 0008 ffff 00 01 00 p 2f 35');
+    // The cycle after the CLI is the interrupt sequence's first, not the fetch of the SEI; it pushes P with I clear.
+    expect(lines[9_316]).toBe('9316 b r 8039 78 01 v 093 38 71 1 0022 ffff 81 01 00 2 0007 ffff 00 01 00 p 2f 35');
+    expect(lines[9_320]).toBe('9320 b w 01fd 21 01 v 093 3c 71 1 001e ffff 81 01 00 2 0003 ffff 00 01 00 p 2f 35');
+    expect(lines[9_323]).toBe(
+      '9323 b s 803d 2c 01 c 803d 11 00 00 fc 35 v 093 3f 71 1 001b ffff 81 01 00 2 0070 ffff 01 01 00 p 2f 35',
+    );
+  });
+
+  it('c64-cli-sei-held takes an IRQ that is pending before a SEI a bad line holds after the SEI', () => {
+    const lines = linesOf('c64-cli-sei-held', 5_796);
+    expect(lines[5_743]).toBe(
+      '5743 b s 8039 78 01 c 8039 11 00 00 ff 31 v 05b 0b 71 1 0028 ffff 81 01 00 2 004d ffff 00 01 00 p 2f 35',
+    );
+    expect(lines[5_744]).toBe('5744 b h 803a -- 05 v 05b 0c 71 1 0027 ffff 81 01 00 2 004c ffff 00 01 00 p 2f 35');
+    expect(lines[5_786]).toBe('5786 b h 803a -- 0d v 05b 36 71 1 0026 ffff 81 01 00 2 0022 ffff 00 01 00 p 2f 35');
+    expect(lines[5_787]).toBe('5787 b r 803a 4c 01 v 05b 37 71 1 0025 ffff 81 01 00 2 0021 ffff 00 01 00 p 2f 35');
+    // The interrupt sequence follows the SEI and pushes P with I set.
+    expect(lines[5_788]).toBe('5788 b r 803a 4c 01 v 05b 38 71 1 0024 ffff 81 01 00 2 0020 ffff 00 01 00 p 2f 35');
+    expect(lines[5_792]).toBe('5792 b w 01fd 25 01 v 05b 3c 71 1 0020 ffff 81 01 00 2 001c ffff 00 01 00 p 2f 35');
+    expect(lines[5_795]).toBe(
+      '5795 b s 803d 2c 01 c 803d 11 00 00 fc 35 v 05b 3f 71 1 001d ffff 81 01 00 2 0019 ffff 00 01 00 p 2f 35',
+    );
+  });
+
+  it('c64-cli-sei-held takes no IRQ that a SEI first sees while a bad line holds it after the SEI', () => {
+    const lines = linesOf('c64-cli-sei-held', 48_629);
+    expect(lines[48_583]).toBe(
+      '48583 b s 8039 78 00 c 8039 11 00 00 ff 31 v 093 0b 71 1 0004 ffff 00 01 00 2 0040 ffff 00 01 00 p 2f 35',
+    );
+    expect(lines[48_584]).toBe('48584 b h 803a -- 04 v 093 0c 71 1 0003 ffff 00 01 00 2 003f ffff 00 01 00 p 2f 35');
+    expect(lines[48_626]).toBe('48626 b h 803a -- 0d v 093 36 71 1 0002 ffff 81 01 00 2 0015 ffff 00 01 00 p 2f 35');
+    expect(lines[48_627]).toBe('48627 b r 803a 4c 01 v 093 37 71 1 0001 ffff 81 01 00 2 0014 ffff 00 01 00 p 2f 35');
+    // The cycle after the SEI fetches the JMP, with I set, while CIA 1 holds the IRQ line.
+    expect(lines[48_628]).toBe(
+      '48628 b s 803a 4c 01 c 803a 11 00 00 ff 35 v 093 38 71 1 0028 ffff 81 01 00 2 0013 ffff 00 01 00 p 2f 35',
+    );
+  });
+
+  it('c64-cli-sei-held takes an NMI that a SEI first sees while a bad line holds it after the SEI', () => {
+    const lines = linesOf('c64-cli-sei-held', 5_292);
+    expect(lines[5_239]).toBe(
+      '5239 b s 8039 78 00 c 8039 11 00 00 ff 31 v 053 0b 71 1 000b ffff 00 01 00 2 0010 ffff 00 01 00 p 2f 35',
+    );
+    expect(lines[5_240]).toBe('5240 b h 803a -- 04 v 053 0c 71 1 000a ffff 00 01 00 2 000f ffff 00 01 00 p 2f 35');
+    expect(lines[5_282]).toBe('5282 b h 803a -- 0f v 053 36 71 1 0009 ffff 81 01 00 2 0056 ffff 81 01 00 p 2f 35');
+    expect(lines[5_283]).toBe('5283 b r 803a 4c 03 v 053 37 71 1 0008 ffff 81 01 00 2 0055 ffff 81 01 00 p 2f 35');
+    // The NMI sequence follows the SEI and fetches its handler at $8041.
+    expect(lines[5_284]).toBe('5284 b r 803a 4c 03 v 053 38 71 1 0007 ffff 81 01 00 2 0054 ffff 81 01 00 p 2f 35');
+    expect(lines[5_291]).toBe(
+      '5291 b s 8041 2c 03 c 8041 11 00 00 fc 35 v 053 3f 71 1 0028 ffff 81 01 00 2 004d ffff 81 01 00 p 2f 35',
+    );
+  });
+
   it('c64-reset-ba holds the reset sequence while BA is low, before the vector read and in each vector read', () => {
     const lines = linesOf('c64-reset-ba', 5_285);
     const chips = '1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 00 17';
@@ -336,7 +399,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(open).toEqual([52, 64, 69, 128, 133, 192, 197]);
   });
 
-  it('the folder holds exactly the twenty-five start states of scope c64', () => {
+  it('the folder holds exactly the twenty-six start states of scope c64', () => {
     const names = readdirSync(TRACE)
       .filter((name) => C64_START.test(name))
       .sort();
@@ -350,6 +413,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
         'c64-cia2-timer-nmi',
         'c64-cia2-tod-alarm',
         'c64-cia2-tod',
+        'c64-cli-sei-held',
         'c64-golden',
         'c64-jam',
         'c64-keys',
