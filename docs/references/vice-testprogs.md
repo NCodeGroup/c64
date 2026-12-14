@@ -233,6 +233,11 @@ Read on 2026-12-14 at the pin, fetched from
   delayed by a varying amount of pixels - caused by propagation delays and analog side effects. the amount of delay may
   depend on the type of VICII, and the temperature of the chip", and that each plain reference was "matched against my
   breadbox(m1) (gpz,17/12/2025)".
+- All of that is the planning run's, on the Open ROMs patched and compared as the bullets above say, never a run on
+  Commodore's ROMs, which the planning session didn't have. `test/vice/vicii.txt` expects 158 lines to pass there, the
+  156 that matched and the two that got no verdict, and CI's ROM tests, which run each line on Commodore's ROMs, give
+  the verdict: a line that differs there gets a Bug of its own, and its line, the counts and the bullets that name it
+  change.
 - The run took 84.6 s for one run of each line, 55 s of it `spritegap2.prg` and `spritegap3.prg`, about 27.5 s and
   281,650,000 cycles each, and `VICII/split-tests/spritescan/spritescan.prg` 9.7 s. Split as `ROMS_SHARD` splits the
   lines into three parts, by their order, the parts took 12.9 s, 36.1 s and 35.6 s.
