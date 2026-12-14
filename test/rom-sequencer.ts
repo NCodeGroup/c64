@@ -1,9 +1,9 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Starts the test files of Lorenz's suite and VICE's first, longest first, so that test/vice/vice-cia.test.ts, the
-// longest file of every part of CI's ROM tests (.github/workflows/roms.yml), starts as the run starts. Without a cache
-// of earlier runs, as in CI, vitest starts the largest files first, and these files, about 210 bytes each, would
+// Starts the test files of Lorenz's suite and VICE's first, longest first, so that test/vice/vice-interrupts.test.ts,
+// the longest file of every part of CI's ROM tests (.github/workflows/roms.yml), starts as the run starts. Without a
+// cache of earlier runs, as in CI, vitest starts the largest files first, and these files, about 210 bytes each, would
 // otherwise start behind the others. vitest.config.ts names RomFilesFirst as its sequencer.
 
 import { BaseSequencer, type TestSpecification } from 'vitest/node';
@@ -17,16 +17,19 @@ import { BaseSequencer, type TestSpecification } from 'vitest/node';
  * there differs from its seconds here. Each is refreshed from the logs of a run of the ROM tests. The entry of
  * test/vice/vice-vicii.test.ts comes from no such run: it is the planning run's, the sum of the times its programs
  * took in the part of three that took longest, measured on 2026-12-14 in a Linux container
- * (docs/references/vice-testprogs.md, "The VIC-II programs").
+ * (docs/references/vice-testprogs.md, "The VIC-II programs"). The entry of test/vice/vice-interrupts.test.ts is that
+ * run's 5.5 s and 196 s more for the lines of interrupts/irqdma, which no run of the ROM tests has timed yet: seven of
+ * the 19 lines, the most that a part of three runs, at the 28 s test/rom-seconds.ts gives each from the planning run of
+ * 2026-12-14 (docs/references/vice-testprogs.md, "The CPU, CIA and interrupt programs").
  */
 export const ROM_FILE_SECONDS: Readonly<Record<string, number>> = {
+  'test/vice/vice-interrupts.test.ts': 201.5,
   'test/vice/vice-cia.test.ts': 171,
   'test/lorenz/lorenz-1.test.ts': 115.6,
   'test/lorenz/lorenz-2.test.ts': 62.6,
   'test/vice/vice-cpu.test.ts': 47.1,
   'test/vice/vice-vicii.test.ts': 36.1,
   'test/lorenz/lorenz-3.test.ts': 21.2,
-  'test/vice/vice-interrupts.test.ts': 5.5,
 };
 
 /** The seconds romFilesFirst gives a file that ROM_FILE_SECONDS lacks: fewer than any entry's. */

@@ -11,7 +11,7 @@ export default defineConfig({
     // through a getter, which slows the core in every whole-machine test (test/core/module-loading.test.ts).
     experimental: { viteModuleRunner: false },
     // Starts the test files of Lorenz's suite and VICE's first, longest first, so each part of CI's ROM tests starts
-    // test/vice/vice-cia.test.ts, its longest file, as it starts (test/rom-sequencer.ts).
+    // test/vice/vice-interrupts.test.ts, its longest file, as it starts (test/rom-sequencer.ts).
     sequence: { sequencer: RomFilesFirst },
     coverage: {
       provider: 'v8',
