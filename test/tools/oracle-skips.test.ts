@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { MAGIC } from '../../docs/lookups/opcodes.ts';
 import { harteFile, REQUIRE_TEST_DATA, runHarteFile } from '../cpu/harte-runner.ts';
 import { VICE_PROGRAMS } from '../vice/programs.ts';
+import { VICII_PROGRAMS } from '../vice/vicii-programs.ts';
 
 interface SkipEntry {
   id: string;
@@ -32,8 +33,10 @@ describe('tools/oracle/skips.json', () => {
       const match = /^6502\/v1\/([0-9a-f]{2})\.json$/.exec(entry.evidence);
       if (match === null) {
         it('names a VICE program the list expects to pass', () => {
-          const expects = VICE_PROGRAMS.filter((p) => p.path === entry.evidence).map((p) => p.expect);
-          expect(expects, `${entry.evidence}: its lines in test/vice/programs.txt`).toContain('pass');
+          const expects = [...VICE_PROGRAMS, ...VICII_PROGRAMS]
+            .filter((p) => p.path === entry.evidence)
+            .map((p) => p.expect);
+          expect(expects, `${entry.evidence}: its lines in test/vice/programs.txt and vicii.txt`).toContain('pass');
           expect(expects.filter((e) => e !== 'pass')).toEqual([]);
         });
         return;

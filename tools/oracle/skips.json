@@ -17,6 +17,132 @@
       "to": 171,
       "reason": "A write of CRA that switches the serial port to input while a byte is going out sets the port's flag in the ICR three cycles later, as VICE's ciacore.c does; VirtualC64 clears its serial state and sets no flag, so its read of $DC0D at cycle 170 and the A it loads differ",
       "evidence": "CIA/shiftregister/cia-sdr-icr/cia1-sdr-icr-test2-0_7f.prg"
+    },
+    {
+      "id": "vice-d01e-hold-irq-1",
+      "tests": ["test/trace/c64-vic-sprite-pixels.start.json"],
+      "columns": ["v.irqs"],
+      "from": 93926,
+      "to": 94037,
+      "reason": "Two sprites that meet in the first four pixels of the step after a clear of $D01E set no bit of it and no IMMC, as VICE's spritevssprite.prg expects; VirtualC64 sets both there. So IMMC, and the IRQ line where IMMC is enabled, differ from such a meeting, which sets IMMC in VirtualC64 alone, or from the next meeting, which sets IMMC here alone because $D01E is still empty, to the program's next acknowledgement",
+      "evidence": "VICII/spritevssprite/spritevssprite.prg"
+    },
+    {
+      "id": "vice-d01e-hold-irq-2",
+      "tests": ["test/trace/c64-vic-sprite-pixels.start.json"],
+      "columns": ["v.irqs", "b.lines"],
+      "from": 183388,
+      "to": 183480,
+      "reason": "As vice-d01e-hold-irq-1, with IMMC enabled",
+      "evidence": "VICII/spritevssprite/spritevssprite.prg"
+    },
+    {
+      "id": "vice-d01e-hold-irq-3",
+      "tests": ["test/trace/c64-vic-sprite-pixels.start.json"],
+      "columns": ["v.irqs", "b.lines"],
+      "from": 203018,
+      "to": 203144,
+      "reason": "As vice-d01e-hold-irq-1, with IMMC enabled",
+      "evidence": "VICII/spritevssprite/spritevssprite.prg"
+    },
+    {
+      "id": "vice-d01e-hold-irq-4",
+      "tests": ["test/trace/c64-vic-sprite-pixels.start.json"],
+      "columns": ["v.irqs", "b.lines"],
+      "from": 242267,
+      "to": 242385,
+      "reason": "As vice-d01e-hold-irq-1, with IMMC enabled",
+      "evidence": "VICII/spritevssprite/spritevssprite.prg"
+    },
+    {
+      "id": "vice-d01e-hold-irq-5",
+      "tests": ["test/trace/c64-vic-sprite-pixels.start.json"],
+      "columns": ["v.irqs", "b.lines"],
+      "from": 259970,
+      "to": 260088,
+      "reason": "As vice-d01e-hold-irq-1, with IMMC enabled",
+      "evidence": "VICII/spritevssprite/spritevssprite.prg"
+    },
+    {
+      "id": "vice-d01e-hold-irq-6",
+      "tests": ["test/trace/c64-vic-sprite-pixels.start.json"],
+      "columns": ["v.irqs"],
+      "from": 280760,
+      "to": 280771,
+      "reason": "As vice-d01e-hold-irq-1",
+      "evidence": "VICII/spritevssprite/spritevssprite.prg"
+    },
+    {
+      "id": "vice-d01e-hold-irq-7",
+      "tests": ["test/trace/c64-vic-sprite-pixels.start.json"],
+      "columns": ["v.irqs"],
+      "from": 289391,
+      "to": 289558,
+      "reason": "As vice-d01e-hold-irq-1",
+      "evidence": "VICII/spritevssprite/spritevssprite.prg"
+    },
+    {
+      "id": "vice-d01e-hold-irq-8",
+      "tests": ["test/trace/c64-vic-sprite-pixels.start.json"],
+      "columns": ["v.irqs"],
+      "from": 322680,
+      "to": 322725,
+      "reason": "As vice-d01e-hold-irq-1",
+      "evidence": "VICII/spritevssprite/spritevssprite.prg"
+    },
+    {
+      "id": "vice-d01e-hold-irq-9",
+      "tests": ["test/trace/c64-vic-sprite-pixels.start.json"],
+      "columns": ["v.irqs", "b.lines"],
+      "from": 344857,
+      "to": 344998,
+      "reason": "As vice-d01e-hold-irq-1, with IMMC enabled",
+      "evidence": "VICII/spritevssprite/spritevssprite.prg"
+    },
+    {
+      "id": "vice-d01e-hold-irq-10",
+      "tests": ["test/trace/c64-vic-sprite-pixels.start.json"],
+      "columns": ["v.irqs", "b.lines"],
+      "from": 363542,
+      "to": 363691,
+      "reason": "As vice-d01e-hold-irq-1, with IMMC enabled",
+      "evidence": "VICII/spritevssprite/spritevssprite.prg"
+    },
+    {
+      "id": "vice-d01e-hold-read-1",
+      "tests": ["test/trace/c64-vic-sprite-pixels.start.json"],
+      "columns": ["b.data", "c.a"],
+      "from": 183466,
+      "to": 183467,
+      "reason": "A read of $D01E after sprites 0 and 2 met only in the first four pixels of the step after its clear: the read and the A it loads lack the two sprites' bits, $05, which VirtualC64 sets there",
+      "evidence": "VICII/spritevssprite/spritevssprite.prg"
+    },
+    {
+      "id": "vice-d01e-hold-read-2",
+      "tests": ["test/trace/c64-vic-sprite-pixels.start.json"],
+      "columns": ["b.data", "c.a"],
+      "from": 260074,
+      "to": 260075,
+      "reason": "As vice-d01e-hold-read-1",
+      "evidence": "VICII/spritevssprite/spritevssprite.prg"
+    },
+    {
+      "id": "vice-d01e-hold-read-3",
+      "tests": ["test/trace/c64-vic-sprite-pixels.start.json"],
+      "columns": ["b.data", "c.a"],
+      "from": 289495,
+      "to": 289558,
+      "reason": "As vice-d01e-hold-read-1; the lines between the read and the next opcode fetch are held ones, without data or A",
+      "evidence": "VICII/spritevssprite/spritevssprite.prg"
+    },
+    {
+      "id": "vice-d01e-hold-read-4",
+      "tests": ["test/trace/c64-vic-sprite-pixels.start.json"],
+      "columns": ["b.data", "c.a"],
+      "from": 344935,
+      "to": 344998,
+      "reason": "As vice-d01e-hold-read-1; the lines between the read and the next opcode fetch are held ones, without data or A",
+      "evidence": "VICII/spritevssprite/spritevssprite.prg"
     }
   ]
 }
