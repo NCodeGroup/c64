@@ -1,0 +1,94 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The list of VICE's VIC-II programs against VICE's own list (docs/references/vice-testprogs.md, "The VIC-II
+// programs"), and the refusals of its parser.
+
+import { describe, expect, it } from 'vitest';
+import { parseViciiPrograms, VICII_PROGRAMS, type ViciiProgram, viciiReference } from './vicii-programs.ts';
+
+function written(p: ViciiProgram): string {
+  return p.expect === 'pass' ? 'pass' : `bug ${p.expect.bug}`;
+}
+
+function find(path: string): ViciiProgram | undefined {
+  return VICII_PROGRAMS.find((p) => p.path === path);
+}
+
+/** The lines whose path starts with `folder`. */
+function inFolder(folder: string): ViciiProgram[] {
+  return VICII_PROGRAMS.filter((p) => p.path.startsWith(folder));
+}
+
+describe("the list of VICE's VIC-II programs", () => {
+  it('holds the 168 lines of type exitcode or screenshot in VICII/ that run on the PAL 6569', () => {
+    expect(VICII_PROGRAMS.length).toBe(168);
+    const counts: Record<string, number> = {};
+    for (const p of VICII_PROGRAMS) counts[written(p)] = (counts[written(p)] ?? 0) + 1;
+    expect(counts).toEqual({ pass: 158, 'bug 233': 1, 'bug 234': 1, 'bug 235': 8 });
+    expect(VICII_PROGRAMS.filter((p) => p.check === 'screenshot').length).toBe(139);
+    expect(new Set(VICII_PROGRAMS.map((p) => p.path)).size).toBe(168);
+    expect(find('VICII/spritegap/spritegap2.prg')?.limit).toBe(1_000_000_000);
+  });
+
+  it("expects VICE's references from the programs of the VIC-II design's Q2, Q6, Q7 and Q12", () => {
+    const folders: [string, number][] = [
+      ['VICII/dentest/', 21],
+      ['VICII/spritedma/', 2],
+      ['VICII/colorfetchbug/', 5],
+      ['VICII/border/', 19],
+    ];
+    for (const [folder, count] of folders) {
+      const lines = inFolder(folder);
+      expect(lines.length, folder).toBe(count);
+      for (const p of lines) expect([p.check, p.expect], p.path).toEqual(['screenshot', 'pass']);
+    }
+  });
+
+  it("expects a pass from the light pen's programs of the VIC-II design's Q8", () => {
+    const lines: [string, string][] = [
+      ['VICII/lp-trigger/test1.prg', 'screenshot'],
+      ['VICII/lp-trigger/test2.prg', 'exitcode'],
+      ['VICII/lplatency/lplatency.prg', 'exitcode'],
+      ['VICII/split-tests/lightpen/lightpen.prg', 'exitcode'],
+    ];
+    for (const [path, check] of lines) expect([find(path)?.check, find(path)?.expect], path).toEqual([check, 'pass']);
+  });
+
+  it('runs VICII/rasterirq/rasterirq_hold.prg and VICII/split-tests/modesplit/modesplit.prg by screenshot', () => {
+    for (const path of ['VICII/rasterirq/rasterirq_hold.prg', 'VICII/split-tests/modesplit/modesplit.prg']) {
+      expect([find(path)?.check, find(path)?.expect], path).toEqual(['screenshot', 'pass']);
+    }
+  });
+});
+
+describe("the parser of the list of VICE's VIC-II programs", () => {
+  it('skips comments and blank lines and reads checks and bugs', () => {
+    expect(
+      parseViciiPrograms('# a comment\n\nVICII/a.prg,exitcode,5,bug 7\nVICII/b/c.prg,screenshot,6,pass\r\n'),
+    ).toEqual([
+      { path: 'VICII/a.prg', check: 'exitcode', limit: 5, expect: { bug: 7 } },
+      { path: 'VICII/b/c.prg', check: 'screenshot', limit: 6, expect: 'pass' },
+    ]);
+  });
+
+  it.each([
+    ['VICII/a.prg,exitcode,1', /line 1: 3 fields, not 4/],
+    ['CPU/a.prg,exitcode,1,pass', /CPU\/a\.prg is not a program of VICII\//],
+    ['VICII/../a.prg,exitcode,1,pass', /VICII\/\.\.\/a\.prg is not a program of VICII\//],
+    ['VICII/a.prg,analyzer,1,pass', /the check analyzer is not exitcode or screenshot/],
+    ['VICII/a.prg,exitcode,0,pass', /the limit 0 is not a cycle count/],
+    ['VICII/a.prg,exitcode,1,fail', /fail is not pass or bug <n>/],
+    ['VICII/a.prg,exitcode,1,pass\nVICII/a.prg,screenshot,2,pass', /line 2: VICII\/a\.prg is listed twice/],
+  ])('refuses %j', (text, message) => {
+    expect(() => parseViciiPrograms(text)).toThrow(message);
+  });
+});
+
+describe('viciiReference', () => {
+  it("names the reference VICE's testbench compares a program's screen with", () => {
+    expect(viciiReference('VICII/split-tests/modesplit/modesplit.prg')).toBe(
+      'VICII/split-tests/modesplit/references/modesplit.prg.png',
+    );
+  });
+});

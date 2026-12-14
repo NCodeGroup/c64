@@ -1,0 +1,174 @@
+# VICE's VIC-II programs that test/vice/ runs: every line of type exitcode or screenshot with a program in VICII/
+# of testbench/c64-testlist.in of the set vice-testprogs that names no NTSC standard and not vicii-new, in its order
+# (docs/references/vice-testprogs.md, "The VIC-II programs"). Fields: the path in the set, the check (exitcode: $00
+# at $D7FF; screenshot: the screen when the program writes $D7FF or reaches its limit shows the reference
+# references/<program>.png pixel for pixel), the cycle limit from power-on (VICE's timeout), and what the harness
+# expects: pass, or bug <n> (fails, as the open Bug <n> records).
+VICII/banking/banking.prg,screenshot,10000000,pass
+VICII/border/border-250.prg,screenshot,10000000,pass
+VICII/border/border-251.prg,screenshot,10000000,pass
+VICII/border/border-252.prg,screenshot,10000000,pass
+VICII/border/border-bm-idle.prg,screenshot,10000000,pass
+VICII/border/border-bm-ysh2.prg,screenshot,10000000,pass
+VICII/border/border-bm-ysh.prg,screenshot,10000000,pass
+VICII/border/border-mcbm.prg,screenshot,10000000,pass
+VICII/border/hvborder1.prg,screenshot,11000000,pass
+VICII/border/hvborder2.prg,screenshot,11000000,pass
+VICII/border/vborder-32-08.prg,screenshot,12000000,pass
+VICII/border/vborder-32-09.prg,screenshot,12000000,pass
+VICII/border/vborder-33-08.prg,screenshot,12000000,pass
+VICII/border/vborder-33-09.prg,screenshot,12000000,pass
+VICII/border/vborder2-21.prg,screenshot,12000000,pass
+VICII/border/vborder2-22.prg,screenshot,12000000,pass
+VICII/border/vborder2-35.prg,screenshot,12000000,pass
+VICII/border/vborder2-36.prg,screenshot,12000000,pass
+VICII/border/vborder2-63.prg,screenshot,12000000,pass
+VICII/border/vborder2-64.prg,screenshot,12000000,pass
+VICII/colorfetchbug/bitmap.prg,screenshot,7100000,pass
+VICII/colorfetchbug/main.prg,screenshot,7100000,pass
+VICII/colorfetchbug/main2.prg,screenshot,7100000,pass
+VICII/colorfetchbug/main3.prg,screenshot,7100000,pass
+VICII/colorfetchbug/main4.prg,screenshot,7100000,pass
+VICII/colorram/test.prg,exitcode,100000000,pass
+VICII/colorsplit/colorsplit.prg,screenshot,14000000,pass
+VICII/D011Test/disable-bad.prg,screenshot,100000000,pass
+VICII/dentest/den01-48-0.prg,screenshot,10000000,pass
+VICII/dentest/den01-48-1.prg,screenshot,10000000,pass
+VICII/dentest/den01-48-2.prg,screenshot,10000000,pass
+VICII/dentest/den01-49-0.prg,screenshot,10000000,pass
+VICII/dentest/den01-49-1.prg,screenshot,10000000,pass
+VICII/dentest/den01-49-2.prg,screenshot,10000000,pass
+VICII/dentest/den10-48-0.prg,screenshot,10000000,pass
+VICII/dentest/den10-48-1.prg,screenshot,10000000,pass
+VICII/dentest/den10-48-2.prg,screenshot,10000000,pass
+VICII/dentest/den10-51-0.prg,screenshot,10000000,pass
+VICII/dentest/den10-51-1.prg,screenshot,10000000,pass
+VICII/dentest/den10-51-2.prg,screenshot,10000000,pass
+VICII/dentest/den10-51-3.prg,screenshot,10000000,pass
+VICII/dentest/denrsel-0.prg,screenshot,10000000,pass
+VICII/dentest/denrsel-1.prg,screenshot,10000000,pass
+VICII/dentest/denrsel-2.prg,screenshot,10000000,pass
+VICII/dentest/denrsel55.prg,screenshot,10000000,pass
+VICII/dentest/denrsel-63.prg,screenshot,10000000,pass
+VICII/dentest/denrsel-s0.prg,screenshot,10000000,pass
+VICII/dentest/denrsel-s1.prg,screenshot,10000000,pass
+VICII/dentest/denrsel-s2.prg,screenshot,10000000,pass
+VICII/dmadelay/test1-2a-03.prg,screenshot,10000000,pass
+VICII/dmadelay/test1-2a-04.prg,screenshot,10000000,pass
+VICII/dmadelay/test1-2a-10.prg,screenshot,10000000,pass
+VICII/dmadelay/test1-2a-11.prg,screenshot,10000000,pass
+VICII/dmadelay/test1-2a-16.prg,screenshot,10000000,pass
+VICII/dmadelay/test1-2a-17.prg,screenshot,10000000,pass
+VICII/dmadelay/test1-2a-18.prg,screenshot,10000000,pass
+VICII/dmadelay/test2-28-05.prg,screenshot,10000000,pass
+VICII/dmadelay/test2-28-06.prg,screenshot,10000000,pass
+VICII/dmadelay/test2-28-11.prg,screenshot,10000000,pass
+VICII/dmadelay/test2-28-12.prg,screenshot,10000000,pass
+VICII/dmadelay/test2-28-16.prg,screenshot,10000000,pass
+VICII/dmadelay/test2-28-17.prg,screenshot,10000000,pass
+VICII/dmadelay/test2-28-18.prg,screenshot,10000000,pass
+VICII/dmadelay/test3-28-07.prg,screenshot,10000000,pass
+VICII/dmadelay/test3-28-08.prg,screenshot,10000000,pass
+VICII/dmadelay/test3-28-13.prg,screenshot,10000000,pass
+VICII/dmadelay/test3-28-14.prg,screenshot,10000000,pass
+VICII/dmadelay/test3-28-18.prg,screenshot,10000000,pass
+VICII/dmadelay/test3-28-19.prg,screenshot,10000000,pass
+VICII/dmadelay/test3-28-1a.prg,screenshot,10000000,pass
+VICII/fldscroll/fldscroll-20-60.prg,screenshot,10000000,pass
+VICII/fldscroll/fldscroll-21-60.prg,screenshot,10000000,pass
+VICII/fldscroll/fldscroll-22-60.prg,screenshot,10000000,pass
+VICII/fldscroll/fldscroll-29-60.prg,screenshot,10000000,pass
+VICII/fldscroll/fldscroll-2A-60.prg,screenshot,10000000,pass
+VICII/fldscroll/fldscroll-2B-60.prg,screenshot,10000000,pass
+VICII/flibug/blackmail-ee.prg,screenshot,10000000,pass
+VICII/flibug/blackmail-fixed.prg,screenshot,10000000,pass
+VICII/frodotests/text26.prg,screenshot,9000000,pass
+VICII/gfxfetch/gfxfetch.prg,screenshot,10000000,pass
+VICII/greydot/greydot.prg,screenshot,20000000,pass
+VICII/lplatency/lplatency.prg,exitcode,10000000,pass
+VICII/lp-trigger/test1.prg,screenshot,20000000,pass
+VICII/lp-trigger/test2.prg,exitcode,20000000,pass
+VICII/phi1timing/phi1timing.prg,exitcode,10000000,pass
+VICII/rasterirq/rasterirq_hold.prg,screenshot,10000000,pass
+VICII/screenpos/screenpos.prg,screenshot,10000000,pass
+VICII/sb_sprite_fetch/sbsprf24-163.prg,screenshot,11000000,pass
+VICII/sb_sprite_fetch/sbsprf24-164.prg,screenshot,11000000,pass
+VICII/split-tests/bascan/bascan.prg,exitcode,100000000,pass
+VICII/split-tests/fetchsplit/fetchsplit.prg,screenshot,20000000,pass
+VICII/split-tests/lightpen/lightpen.prg,exitcode,1000000000,pass
+VICII/split-tests/modesplit/modesplit.prg,screenshot,20000000,pass
+VICII/split-tests/spritescan/spritescan.prg,exitcode,1000000000,pass
+VICII/vicii_timing/vicii_reg_timing.prg,screenshot,35000000,bug 235
+VICII/vicii_timing/vicii_reg_timing-a5.prg,screenshot,35000000,bug 235
+VICII/vicii_timing/vicii_reg_timing-ff.prg,screenshot,35000000,bug 235
+VICII/videomode/rmwtest.prg,screenshot,10000000,pass
+VICII/videomode/videomode1.prg,screenshot,10000000,pass
+VICII/videomode/videomode2.prg,screenshot,10000000,bug 235
+VICII/videomode/videomode-v.prg,screenshot,10000000,bug 235
+VICII/videomode/videomode-w.prg,screenshot,10000000,bug 235
+VICII/videomode/videomode-x.prg,screenshot,10000000,bug 235
+VICII/videomode/videomode-y.prg,screenshot,10000000,pass
+VICII/videomode/videomode-z.prg,screenshot,10000000,bug 235
+VICII/vspbug/vsp_bug.prg,exitcode,13000000,pass
+VICII/vsp-tester/vsp-tester.prg,exitcode,15000000,bug 233
+VICII/sequencer-bug/bug.prg,screenshot,7000000,pass
+VICII/spritebug/spritebug-104.prg,screenshot,10000000,pass
+VICII/spritebug/spritebug-105.prg,screenshot,10000000,pass
+VICII/spritebug/spritebug-106.prg,screenshot,10000000,pass
+VICII/spritecollisions/sprite-gfx-collision-cycle.prg,exitcode,10000000,pass
+VICII/spritecollisions/sprite-sprite-collision-cycle.prg,exitcode,10000000,pass
+VICII/spritecollisions/sprite-sprite.prg,exitcode,10000000,pass
+VICII/spritecollisions/sprite-sprite-hi-hi.prg,exitcode,10000000,pass
+VICII/spritecollisions/sprite-sprite-mc-hi.prg,exitcode,10000000,pass
+VICII/spritecollisions/sprite-sprite-hi-mc.prg,exitcode,10000000,pass
+VICII/spritecollisions/sprite-sprite-mc-mc.prg,exitcode,10000000,pass
+VICII/spritecollisions/sprite-gfx-hi-hi.prg,exitcode,10000000,pass
+VICII/spritecollisions/sprite-gfx-mc-hi.prg,exitcode,10000000,pass
+VICII/spritecollisions/sprite-gfx-hi-mc.prg,exitcode,10000000,pass
+VICII/spritecollisions/sprite-gfx-mc-mc.prg,exitcode,10000000,pass
+VICII/spritecollclear/bug2135.prg,exitcode,10000000,pass
+VICII/spritecrunch/spritecrunch-3b-00.prg,screenshot,21000000,pass
+VICII/spritecrunch/spritecrunch-3c-00.prg,screenshot,21000000,pass
+VICII/spritecrunch/spritecrunch-3d-00.prg,screenshot,21000000,pass
+VICII/spritecrunch/spritecrunch2-07.prg,screenshot,21000000,pass
+VICII/spritecrunch/spritecrunch2-08.prg,screenshot,21000000,pass
+VICII/spritecrunch/spritecrunch2-09.prg,screenshot,21000000,pass
+VICII/spritecrunch/spritecrunch2-25.prg,screenshot,21000000,pass
+VICII/spritecrunch/spritecrunch2-26.prg,screenshot,21000000,pass
+VICII/spritecrunch/spritecrunch2-27.prg,screenshot,21000000,pass
+VICII/spritecrunch/spritecrunch2-28.prg,screenshot,21000000,pass
+VICII/spritecrunch/spritecrunch2-29.prg,screenshot,21000000,pass
+VICII/spritedma/d017-54.prg,screenshot,10000000,pass
+VICII/spritedma/d017-57.prg,screenshot,10000000,pass
+VICII/spriteenable/spriteenable1.prg,screenshot,10000000,pass
+VICII/spriteenable/spriteenable2.prg,screenshot,10000000,pass
+VICII/spriteenable/spriteenable3.prg,screenshot,10000000,pass
+VICII/spriteenable/spriteenable4.prg,screenshot,10000000,pass
+VICII/spriteenable/spriteenable5.prg,screenshot,10000000,pass
+VICII/spritefetchbug/test-136-2a.prg,screenshot,10000000,pass
+VICII/spritegap/spritegap2.prg,exitcode,1000000000,pass
+VICII/spritegap/spritegap3.prg,exitcode,1000000000,pass
+VICII/spritepriorities/test1.prg,screenshot,20000000,pass
+VICII/spriterestart/spriterestart.prg,exitcode,9000000,pass
+VICII/spritesplit/ss-exp-unexp-hires.prg,screenshot,10000000,pass
+VICII/spritesplit/ss-exp-unexp-mc.prg,screenshot,10000000,pass
+VICII/spritesplit/ss-hires-color.prg,screenshot,10000000,pass
+VICII/spritesplit/ss-hires-mc-exp.prg,screenshot,10000000,pass
+VICII/spritesplit/ss-hires-mc.prg,screenshot,10000000,pass
+VICII/spritesplit/ss-mc-color0.prg,screenshot,10000000,pass
+VICII/spritesplit/ss-mc-color1.prg,screenshot,10000000,pass
+VICII/spritesplit/ss-mc-color2.prg,screenshot,10000000,pass
+VICII/spritesplit/ss-mc-hires-exp.prg,screenshot,10000000,pass
+VICII/spritesplit/ss-mc-hires.prg,screenshot,10000000,pass
+VICII/spritesplit/ss-pri-exp.prg,screenshot,10000000,pass
+VICII/spritesplit/ss-pri-mc-exp.prg,screenshot,10000000,pass
+VICII/spritesplit/ss-pri-mc.prg,screenshot,10000000,pass
+VICII/spritesplit/ss-pri.prg,screenshot,10000000,pass
+VICII/spritesplit/ss-unexp-exp-hires.prg,screenshot,10000000,pass
+VICII/spritesplit/ss-unexp-exp-mc.prg,screenshot,10000000,pass
+VICII/spritesplit/ss-xpos.prg,screenshot,10000000,pass
+VICII/spritesteal/spritesteal.prg,exitcode,100000000,pass
+VICII/spritevssprite/spritevssprite.prg,exitcode,32000000,bug 234
+VICII/spritex/demusinterruptus.prg,exitcode,6500000,pass
+VICII/spritex/testsuite.prg,exitcode,10000000,pass
+VICII/spritey/spritey.prg,exitcode,100000000,pass
