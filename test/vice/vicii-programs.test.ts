@@ -132,6 +132,7 @@ describe("the parser of the list of VICE's VIC-II programs", () => {
     ['VICII/../a.prg,exitcode,1,pass', /VICII\/\.\.\/a\.prg is not a program of VICII\//],
     ['VICII/a.prg,analyzer,1,pass', /the check analyzer is not exitcode or screenshot/],
     ['VICII/a.prg,exitcode,0,pass', /the limit 0 is not a cycle count/],
+    ['VICII/a.prg,exitcode,9007199254740993,pass', /the limit 9007199254740993 is not a cycle count/],
     ['VICII/a.prg,exitcode,1,fail', /fail is not pass or bug <n>/],
     ['VICII/a.prg,exitcode,1,pass\nVICII/a.prg,screenshot,2,pass', /line 2: VICII\/a\.prg is listed twice/],
   ])('refuses %j', (text, message) => {
