@@ -218,17 +218,15 @@ Read on 2026-12-14 at the pin, fetched from
   `VICII/border/border-mcbm.prg` differed in 18,746 pixels of the window, rows 35 to 234, where it shows a bitmap from
   screen and colour RAM, and `VICII/spritefetchbug/test-136-2a.prg` in 160 pixels of rows 43 to 80, where its sprite
   shows the bytes at `$0440`, in the screen, which holds the Open ROMs' start message.
-- Ten lines failed. `VICII/vsp-tester/vsp-tester.prg` wrote `$FF` after 1,621,331 cycles and showed `3FFF` as the
-  address of the idle byte in the cycle that triggers the DMA delay, where its readme says the 6569 reads `$38FF`
-  ("Ordinarily idle bytes are sourced from $3fff ... When DMA delay is triggered on real hardware the idle byte is
-  instead sourced from $38ff (6569 VICs) or $3807 (8565/8566 VICs) in the cycle the delay is triggered").
-  `VICII/spritevssprite/spritevssprite.prg`, which "examines the case when two (identical) sprites collide at the exact
-  same vertical and horizontal position" and reads `$D01E` twice a line, wrote `$FF` after 997,802 cycles.
-  `vicii_reg_timing.prg`, `-a5.prg` and `-ff.prg` of `VICII/vicii_timing` each differed in 45 pixels, at column 109 of
-  rows 172 to 178, columns 120 to 127 of rows 180 to 186 and columns 353 to 355 of rows 197 to 210; `videomode2.prg`
-  differed in 1 pixel of row 110, `videomode-v.prg` in 6 of rows 100 to 105, `videomode-w.prg` in 1 of row 100, and
-  `videomode-x.prg` and `videomode-z.prg` in 3 of row 105, while `videomode1.prg` and `videomode-y.prg` matched.
-  `c64-testlist.in` marks the lines of the three `vicii_timing` programs and of all seven `videomode` programs,
+- `VICII/vsp-tester/vsp-tester.prg` is not in these counts: section "`VICII/vsp-tester`" below gives its readme, its
+  source and its run in the core, where it writes `$00`.
+- Nine lines failed. `VICII/spritevssprite/spritevssprite.prg`, which "examines the case when two (identical) sprites
+  collide at the exact same vertical and horizontal position" and reads `$D01E` twice a line, wrote `$FF` after 997,802
+  cycles. `vicii_reg_timing.prg`, `-a5.prg` and `-ff.prg` of `VICII/vicii_timing` each differed in 45 pixels, at column
+  109 of rows 172 to 178, columns 120 to 127 of rows 180 to 186 and columns 353 to 355 of rows 197 to 210;
+  `videomode2.prg` differed in 1 pixel of row 110, `videomode-v.prg` in 6 of rows 100 to 105, `videomode-w.prg` in 1 of
+  row 100, and `videomode-x.prg` and `videomode-z.prg` in 3 of row 105, while `videomode1.prg` and `videomode-y.prg`
+  matched. `c64-testlist.in` marks the lines of the three `vicii_timing` programs and of all seven `videomode` programs,
   `videomode1.prg` and `videomode-y.prg` among them, with `comment:unsafe reference`, on its lines 991 to 993 and 1002
   to 1008. `VICII/videomode/readme.txt` says the splits "are delayed by a varying amount of pixels - caused by
   propagation delays and analog side effects. the amount of delay may depend on the type of VICII, and the temperature
@@ -237,15 +235,86 @@ Read on 2026-12-14 at the pin, fetched from
   each line on Commodore's ROMs and compare every pixel: on 2026-12-14, in attempts 1 and 2 of
   https://github.com/NCodeGroup/c64/actions/runs/49194339739 on commit `66c16258996a4248032b303a68621ba3075e7ecb`,
   `VICII/videomode/videomode1.prg` differed from its reference in 2 pixels and `VICII/spritefetchbug/test-136-2a.prg` in
-  160 pixels, in both attempts, while every other line ended as the list expected and ROM tests (2/3) passed. So
-  `test/vice/vicii.txt` expects `bug 235` of `videomode1.prg`, [#235](https://github.com/NCodeGroup/c64/issues/235)
-  being the Bug of the eight other lines that failed and that VICE marks with `comment:unsafe reference`, and `bug 237`
-  of `test-136-2a.prg`, [#237](https://github.com/NCodeGroup/c64/issues/237); it expects 156 lines to pass and 12 to be
-  Bugs. Each line that differed from its reference or wrote a failure to `$D7FF` in those attempts is one of those 12
-  `bug` lines, and names the Bug that records it, one of its own or one it shares with the lines that fail alike.
+  160 pixels, in both attempts, and each of the other lines but `VICII/vsp-tester/vsp-tester.prg` and
+  `VICII/colorfetchbug/main.prg` ended as `test/vice/vicii.txt` expects of it. So the list expects `bug 235` of
+  `videomode1.prg`, [#235](https://github.com/NCodeGroup/c64/issues/235) being the Bug of the eight other lines that
+  failed and that VICE marks with `comment:unsafe reference`, and `bug 237` of `test-136-2a.prg`,
+  [#237](https://github.com/NCodeGroup/c64/issues/237). It expects `bug 246` of `VICII/colorfetchbug/main.prg`,
+  [#246](https://github.com/NCodeGroup/c64/issues/246): its reference shows the byte at `$3FFF` in the 7 pixels that
+  section "`VICII/vsp-tester`" below gives, which a comparison of each cell's colours passes and a comparison of every
+  pixel does not. In all it expects 156 lines to pass and 12 to be Bugs, and each `bug` line names the Bug that records
+  it, one of its own or one it shares with the lines that fail alike.
 - The run took 84.6 s for one run of each line, 55 s of it `spritegap2.prg` and `spritegap3.prg`, about 27.5 s and
   281,650,000 cycles each, and `VICII/split-tests/spritescan/spritescan.prg` 9.7 s. Split as `ROMS_SHARD` splits the
   lines into three parts, by their order, the parts took 12.9 s, 36.1 s and 35.6 s.
+
+## `VICII/vsp-tester`
+
+Read on 2026-12-14 at the pin, fetched from
+`https://raw.githubusercontent.com/libsidplayfp/VICE-testprogs/e7aa2aab2e5ac4208fcd53acd4bb237902149e4f/<path>`:
+`testbench/c64-testlist.in` and the files of the table.
+
+| File | SHA-256 |
+| --- | --- |
+| `VICII/vsp-tester/readme.txt` | `76ff97ac6c3251b9639759fb9e13feb8b8f7b2345221cb7b7e15421c4c8f2639` |
+| `VICII/vsp-tester/vsp-tester.asm` | `9415eac69fa05f212fd9ecd006202166c0f1a0b00420a508049c0f402f5d744b` |
+| `VICII/vsp-tester/vsp-tester.prg` | `97ca5fe434c682b03a2f7c2a1b0379b2b149c76f96f2c6a1ef5c538437b0878b` |
+| `VICII/colorfetchbug/main.asm` | `77a4e2bc358020ea221982055845a7ad449f32bd8f2406eeba9635c998e52096` |
+| `VICII/colorfetchbug/main.prg` | `1cd8efd75ccf8c02e43b9c4c5cd72e09a0d7819e1e7b88e1ce1a0f3b1e5cd2a1` |
+| `VICII/colorfetchbug/references/main.prg.png` | `11b47ecc8a7f87a718356053d52913b20f82576ccd21982653e0aba76d7fc5da` |
+
+- `c64-testlist.in` lists `vsp-tester.prg` as type `exitcode`, timeout 15,000,000, option `vicii-pal` (line 1041), with
+  no `vicii-old`, `vicii-new` or `expect:` option, and `vsp-tester-ntsc.prg` with `vicii-ntsc` (line 1042).
+- `readme.txt`, which links VICE's bug 1855, https://sourceforge.net/p/vice-emu/bugs/1855/, which this summary did not
+  read: "On real c64 hardware triggering a badline during idle state ("DMA delay") causes the VIC to retrieve a
+  different idle byte than usual in the trigger cycle. Ordinarily idle bytes are sourced from $3fff (or $39ff when ECM
+  enabled). When DMA delay is triggered on real hardware the idle byte is instead sourced from $38ff (6569 VICs) or
+  $3807 (8565/8566 VICs) in the cycle the delay is triggered. This is visible in the cycle prior to the 3 cycles of
+  "display mode" artefacts."
+- Its table of machines gives `$38ff` for "6569 VICs", for two boards with a 6569 R5 and for one with a 6567R8, and
+  `$3807` for "8565/8566 VICs"; of three boards with an 8565R2, one read `$3807`, one `$38D7` "(perhaps $38C7 when
+  cold)" and one `$38ff`.
+- It measured one trigger: "I am triggering a DMA delay in the 40th column, ie VIC cycle 53 with vertical borders open",
+  and "On real hardware however, the idle byte changes in the preceding (39th) column." It says nothing of a trigger in
+  another cycle, of ECM set in the trigger cycle or of the VIC-II's other idle accesses, and ends: "TODO: perhaps
+  separate tests could be generated later, when we are sure what values to expect under what conditions."
+- `vsp-tester.asm` turns BASIC and the KERNAL off (lines 119 and 120) and runs on two raster interrupts of its own.
+  `open_border`, at raster line `$FA`, writes `$13` to `$D011` (lines 43 to 58). `vsp_irq`, at raster line `$32`, 50,
+  waits by CIA 2's timer A and then writes `$1A` to `$D011` and increments it (lines 32 to 34): YSCROLL is 2 for some
+  cycles of line 50, a bad line condition in idle state.
+- It reads the address through the sprites: it fills the memory from `test_area`, the page after its own end, to `$3FFF`
+  with the high byte of each byte's address (`fill_h`, lines 200 to 210), places eight sprites of one set pixel each
+  behind the graphics, at the X coordinates `$148` to `$14F` of raster line 50, the eight pixels of the 39th column
+  (lines 99 to 117 and 307 to 310), and reads `$D01F`, whose bits are the set bits of the byte the VIC-II showed there
+  (lines 142 to 160); then it fills with the low bytes (`fill_l`, lines 272 to 284) and reads again (lines 162 to 178).
+  It prints the two bytes as four hex digits at `$0424`, the last four columns of the screen's first row.
+- `checkresult` (lines 212 to 263) writes `$00` to `$D7FF` where the digits read `38FF`, `3807` or `38D7`, or `3837`,
+  which its comment calls `$38c7`, and `$FF` where they read anything else.
+- In the core (docs/designs/vic-ii.md, section 14), counting a line's cycles from 1, the write of `$1A` is in cycle 53
+  of raster line 50, and the step of cycle 54 finds the bad line condition in idle state: its g-access is the one whose
+  byte shows at the X coordinates 328 to 335, the 39th column. The core reads `$38FF` there, the program prints `38FF`
+  and writes `$00`, and `test/vice/open-roms-vsp-tester.test.ts` runs it on the Open ROMs on every push; it runs with
+  BASIC and the KERNAL off, so the ROMs set only the state it starts from.
+- Neither emulator reads `$38FF`. The oracle's `gAccess` reads `0x3FFF` in idle state, `0x39FF` with ECM
+  ([virtualc64-vicii.md](virtualc64-vicii.md)), and VICE's `vicii_fetch_idle_gfx` at tag `3.10.0` reads the same two
+  ([vic-ii-models.md](vic-ii-models.md), "The graphics pipeline at VICE's tag 3.10.0"). So a screenshot of VICE at that
+  tag shows the byte at `$3FFF` in a cycle that triggers a DMA delay.
+- `VICII/colorfetchbug/main.prg` shows that byte. `main.asm` fills the memory from its own end to `$FFFF` with a count
+  that leaves `$8A` at `$38FF` (lines 20 to 26), writes `$55` to `$3FFF` (lines 118 and 119) and writes no background
+  colour, which the start leaves blue, 6. Its first bad line, in raster line `$30`, starts late (section
+  "`VICII/colorfetchbug`" above): in the core the step of cycle 17 finds the condition in idle state, and its g-access
+  shows in the screenshot's row 32, columns 40 to 47, the X coordinates 32 to 39. The reference has the pixels of `$55`
+  there, blue and black in turn from column 40, and the core those of `$8A`, black in columns 40, 44 and 46: the two
+  differ in the 7 pixels of columns 40, 41 and 43 to 47, and in no other pixel of the row, in a run of the program on
+  the Open ROMs patched as section "The VIC-II programs" above says (2026-12-14, in the planning session's Linux
+  container). The screens of `main2.prg` to `main4.prg` and of `bitmap.prg` were the same for both addresses in that
+  run.
+- In a run of each line of `test/vice/vicii.txt` on those ROMs on the same day, 17 programs reached a step of the cycles
+  16 to 55 that finds a bad line condition in idle state. In 10 of them the bytes at `$38FF` and `$3FFF` differed in
+  such a step, and the screenshot or the byte written to `$D7FF` changes with the address read there in two:
+  `vsp-tester.prg` and `VICII/colorfetchbug/main.prg`. Of the 296 lines of `test/vice/programs.txt` that run, two
+  reached such a step in their first 40,000,000 cycles, `cia6.prg` on the old CIA and `cia4new.prg` of `CIA/ciavarious`,
+  once each, and both wrote `$00`.
 
 ## Reset and RDY
 
