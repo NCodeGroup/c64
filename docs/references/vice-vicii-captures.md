@@ -151,3 +151,91 @@ for the bitmap data. the references probably still need tweaking, its very hard 
 
 So, by their readmes, the references of `VICII/videomode` and `VICII/split-tests/modesplit` are pictures made to match
 C64s, not screenshots of VICE; the `vicii_timing` references were tweaked to match a C64 by their commit messages.
+
+## What each screenshots folder holds
+
+`VICII/videomode/screenshots/` (read 2026-12-14) holds `Makefile`, `anim4all.sh`, `anim4encore.sh`, `anim4unseen.sh`,
+`anim4zerox.sh`, `readme.txt`, 21 GIF files at its root (`<program>.gif`, `<program>-8565.gif` and `<program>-ntsc.gif`
+for the seven programs) and the folders `zerox-6569r1`, `zerox-6569r5_1886_s`, `zerox-8565r2`, `unseen-greydot`,
+`unseen-nogreydot`, `unseen-grid`, `encore-6567r8`, `encore-6567r56a`, `magervalp-8580` (no readme) and `david` (one
+file, `videomode2_cropped.png`).
+
+Each zerox folder holds, for `grid`, `rmwtest` and the seven programs, the capture `<chip>_<program>.png`, an RGB PNG of
+720 by 576 pixels, and its `.gif` and (but `grid`) `.apng` animation; the PAL references of the seven programs are RGBA
+PNGs of 384 by 272 pixels (checked 2026-12-14).
+
+- `zerox-6569r1/readme.txt`: "screenshots in this directory were provided by zero-x", '- "old" VICII (6569R1)',
+  "- ASSY 250407", "the .gif anims have been created from the original screenshot and the reference pictures (using
+  6569)".
+- `zerox-6569r5_1886_s/readme.txt`: the same, with '- "old" VICII (6569R5)' and "- ASSY 250466".
+- `zerox-8565r2/readme.txt`: the same, with '- "new" VICII (8565)', "- ASSY 250469 rev 4" and "(using 8565)".
+- `unseen-greydot/readme.txt` and `unseen-nogreydot/readme.txt`: "provided by unseen", '- "new" VICII (8565)', "- ASSY
+  250469"; 'board/VICII was "warm", showing grey dots (most noteable in rwmtest)' and 'board/VICII was "cold", showing
+  no grey dots (most noteable in rwmtest)'.
+- `screenshots/readme.txt` (17 lines): the Makefile makes animations as ".gif format (which all viewers can show,
+  however they are 256 colors only and that may be problematic and not allow to see all details)" and ".apng format
+  (which is truecolor, ...)"; "The animation(s) in this (root) dir contain one frame for each tested machine/ chip."
+  and "The animation(s) in the individual directories contain the reference data, and the screenshot(s)."
+
+Two scripts make the animations:
+
+- `anim4all.sh` (39 lines) builds, for each program, `<program>.gif` from the 6569R1 and the 6569R5 captures, each
+  cropped to `720x576+0+0`, as `magick -delay 100 -loop 0 -dispose Background temp2.png temp3.png ./$1.gif` (line 10);
+  line 9, which also adds the reference, resized with `-resize 171%x200% -page +35+4`, as the first frame, is commented
+  out. `<program>-8565.gif` holds the zerox 8565R2 capture and the two unseen captures (those resized
+  `-resize 96%x100% -page +0+3`), and `<program>-ntsc.gif` the two encore captures; their reference frames (the
+  `-8565` reference at `171%x200% +35+4`, the `_ntsc` one at `165%x200% +33-13`) are commented out too (lines 18, 26).
+- `anim4zerox.sh` (14 lines), which the Makefile runs for each zerox capture with its reference (the plain reference
+  for the two 6569s, the `-8565` reference for the 8565R2): `-colors 16 -alpha remove -filter point -resize 171%x200%
+  -page +35+4` makes the reference's frame, and the `.gif` holds the capture and then the reference.
+
+So the capture's pixel x of a reference column c is about 35 + 1.71c and its line y of row r about 4 + 2r, by the
+scripts; "Measuring the captures" gives the measured mapping.
+
+`VICII/split-tests/modesplit/screenshots/` holds `Makefile`, `anim4zerox.sh` (11 lines; it places the reference with
+`-page +35+4`), `readme.txt` (26 lines), the folders `zerox-6569r1`, `zerox-6569r5_1886_s` and `zerox-8565r2` (each with
+the `grid` and `modesplit` captures, their `.gif` and `.apng`, and a readme byte-for-byte the same as the `videomode`
+folder's of that name) and seven photographs. Its readme, lines 15 to 19: "modesplit:", "- zerox-6569r1 shows
+differences", "- zerox-6569r5_1886_s shows differences", "- zerox-8565r2 shows differences", then the same TODO as
+`videomode`'s readme. There is no `anim4all.sh`.
+
+The photographs, by `modesplit/README.txt` lines 26 to 121, which name them under `dumps/` (the folder was renamed
+`screenshots` on 2017-09-18, commit `d0ab3ee`):
+
+- `modesplit-6567r8.jpg`, Jason Compton, NTSC breadbox, "VIC: MOS/6567R8/2684";
+- `modesplit-6569r3.jpg`, tlr, PAL breadbox, "VICII: 6569R3 (guess)";
+- `modesplit-6572.jpg`, Thierry, Drean Commodore 64, "VICII: MOS/6572R0/4785 S (ceramic)";
+- `modesplit-8562r4.jpg`, Jason Compton, NTSC C64C, "VICII: MOS/8562 R4/4987 24";
+- `modesplit-8564.jpg`, Jason Compton, C128D NTSC, "VICII: <unknown>";
+- `modesplit-8564r5.jpg`, Jason Compton, C128 NTSC flat, "VICII: MOS/8564R5CA  V 6/4585";
+- `modesplit-8565.jpg`, Rubi, "VICII: 8565R2 (guess)".
+
+`VICII/vicii_timing/screenshots/` holds three photographs of a CRT and nothing else: `gpz_6569R5_4786_15.jpg` and
+`gpz_8565R2_0288_22.jpg`, MPO files (JPEG with 2 frames) of 4000 by 3000 pixels from a Canon PowerShot SX280 HS, taken
+(EXIF DateTimeOriginal, no time zone) 2019:05:29 22:19:27 and 22:21:40, exposure 0.04 s and 1/30 s; and
+`mr_ammo_6569R5_1886_S.png`, which is JPEG data despite its name, 4032 by 3024 pixels, iPhone 7, 2019:05:29 20:52:32,
+exposure 1/17 s. All three show the whole screen of `vicii_reg_timing` ("VIC-II REGISTER TIMING BY P.WENDRICH"). The
+folder holds no zerox capture. Read 2026-12-14 with Python 3.13.18 and Pillow 13.0.0.
+
+## When each file was made
+
+History at the pin (the clone's `git log`, read 2026-12-14):
+
+- `VICII/videomode`: the zerox captures were added 2017-10-23 (`31d3c39`, "added screenshots provided by zero-x"); the
+  seven programs last changed 2025-12-20 (`3d4cbce`), which also changed every plain and `-8565` reference of the seven
+  but `videomode-w.prg.png`, the readme and the scripts; `videomode-w.prg.png` last changed 2016-05-29 (`b3f86ac`,
+  "updated for testbench, added references"), though the readme gives it "matched against my breadbox(m1)
+  (gpz,17/12/2025)". `3d4cbce`'s change to `videomode1.tas` rewrites its `fill` routine, which writes the screen and
+  colour RAM, and adds comments.
+- `VICII/split-tests/modesplit`: the zerox captures were added 2017-11-11 (`7646df7`, "added captures from zerox"); the
+  program and its references last changed 2025-12-15 (`6dee9e4`, "updated modesplit program to use bank 2, so no more
+  or less random garbage shows up on screen. also updated the references, which might now even work for automatic
+  testing :)").
+- `VICII/vicii_timing`: `8ac555a` (2019-05-29 15:46:54 UTC) changed the program and its references; the photographs were
+  committed 2019-05-29 20:22:13 UTC (`f9978a9`, "added some screenshots"); `9ac4dbc` (2019-12-13, "fix ram init, why
+  was that ever commented out?") changed the program and its references again; `d97d716` (2020-01-09) added the `-a5`
+  and `-ff` programs and references and changed the plain references. The plain `vicii_reg_timing.prg` at the pin is
+  `9ac4dbc`'s.
+
+So the zerox captures show the `videomode` and `modesplit` programs as they were before 2025, and the photographs show
+`vicii_reg_timing.prg` as `8ac555a` built it, before `9ac4dbc` and `d97d716`.
