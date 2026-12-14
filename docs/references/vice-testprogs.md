@@ -59,7 +59,7 @@ Read 2026-12-08 at the pin: https://raw.githubusercontent.com/libsidplayfp/VICE-
 - "This program creates badlines after cycle 14 on every 4th rasterline, starting with rasterline $30."
 - "On real C64s, the colors are mid grey (which is the color stored in $d800 ... $d827), which one would expect since the VIC c-accesses read 12 bits at a time."
 - On its timing, counting the first cycle of a line as 0, the readme says that vscroll "is updated in cycle 15 (when first cycle is counted as zero), hence" the badline state "is active in cycle 16", and that it "disables idle mode but display logic recognize it in cycle 17."
-- The readme links VICE's bug 1627, https://sourceforge.net/p/vice-emu/bugs/1627/, which this summary did not read.
+- The readme links VICE's bug 1627, https://sourceforge.net/p/vice-emu/bugs/1627/, "VIC screen and color ram address mismatch for linecrunch and wrap around", read 2026-12-14: its reporter attaches screenshots of VICE 3.5's x64sc and VICE 3.1's x64 and writes that "Groepaz noticed that x64 matches a real breadbin in text mode, but x64sc does not", of the colours the bug is about; gpz answers "screenshots from VICE dont really help - screenshots from the real thing would :)"; VICE's r41978 fixes the bug. The page holds no capture of a C64. The readme's other link, https://csdb.dk/forums/?roomid=11&topicid=84186, was not read.
 
 ## `VICII/split-tests/modesplit`
 
@@ -247,15 +247,16 @@ Read on 2026-12-14 at the pin, fetched from
   each line on Commodore's ROMs and compare every pixel: on 2026-12-14, in attempts 1 and 2 of
   https://github.com/NCodeGroup/c64/actions/runs/49194339739 on commit `66c16258996a4248032b303a68621ba3075e7ecb`,
   `VICII/videomode/videomode1.prg` differed from its reference in 2 pixels and `VICII/spritefetchbug/test-136-2a.prg` in
-  160 pixels, in both attempts, and each of the other lines but `VICII/vsp-tester/vsp-tester.prg`,
-  `VICII/spritevssprite/spritevssprite.prg` and `VICII/colorfetchbug/main.prg` ended as `test/vice/vicii.txt` expects of
-  it. So the list expects `bug 235` of `videomode1.prg`, [#235](https://github.com/NCodeGroup/c64/issues/235) being the
-  Bug of the eight other lines that failed and that VICE marks with `comment:unsafe reference`, and `bug 237` of
-  `test-136-2a.prg`, [#237](https://github.com/NCodeGroup/c64/issues/237). It expects `bug 246` of
-  `VICII/colorfetchbug/main.prg`, [#246](https://github.com/NCodeGroup/c64/issues/246): its reference shows the byte at
-  `$3FFF` in the 7 pixels that section "`VICII/vsp-tester`" below gives, which a comparison of each cell's colours
-  passes and a comparison of every pixel does not. In all it expects 157 lines to pass and 11 to be Bugs, and each `bug`
-  line names the Bug that records it, one of its own or one it shares with the lines that fail alike.
+  160 pixels, in both attempts, and each of the other lines ended as `test/vice/vicii.txt` expected of it at that
+  commit, `VICII/colorfetchbug/main.prg` among them showing its reference in every pixel. So the list expects `bug 235`
+  of `videomode1.prg`, [#235](https://github.com/NCodeGroup/c64/issues/235) being the Bug of the eight other lines that
+  failed and that VICE marks with `comment:unsafe reference`, and `bug 237` of `test-136-2a.prg`,
+  [#237](https://github.com/NCodeGroup/c64/issues/237). It expects `adr 1037` of `VICII/colorfetchbug/main.prg`: its
+  reference shows the byte at `$3FFF` in the 7 pixels that section "`VICII/vsp-tester`" below gives, where the core
+  shows the byte at `$38FF`, so the ROM tests compare its screen with the reference corrected there, as
+  [ADR-1037](../decisions/1037-a-measurement-of-the-6569-corrects-a-vice-reference-screenshot.md) decides. In all it
+  expects 157 lines to pass, 10 to be Bugs and 1 to show its corrected reference, and each `bug` line names the Bug that
+  records it, one of its own or one it shares with the lines that fail alike.
 - The run took 84.6 s for one run of each line, 55 s of it `spritegap2.prg` and `spritegap3.prg`, about 27.5 s and
   281,650,000 cycles each, and `VICII/split-tests/spritescan/spritescan.prg` 9.7 s. Split as `ROMS_SHARD` splits the
   lines into three parts, by their order, the parts took 12.9 s, 36.1 s and 35.6 s.
@@ -327,6 +328,17 @@ Read on 2026-12-14 at the pin, fetched from
   `vsp-tester.prg` and `VICII/colorfetchbug/main.prg`. Of the 296 lines of `test/vice/programs.txt` that run, two
   reached such a step in their first 40,000,000 cycles, `cia6.prg` on the old CIA and `cia4new.prg` of `CIA/ciavarious`,
   once each, and both wrote `$00`.
+- Of the screens of the five programs of `VICII/colorfetchbug`, the address changes those 7 pixels alone. A run of each
+  of them on the Open ROMs as they are, once with the core reading `$38FF` in that g-access and once with it reading
+  `$3FFF` (2026-12-14, in the planning session's Linux container, Node.js 26.15.0), gave each program the same screen
+  with both addresses but `main.prg`, whose two screens differed in those 7 pixels and in no other. On Commodore's ROMs,
+  CI's ROM tests showed `main.prg`'s reference in every pixel while the core read `$3FFF` there, in the job "ROM tests
+  (1/3)" of attempt 2 of https://github.com/NCodeGroup/c64/actions/runs/49194339739 on commit
+  `66c16258996a4248032b303a68621ba3075e7ecb` (2026-12-14), and a screen that differs from it while the core reads
+  `$38FF`, in https://github.com/NCodeGroup/c64/actions/runs/49319557639 on commit
+  `adbcc5e4f93ced48af1054c4a46d6ba809460f03` (2026-12-14). `test/vice/vicii.txt` expects `adr 1037` of its line:
+  [ADR-1037](../decisions/1037-a-measurement-of-the-6569-corrects-a-vice-reference-screenshot.md) corrects the reference
+  in row 32 from column 40 with the byte at `$38FF`, `$8A`, in black over blue.
 
 ## `VICII/spritevssprite`
 

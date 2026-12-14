@@ -54,6 +54,8 @@ function range(from: number, to: number, map: (n: number) => number): number[] {
 }
 
 const MIX_WRITE_CYCLE = 30; // the cycle of the write to $D011 in the tests of the mixed address
+const FIRST_G_CYCLE = 16; // the 6569's first and last g-accesses (packages/core/src/lookups/vic-cycles.ts)
+const LAST_G_CYCLE = 55;
 const MIX_VMLI = MIX_WRITE_CYCLE + 1 - 16; // the g-accesses start in cycle 16, so the step after the write reads 15
 
 /**
@@ -254,6 +256,30 @@ describe('Vic display unit', () => {
     runTo(rig.vic, 0x31, 20);
     rig.vic.write(0x11, 0x59);
     expect(stepOne(rig).phi1).toBe(0x38ff);
+  });
+
+  it('reads $38FF in the g-access of cycle 16, the first of the cycles 16 to 55 (Q17)', () => {
+    // YSCROLL 1, written in cycle 15 of line $31, makes a bad line: the step of cycle 16, the table's first g-access,
+    // finds the condition in idle state.
+    const rig = createVic();
+    rig.vic.write(0x18, 0x14);
+    rig.vic.write(0x11, 0x1b);
+    runTo(rig.vic, 0x31, FIRST_G_CYCLE - 1);
+    rig.vic.write(0x11, 0x19);
+    const access = stepOne(rig);
+    expect([rig.vic.lineCycle, access.phi1]).toEqual([FIRST_G_CYCLE, 0x38ff]);
+  });
+
+  it('reads $38FF in the g-access of cycle 55, the last of the cycles 16 to 55 (Q17)', () => {
+    // YSCROLL 1, written in cycle 54 of line $31, makes a bad line: the step of cycle 55, the table's last g-access and
+    // the first after the cycles in which a bad line pulls BA low, finds the condition in idle state.
+    const rig = createVic();
+    rig.vic.write(0x18, 0x14);
+    rig.vic.write(0x11, 0x1b);
+    runTo(rig.vic, 0x31, LAST_G_CYCLE - 1);
+    rig.vic.write(0x11, 0x19);
+    const access = stepOne(rig);
+    expect([rig.vic.lineCycle, access.phi1]).toEqual([LAST_G_CYCLE, 0x38ff]);
   });
 
   it('keeps the byte it read at $38FF in that step as the last VIC byte (Q17)', () => {

@@ -3,7 +3,8 @@
 # (docs/references/vice-testprogs.md, "The VIC-II programs"). Fields: the path in the set, the check (exitcode: $00
 # at $D7FF; screenshot: the screen when the program writes $D7FF or reaches its limit shows the reference
 # references/<program>.png pixel for pixel), the cycle limit from power-on (VICE's timeout), and what the harness
-# expects: pass, or bug <n> (fails, as the open Bug <n> records).
+# expects: pass, bug <n> (fails, as the open Bug <n> records), or adr <n> (a screenshot line: shows its reference
+# with the correction of decision record <n> drawn over it, VICII_CORRECTIONS in test/vice/vicii-programs.ts).
 VICII/banking/banking.prg,screenshot,10000000,pass
 VICII/border/border-250.prg,screenshot,10000000,pass
 VICII/border/border-251.prg,screenshot,10000000,pass
@@ -25,7 +26,7 @@ VICII/border/vborder2-36.prg,screenshot,12000000,pass
 VICII/border/vborder2-63.prg,screenshot,12000000,pass
 VICII/border/vborder2-64.prg,screenshot,12000000,pass
 VICII/colorfetchbug/bitmap.prg,screenshot,7100000,pass
-VICII/colorfetchbug/main.prg,screenshot,7100000,bug 246
+VICII/colorfetchbug/main.prg,screenshot,7100000,adr 1037
 VICII/colorfetchbug/main2.prg,screenshot,7100000,pass
 VICII/colorfetchbug/main3.prg,screenshot,7100000,pass
 VICII/colorfetchbug/main4.prg,screenshot,7100000,pass

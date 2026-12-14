@@ -21,8 +21,12 @@ export const WINDOW_COLUMN = 136;
 /** The colours of the difference image: black where the images agree, magenta where they differ. */
 export const SAME = 0x000000;
 export const DIFFERENT = 0xff00ff;
+/** The palette indexes of black and blue (docs/references/palettes.md, "Colour index and name"). */
+export const BLACK = 0;
+export const BLUE = 6;
 const BYTES_PER_PIXEL = 4;
 const OPAQUE = 0xff;
+const BYTE_PIXELS = 8; // a byte of graphics shows one pixel per bit, bit 7 first
 
 /** The size of the screen VICE shows for `model`: the window and both borders, the lines from first to last. */
 export function screenSize(model: ViceScreenModel): { width: number; height: number } {
@@ -106,6 +110,37 @@ export function compareScreenshot(actual: Rgba, reference: Rgba, folder: string,
     return path;
   });
   return { differences, written };
+}
+
+/** Eight pixels of a screenshot that show one byte of graphics, bit 7 first, in two colours of SCREENSHOT_PALETTE. */
+export interface ScreenshotByte {
+  /** The row of the eight pixels. */
+  readonly row: number;
+  /** The column of the first pixel, bit 7's. */
+  readonly column: number;
+  /** The byte the pixels show. */
+  readonly byte: number;
+  /** The palette index of a set bit's pixel. */
+  readonly foreground: number;
+  /** The palette index of a clear bit's pixel. */
+  readonly background: number;
+}
+
+/** A copy of `image` with the eight pixels of `drawn` over it; throws a RangeError where they leave the image. */
+export function drawByte(image: Rgba, drawn: ScreenshotByte): Rgba {
+  const { row, column, byte, foreground, background } = drawn;
+  if (row < 0 || row >= image.height || column < 0 || column + BYTE_PIXELS > image.width) {
+    throw new RangeError(
+      `a byte at column ${column} of row ${row} leaves an image of ${image.width} by ${image.height}`,
+    );
+  }
+  const rgb = PALETTES[SCREENSHOT_PALETTE].rgb;
+  const pixels = image.pixels.slice();
+  for (let bit = 0; bit < BYTE_PIXELS; bit++) {
+    const set = (byte >> (BYTE_PIXELS - 1 - bit)) & 1;
+    setPixel(pixels, row * image.width + column + bit, rgb[set === 1 ? foreground : background]!);
+  }
+  return { width: image.width, height: image.height, pixels };
 }
 
 /** A run of a program and the screenshot of the frame when it ended. */

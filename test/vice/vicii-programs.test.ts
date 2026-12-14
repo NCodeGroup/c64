@@ -6,14 +6,21 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseViciiPrograms, VICII_PROGRAMS, type ViciiProgram, viciiReference } from './vicii-programs.ts';
+import {
+  parseViciiPrograms,
+  VICII_CORRECTIONS,
+  VICII_PROGRAMS,
+  type ViciiProgram,
+  viciiReference,
+} from './vicii-programs.ts';
 
-// The line whose reference, a screenshot of VICE, shows the byte at $3FFF where the 6569 reads $38FF
-// (docs/references/vice-testprogs.md, "VICII/vsp-tester"; docs/designs/vic-ii.md, Q17).
+// The line whose reference, a screenshot of VICE, shows the byte at $3FFF where the 6569 reads $38FF, which ADR-1037
+// corrects (docs/references/vice-testprogs.md, "VICII/vsp-tester"; docs/designs/vic-ii.md, Q17).
 const DMA_DELAY_REFERENCE = 'VICII/colorfetchbug/main.prg';
 
 function written(p: ViciiProgram): string {
-  return p.expect === 'pass' ? 'pass' : `bug ${p.expect.bug}`;
+  if (p.expect === 'pass') return 'pass';
+  return 'bug' in p.expect ? `bug ${p.expect.bug}` : `adr ${p.expect.adr}`;
 }
 
 function find(path: string): ViciiProgram | undefined {
@@ -34,10 +41,10 @@ describe("the list of VICE's VIC-II programs", () => {
     expect(new Set(VICII_PROGRAMS.map((p) => p.path)).size).toBe(168);
   });
 
-  it('expects a pass from 157 lines and one of the three Bugs from eleven', () => {
+  it('expects a pass from 157 lines, one of the two Bugs from ten and a corrected reference from one', () => {
     const counts: Record<string, number> = {};
     for (const p of VICII_PROGRAMS) counts[written(p)] = (counts[written(p)] ?? 0) + 1;
-    expect(counts).toEqual({ pass: 157, 'bug 235': 9, 'bug 237': 1, 'bug 246': 1 });
+    expect(counts).toEqual({ pass: 157, 'bug 235': 9, 'bug 237': 1, 'adr 1037': 1 });
   });
 
   it('checks 139 lines by screenshot and 29 by exit code', () => {
@@ -63,9 +70,9 @@ describe("the list of VICE's VIC-II programs", () => {
     }
   });
 
-  it('records the line whose reference shows the byte at $3FFF in a cycle that triggers a DMA delay as a Bug', () => {
+  it('corrects the reference of the line that shows the byte at $3FFF where the 6569 reads $38FF (ADR-1037)', () => {
     const line = find(DMA_DELAY_REFERENCE);
-    expect([line?.check, line?.expect]).toEqual(['screenshot', { bug: 246 }]);
+    expect([line?.check, line?.expect]).toEqual(['screenshot', { adr: 1037 }]);
   });
 
   it('expects a pass from VICII/vsp-tester/vsp-tester.prg, which reads the address of that byte', () => {
@@ -134,6 +141,12 @@ describe("the parser of the list of VICE's VIC-II programs", () => {
     ]);
   });
 
+  it('reads the number of a decision record that corrects the reference of a screenshot line', () => {
+    expect(parseViciiPrograms('VICII/colorfetchbug/main.prg,screenshot,5,adr 1037\n')).toEqual([
+      { path: 'VICII/colorfetchbug/main.prg', check: 'screenshot', limit: 5, expect: { adr: 1037 } },
+    ]);
+  });
+
   it('reads a screenshot line that ends in a carriage return', () => {
     expect(parseViciiPrograms('VICII/b/c.prg,screenshot,6,pass\r\n')).toEqual([
       { path: 'VICII/b/c.prg', check: 'screenshot', limit: 6, expect: 'pass' },
@@ -153,10 +166,29 @@ describe("the parser of the list of VICE's VIC-II programs", () => {
     ['VICII/a.prg,analyzer,1,pass', /the check analyzer is not exitcode or screenshot/],
     ['VICII/a.prg,exitcode,0,pass', /the limit 0 is not a cycle count/],
     ['VICII/a.prg,exitcode,9007199254740993,pass', /the limit 9007199254740993 is not a cycle count/],
-    ['VICII/a.prg,exitcode,1,fail', /fail is not pass or bug <n>/],
+    ['VICII/a.prg,exitcode,1,fail', /fail is not pass, bug <n> or adr <n>/],
+    ['VICII/colorfetchbug/main.prg,exitcode,1,adr 1037', /an exitcode line has no reference for ADR-1037 to correct/],
+    ['VICII/a.prg,screenshot,1,adr 1037', /ADR-1037 corrects no reference of VICII\/a\.prg/],
+    [
+      'VICII/colorfetchbug/main.prg,screenshot,1,adr 1036',
+      /ADR-1036 corrects no reference of VICII\/colorfetchbug\/main\.prg/,
+    ],
     ['VICII/a.prg,exitcode,1,pass\nVICII/a.prg,screenshot,2,pass', /line 2: VICII\/a\.prg is listed twice/],
   ])('refuses %j', (text, message) => {
     expect(() => parseViciiPrograms(text)).toThrow(message);
+  });
+});
+
+describe("the corrections of VICE's references", () => {
+  it("draw the byte at $38FF, $8A, in black over blue in row 32 of colorfetchbug's main.prg from column 40", () => {
+    expect(VICII_CORRECTIONS.get(DMA_DELAY_REFERENCE)).toEqual({
+      adr: 1037,
+      drawn: { row: 32, column: 40, byte: 0x8a, foreground: 0, background: 6 },
+    });
+  });
+
+  it("correct the reference of colorfetchbug's main.prg and no other", () => {
+    expect([...VICII_CORRECTIONS.keys()]).toEqual([DMA_DELAY_REFERENCE]);
   });
 });
 
