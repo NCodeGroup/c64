@@ -71,14 +71,19 @@ async function openRoms(): Promise<RomManager> {
 }
 
 /**
- * Installs `images` in the machine and powers it on, then runs it unless `paused` says, once the power-on is answered,
- * that the page keeps it paused, as it does while hidden unless the setting keeps it running: a page hidden while the
- * boot waits has had its pause taken by the Worker, which a `run` sent after it would undo.
+ * Installs `images` in the machine and powers it on, then runs it unless the page keeps it paused once the power-on is
+ * answered, as it does while hidden unless `keepRunningWanted` says the setting keeps it running: a page hidden while
+ * the boot waits has had its pause taken by the Worker, which a `run` sent after it would undo.
  */
-async function boot(machine: MachineClient, images: RomImages, paused: () => boolean): Promise<void> {
+async function boot(
+  machine: MachineClient,
+  images: RomImages,
+  keepRunningWanted: { readonly current: boolean },
+): Promise<void> {
   await machine.setRoms(images);
   await machine.power(true);
-  if (!paused()) {
+  const keepPaused = document.hidden && !keepRunningWanted.current;
+  if (!keepPaused) {
     await machine.run();
   }
 }
@@ -140,7 +145,7 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
         const images = await machineImages(manager);
         if (images !== undefined) {
           setRunning(true);
-          await boot(machine, images, () => document.hidden && !keepRunningWanted.current);
+          await boot(machine, images, keepRunningWanted);
           setStarted(true);
         }
       })
@@ -186,7 +191,7 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
         }
         setRunning(true);
         setError(null);
-        await boot(machine, images, () => document.hidden && !keepRunningWanted.current);
+        await boot(machine, images, keepRunningWanted);
         setStarted(true);
       })
       .catch((failure: unknown) => {
