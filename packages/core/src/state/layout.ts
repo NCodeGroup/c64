@@ -130,7 +130,7 @@ export const VIC_SPRITE_EXP = 356; // Uint8: one bit per sprite, its Y expansion
 export const VIC_SPRITE_CRUNCH = 357; // Uint8: the bits of $D017 a write cleared whose flip-flops were clear
 export const VIC_SPRITE_COLLISION = 358; // Uint8: $D01E, the sprite-sprite collisions
 export const VIC_DATA_COLLISION = 359; // Uint8: $D01F, the sprite-data collisions
-export const VIC_COLLISION_CLEAR = 360; // Uint8: the collision registers a read clears at the end of the next step
+export const VIC_COLLISION_CLEAR = 360; // Uint8: the collision registers a read clears, and $D01E's hold
 export const VIC_BUS_PHI2 = 361; // Uint8: the byte on the data bus in the second phase
 
 // The `MEM ` block, layout version 1 (docs/designs/cpu.md section 8): RAM, colour RAM, the processor port, the

@@ -169,7 +169,7 @@ VICII/spritesplit/ss-unexp-exp-hires.prg,screenshot,10000000,pass
 VICII/spritesplit/ss-unexp-exp-mc.prg,screenshot,10000000,pass
 VICII/spritesplit/ss-xpos.prg,screenshot,10000000,pass
 VICII/spritesteal/spritesteal.prg,exitcode,100000000,pass
-VICII/spritevssprite/spritevssprite.prg,exitcode,32000000,bug 234
+VICII/spritevssprite/spritevssprite.prg,exitcode,32000000,pass
 VICII/spritex/demusinterruptus.prg,exitcode,6500000,pass
 VICII/spritex/testsuite.prg,exitcode,10000000,pass
 VICII/spritey/spritey.prg,exitcode,100000000,pass

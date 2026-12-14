@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BUS_IDLE,
+  COLLISION_HOLD_SPRITE,
   REG_DATA_COLLISION,
   REG_IMR,
   REG_SPRITE_COLLISION,
@@ -13,7 +14,7 @@ import { createVic } from './helpers.ts';
 
 describe("Vic sprites' registers", () => {
   it.each([
-    ['$D01E', REG_SPRITE_COLLISION, 0x05, [0, 0x0a, 0]],
+    ['$D01E', REG_SPRITE_COLLISION, 0x05, [0, 0x0a, COLLISION_HOLD_SPRITE]],
     ['$D01F', REG_DATA_COLLISION, 0x0a, [0x05, 0, 0]],
   ])('returns %s on a read and clears it at the end of the next step', (_name, register, value, after) => {
     const { vic } = createVic();
@@ -23,6 +24,14 @@ describe("Vic sprites' registers", () => {
     expect([vic.spriteCollision, vic.dataCollision]).toEqual([0x05, 0x0a]);
     vic.cycle();
     expect([vic.spriteCollision, vic.dataCollision, vic.collisionClear]).toEqual(after);
+  });
+
+  it('ends the hold of $D01E at the end of the step after its clear', () => {
+    const { vic } = createVic();
+    vic.read(REG_SPRITE_COLLISION);
+    vic.cycle();
+    vic.cycle();
+    expect(vic.collisionClear).toBe(0);
   });
 
   it('ignores a write to a collision register', () => {

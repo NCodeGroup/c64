@@ -19,11 +19,46 @@ const BAR = 0xf00000;
 const LAST_BLANK_LINE = 15;
 const FIRST_SHOWN_LINE = 16;
 const IDLE_ADDRESS = 0x3fff;
+// Two reads of a collision register four cycles apart, as two LDAs in a row make them. The step of the first read's
+// cycle draws X 64 to 71 and that of the second's X 96 to 103; the register is cleared at the end of the step of cycle
+// 24, and the step after it draws X 80 to 87.
+const ALL_FOREGROUND = 0xff;
+const FIRST_READ = 23;
+const SECOND_READ = 27;
+const SCAN_FROM = 64;
+const SCAN_TO = 111;
+const AFTER_CLEAR_X = 80;
+const AFTER_HOLD_X = 84;
+const SECOND_READ_LAST_X = 103;
 
 /** Sprites 1 and 4 with a dot each at X `x` in two lines from `line`. */
 const twoSprites = (x = 100, line = LINE) => place(place(spriteRig(), 1, x, [DOT, DOT], line), 4, x, [DOT, DOT], line);
 /** Sprite 2 with a bar in two lines at `x`, over cells of the character $F0. */
 const overCells = (x: number) => place(spriteRig(HALF_CELLS), 2, x, [BAR, BAR]);
+
+/** The whole numbers from `from` to `to`. */
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+/**
+ * The X coordinates from SCAN_FROM to SCAN_TO at which the sprites of `rigAt` leave `value` in `register` for the
+ * second of two reads, in cycles FIRST_READ and SECOND_READ of their line.
+ */
+function seenBySecondRead(rigAt: (x: number) => VicRig, register: number, value: number): number[] {
+  const seen: number[] = [];
+  for (let x = SCAN_FROM; x <= SCAN_TO; x++) {
+    const rig = rigAt(x);
+    ran(rig, LINE, FIRST_READ).read(register);
+    if (ran(rig, LINE, SECOND_READ).read(register) === value) seen.push(x);
+  }
+  return seen;
+}
+
+/** IMMC after a read of $D01E in cycle FIRST_READ and the steps to cycle SECOND_READ, with sprites 1 and 4 at `x`. */
+function immcAfterClear(x: number): number {
+  const rig = twoSprites(x);
+  ran(rig, LINE, FIRST_READ).read(V.REG_SPRITE_COLLISION);
+  return ran(rig, LINE, SECOND_READ).irr & V.IRR_SPRITE_COLLISION;
+}
 
 /** `rig`'s interrupt bits after its sprites' first line, the acknowledgement of all of them and their second line. */
 function irrOfSecondLine(rig: VicRig): number {
@@ -100,5 +135,23 @@ describe("Vic sprites' collisions", () => {
 
   it('sets a bit in $D01F in the first line after the vertical blanking, under an open border', () => {
     expect(ran(overIdle(FIRST_SHOWN_LINE), FIRST_SHOWN_LINE).dataCollision).toBe(0x01);
+  });
+
+  it('sets no bit in $D01E for sprites that meet in the first four pixels of the step after its clear', () => {
+    const seen = seenBySecondRead(twoSprites, V.REG_SPRITE_COLLISION, 0x12);
+    expect(seen).toEqual(range(AFTER_HOLD_X, SECOND_READ_LAST_X));
+  });
+
+  it('sets no IMMC for sprites that meet in the last pixel in which $D01E stays clear', () => {
+    expect(immcAfterClear(AFTER_HOLD_X - 1)).toBe(0x00);
+  });
+
+  it('sets IMMC for sprites that meet in the first pixel after those in which $D01E stays clear', () => {
+    expect(immcAfterClear(AFTER_HOLD_X)).toBe(V.IRR_SPRITE_COLLISION);
+  });
+
+  it('sets a bit in $D01F for a sprite over the foreground from the first pixel of the step after its clear', () => {
+    const seen = seenBySecondRead((x) => place(spriteRig(ALL_FOREGROUND), 2, x, [DOT]), V.REG_DATA_COLLISION, 0x04);
+    expect(seen).toEqual(range(AFTER_CLEAR_X, SECOND_READ_LAST_X));
   });
 });

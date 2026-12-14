@@ -231,19 +231,18 @@ Read on 2026-12-14 at the pin, fetched from
   `VICII/border/border-mcbm.prg` differed in 18,746 pixels of the window, rows 35 to 234, where it shows a bitmap from
   screen and colour RAM, and `VICII/spritefetchbug/test-136-2a.prg` in 160 pixels of rows 43 to 80, where its sprite
   shows the bytes at `$0440`, in the screen, which holds the Open ROMs' start message.
-- `VICII/vsp-tester/vsp-tester.prg` is not in these counts: section "`VICII/vsp-tester`" below gives its readme, its
-  source and its run in the core, where it writes `$00`.
-- Nine lines failed. `VICII/spritevssprite/spritevssprite.prg`, which "examines the case when two (identical) sprites
-  collide at the exact same vertical and horizontal position" and reads `$D01E` twice a line, wrote `$FF` after 997,802
-  cycles. `vicii_reg_timing.prg`, `-a5.prg` and `-ff.prg` of `VICII/vicii_timing` each differed in 45 pixels, at column
-  109 of rows 172 to 178, columns 120 to 127 of rows 180 to 186 and columns 353 to 355 of rows 197 to 210;
-  `videomode2.prg` differed in 1 pixel of row 110, `videomode-v.prg` in 6 of rows 100 to 105, `videomode-w.prg` in 1 of
-  row 100, and `videomode-x.prg` and `videomode-z.prg` in 3 of row 105, while `videomode1.prg` and `videomode-y.prg`
-  matched. `c64-testlist.in` marks the lines of the three `vicii_timing` programs and of all seven `videomode` programs,
-  `videomode1.prg` and `videomode-y.prg` among them, with `comment:unsafe reference`, on its lines 991 to 993 and 1002
-  to 1008. `VICII/videomode/readme.txt` says the splits "are delayed by a varying amount of pixels - caused by
-  propagation delays and analog side effects. the amount of delay may depend on the type of VICII, and the temperature
-  of the chip", and that each plain reference was "matched against my breadbox(m1) (gpz,17/12/2025)".
+- `VICII/vsp-tester/vsp-tester.prg` and `VICII/spritevssprite/spritevssprite.prg` are not in these counts: sections
+  "`VICII/vsp-tester`" and "`VICII/spritevssprite`" below give the readme, the source and the run in the core of each,
+  where it writes `$00`.
+- Eight lines failed. `vicii_reg_timing.prg`, `-a5.prg` and `-ff.prg` of `VICII/vicii_timing` each differed in 45
+  pixels, at column 109 of rows 172 to 178, columns 120 to 127 of rows 180 to 186 and columns 353 to 355 of rows 197 to
+  210; `videomode2.prg` differed in 1 pixel of row 110, `videomode-v.prg` in 6 of rows 100 to 105, `videomode-w.prg` in
+  1 of row 100, and `videomode-x.prg` and `videomode-z.prg` in 3 of row 105, while `videomode1.prg` and
+  `videomode-y.prg` matched. `c64-testlist.in` marks the lines of the three `vicii_timing` programs and of all seven
+  `videomode` programs, `videomode1.prg` and `videomode-y.prg` among them, with `comment:unsafe reference`, on its lines
+  991 to 993 and 1002 to 1008. `VICII/videomode/readme.txt` says the splits "are delayed by a varying amount of pixels -
+  caused by propagation delays and analog side effects. the amount of delay may depend on the type of VICII, and the
+  temperature of the chip", and that each plain reference was "matched against my breadbox(m1) (gpz,17/12/2025)".
 - All of that is the planning run's, on the Open ROMs patched and compared as the bullets above say. CI's ROM tests run
   each line on Commodore's ROMs and compare every pixel: on 2026-12-14, in attempts 1 and 2 of
   https://github.com/NCodeGroup/c64/actions/runs/49194339739 on commit `66c16258996a4248032b303a68621ba3075e7ecb`,
@@ -256,7 +255,7 @@ Read on 2026-12-14 at the pin, fetched from
   reference shows the byte at `$3FFF` in the 7 pixels that section "`VICII/vsp-tester`" below gives, where the core
   shows the byte at `$38FF`, so the ROM tests compare its screen with the reference corrected there, as
   [ADR-1037](../decisions/1037-a-measurement-of-the-6569-corrects-a-vice-reference-screenshot.md) decides. In all it
-  expects 156 lines to pass, 11 to be Bugs and 1 to show its corrected reference, and each `bug` line names the Bug that
+  expects 157 lines to pass, 10 to be Bugs and 1 to show its corrected reference, and each `bug` line names the Bug that
   records it, one of its own or one it shares with the lines that fail alike.
 - The run took 84.6 s for one run of each line, 55 s of it `spritegap2.prg` and `spritegap3.prg`, about 27.5 s and
   281,650,000 cycles each, and `VICII/split-tests/spritescan/spritescan.prg` 9.7 s. Split as `ROMS_SHARD` splits the
@@ -340,6 +339,56 @@ Read on 2026-12-14 at the pin, fetched from
   `adbcc5e4f93ced48af1054c4a46d6ba809460f03` (2026-12-14). `test/vice/vicii.txt` expects `adr 1037` of its line:
   [ADR-1037](../decisions/1037-a-measurement-of-the-6569-corrects-a-vice-reference-screenshot.md) corrects the reference
   in row 32 from column 40 with the byte at `$38FF`, `$8A`, in black over blue.
+
+## `VICII/spritevssprite`
+
+Read on 2026-12-14 at the pin, fetched from
+`https://raw.githubusercontent.com/libsidplayfp/VICE-testprogs/e7aa2aab2e5ac4208fcd53acd4bb237902149e4f/<path>`:
+`testbench/c64-testlist.in` and the files of the table.
+
+| File | SHA-256 |
+| --- | --- |
+| `VICII/spritevssprite/readme.txt` | `7214ef42eeec0a207c0506d467b68b0ab900c36b96754d22eb4995817b7a477c` |
+| `VICII/spritevssprite/spritevssprite.asm` | `44a355d1fdddcbd3dfd24cad6cb272341bd898f61cf3035cd05dae562ab47be2` |
+| `VICII/spritevssprite/spritevssprite.prg` | `e73e06657d808fb46e9521209da08d423660e412f38dbdebc4cdcf1aca0d8a76` |
+
+- `c64-testlist.in` lists `spritevssprite.prg` as type `exitcode`, timeout 32,000,000, option `vicii-pal` (line 1157),
+  with no `vicii-old` or `vicii-new` option: VICE runs it on its 8565, and `test/vice/vicii.txt` as a 6569, as section
+  "The VIC-II programs" above says of such a line.
+- `readme.txt`: "This test examines the case when two (identical) sprites collide at the exact same vertical and
+  horizontal position." Each frame "the (both) sprites are moved one pixel horizontally" and "the sprite/sprite
+  collision register is read twice per rasterline, for the height of the sprite. the second value read is the one we
+  investigate here." It names no machine or chip the expected values were read on.
+- `spritevssprite.asm` shows sprites 0 and 1 with one shape at one place, Y 50 (lines 93 to 110): the shape has one set
+  pixel a line, a diagonal that moves one pixel to the right each line (`sprite_bytes`, from line 308). In each of 40
+  frames, numbered from 0, it sets both X coordinates to 60 plus the frame's number (lines 120 to 127) and runs the
+  macro `test_mmc` in each of 20 raster lines in a row (lines 129 to 150): a write of `$D011`, then `lda $d01e` twice in
+  a row, the second value stored to the screen (lines 42 to 50).
+- After the 40th frame it compares the 800 stored bytes with its table `expected_result` (lines 352 to 392) and writes
+  `$00` to `$D7FF` where all are equal and `$FF` otherwise (`verify`, from line 190). The first line's 40 bytes of the
+  table are `$00`. Each of the other 19 lines' holds `$03`, the bits of the two sprites, in the frames of a window of 20
+  frames, and `$00` in the others; counting the frames from 0, the window starts with frame 24 in the second line and
+  one frame earlier in each next line.
+- In the core (docs/designs/vic-ii.md, section 18), counting a line's cycles from 1, the 20 lines are the raster lines
+  50 to 69, the first of them the line before the sprites show, and the two reads are in cycles 23 and 27 of each, whose
+  steps draw up to the X coordinates 71 and 103. The table's `$03` are the frames in which the line's pixel of the two
+  sprites is at X 84 to 103: the second read shows the sprites that meet from the fifth pixel of the second step after
+  the first read's cycle to the last pixel of the step of its own cycle.
+- Neither emulator's source gives that. The oracle clears a collision register at the end of the step after its read
+  ([virtualc64-vicii.md](virtualc64-vicii.md)), and the next step sets it from its first pixel, X 80. VICE's `viciisc`
+  at tag `3.10.0`, commit `4d283a2e7dd59b7e378524878e81ecc7826b700c` of `VICE-Team/svn-mirror`, read on 2026-12-14 in
+  `vice/src/viciisc/`, sets `clear_collisions` in `d01e_read` (`vicii-mem.c`, lines 520 to 535) and clears the register
+  in the next `vicii_cycle`, after that call's `vicii_draw_cycle` (`vicii-cycle.c`, lines 410 to 425): the same clear.
+  VICE was not run, so whether x64sc passes the program is not known here.
+- Two planning runs on 2026-12-14, in the planning session's Linux container and on the Open ROMs patched as section
+  "The VIC-II programs" above says, ran each line of `test/vice/vicii.txt` for at most 40,000,000 cycles, one on the
+  core with the hold of `$D01E` and one on the core without it. With the hold `spritevssprite.prg` wrote `$00` after
+  997,298 cycles. Without it the program wrote `$FF` after 997,802 cycles: 76 of its 800 bytes were `$03` where the
+  table holds `$00`, those of the frames in which a line's pixel is at X 80 to 83. Each of the other 167 lines ended the
+  same in both runs, in the byte at `$D7FF`, the cycle count, the RAM and the frame.
+- No VICE program measures a second read of `$D01F`. In a run of the list on the same day with the same hold on `$D01F`
+  too, each line but `spritevssprite.prg` ended as it did without a hold, the 11 programs of `VICII/spritecollisions`
+  and `VICII/spritecollclear/bug2135.prg` among them, which wrote `$00`.
 
 ## Reset and RDY
 

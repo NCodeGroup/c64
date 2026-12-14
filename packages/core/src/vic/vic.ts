@@ -180,10 +180,14 @@ export const CRUNCH_EITHER = 0x15;
 const SPRITE_MARKS = VT_MARK_SPR_CRUNCH | VT_MARK_MCBASE | VT_MARK_SPR_DMA | VT_MARK_SPR_EXP | VT_MARK_SPR_DISP;
 // The bit both of a sprite's second-phase accesses have in a lookup entry: VT_PHI2_SPRITE0 and VT_PHI2_SPRITE2.
 const PHI2_SPRITE = VT_PHI2_SPRITE0 << VT_PHI2_SHIFT;
-// The bits of `collisionClear`: the collision register a read clears at the end of the next step.
+// The bits of `collisionClear`: the collision register a read clears at the end of the next step, and $D01E's hold,
+// which the step after that clear drops with the meetings of its first COLLISION_HOLD_PIXELS pixels.
 export const COLLISION_CLEAR_SPRITE = 0x01; // $D01E
 export const COLLISION_CLEAR_DATA = 0x02; // $D01F
-const COLLISION_CLEAR_MASK = COLLISION_CLEAR_SPRITE | COLLISION_CLEAR_DATA;
+export const COLLISION_HOLD_SPRITE = 0x04; // $D01E, in the step after its clear
+const COLLISION_STATE_MASK = COLLISION_CLEAR_SPRITE | COLLISION_CLEAR_DATA | COLLISION_HOLD_SPRITE;
+// The pixels of the step after a clear of $D01E in which two sprites that meet set no bit of it.
+export const COLLISION_HOLD_PIXELS = 4;
 // A sprite's shift register (spriteSr of VICII.h): 24 bits of data in a 32-bit word, whose bits 23 and 22 a pixel takes,
 // bit 23 alone as the bits "10" without multicolour. It runs until the word and the colour bits are empty.
 export const SPRITE_SR_TOP = 22;
@@ -323,7 +327,9 @@ export class Vic {
   spriteCrunch = 0; // the bits of $D017 a write cleared whose flip-flops were clear, until the step of SprCrunch
   spriteCollision = 0; // $D01E
   dataCollision = 0; // $D01F
-  collisionClear = 0; // COLLISION_CLEAR_SPRITE and COLLISION_CLEAR_DATA, from a read to the end of the next step
+  // COLLISION_CLEAR_SPRITE and COLLISION_CLEAR_DATA, from a read to the end of the next step, and
+  // COLLISION_HOLD_SPRITE, through the step after $D01E's clear.
+  collisionClear = 0;
   busPhi2 = 0; // the data bus's byte in the second phase, which a sprite's first and third byte take when not read
   vc = 0; // the video counter VC, 10 bits
   vcBase = 0; // VCBASE, 10 bits
@@ -691,9 +697,14 @@ export class Vic {
     }
     if (this.collisionClear !== 0) {
       // processDelayedActions of VICII.cpp: a collision register is cleared at the end of the step after its read.
-      if ((this.collisionClear & COLLISION_CLEAR_SPRITE) !== 0) this.spriteCollision = 0;
-      if ((this.collisionClear & COLLISION_CLEAR_DATA) !== 0) this.dataCollision = 0;
+      const clear = this.collisionClear;
       this.collisionClear = 0;
+      if ((clear & COLLISION_CLEAR_SPRITE) !== 0) {
+        // $D01E stays clear through the first pixels of the next step (docs/designs/vic-ii.md, section 18).
+        this.spriteCollision = 0;
+        this.collisionClear = COLLISION_HOLD_SPRITE;
+      }
+      if ((clear & COLLISION_CLEAR_DATA) !== 0) this.dataCollision = 0;
     }
     this.busPhi2 = BUS_IDLE; // END_CYCLE of VICII.h: the CPU's access to a register of this cycle drives it again
   }
@@ -978,6 +989,8 @@ export class Vic {
     let freeze = second;
     let mcFlop = this.spriteMcFlop;
     let xFlop = this.spriteXFlop;
+    // The step after a clear of $D01E: the sprites that meet in its first pixels set no bit of it and no IMMC.
+    const held = (this.collisionClear & COLLISION_HOLD_SPRITE) !== 0 ? COLLISION_HOLD_PIXELS : 0;
     let spriteHits = 0;
     let dataHits = 0;
     for (let i = 0; i < PIXELS_PER_CYCLE; i++) {
@@ -1035,7 +1048,7 @@ export class Vic {
         drawn |= bit;
       }
       if (drawn === 0) continue;
-      if ((drawn & (drawn - 1)) !== 0) spriteHits |= drawn;
+      if ((drawn & (drawn - 1)) !== 0 && i >= held) spriteHits |= drawn;
       if ((foreground & pixel) !== 0) dataHits |= drawn;
     }
     this.spriteSrActive = active;
@@ -1376,7 +1389,7 @@ export class Vic {
     this.spriteCrunch = this.u8[VIC_SPRITE_CRUNCH]!;
     this.spriteCollision = this.u8[VIC_SPRITE_COLLISION]!;
     this.dataCollision = this.u8[VIC_DATA_COLLISION]!;
-    this.collisionClear = this.u8[VIC_COLLISION_CLEAR]! & COLLISION_CLEAR_MASK;
+    this.collisionClear = this.u8[VIC_COLLISION_CLEAR]! & COLLISION_STATE_MASK;
     this.busPhi2 = this.u8[VIC_BUS_PHI2]!;
     this.vc = this.u16[VIC_VC / 2]! & VC_MASK;
     this.vcBase = this.u16[VIC_VC_BASE / 2]! & VC_MASK;

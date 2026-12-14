@@ -3,7 +3,13 @@
 
 import { describe, expect, it } from 'vitest';
 import * as L from '../../packages/core/src/state/layout.ts';
-import { COLLISION_CLEAR_DATA, MC_LAST, SPRITE_SR_BYTES, type Vic } from '../../packages/core/src/vic/vic.ts';
+import {
+  COLLISION_CLEAR_DATA,
+  COLLISION_HOLD_SPRITE,
+  MC_LAST,
+  SPRITE_SR_BYTES,
+  type Vic,
+} from '../../packages/core/src/vic/vic.ts';
 import { createVic } from './helpers.ts';
 
 // The sprites' numeric fields, their offsets in the block and a value to tell each from the others.
@@ -17,7 +23,7 @@ const FIELDS = [
   ['spriteCrunch', L.VIC_SPRITE_CRUNCH, 0x33],
   ['spriteCollision', L.VIC_SPRITE_COLLISION, 0x44],
   ['dataCollision', L.VIC_DATA_COLLISION, 0x55],
-  ['collisionClear', L.VIC_COLLISION_CLEAR, COLLISION_CLEAR_DATA],
+  ['collisionClear', L.VIC_COLLISION_CLEAR, COLLISION_CLEAR_DATA | COLLISION_HOLD_SPRITE],
   ['busPhi2', L.VIC_BUS_PHI2, 0x77],
 ] as const;
 const VALUES = FIELDS.map(([, , value]) => value);
@@ -81,7 +87,7 @@ describe("Vic sprites' state", () => {
     vic.flush();
     const bytes = new Uint8Array(vic.block);
     for (const [, offset, value] of FIELDS) bytes[offset] = value;
-    bytes[L.VIC_COLLISION_CLEAR] = 0xfc | COLLISION_CLEAR_DATA;
+    bytes[L.VIC_COLLISION_CLEAR] = 0xf8 | COLLISION_CLEAR_DATA | COLLISION_HOLD_SPRITE;
     bytes[L.VIC_SPRITE_POINTER + 3] = 0xc0;
     bytes[L.VIC_SPRITE_DATA + 23] = 0xa5;
     vic.adopt();

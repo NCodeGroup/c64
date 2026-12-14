@@ -162,7 +162,8 @@ reference screenshot of one of VICE's test programs settles it, which overrules 
 cleared BMM shows from (section 15, Q14) and the colour of a held pair (section 15). A program of VICE's also overrules
 the two where they agree: `VICII/vsp-tester`, which reads an address through the sprites' collisions and whose readme
 names the 6569s it was measured on, settles the address of the idle g-access in the step that finds a bad line condition
-in idle state (section 14, Q17).
+in idle state (section 14, Q17), and `VICII/spritevssprite`, whose table of expected values holds what a second read of
+`$D01E` shows, settles the pixels in which that register stays clear after a read (section 18, D13).
 
 ### 3. State
 
@@ -222,7 +223,7 @@ constants of `packages/core/src/state/layout.ts`.
 | 357    | `VIC_SPRITE_CRUNCH` | `Uint8`      | The bits of `$D017` a write cleared whose flip-flops were clear                                                         |
 | 358    | `VIC_SPRITE_COLLISION` | `Uint8`      | `$D01E`, the sprite-sprite collisions                                                                                   |
 | 359    | `VIC_DATA_COLLISION` | `Uint8`      | `$D01F`, the sprite-data collisions                                                                                     |
-| 360    | `VIC_COLLISION_CLEAR` | `Uint8`      | The collision registers a read clears at the end of the next step                                                       |
+| 360    | `VIC_COLLISION_CLEAR` | `Uint8`      | The collision registers a read clears at the end of the next step, and the hold of `$D01E` in the step after its clear (section 18) |
 | 361    | `VIC_BUS_PHI2`      | `Uint8`      | The byte on the data bus in the second phase                                                                            |
 | 362    | —                   | 6 bytes      | Padding to a multiple of 8                                                                                              |
 
@@ -312,8 +313,8 @@ and the sprites' five (section 17).
 9. **The IRQ line:** bit 0 of `irqLine` is set when `irr & imr` is not 0 and cleared otherwise (section 7).
 
 Before step 1, a step that follows a cycle with a sprite's first or third byte makes that second-phase access (section
-17). After step 9, the step clears a collision register the CPU read in the cycle before, and sets `busPhi2` to `$ff`
-(section 10).
+17). After step 9, the step clears a collision register the CPU read in the cycle before, starts the hold of `$D01E`
+with that register's clear and ends the hold of the step before (section 18), and sets `busPhi2` to `$ff` (section 10).
 
 The order follows the oracle's cycle functions: the frame and line logic, the first-phase fetch, the raster
 interrupt, the sprite and VC/RC logic, BA, and the delayed actions at the end (virtualc64-vicii.md). Steps 2 to 4 come
@@ -428,7 +429,7 @@ first-phase access, and its byte is stored in `lastPhi1`:
 | `$1A`                      | `imr \| $f0`                                      |
 | `$13`                      | `VIC_LP_X` (section 16)                           |
 | `$14`                      | `VIC_LP_Y`                                        |
-| `$1E`, `$1F`               | `spriteCollision`, `dataCollision`; the read clears the register at the end of the next step |
+| `$1E`, `$1F`               | `spriteCollision`, `dataCollision`; the read clears the register at the end of the next step, and `$D01E` stays clear four pixels longer (section 18) |
 | `$16`                      | `regs \| $c0`                                     |
 | `$18`                      | `regs \| $01`                                     |
 | `$20` to `$2E`             | `regs \| $f0`                                     |
@@ -734,7 +735,9 @@ byte of its p-access and the three bytes of its s-accesses; `spriteDma`, `sprite
   counts either way. So it is not read for sprite 0 where its DMA starts in cycle 56, its p-access being the third cycle
   of BA low; the oracle reads it there (Q15).
 - **The collision registers.** Section 18 sets `spriteCollision` and `dataCollision`. A read sets the register's bit of
-  `collisionClear`, and the end of the next step clears the register: the oracle's delayed action.
+  `collisionClear`, and the end of the next step clears the register: the oracle's delayed action. With the clear of
+  `$D01E` that step sets a third bit of `collisionClear`, the hold of section 18, which the end of the step after it
+  clears. `flush()` and `adopt()` carry the three bits in the byte the two had, so the block's layout and version stay.
 - **Idle sprites.** While no sprite is enabled, has its DMA on or is displayed, the steps of `MCBASE<-MC`, `SprDma` and
   `SprDisp` change nothing, and while no sprite's DMA is on, no second-phase access is made. The oracle does both
   always, so the MC and MCBASE of a sprite whose DMA has not started can differ from the oracle's: MCBASE is 63 from
@@ -775,6 +778,13 @@ its DMA on, is displayed, was displayed a step ago or still shifts.
   foreground pixel the border leaves open sets in `$D01F` the bit of every sprite with colour bits there, whatever its
   priority. Each sets its bit of `$D019`, IMMC or IMBC, only where its register was 0, and the interrupt pulls IRQ as a
   raster interrupt does (section 7).
+- **The hold of `$D01E`.** In the step after the one that clears `$D01E`, two sprites that meet in the first four pixels
+  set no bit of it and no IMMC; from the fifth pixel they do. So where the step of a read's cycle draws up to X
+  coordinate `x`, the read returns the meetings up to `x` and the next read those from `x + 13`.
+  `VICII/spritevssprite/spritevssprite.prg` measures it: it reads `$D01E` in cycles 23 and 27 of a line, whose steps
+  draw up to X 71 and 103, and expects the second read to show two sprites that meet at X 84 to 103 and none that meet
+  at X 80 to 83 ([vice-testprogs.md](../references/vice-testprogs.md), "`VICII/spritevssprite`"). The oracle and VICE's
+  source set the bits from X 80, and the program overrules them (D13). `$D01F` keeps the oracle's clear (Q18).
 - **The frame's window.** No pixel is open or foreground outside cycles 14 to 61 of the lines 16 to 299: no sprite shows
   or meets the foreground there, and two sprites still meet (Q16).
 - **A sprite whose DMA is off.** Its p-access and the idle access after it are made in every line, so its pointer and
@@ -911,6 +921,19 @@ Chosen: the oracle's. It is the reference of the comparison in scope `c64`, and 
 `test/vice/vicii.txt` runs and which decide between them where they differ, give the verdict (Q12). The three bits share
 the block's byte 255.
 
+### D13. `$D01E` stays clear four pixels longer than the oracle's clear
+
+Options: the oracle's delayed action for both collision registers, which fails `VICII/spritevssprite/spritevssprite.prg`
+in 76 of its 800 cells; a hold of four pixels after the clear of `$D01E` alone; the same hold for `$D01F` too.
+
+Chosen: the hold for `$D01E` alone. The program's table fixes both ends of what its second read shows, X 84 to 103 for
+reads in cycles 23 and 27, and only a clear that lasts four pixels longer gives both. A VICE test program overrules the
+oracle ([ADR-1014](../decisions/1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md)), and
+`tools/oracle/skips.json` masks the lines of `c64-vic-sprite-pixels` that differ, with the program as their evidence. No
+VICE program measures a second read of `$D01F` after its clear, so it keeps the oracle's (Q18). The table is the only
+evidence: VICE's source clears the register as the oracle does, VICE was not run, and the readme does not say where the
+table comes from ([vice-testprogs.md](../references/vice-testprogs.md), "`VICII/spritevssprite`").
+
 ## Open Questions
 
 Each is a fact the sources leave open or disagree on. The design's choice is in the section named; "settled by" is the
@@ -933,9 +956,10 @@ test or comparison that confirms or overturns it. VICE's test programs are named
 | Q12 | The border flip-flops' power-on values, which the oracle's reset code does not set, and whether Bauer's vertical check in cycle 63 or the oracle's check in every cycle is the chip's | All three bits are clear; the oracle's check | The first frame, for the power-on values. The vertical check: `test/vice/vicii.txt` expects the 19 programs of `VICII/border` to show their reference screenshots on Commodore's ROMs, where CI's ROM tests give VICE's verdict; 18 showed them in the planning run of 2026-12-14 on the patched Open ROMs, and `border-mcbm.prg`, which shows what the boot leaves in RAM, got no verdict there ([vice-testprogs.md](../references/vice-testprogs.md), "The VIC-II programs") |
 | Q13 | Whether the g-access in the step after a write that clears ECM reads with ECM's mask: the oracle's `gAccessAddr65x` and VICE's `vicii_fetch_graphics` read the written ECM alone, and VICE's reference screenshot of `VICII/split-tests/modesplit` shows the bitmap's address read with lines 9 and 10 low after a write of `$3B` over `$5B` ([vice-testprogs.md](../references/vice-testprogs.md)) | In display state ECM is set when the written or the delayed register has it; the idle access reads the written ECM (section 14) | Settled for VICE by `VICII/split-tests/modesplit`: the core matched its reference on the Open ROMs, the character generator's pixels left out, in the local run of 2026-12-13 ([vice-testprogs.md](../references/vice-testprogs.md)), and its line of `test/vice/vicii.txt` compares it on Commodore's ROMs in CI's ROM tests. The oracle's trace would differ from the core's where the CPU reads the open bus in that step, which no start state does |
 | Q14 | The pixel from which a write that clears BMM shows: the oracle's `drawCanvasSlowPath` and VICE's `draw_graphics8` clear every mode bit of `$D011` from the seventh pixel, while VICE's reference screenshot of `VICII/split-tests/modesplit` shows ECM text mode from the sixth after a write of `$5B` over `$7B`, and keeps the sixth pixel black after a write of `$3B` over `$5B` with MCM set ([vice-testprogs.md](../references/vice-testprogs.md)) | BMM from the sixth pixel, ECM from the seventh (section 15) | Settled for VICE with ECM set by `VICII/split-tests/modesplit`: the core matched its reference on the Open ROMs, the character generator's pixels left out, in the local run of 2026-12-13 ([vice-testprogs.md](../references/vice-testprogs.md)), and its line of `test/vice/vicii.txt` compares it on Commodore's ROMs in CI's ROM tests. A write that clears BMM with ECM clear is in no VICE program read |
-| Q15 | Whether a sprite's first byte is read in the third cycle of BA low, as the oracle's `sAccess1` reads it ([virtualc64-vicii.md](../references/virtualc64-vicii.md), "The sprites") | From the fourth, where `holdsBus` is true (section 17; D6). The two differ for sprite 0 alone, where its DMA starts in cycle 56 | The byte shows in the sprite's pixels and collisions (section 18), but no start state starts sprite 0's DMA in cycle 56. `test/vice/vicii.txt` lists 60 lines of `VICII/sprite*`: it expects 58 to pass or show their references on Commodore's ROMs, and records two as failing, `VICII/spritevssprite/spritevssprite.prg` as [#234](https://github.com/NCodeGroup/c64/issues/234) records and `VICII/spritefetchbug/test-136-2a.prg` as [#237](https://github.com/NCodeGroup/c64/issues/237) records. In the planning run of 2026-12-14 on the patched Open ROMs, the 58 matched, `test-136-2a.prg` got no verdict and `spritevssprite.prg` failed; in CI's ROM tests on Commodore's ROMs on 2026-12-14, attempts 1 and 2 of [run 49194339739](https://github.com/NCodeGroup/c64/actions/runs/49194339739), `test-136-2a.prg` differed from its reference in 160 pixels. None of them is read for sprite 0's DMA in cycle 56 |
-| Q16 | Whether a sprite meets the foreground, for `$D01F`, in a line of the vertical blanking or outside cycles 14 to 61, where the oracle draws no canvas | It does not, and two sprites still meet there, for `$D01E` (section 18) | The 12 programs, the 11 of `VICII/spritecollisions` and `VICII/spritecollclear/bug2135.prg`, are expected to write `$00` on Commodore's ROMs (`test/vice/vicii.txt`), where CI's ROM tests give VICE's verdict, and wrote it in the planning run of 2026-12-14 on the patched Open ROMs; none of them is read for a meeting in those lines. Two sprites at the same place: `VICII/spritevssprite/spritevssprite.prg` failed in that run, as [#234](https://github.com/NCodeGroup/c64/issues/234) records |
+| Q15 | Whether a sprite's first byte is read in the third cycle of BA low, as the oracle's `sAccess1` reads it ([virtualc64-vicii.md](../references/virtualc64-vicii.md), "The sprites") | From the fourth, where `holdsBus` is true (section 17; D6). The two differ for sprite 0 alone, where its DMA starts in cycle 56 | The byte shows in the sprite's pixels and collisions (section 18), but no start state starts sprite 0's DMA in cycle 56. `test/vice/vicii.txt` lists 60 lines of `VICII/sprite*`: it expects 59 to pass or show their references on Commodore's ROMs, and records one as failing, `VICII/spritefetchbug/test-136-2a.prg` as [#237](https://github.com/NCodeGroup/c64/issues/237) records. In the planning runs of 2026-12-14 on the patched Open ROMs, the 59 matched and `test-136-2a.prg` got no verdict; in CI's ROM tests on Commodore's ROMs on 2026-12-14, attempts 1 and 2 of [run 49194339739](https://github.com/NCodeGroup/c64/actions/runs/49194339739), `test-136-2a.prg` differed from its reference in 160 pixels. None of them is read for sprite 0's DMA in cycle 56 |
+| Q16 | Whether a sprite meets the foreground, for `$D01F`, in a line of the vertical blanking or outside cycles 14 to 61, where the oracle draws no canvas | It does not, and two sprites still meet there, for `$D01E` (section 18) | The 12 programs, the 11 of `VICII/spritecollisions` and `VICII/spritecollclear/bug2135.prg`, are expected to write `$00` on Commodore's ROMs (`test/vice/vicii.txt`), where CI's ROM tests give VICE's verdict, and wrote it in the planning run of 2026-12-14 on the patched Open ROMs; none of them is read for a meeting in those lines. `VICII/spritevssprite/spritevssprite.prg`, two sprites at the same place, is read for the hold of `$D01E` (section 18; D13), not for a meeting in those lines |
 | Q17 | The address of the idle g-access in the step that finds a bad line condition in idle state, the cycle that triggers a DMA delay: the oracle's `gAccess` and VICE's `vicii_fetch_idle_gfx` read `$3fff` there, as in every idle access, and the readme of VICE's `VICII/vsp-tester` gives `$38ff` for the 6569s it was measured on ([vice-testprogs.md](../references/vice-testprogs.md), "`VICII/vsp-tester`") | `$38ff`, in each of the cycles 16 to 55 and with ECM set too, whose mask leaves it; the `i` accesses and a sprite's second byte without DMA keep `$3fff` (sections 9 and 14) | Settled for the 6569 by `VICII/vsp-tester/vsp-tester.prg`, which reads the address through `$D01F` and writes `$00` for it: `test/vice/open-roms-vsp-tester.test.ts` runs it on the Open ROMs on every push, and `test/vice/vicii.txt` expects its pass on Commodore's ROMs in CI's ROM tests. Its readme measured one trigger, a write in its cycle 53 with ECM clear: that a trigger in another cycle, or with ECM set, reads the same address is this design's reading of the readme's general sentence, which no program read checks. The oracle's frame would differ from the core's where that byte shows, and its trace where the CPU reads the open bus in that step, which no start state does. VICE's reference of `VICII/colorfetchbug/main.prg` shows the byte at `$3fff` in such a cycle, in 7 pixels, and its line of `test/vice/vicii.txt` compares the screen with the reference corrected there, as [ADR-1037](../decisions/1037-a-measurement-of-the-6569-corrects-a-vice-reference-screenshot.md) decides; a capture of the program on a 6569 would settle the trigger it makes, found in cycle 17 |
+| Q18 | Whether `$D01F` too stays clear through the first four pixels of the step after its clear, and whether the 6569 and the 8565 differ in the hold of `$D01E`: VICE's list names no chip age for `VICII/spritevssprite/spritevssprite.prg`, so VICE runs it on its 8565 | `$D01F` keeps the oracle's clear, and the 6569 has the hold the program expects (section 18; D13) | Open: no VICE program measures either. The 11 programs of `VICII/spritecollisions` and `VICII/spritecollclear/bug2135.prg` wrote `$00` in the planning runs of 2026-12-14 on the patched Open ROMs with the hold on `$D01E` alone and with it on both registers ([vice-testprogs.md](../references/vice-testprogs.md), "`VICII/spritevssprite`") |
 
 ## Rollout and Phases
 

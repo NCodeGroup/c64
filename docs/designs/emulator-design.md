@@ -1050,8 +1050,10 @@ A start state is one JSON file both runners read, so a comparison is repeatable 
 
 The oracle comparisons of scope `c64` are the start states `test/trace/c64-*.start.json`, twenty-six files. CI runs all
 of them on every push, on Linux and on Windows, on the Open ROMs; each is equal to the oracle up to the skip
-`peddle-pla-stack-read`, which the boot meets in cycle 3 of `PLA`, and `c64-cia1-sdr-switch` also up to the skip
-`vice-sdr-switch-flag`:
+`peddle-pla-stack-read`, which the boot meets in cycle 3 of `PLA`, `c64-cia1-sdr-switch` also up to the skip
+`vice-sdr-switch-flag`, and `c64-vic-sprite-pixels` also up to the 14 skips `vice-d01e-hold-irq-1` to
+`vice-d01e-hold-irq-10` and `vice-d01e-hold-read-1` to `vice-d01e-hold-read-4`, which mask the hold of `$D01E`
+([the VIC-II design](vic-ii.md), section 18):
 
 - `c64-boot`: the boot to the start screen, 1,000,000 cycles, with the KERNAL's idle loop and its CIA 1 interrupts.
 - `c64-keys`: two keys pressed and released through `keys` events, one in each word of the matrix (`lo`: PA1, PB2;
