@@ -30,10 +30,10 @@ describe("the list of VICE's VIC-II programs", () => {
     expect(new Set(VICII_PROGRAMS.map((p) => p.path)).size).toBe(168);
   });
 
-  it('expects a pass from 158 lines and one of the three Bugs from ten', () => {
+  it('expects a pass from 156 lines and one of the four Bugs from twelve', () => {
     const counts: Record<string, number> = {};
     for (const p of VICII_PROGRAMS) counts[written(p)] = (counts[written(p)] ?? 0) + 1;
-    expect(counts).toEqual({ pass: 158, 'bug 233': 1, 'bug 234': 1, 'bug 235': 8 });
+    expect(counts).toEqual({ pass: 156, 'bug 233': 1, 'bug 234': 1, 'bug 235': 9, 'bug 237': 1 });
   });
 
   it('checks 139 lines by screenshot and 29 by exit code', () => {
