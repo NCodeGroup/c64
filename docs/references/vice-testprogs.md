@@ -214,11 +214,10 @@ Read on 2026-12-14 at the pin, fetched from
   `VICII/lp-trigger/test1.prg`, `VICII/rasterirq/rasterirq_hold.prg` and `VICII/split-tests/modesplit/modesplit.prg`.
   `VICII/lp-trigger/test2.prg`, `VICII/lplatency/lplatency.prg` and `VICII/split-tests/lightpen/lightpen.prg` wrote
   `$00`.
-- Two lines depend on what the boot leaves in RAM, so the run on the Open ROMs gives them no verdict:
+- Two lines differed in that run where their screens show what the boot leaves in RAM, so it gave them no verdict:
   `VICII/border/border-mcbm.prg` differed in 18,746 pixels of the window, rows 35 to 234, where it shows a bitmap from
   screen and colour RAM, and `VICII/spritefetchbug/test-136-2a.prg` in 160 pixels of rows 43 to 80, where its sprite
-  shows the bytes at `$0440`, in the screen, which holds the Open ROMs' start message. The list expects both to pass, as
-  VICE does.
+  shows the bytes at `$0440`, in the screen, which holds the Open ROMs' start message.
 - Ten lines failed. `VICII/vsp-tester/vsp-tester.prg` wrote `$FF` after 1,621,331 cycles and showed `3FFF` as the
   address of the idle byte in the cycle that triggers the DMA delay, where its readme says the 6569 reads `$38FF`
   ("Ordinarily idle bytes are sourced from $3fff ... When DMA delay is triggered on real hardware the idle byte is
@@ -229,15 +228,21 @@ Read on 2026-12-14 at the pin, fetched from
   rows 172 to 178, columns 120 to 127 of rows 180 to 186 and columns 353 to 355 of rows 197 to 210; `videomode2.prg`
   differed in 1 pixel of row 110, `videomode-v.prg` in 6 of rows 100 to 105, `videomode-w.prg` in 1 of row 100, and
   `videomode-x.prg` and `videomode-z.prg` in 3 of row 105, while `videomode1.prg` and `videomode-y.prg` matched.
-  `c64-testlist.in` marks all eight with `comment:unsafe reference`. `VICII/videomode/readme.txt` says the splits "are
-  delayed by a varying amount of pixels - caused by propagation delays and analog side effects. the amount of delay may
-  depend on the type of VICII, and the temperature of the chip", and that each plain reference was "matched against my
-  breadbox(m1) (gpz,17/12/2025)".
-- All of that is the planning run's, on the Open ROMs patched and compared as the bullets above say, never a run on
-  Commodore's ROMs, which the planning session didn't have. `test/vice/vicii.txt` expects 158 lines to pass there, the
-  156 that matched and the two that got no verdict, and CI's ROM tests, which run each line on Commodore's ROMs, give
-  the verdict: a line that differs there gets a Bug of its own, and its line, the counts and the bullets that name it
-  change.
+  `c64-testlist.in` marks the lines of the three `vicii_timing` programs and of all seven `videomode` programs,
+  `videomode1.prg` and `videomode-y.prg` among them, with `comment:unsafe reference`, on its lines 991 to 993 and 1002
+  to 1008. `VICII/videomode/readme.txt` says the splits "are delayed by a varying amount of pixels - caused by
+  propagation delays and analog side effects. the amount of delay may depend on the type of VICII, and the temperature
+  of the chip", and that each plain reference was "matched against my breadbox(m1) (gpz,17/12/2025)".
+- All of that is the planning run's, on the Open ROMs patched and compared as the bullets above say. CI's ROM tests run
+  each line on Commodore's ROMs and compare every pixel: on 2026-12-14, in attempts 1 and 2 of
+  https://github.com/NCodeGroup/c64/actions/runs/49194339739 on commit `66c16258996a4248032b303a68621ba3075e7ecb`,
+  `VICII/videomode/videomode1.prg` differed from its reference in 2 pixels and `VICII/spritefetchbug/test-136-2a.prg` in
+  160 pixels, in both attempts, while every other line ended as the list expected and ROM tests (2/3) passed. So
+  `test/vice/vicii.txt` expects `bug 235` of `videomode1.prg`, [#235](https://github.com/NCodeGroup/c64/issues/235)
+  being the Bug of the eight other lines that failed and that VICE marks with `comment:unsafe reference`, and `bug 237`
+  of `test-136-2a.prg`, [#237](https://github.com/NCodeGroup/c64/issues/237); it expects 156 lines to pass and 12 to be
+  Bugs. Each line that differs there gets a Bug of its own or joins one, and its line, the counts and the bullets that
+  name it change.
 - The run took 84.6 s for one run of each line, 55 s of it `spritegap2.prg` and `spritegap3.prg`, about 27.5 s and
   281,650,000 cycles each, and `VICII/split-tests/spritescan/spritescan.prg` 9.7 s. Split as `ROMS_SHARD` splits the
   lines into three parts, by their order, the parts took 12.9 s, 36.1 s and 35.6 s.
