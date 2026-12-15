@@ -113,6 +113,7 @@ describe("the parser of the list of VICE's programs", () => {
     ['CPU/a.prg,mid,1,pass', /the CIA mid is not old or new/],
     ['CPU/a.prg,old,0,pass', /the limit 0 is not a cycle count/],
     ['CPU/a.prg,old,1,maybe', /maybe is not pass, fail, timeout, bug <n> or needs/],
+    ['CPU/a.prg,old,1,needs sprites', /needs sprites is not pass, fail, timeout, bug <n> or needs <ntsc\|drive>$/],
     ['CPU/a.prg,old,1,pass\nCPU/a.prg,old,2,pass', /line 2: CPU\/a\.prg on the old CIA is listed twice/],
   ])('refuses %j', (text, message) => {
     expect(() => parseVicePrograms(text)).toThrow(message);
