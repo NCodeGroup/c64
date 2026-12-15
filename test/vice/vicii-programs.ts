@@ -6,7 +6,13 @@
 // programs"), and holds the corrections of the references that a decision record makes (ADR-1037).
 
 import { readFileSync } from 'node:fs';
+import type { ViceCia } from './runner.ts';
 import { BLACK, BLUE, type ScreenshotByte } from './screenshot.ts';
+
+/**
+ * The CIA of VICE's VIC-II programs: testbench/c64-testlist.in names none for them, so the old one, as for the others.
+ */
+export const VICII_CIA: ViceCia = 'old';
 
 /** How a program gives its verdict: its byte at `$D7FF`, or its screen against its reference screenshot. */
 export type ViciiCheck = 'exitcode' | 'screenshot';

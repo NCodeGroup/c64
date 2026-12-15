@@ -28,14 +28,10 @@ import { decodePng } from './png.ts';
 import { VICE_PROGRAMS, type ViceNeed, type ViceProgram, viceNeeds } from './programs.ts';
 import { runVice, type ViceCia, type ViceEnd, type ViceRun } from './runner.ts';
 import { compareScreenshot, drawByte, runScreenshot, type ScreenshotByte } from './screenshot.ts';
-import { VICII_CORRECTIONS, VICII_PROGRAMS, type ViciiProgram, viciiReference } from './vicii-programs.ts';
+import { VICII_CIA, VICII_CORRECTIONS, VICII_PROGRAMS, type ViciiProgram, viciiReference } from './vicii-programs.ts';
 
 const VICE_DATA = join(TEST_DATA, 'vice-testprogs');
 const FETCH = 'run node tools/fetch-test-data.mjs vice-testprogs';
-/**
- * The CIA of VICE's VIC-II programs: testbench/c64-testlist.in names none for them, so the old one, as for the others.
- */
-const VICII_CIA: ViceCia = 'old';
 /**
  * A floor under the cycles a run makes in a millisecond: a test's timeout is its limit over this. The slowest pass ran
  * 712,147,247 cycles in 38 s, about 18,700 a millisecond, on the planning PC on 2026-12-08
