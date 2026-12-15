@@ -400,10 +400,11 @@ Read on 2026-12-14 at the pin, fetched from
   and `VICII/spritecollclear/bug2135.prg` among them, which wrote `$00`.
 - The program installs no interrupt handler: it turns interrupts off with `SEI` as its main loop starts
   (`spritevssprite.asm`, line 114), before it first waits for a raster line, and never turns them on again, so an IRQ
-  entry of the ROMs that takes more cycles leaves its reads where they are. A run on the Open ROMs as they are, with the
-  `SYS(2080)` of its BASIC line written as `SYS 2080`, wrote `$00` after 997,298 cycles, as the patched run with the
-  hold did (2026-12-14, in a planning session on Windows, Node.js 26.13.1). `test/vice/open-roms-spritevssprite.test.ts`
-  runs it so on every push, and `test/vice/vicii.txt` runs it as it is on Commodore's ROMs.
+  entry of the ROMs that takes more cycles leaves its reads where they are. A run in another planning session on
+  2026-12-14, on Windows with Node.js 26.13.1, on the Open ROMs as they are, with the `SYS(2080)` of its BASIC line
+  written as `SYS 2080`, wrote `$00` after 997,298 cycles, the count that the Linux run with the hold above gave with
+  Commodore's IRQ entry written over the Open ROMs'. `test/vice/open-roms-spritevssprite.test.ts` runs it so on every
+  push, and `test/vice/vicii.txt` runs it as it is on Commodore's ROMs.
 
 ## Reset and RDY
 
