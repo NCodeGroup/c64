@@ -398,6 +398,12 @@ Read on 2026-12-14 at the pin, fetched from
 - No VICE program measures a second read of `$D01F`. In a run of the list on the same day with the same hold on `$D01F`
   too, each line but `spritevssprite.prg` ended as it did without a hold, the 11 programs of `VICII/spritecollisions`
   and `VICII/spritecollclear/bug2135.prg` among them, which wrote `$00`.
+- The program installs no interrupt handler: it turns interrupts off with `SEI` as its main loop starts
+  (`spritevssprite.asm`, line 114), before it first waits for a raster line, and never turns them on again, so an IRQ
+  entry of the ROMs that takes more cycles leaves its reads where they are. A run on the Open ROMs as they are, with the
+  `SYS(2080)` of its BASIC line written as `SYS 2080`, wrote `$00` after 997,298 cycles, as the patched run with the
+  hold did (2026-12-14, in a planning session on Windows, Node.js 26.13.1). `test/vice/open-roms-spritevssprite.test.ts`
+  runs it so on every push, and `test/vice/vicii.txt` runs it as it is on Commodore's ROMs.
 
 ## Reset and RDY
 

@@ -784,7 +784,9 @@ its DMA on, is displayed, was displayed a step ago or still shifts.
   `VICII/spritevssprite/spritevssprite.prg` measures it: it reads `$D01E` in cycles 23 and 27 of a line, whose steps
   draw up to X 71 and 103, and expects the second read to show two sprites that meet at X 84 to 103 and none that meet
   at X 80 to 83 ([vice-testprogs.md](../references/vice-testprogs.md), "`VICII/spritevssprite`"). The oracle and VICE's
-  source set the bits from X 80, and the program overrules them (D13). `$D01F` keeps the oracle's clear (Q18).
+  source set the bits from X 80, and the program overrules them (D13). `test/vice/open-roms-spritevssprite.test.ts` runs
+  the program on the Open ROMs on every push, and `test/vice/vicii.txt` expects its pass on Commodore's ROMs in CI's ROM
+  tests. `$D01F` keeps the oracle's clear (Q18).
 - **The frame's window.** No pixel is open or foreground outside cycles 14 to 61 of the lines 16 to 299: no sprite shows
   or meets the foreground there, and two sprites still meet (Q16).
 - **A sprite whose DMA is off.** Its p-access and the idle access after it are made in every line, so its pointer and
