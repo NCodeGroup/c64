@@ -114,6 +114,46 @@ export function compareScreenshot(actual: Rgba, reference: Rgba, folder: string,
   return { differences, written };
 }
 
+/**
+ * The digit of pixel (`x`, `y`) of `image`: its index in SCREENSHOT_PALETTE, `?` where its colour is none of the
+ * palette's, and `-` where the image has no such pixel.
+ */
+function digitAt(image: Rgba, x: number, y: number): string {
+  if (x >= image.width || y >= image.height) return '-';
+  const at = (y * image.width + x) * BYTES_PER_PIXEL;
+  const p = image.pixels;
+  const palette: readonly number[] = PALETTES[SCREENSHOT_PALETTE].rgb;
+  const index = palette.indexOf((p[at]! << 16) | (p[at + 1]! << 8) | p[at + 2]!);
+  return index < 0 || p[at + 3] !== OPAQUE ? '?' : index.toString(HEX);
+}
+
+/**
+ * The first `limit` runs of pixels in which `actual` differs from `reference`, by rows, each as a line such as
+ * `row 105 from column 216: 2 not 3`: the row, the run's first column, and a digit for each of its pixels, as
+ * ScreenshotRun writes them, of `actual` and then of `reference`.
+ */
+export function differingRuns(actual: Rgba, reference: Rgba, limit: number): string[] {
+  const width = Math.max(actual.width, reference.width);
+  const height = Math.max(actual.height, reference.height);
+  const lines: string[] = [];
+  for (let y = 0; y < height; y++) {
+    let x = 0;
+    while (x < width && lines.length < limit) {
+      const column = x;
+      let ours = '';
+      let theirs = '';
+      while (x < width && !samePixel(actual, reference, x, y)) {
+        ours += digitAt(actual, x, y);
+        theirs += digitAt(reference, x, y);
+        x++;
+      }
+      if (x === column) x++;
+      else lines.push(`row ${y} from column ${column}: ${ours} not ${theirs}`);
+    }
+  }
+  return lines;
+}
+
 /** Eight pixels of a screenshot that show one byte of graphics, bit 7 first, in two colours of SCREENSHOT_PALETTE. */
 export interface ScreenshotByte {
   /** The row of the eight pixels. */

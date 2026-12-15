@@ -22,6 +22,7 @@ import {
   BLUE,
   compareScreenshot,
   DIFFERENT,
+  differingRuns,
   drawByte,
   drawPatches,
   drawRun,
@@ -203,6 +204,57 @@ describe('the comparison of a screenshot with its reference', () => {
       2 * 384,
       imageOf(384, 272, (_, y) => (y >= 270 ? DIFFERENT : SAME)),
     ]);
+  });
+});
+
+describe('the runs of pixels in which a screenshot differs from its reference', () => {
+  const blue = () => imageOf(16, 8, () => RGB[BLUE]!);
+  /** A blue image with a red pixel at each of `at`, [x, y]. */
+  const red = (at: [number, number][]) =>
+    imageOf(16, 8, (x, y) => RGB[at.some(([ax, ay]) => ax === x && ay === y) ? RED : BLUE]!);
+
+  it("names a run's row, its first column and the palette indexes of both images", () => {
+    const actual = red([
+      [5, 7],
+      [6, 7],
+    ]);
+    expect(differingRuns(actual, blue(), 4)).toEqual(['row 7 from column 5: 22 not 66']);
+  });
+
+  it('names each run of a row and the rows in their order', () => {
+    const actual = red([
+      [3, 1],
+      [0, 0],
+      [5, 1],
+    ]);
+    expect(differingRuns(actual, blue(), 4)).toEqual([
+      'row 0 from column 0: 2 not 6',
+      'row 1 from column 3: 2 not 6',
+      'row 1 from column 5: 2 not 6',
+    ]);
+  });
+
+  it('names no run of images that agree', () => {
+    expect(differingRuns(blue(), blue(), 4)).toEqual([]);
+  });
+
+  it('stops after the runs its limit allows', () => {
+    const actual = red([
+      [0, 0],
+      [2, 0],
+      [0, 1],
+    ]);
+    expect(differingRuns(actual, blue(), 2)).toEqual(['row 0 from column 0: 2 not 6', 'row 0 from column 2: 2 not 6']);
+  });
+
+  it('writes - for each pixel an image lacks', () => {
+    const narrow = imageOf(14, 8, () => RGB[BLUE]!);
+    expect(differingRuns(narrow, blue(), 1)).toEqual(['row 0 from column 14: -- not 66']);
+  });
+
+  it('writes ? for a colour that is none of the palette', () => {
+    const actual = imageOf(16, 8, (x, y) => (x === 15 && y === 7 ? DIFFERENT : RGB[BLUE]!));
+    expect(differingRuns(actual, blue(), 1)).toEqual(['row 7 from column 15: ? not 6']);
   });
 });
 
