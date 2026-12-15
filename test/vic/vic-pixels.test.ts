@@ -521,6 +521,57 @@ describe('Vic pixels', () => {
     expect(digits(vic.frame, line, NEXT_COLUMN + 4, 1)).toBe(want.toString(16));
   });
 
+  it('shows the mode of a write that clears MCM with ECM set from the sixth pixel of the next step', () => {
+    const { vic } = drawn(ECM, 0x14, MULTICOLOR);
+    const line = 100;
+    runTo(vic, line, WRITE_CYCLE);
+    vic.write(0x16, 0x08);
+    runTo(vic, line, WRITE_CYCLE + 1);
+    const { vc, rc } = cellAfterWrite(line);
+    // The character has the MC flag. Invalid text mode draws black to the fifth pixel; ECM text mode shows from the
+    // sixth, where the shift register still holds the pair of bits 3 and 2 that the fifth pixel took, so the sixth
+    // pixel shows its high bit, bit 3, and the seventh and eighth show bit 1. In line 100 bit 3 is set and bits 1 and
+    // 0 are clear.
+    expect(colorAt(vc) & 0x08).toBe(0x08);
+    const data = byteAt(invalidTextAddress(vc, rc));
+    const background = [BACKGROUND, BACKGROUND1, BACKGROUND2, BACKGROUND3][byteAt(0x0400 | vc) >> 6]!;
+    const bits = [3, 1, 1];
+    let want = '0'.repeat(5);
+    for (let i = 5; i < 8; i++) {
+      const ecm = (data & (1 << bits[i - 5]!)) !== 0 ? colorAt(vc) : background;
+      want += ecm.toString(16);
+    }
+    expect(digits(vic.frame, line, NEXT_COLUMN, 8)).toBe(want);
+  });
+
+  it('pairs the bits to the last pixel of the step after a write that clears MCM with ECM set', () => {
+    const { vic } = drawn(ECM, 0x14, MULTICOLOR);
+    const line = 102;
+    runTo(vic, line, WRITE_CYCLE);
+    vic.write(0x16, 0x08);
+    runTo(vic, line, WRITE_CYCLE + 1);
+    const { vc, rc } = cellAfterWrite(line);
+    // The eighth pixel holds the pair the seventh took, bits 1 and 0, and shows its high bit, bit 1, where a shift of
+    // one bit a pixel would show bit 0. In line 102 bit 1 is set and bit 0 is clear.
+    const data = byteAt(invalidTextAddress(vc, rc));
+    const background = [BACKGROUND, BACKGROUND1, BACKGROUND2, BACKGROUND3][byteAt(0x0400 | vc) >> 6]!;
+    const eighth = (data & 0x02) !== 0 ? colorAt(vc) : background;
+    expect(digits(vic.frame, line, NEXT_COLUMN + 7, 1)).toBe(eighth.toString(16));
+  });
+
+  it('shifts one bit a pixel from the second step after a write that clears MCM with ECM set', () => {
+    const { vic } = drawn(ECM, 0x14, MULTICOLOR);
+    const line = 102;
+    runTo(vic, line, WRITE_CYCLE);
+    vic.write(0x16, 0x08);
+    runTo(vic, line, WRITE_CYCLE + 2);
+    const { vc, rc } = cellAfterWrite(line);
+    // The second step's eight pixels are the next character's eight bits in ECM text mode.
+    let want = '';
+    for (let bit = 0; bit < CYCLE_WIDTH; bit++) want += ecmPixel(vc + 1, rc, bit).toString(16);
+    expect(digits(vic.frame, line, NEXT_COLUMN + CYCLE_WIDTH, CYCLE_WIDTH)).toBe(want);
+  });
+
   it('clears the multicolour flip-flop before the eighth pixel of the cycle after a write that sets MCM', () => {
     const { vic } = drawn(TEXT, 0x14, 0x09);
     const line = 100;
