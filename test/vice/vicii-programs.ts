@@ -6,7 +6,7 @@
 // programs"), and holds the corrections of the references that a decision record makes (ADR-1037).
 
 import { readFileSync } from 'node:fs';
-import { BLACK, BLUE, type ScreenshotByte } from './screenshot.ts';
+import { BLACK, BLUE, type ScreenshotPatch } from './screenshot.ts';
 
 /** How a program gives its verdict: its byte at `$D7FF`, or its screen against its reference screenshot. */
 export type ViciiCheck = 'exitcode' | 'screenshot';
@@ -35,12 +35,12 @@ const LIMIT = /^[1-9][0-9]*$/;
 const BUG = /^bug ([1-9][0-9]*)$/;
 const ADR = /^adr ([1-9][0-9]*)$/;
 
-/** A decision record's correction of a reference screenshot: the byte the 6569 shows where the reference differs. */
+/** A decision record's correction of a reference screenshot: what the 6569 shows where the reference differs. */
 export interface ViciiCorrection {
   /** The number of the decision record that makes the correction. */
   readonly adr: number;
-  /** The eight pixels the correction draws over the reference. */
-  readonly drawn: ScreenshotByte;
+  /** The bytes of graphics and the runs of pixels the correction draws over the reference, in this order. */
+  readonly drawn: readonly ScreenshotPatch[];
 }
 
 /**
@@ -52,7 +52,7 @@ export interface ViciiCorrection {
 export const VICII_CORRECTIONS: ReadonlyMap<string, ViciiCorrection> = new Map([
   [
     'VICII/colorfetchbug/main.prg',
-    { adr: 1037, drawn: { row: 32, column: 40, byte: 0x8a, foreground: BLACK, background: BLUE } },
+    { adr: 1037, drawn: [{ row: 32, column: 40, byte: 0x8a, foreground: BLACK, background: BLUE }] },
   ],
 ]);
 

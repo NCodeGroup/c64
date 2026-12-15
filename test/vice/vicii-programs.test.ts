@@ -183,7 +183,7 @@ describe("the corrections of VICE's references", () => {
   it("draw the byte at $38FF, $8A, in black over blue in row 32 of colorfetchbug's main.prg from column 40", () => {
     expect(VICII_CORRECTIONS.get(DMA_DELAY_REFERENCE)).toEqual({
       adr: 1037,
-      drawn: { row: 32, column: 40, byte: 0x8a, foreground: 0, background: 6 },
+      drawn: [{ row: 32, column: 40, byte: 0x8a, foreground: 0, background: 6 }],
     });
   });
 
