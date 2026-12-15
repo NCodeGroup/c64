@@ -1,6 +1,6 @@
 # 1037. A measurement of the 6569 corrects a VICE reference screenshot
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1038)
 - **Date:** 2026-12-14
 - **Deciders:** Marcin Polewski
 - **Amends:** 1014

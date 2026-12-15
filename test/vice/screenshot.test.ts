@@ -22,7 +22,10 @@ import {
   BLUE,
   compareScreenshot,
   DIFFERENT,
+  differingRuns,
   drawByte,
+  drawPatches,
+  drawRun,
   runScreenshot,
   SAME,
   SCREENSHOT_MODEL,
@@ -204,6 +207,57 @@ describe('the comparison of a screenshot with its reference', () => {
   });
 });
 
+describe('the runs of pixels in which a screenshot differs from its reference', () => {
+  const blue = () => imageOf(16, 8, () => RGB[BLUE]!);
+  /** A blue image with a red pixel at each of `at`, [x, y]. */
+  const red = (at: [number, number][]) =>
+    imageOf(16, 8, (x, y) => RGB[at.some(([ax, ay]) => ax === x && ay === y) ? RED : BLUE]!);
+
+  it("names a run's row, its first column and the palette indexes of both images", () => {
+    const actual = red([
+      [5, 7],
+      [6, 7],
+    ]);
+    expect(differingRuns(actual, blue(), 4)).toEqual(['row 7 from column 5: 22 not 66']);
+  });
+
+  it('names each run of a row and the rows in their order', () => {
+    const actual = red([
+      [3, 1],
+      [0, 0],
+      [5, 1],
+    ]);
+    expect(differingRuns(actual, blue(), 4)).toEqual([
+      'row 0 from column 0: 2 not 6',
+      'row 1 from column 3: 2 not 6',
+      'row 1 from column 5: 2 not 6',
+    ]);
+  });
+
+  it('names no run of images that agree', () => {
+    expect(differingRuns(blue(), blue(), 4)).toEqual([]);
+  });
+
+  it('stops after the runs its limit allows', () => {
+    const actual = red([
+      [0, 0],
+      [2, 0],
+      [0, 1],
+    ]);
+    expect(differingRuns(actual, blue(), 2)).toEqual(['row 0 from column 0: 2 not 6', 'row 0 from column 2: 2 not 6']);
+  });
+
+  it('writes - for each pixel an image lacks', () => {
+    const narrow = imageOf(14, 8, () => RGB[BLUE]!);
+    expect(differingRuns(narrow, blue(), 1)).toEqual(['row 0 from column 14: -- not 66']);
+  });
+
+  it('writes ? for a colour that is none of the palette', () => {
+    const actual = imageOf(16, 8, (x, y) => (x === 15 && y === 7 ? DIFFERENT : RGB[BLUE]!));
+    expect(differingRuns(actual, blue(), 1)).toEqual(['row 7 from column 15: ? not 6']);
+  });
+});
+
 describe('a byte drawn over a screenshot', () => {
   const DRAWN = { row: 7, column: 5, byte: 0x8a, foreground: RED, background: BLUE };
   const SHOWN = [RED, BLUE, BLUE, BLUE, RED, BLUE, RED, BLUE]; // $8A, bit 7 first
@@ -255,6 +309,66 @@ describe('a byte drawn over a screenshot', () => {
     expect(() => drawByte(black(), { ...DRAWN, row: -1 })).toThrow(
       'a byte at column 5 of row -1 leaves an image of 16 by 8',
     );
+  });
+});
+
+describe('a run of pixels drawn over a screenshot', () => {
+  const RUN = { row: 7, column: 5, pixels: '26e' };
+  const black = () => imageOf(16, 8, () => RGB[BLACK]!);
+
+  it('draws each digit as the pixel of its palette index, from the column on', () => {
+    const image = drawRun(black(), RUN);
+    const drawn = (x: number, y: number) => y === RUN.row && x >= RUN.column && x < RUN.column + 3;
+    expect(image).toEqual(imageOf(16, 8, (x, y) => RGB[drawn(x, y) ? [RED, BLUE, 14][x - RUN.column]! : BLACK]!));
+  });
+
+  it('leaves the image it draws over as it was', () => {
+    const image = black();
+    drawRun(image, RUN);
+    expect(image).toEqual(black());
+  });
+
+  it('draws a run that ends at the right edge of the last row', () => {
+    const image = drawRun(black(), { ...RUN, column: 13 });
+    expect(Array.from({ length: 3 }, (_, i) => pixel(image, 13 + i, 7))).toEqual(
+      [RED, BLUE, 14].map((index) => bytesOf(RGB[index]!)),
+    );
+  });
+
+  it.each([
+    [{ ...RUN, column: 14 }, '3 pixels at column 14 of row 7 leave an image of 16 by 8'],
+    [{ ...RUN, column: -1 }, '3 pixels at column -1 of row 7 leave an image of 16 by 8'],
+    [{ ...RUN, row: 8 }, '3 pixels at column 5 of row 8 leave an image of 16 by 8'],
+    [{ ...RUN, row: -1 }, '3 pixels at column 5 of row -1 leave an image of 16 by 8'],
+  ])('refuses the run %j, which leaves the image', (run, message) => {
+    expect(() => drawRun(black(), run)).toThrow(message);
+  });
+
+  it.each(['', '2g', '2E'])("refuses the digits '%s', which are not palette indexes", (pixels) => {
+    expect(() => drawRun(black(), { ...RUN, pixels })).toThrow(
+      `the run '${pixels}' is not one palette index for each pixel`,
+    );
+  });
+});
+
+describe('the patches drawn over a screenshot', () => {
+  const BYTE = { row: 0, column: 0, byte: 0xff, foreground: RED, background: BLUE };
+  const RUN = { row: 0, column: 6, pixels: '666' };
+  const black = () => imageOf(16, 8, () => RGB[BLACK]!);
+
+  it('draws a byte and a run in their order, the later over the earlier', () => {
+    const colour = (x: number, y: number) => (y !== 0 || x > 8 ? BLACK : x < 6 ? RED : BLUE);
+    expect(drawPatches(black(), [BYTE, RUN])).toEqual(imageOf(16, 8, (x, y) => RGB[colour(x, y)]!));
+  });
+
+  it('leaves the image it draws over as it was', () => {
+    const image = black();
+    drawPatches(image, [BYTE, RUN]);
+    expect(image).toEqual(black());
+  });
+
+  it('gives the image as it is where there is no patch', () => {
+    expect(drawPatches(black(), [])).toEqual(black());
   });
 });
 

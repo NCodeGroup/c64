@@ -9,12 +9,12 @@
 // exitcode that the list expects to pass must write $00 to $D7FF, and one with a Bug another byte; a line of type
 // screenshot that the list expects to pass must show its reference screenshot pixel for pixel when the program writes
 // $D7FF or reaches its limit, one that a decision record corrects must show the reference with the record's correction
-// drawn over it (ADR-1037), and one with a Bug must not show its reference; where they differ, the actual, reference
-// and difference images go into a temporary folder that the test's message names (docs/references/vice-testprogs.md,
-// "The VIC-II programs"). The programs come from the set vice-testprogs of test/data.lock.json, which
-// tools/fetch-test-data.mjs fetches. Where ROMS_SHARD names a part, as in CI's ROM tests, a folder's tests that run are
-// split between the parts by the seconds test/rom-seconds.ts expects each to take, and each part skips the others'
-// (test/roms.ts).
+// drawn over it (ADR-1037, ADR-1038), and one with a Bug must not show its reference; where they differ, the actual,
+// reference and difference images go into a temporary folder that the test's message names
+// (docs/references/vice-testprogs.md, "The VIC-II programs"). The programs come from the set vice-testprogs of
+// test/data.lock.json, which tools/fetch-test-data.mjs fetches. Where ROMS_SHARD names a part, as in CI's ROM tests, a
+// folder's tests that run are split between the parts by the seconds test/rom-seconds.ts expects each to take, and each
+// part skips the others' (test/roms.ts).
 
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,7 +27,7 @@ import { assignRomShards, NEEDS_ROMS, OTHER_SHARD, ROMS_SHARD, requireRoms } fro
 import { decodePng } from './png.ts';
 import { VICE_PROGRAMS, type ViceNeed, type ViceProgram, viceNeeds } from './programs.ts';
 import { runVice, type ViceCia, type ViceEnd, type ViceRun } from './runner.ts';
-import { compareScreenshot, drawByte, runScreenshot, type ScreenshotByte } from './screenshot.ts';
+import { compareScreenshot, differingRuns, drawPatches, runScreenshot, type ScreenshotPatch } from './screenshot.ts';
 import { VICII_CIA, VICII_CORRECTIONS, VICII_PROGRAMS, type ViciiProgram, viciiReference } from './vicii-programs.ts';
 
 const VICE_DATA = join(TEST_DATA, 'vice-testprogs');
@@ -39,6 +39,8 @@ const FETCH = 'run node tools/fetch-test-data.mjs vice-testprogs';
  */
 const CYCLES_PER_MS = 2_000;
 const MIN_TIMEOUT = 60_000;
+/** The runs of differing pixels a screenshot line's message names: the screen's palette indexes, then the reference's. */
+const SHOWN_RUNS = 16;
 const NEEDED: Readonly<Record<ViceNeed, string>> = {
   ntsc: 'an NTSC VIC-II',
   drive: 'the drive (#9)',
@@ -140,17 +142,18 @@ interface ViciiShot {
  * drawn over the reference where it is given, writing the images into a new temporary folder where they differ and
  * removing the folder where they agree.
  */
-function viciiShot(context: TestContext, program: ViciiProgram, drawn?: ScreenshotByte): ViciiShot {
+function viciiShot(context: TestContext, program: ViciiProgram, drawn: readonly ScreenshotPatch[] = []): ViciiShot {
   const set = commodoreRoms(context);
   const prg = fetched(context, program.path);
   const decoded = decodePng(fetched(context, viciiReference(program.path)));
-  const reference = drawn === undefined ? decoded : drawByte(decoded, drawn);
+  const reference = drawPatches(decoded, drawn);
   const shot = runScreenshot(set, prg, VICII_CIA, program.limit);
   const folder = mkdtempSync(join(tmpdir(), 'vice-vicii-'));
   const { differences } = compareScreenshot(shot.image, reference, folder, basename(program.path, '.prg'));
   if (differences === 0) rmSync(folder, { recursive: true, force: true });
   const end = ending(program.path, VICII_CIA, shot.run);
-  const message = `${end}; ${differences} pixels differ, the images are in ${folder}`;
+  const runs = differingRuns(shot.image, reference, SHOWN_RUNS);
+  const message = [`${end}; ${differences} pixels differ, the images are in ${folder}`, ...runs].join('\n');
   return { differences, folder, message };
 }
 

@@ -268,15 +268,20 @@ Read on 2026-12-14 at the pin, fetched from
   https://github.com/NCodeGroup/c64/actions/runs/49194339739 on commit `66c16258996a4248032b303a68621ba3075e7ecb`,
   `VICII/videomode/videomode1.prg` differed from its reference in 2 pixels and `VICII/spritefetchbug/test-136-2a.prg` in
   160 pixels, in both attempts, and each of the other lines ended as `test/vice/vicii.txt` expected of it at that
-  commit, `VICII/colorfetchbug/main.prg` among them showing its reference in every pixel. So the list expects `bug 235`
-  of `videomode1.prg`, [#235](https://github.com/NCodeGroup/c64/issues/235) being the Bug of the eight other lines that
-  failed and that VICE marks with `comment:unsafe reference`, and `bug 237` of `test-136-2a.prg`,
-  [#237](https://github.com/NCodeGroup/c64/issues/237). It expects `adr 1037` of `VICII/colorfetchbug/main.prg`: its
-  reference shows the byte at `$3FFF` in the 7 pixels that section "`VICII/vsp-tester`" below gives, where the core
-  shows the byte at `$38FF`, so the ROM tests compare its screen with the reference corrected there, as
-  [ADR-1037](../decisions/1037-a-measurement-of-the-6569-corrects-a-vice-reference-screenshot.md) decides. In all it
-  expects 157 lines to pass, 10 to be Bugs and 1 to show its corrected reference, and each `bug` line names the Bug that
-  records it, one of its own or one it shares with the lines that fail alike.
+  commit, `VICII/colorfetchbug/main.prg` among them showing its reference in every pixel. Those two pixels of
+  `videomode1.prg` follow a write that clears MCM with ECM set, and the core draws them as its reference shows them
+  ([the VIC-II's design](../designs/vic-ii.md), Q19), so the list expects `pass` of it. It expects `bug 262` of the
+  three `vicii_timing` lines, [#262](https://github.com/NCodeGroup/c64/issues/262), and `bug 237` of `test-136-2a.prg`,
+  [#237](https://github.com/NCodeGroup/c64/issues/237). It expects `adr 1038` of `videomode2.prg`, `videomode-v.prg`,
+  `videomode-w.prg`, `videomode-x.prg` and `videomode-z.prg`:
+  [ADR-1038](../decisions/1038-the-captured-6569r5-decides-where-6569s-differ-and-corrects-a-drawn-reference.md)
+  corrects their references in the pixels the bullet above counts and, in `videomode-w.prg`'s row 105, in the 79 pixels
+  of columns 205 to 283, which the planning run left out as pixels of the character generator: there the reference shows
+  other colours than the program sets. It expects `adr 1037` of `VICII/colorfetchbug/main.prg`, whose reference
+  [ADR-1037](../decisions/1037-a-measurement-of-the-6569-corrects-a-vice-reference-screenshot.md) corrects in the 7
+  pixels that section "`VICII/vsp-tester`" below gives. In all it expects 158 lines to pass, 4 to be Bugs and 6 to show
+  their corrected references, and each `bug` line names the Bug that records it, one of its own or one it shares with
+  the lines that fail alike.
 - The run took 84.6 s for one run of each line, 55 s of it `spritegap2.prg` and `spritegap3.prg`, about 27.5 s and
   281,650,000 cycles each, and `VICII/split-tests/spritescan/spritescan.prg` 9.7 s.
 - CI's ROM tests time each line on Commodore's ROMs. On 2026-12-14, in

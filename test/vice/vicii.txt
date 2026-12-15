@@ -99,17 +99,17 @@ VICII/split-tests/fetchsplit/fetchsplit.prg,screenshot,20000000,pass
 VICII/split-tests/lightpen/lightpen.prg,exitcode,1000000000,pass
 VICII/split-tests/modesplit/modesplit.prg,screenshot,20000000,pass
 VICII/split-tests/spritescan/spritescan.prg,exitcode,1000000000,pass
-VICII/vicii_timing/vicii_reg_timing.prg,screenshot,35000000,bug 235
-VICII/vicii_timing/vicii_reg_timing-a5.prg,screenshot,35000000,bug 235
-VICII/vicii_timing/vicii_reg_timing-ff.prg,screenshot,35000000,bug 235
+VICII/vicii_timing/vicii_reg_timing.prg,screenshot,35000000,bug 262
+VICII/vicii_timing/vicii_reg_timing-a5.prg,screenshot,35000000,bug 262
+VICII/vicii_timing/vicii_reg_timing-ff.prg,screenshot,35000000,bug 262
 VICII/videomode/rmwtest.prg,screenshot,10000000,pass
-VICII/videomode/videomode1.prg,screenshot,10000000,bug 235
-VICII/videomode/videomode2.prg,screenshot,10000000,bug 235
-VICII/videomode/videomode-v.prg,screenshot,10000000,bug 235
-VICII/videomode/videomode-w.prg,screenshot,10000000,bug 235
-VICII/videomode/videomode-x.prg,screenshot,10000000,bug 235
+VICII/videomode/videomode1.prg,screenshot,10000000,pass
+VICII/videomode/videomode2.prg,screenshot,10000000,adr 1038
+VICII/videomode/videomode-v.prg,screenshot,10000000,adr 1038
+VICII/videomode/videomode-w.prg,screenshot,10000000,adr 1038
+VICII/videomode/videomode-x.prg,screenshot,10000000,adr 1038
 VICII/videomode/videomode-y.prg,screenshot,10000000,pass
-VICII/videomode/videomode-z.prg,screenshot,10000000,bug 235
+VICII/videomode/videomode-z.prg,screenshot,10000000,adr 1038
 VICII/vspbug/vsp_bug.prg,exitcode,13000000,pass
 VICII/vsp-tester/vsp-tester.prg,exitcode,15000000,pass
 VICII/sequencer-bug/bug.prg,screenshot,7000000,pass

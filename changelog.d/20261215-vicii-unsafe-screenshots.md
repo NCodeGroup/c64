@@ -1,0 +1,4 @@
+### Added
+
+- Five screenshots of `VICII/videomode` among VICE's VIC-II programs, `videomode2.prg`, `videomode-v.prg`, `videomode-w.prg`, `videomode-x.prg` and `videomode-z.prg`, expect `adr 1038` in `test/vice/vicii.txt`: their references, pictures drawn to match a C64, are corrected in 1 to 80 pixels each, where the capture of a 6569R5 or another reference of the folder shows the core's pixels after a write that clears ECM or BMM, and where `videomode-w.prg`'s reference shows other background colours than its program sets ([ADR-1038](docs/decisions/1038-the-captured-6569r5-decides-where-6569s-differ-and-corrects-a-drawn-reference.md), [#235](https://github.com/NCodeGroup/c64/issues/235)).
+- A screenshot line of `test/vice/vicii.txt` that fails names the first 16 runs of pixels that differ: each run's row, its first column and the palette indexes of the screen and of the reference ([#235](https://github.com/NCodeGroup/c64/issues/235)).

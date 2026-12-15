@@ -3,11 +3,11 @@
 
 // Reads test/vice/vicii.txt, the list of VICE's VIC-II programs that test/vice/ runs: one line per program, with its
 // check, its cycle limit and what the harness expects of it (docs/references/vice-testprogs.md, "The VIC-II
-// programs"), and holds the corrections of the references that a decision record makes (ADR-1037).
+// programs"), and holds the corrections of the references that a decision record makes (ADR-1037, ADR-1038).
 
 import { readFileSync } from 'node:fs';
 import type { ViceCia } from './runner.ts';
-import { BLACK, BLUE, type ScreenshotByte } from './screenshot.ts';
+import { BLACK, BLUE, type ScreenshotPatch } from './screenshot.ts';
 
 /**
  * The CIA of VICE's VIC-II programs: testbench/c64-testlist.in names none for them, so the old one, as for the others.
@@ -41,24 +41,75 @@ const LIMIT = /^[1-9][0-9]*$/;
 const BUG = /^bug ([1-9][0-9]*)$/;
 const ADR = /^adr ([1-9][0-9]*)$/;
 
-/** A decision record's correction of a reference screenshot: the byte the 6569 shows where the reference differs. */
+/** A decision record's correction of a reference screenshot: what the 6569 shows where the reference differs. */
 export interface ViciiCorrection {
   /** The number of the decision record that makes the correction. */
   readonly adr: number;
-  /** The eight pixels the correction draws over the reference. */
-  readonly drawn: ScreenshotByte;
+  /** The bytes of graphics and the runs of pixels the correction draws over the reference, in this order. */
+  readonly drawn: readonly ScreenshotPatch[];
 }
+
+/**
+ * Row 105 of VICII/videomode/videomode-w.prg from column 205 to 283: pairs of background colours 1 and 2, yellow and
+ * green, palette indexes 7 and 5, as the program sets $D022 and $D023 (ADR-1038).
+ */
+const VIDEOMODE_W_ROW_105 = `555${'7755'.repeat(19)}`;
 
 /**
  * The corrections of the references, by program. The first bad line of VICII/colorfetchbug/main.prg starts in idle
  * state, in the cycle that triggers a DMA delay: VICE's reference shows the byte at $3FFF there, $55, in row 32 from
  * column 40, and the 6569 the byte at $38FF, $8A, in black over the blue background (ADR-1037; docs/designs/vic-ii.md,
- * Q17).
+ * Q17). Five references of VICII/videomode take the pixels of the step after a write that clears ECM or BMM as the
+ * captured 6569R5 and videomode-y.prg's reference show them, and videomode-w.prg's the colours its program sets
+ * (ADR-1038; docs/references/vice-vicii-captures.md).
  */
 export const VICII_CORRECTIONS: ReadonlyMap<string, ViciiCorrection> = new Map([
   [
     'VICII/colorfetchbug/main.prg',
-    { adr: 1037, drawn: { row: 32, column: 40, byte: 0x8a, foreground: BLACK, background: BLUE } },
+    { adr: 1037, drawn: [{ row: 32, column: 40, byte: 0x8a, foreground: BLACK, background: BLUE }] },
+  ],
+  ['VICII/videomode/videomode2.prg', { adr: 1038, drawn: [{ row: 110, column: 149, pixels: '6' }] }],
+  [
+    'VICII/videomode/videomode-v.prg',
+    {
+      adr: 1038,
+      drawn: [
+        { row: 100, column: 232, pixels: 'ee22' },
+        { row: 100, column: 239, pixels: '6' },
+        { row: 105, column: 189, pixels: '7' },
+      ],
+    },
+  ],
+  [
+    'VICII/videomode/videomode-w.prg',
+    {
+      adr: 1038,
+      drawn: [
+        { row: 100, column: 237, pixels: '6' },
+        { row: 105, column: 205, pixels: VIDEOMODE_W_ROW_105 },
+      ],
+    },
+  ],
+  [
+    'VICII/videomode/videomode-x.prg',
+    {
+      adr: 1038,
+      drawn: [
+        { row: 105, column: 134, pixels: '22' },
+        { row: 105, column: 285, pixels: 'e' },
+      ],
+    },
+  ],
+  [
+    'VICII/videomode/videomode-z.prg',
+    {
+      adr: 1038,
+      drawn: [
+        { row: 105, column: 216, pixels: '2' },
+        { row: 105, column: 221, pixels: '3' },
+        { row: 105, column: 223, pixels: '3' },
+      ],
+    },
   ],
 ]);
 
