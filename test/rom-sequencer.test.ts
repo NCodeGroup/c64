@@ -14,6 +14,7 @@ const LONGEST_FIRST = [
   'test/vice/vice-interrupts.test.ts',
   'test/vice/vice-cia.test.ts',
   'test/lorenz/lorenz-1.test.ts',
+  'test/vice/vice-vicii.test.ts',
   'test/lorenz/lorenz-2.test.ts',
   'test/vice/vice-cpu.test.ts',
   'test/lorenz/lorenz-3.test.ts',
