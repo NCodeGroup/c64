@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import type { ViceCia } from './runner.ts';
 
 /** What a program needs that the machine can't yet do. */
-export type ViceNeed = 'ntsc' | 'drive' | 'sprites';
+export type ViceNeed = 'ntsc' | 'drive';
 
 /** What the harness expects of a program. */
 export type ViceExpect =
@@ -40,7 +40,7 @@ const FIELDS = 4;
 const PATH = /^(CPU|CIA|interrupts)\/[A-Za-z0-9._/-]+\.prg$/;
 const LIMIT = /^[1-9][0-9]*$/;
 const BUG = /^bug ([1-9][0-9]*)$/;
-const NEEDS = /^needs (ntsc|drive|sprites)$/;
+const NEEDS = /^needs (ntsc|drive)$/;
 
 function parseExpect(text: string, where: string): ViceExpect {
   if (text === 'pass' || text === 'fail' || text === 'timeout') return text;
@@ -48,7 +48,7 @@ function parseExpect(text: string, where: string): ViceExpect {
   if (bug !== null) return { bug: Number(bug[1]) };
   const needs = NEEDS.exec(text);
   if (needs !== null) return { needs: needs[1] as ViceNeed };
-  throw new Error(`${where}: ${text} is not pass, fail, timeout, bug <n> or needs <ntsc|drive|sprites>`);
+  throw new Error(`${where}: ${text} is not pass, fail, timeout, bug <n> or needs <ntsc|drive>`);
 }
 
 /** Parses the text of programs.txt: blank lines and lines that start with `#` are skipped. */

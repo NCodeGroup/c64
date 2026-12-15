@@ -153,17 +153,32 @@ https://github.com/VICE-Team/svn-mirror/blob/3.10.0/vice/src/autostart.c.
   in 27.1 to 28.8 s each. `test/vice/programs.txt` expects each to pass, and CI's ROM tests run them on Commodore's
   ROMs: on 2026-12-14, in https://github.com/NCodeGroup/c64/actions/runs/49416810783 on commit
   `9ec4c3a6fc6ed0acee1d63e5d3332ac97ef12723`, all 19 wrote `$00`, split between its three parts, in 28.6 to 87.9 s each.
-- 21 lines are listed as `needs sprites` and are not run. 20 of them need sprite DMA to hold the CPU, and the set
-  `vice-testprogs` of `test/data.lock.json` holds none of their programs: `shaabsy2` to `shaabsy5` and `shazpy2` to
-  `shazpy5` of `CPU/sha/`, `shsabsy2` to `shsabsy5` of `CPU/shs/`, and `shxy2` to `shxy5` and `shyx2` to `shyx5` of
-  `CPU/shxy/`. The other is `interrupts/irq-ackn-bug/irq-ack-vicii.prg`.
+- The 20 lines of variants 2 to 5 of `CPU/sha/`, `CPU/shs/` and `CPU/shxy/`, `shaabsy2` to `shaabsy5`, `shazpy2` to
+  `shazpy5`, `shsabsy2` to `shsabsy5`, `shxy2` to `shxy5` and `shyx2` to `shyx5`, run SHA, TAS, SHX and SHY while
+  sprite or character DMA holds the CPU. Their readmes at the pin, read on 2026-12-14, `CPU/sha/readme.txt` (133 lines,
+  SHA-256 `c49c6c5bcebfbb45828f5a86e7ba9bdc4ddac31adf1b5fd1b4f5e20a4772f7be`), `CPU/shs/readme.txt` (141 lines, SHA-256
+  `d706bf3cf10b0d5beae908f0200fc0de3b9da423b0f75e133b21473fd4fd9625`) and `CPU/shxy/readme.txt` (143 lines, SHA-256
+  `a013aee943b69e7c4fd559b76b00728e2b6eb477594e58eb3e06a0f77614bc60`), say that the AND of the stored value with the
+  high byte of the address plus one drops off when the VIC-II halts the CPU during the instruction; variants 2 and 3
+  check that drop-off and its timing under sprite DMA, and variants 4 and 5 its timing under sprite and character DMA
+  or with a page crossing ([cpu.md](../designs/cpu.md), section 9.3 and Q8). `test/vice/programs.txt` expects each to
+  write `$00`, and CI's ROM tests run them on Commodore's ROMs.
+- A planning run on 2026-12-14 on the planning PC (Windows, Node.js 26.13.0) ran each of those 20 lines with the
+  harness of `test/vice/` on the Open ROMs. The 12 lines of variants 2 and 3 and of `shxy4` and `shyx4` wrote `$00`
+  after 220,600 to 5,250,181 cycles, in under a second each, and `test/vice/open-roms-sh.test.ts` runs them on every
+  push. The other eight, variants 4 and 5 of `CPU/sha/` and `CPU/shs/` and `shxy5` and `shyx5`, call `$E536` in the
+  KERNAL (`JSR $E536` at `$0812`), where the CPU jammed on the Open ROMs after 186,265 cycles; with that call replaced
+  by three NOPs, each wrote `$00` after 815,237 to 815,246 cycles. With rule 2 of section 9.3 of
+  [cpu.md](../designs/cpu.md) taken out of the CPU, so that the value is always ANDed with the high byte plus one, each
+  of the 12 wrote `$FF`, and so did each of the other eight with its call replaced.
 - The source of `interrupts/irq-ackn-bug/irq-ack-vicii.prg`, `interrupts/irq-ackn-bug/irq-ack-vicii.asm` at the pin (354
   lines, SHA-256 `4665225be9e5fac3bd7eab2101ec3189c6461094c0d7224e6e4f2d6161b4e222`), acknowledges an interrupt four
   ways, a `sta`, an `inc`, an `asl` and a `lda` of `$D019` (lines 193 to 211), first for the raster interrupt and then
   for the sprite-sprite collision interrupt, whose reference row is labelled `ss-col` (lines 308 to 320), and
   `end_of_tests` compares each row it wrote with its reference (lines 267 to 295). On the Open ROMs on 2026-12-14, in
-  that planning run's container, both rows matched and the program wrote `$00` after 1,167,573 cycles; its line is
-  `needs sprites`, so no run on Commodore's ROMs has given its verdict. The trace comparison of
+  the Linux container of the planning run of `interrupts/irqdma` above, both rows matched and the program wrote `$00`
+  after 1,167,573 cycles, as it did in the planning run of the same day on the planning PC. `test/vice/programs.txt`
+  expects it to pass, and CI's ROM tests run it on Commodore's ROMs. The trace comparison of
   [#94](https://github.com/NCodeGroup/c64/issues/94), from a start state that boots Commodore's ROMs, first differs at
   cycle 2,215,093, where the dummy read of `STA $D7FF,X` at `$D7EE`, in the SID's page, reads `$FF` in ours and `$00` in
   the oracle; the program throws that value away, so its own rows, not that difference, show its first failing check.

@@ -42,7 +42,6 @@ const MIN_TIMEOUT = 60_000;
 const NEEDED: Readonly<Record<ViceNeed, string>> = {
   ntsc: 'an NTSC VIC-II',
   drive: 'the drive (#9)',
-  sprites: "the VIC-II's sprites (#6)",
 };
 
 let roms: RomSet | undefined;

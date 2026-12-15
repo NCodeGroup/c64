@@ -3,7 +3,7 @@
 # CIA and interrupt programs"). Fields: the path in the set, the CIA (old: the 6526; new: the 8521 without the
 # timer B bug, VICE's cia-new), the cycle limit from power-on (VICE's timeout), and what the harness expects:
 # pass ($00 at $D7FF), fail (another byte, as VICE expects with expect:error), timeout (no write, as VICE expects
-# with expect:timeout), bug <n> (fails, as the open Bug <n> records), or needs <ntsc|drive|sprites> (not run).
+# with expect:timeout), bug <n> (fails, as the open Bug <n> records), or needs <ntsc|drive> (not run).
 CPU/64doc/dadc.prg,old,29000000,pass
 CPU/64doc/dincsbc-deccmp.prg,old,26000000,pass
 CPU/64doc/dincsbc.prg,old,26000000,pass
@@ -92,31 +92,31 @@ CPU/lax/lax.prg,old,70000000,pass
 CPU/lax/lax-none.prg,old,70000000,pass
 CPU/lax/lax-border.prg,old,70000000,pass
 CPU/sha/shaabsy1.prg,old,6000000,pass
-CPU/sha/shaabsy2.prg,old,7000000,needs sprites
-CPU/sha/shaabsy3.prg,old,18000000,needs sprites
-CPU/sha/shaabsy4.prg,old,7000000,needs sprites
-CPU/sha/shaabsy5.prg,old,7000000,needs sprites
+CPU/sha/shaabsy2.prg,old,7000000,pass
+CPU/sha/shaabsy3.prg,old,18000000,pass
+CPU/sha/shaabsy4.prg,old,7000000,pass
+CPU/sha/shaabsy5.prg,old,7000000,pass
 CPU/sha/shazpy1.prg,old,5500000,pass
-CPU/sha/shazpy2.prg,old,6600000,needs sprites
-CPU/sha/shazpy3.prg,old,20000000,needs sprites
-CPU/sha/shazpy4.prg,old,7000000,needs sprites
-CPU/sha/shazpy5.prg,old,7000000,needs sprites
+CPU/sha/shazpy2.prg,old,6600000,pass
+CPU/sha/shazpy3.prg,old,20000000,pass
+CPU/sha/shazpy4.prg,old,7000000,pass
+CPU/sha/shazpy5.prg,old,7000000,pass
 CPU/shs/shsabsy1.prg,old,5500000,pass
-CPU/shs/shsabsy2.prg,old,7000000,needs sprites
-CPU/shs/shsabsy3.prg,old,20000000,needs sprites
-CPU/shs/shsabsy4.prg,old,7300000,needs sprites
-CPU/shs/shsabsy5.prg,old,7200000,needs sprites
+CPU/shs/shsabsy2.prg,old,7000000,pass
+CPU/shs/shsabsy3.prg,old,20000000,pass
+CPU/shs/shsabsy4.prg,old,7300000,pass
+CPU/shs/shsabsy5.prg,old,7200000,pass
 CPU/shxy/shx-test.prg,old,170000000,pass
 CPU/shxy/shxy1.prg,old,8000000,pass
-CPU/shxy/shxy2.prg,old,20000000,needs sprites
-CPU/shxy/shxy3.prg,old,20000000,needs sprites
-CPU/shxy/shxy4.prg,old,20000000,needs sprites
-CPU/shxy/shxy5.prg,old,7000000,needs sprites
+CPU/shxy/shxy2.prg,old,20000000,pass
+CPU/shxy/shxy3.prg,old,20000000,pass
+CPU/shxy/shxy4.prg,old,20000000,pass
+CPU/shxy/shxy5.prg,old,7000000,pass
 CPU/shxy/shyx1.prg,old,9000000,pass
-CPU/shxy/shyx2.prg,old,20000000,needs sprites
-CPU/shxy/shyx3.prg,old,20000000,needs sprites
-CPU/shxy/shyx4.prg,old,20000000,needs sprites
-CPU/shxy/shyx5.prg,old,7000000,needs sprites
+CPU/shxy/shyx2.prg,old,20000000,pass
+CPU/shxy/shyx3.prg,old,20000000,pass
+CPU/shxy/shyx4.prg,old,20000000,pass
+CPU/shxy/shyx5.prg,old,7000000,pass
 CPU/jsrselfmod/jsr.prg,old,7000000,pass
 interrupts/branchquirk/branchquirk-new.prg,new,15000000,pass
 interrupts/branchquirk/branchquirk-old.prg,old,15000000,pass
@@ -130,7 +130,7 @@ interrupts/irq-ackn-bug/cia1new.prg,new,10000000,pass
 interrupts/irq-ackn-bug/cia1.prg,old,10000000,pass
 interrupts/irq-ackn-bug/cia2new.prg,new,10000000,pass
 interrupts/irq-ackn-bug/cia2.prg,old,10000000,pass
-interrupts/irq-ackn-bug/irq-ack-vicii.prg,old,10000000,needs sprites
+interrupts/irq-ackn-bug/irq-ack-vicii.prg,old,10000000,pass
 interrupts/irqdma/nmitest6b.prg,old,450000000,pass
 interrupts/irqdma/nmitest6b.prg,new,450000000,pass
 interrupts/irqdma/nmitest6.prg,old,450000000,pass
