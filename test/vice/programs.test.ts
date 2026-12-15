@@ -23,12 +23,11 @@ describe("the list of VICE's programs", () => {
     const counts: Record<string, number> = {};
     for (const p of VICE_PROGRAMS) counts[written(p)] = (counts[written(p)] ?? 0) + 1;
     expect(counts).toEqual({
-      pass: 274,
+      pass: 295,
       fail: 24,
       timeout: 17,
       'needs ntsc': 5,
       'needs drive': 1,
-      'needs sprites': 21,
     });
     expect(VICE_PROGRAMS.filter((p) => p.cia === 'new').length).toBe(74);
     expect(new Set(VICE_PROGRAMS.map((p) => p.path)).size).toBe(294);
@@ -64,9 +63,15 @@ describe("the list of VICE's programs", () => {
     expect(lines.filter((p) => p.expect !== 'pass').map((p) => p.path)).toEqual([]);
   });
 
-  it('lists interrupts/irq-ackn-bug/irq-ack-vicii.prg as needing sprites, as its ss-col row shows', () => {
-    const line = find('interrupts/irq-ackn-bug/irq-ack-vicii.prg', 'old');
-    expect(line?.expect, "its first failing check needs the VIC-II's sprites").toEqual({ needs: 'sprites' });
+  it('expects a pass from interrupts/irq-ackn-bug/irq-ack-vicii.prg, which reads sprite collisions', () => {
+    expect(find('interrupts/irq-ackn-bug/irq-ack-vicii.prg', 'old')?.expect).toBe('pass');
+  });
+
+  it('expects a pass on the old CIA from the 20 lines of variants 2 to 5 of CPU/sha, CPU/shs and CPU/shxy', () => {
+    const variants = /^CPU\/(sha\/sha(abs|zp)y|shs\/shsabsy|shxy\/sh(xy|yx))[2-5]\.prg$/;
+    const lines = VICE_PROGRAMS.filter((p) => variants.test(p.path));
+    expect(lines.length).toBe(20);
+    expect(lines.filter((p) => p.expect !== 'pass' || p.cia !== 'old').map((p) => p.path)).toEqual([]);
   });
 
   it('has each program it runs in the set vice-testprogs of the lock, at the pin', () => {
@@ -79,11 +84,11 @@ describe("the list of VICE's programs", () => {
     ]);
     const runs = new Set(VICE_PROGRAMS.filter((p) => !written(p).startsWith('needs ')).map((p) => p.path));
     const files = Object.keys(set.files);
-    expect(runs.size).toBe(267);
-    expect(files.filter((f) => runs.has(f)).length).toBe(267);
+    expect(runs.size).toBe(288);
+    expect(files.filter((f) => runs.has(f)).length).toBe(288);
     const others = files.filter((f) => !runs.has(f));
     // test/vice/vicii-programs.test.ts checks the files of VICII/, which test/vice/vicii.txt lists.
-    expect(others.filter((f) => !f.startsWith('VICII/'))).toEqual(['interrupts/irq-ackn-bug/irq-ack-vicii.prg']);
+    expect(others.filter((f) => !f.startsWith('VICII/'))).toEqual([]);
   });
 
   it('runs no program of VICII/, which test/vice/vicii.txt lists, and none of interrupts/nmitest', () => {
