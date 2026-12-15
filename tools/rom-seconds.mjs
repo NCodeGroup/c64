@@ -3,10 +3,11 @@
 
 // Prints the seconds each program of Lorenz's suite and VICE's took in the logs of ROM test runs, such as the logs of
 // CI's ROM tests jobs, which run vitest with the verbose reporter, as the entries of ROM_SECONDS in
-// test/rom-seconds.ts. The first log is the reference: each other log's times are scaled so the programs it shares with
-// the first take as long in all as they took there, since one runner label assigns machines of different speeds. A
-// program's seconds are the median of its scaled times, rounded to a tenth. It prints, sorted by key, one line
-// `  '<key>': <seconds>,` for each program of at least --min seconds, 2 by default, then the line
+// test/rom-seconds.ts. It reads a log with its escape characters, as GitHub's API gives it, or with each written as ^[,
+// as `gh run view --job <job> --log` prints it. The first log is the reference: each other log's times are scaled so
+// the programs it shares with the first take as long in all as they took there, since one runner label assigns machines
+// of different speeds. A program's seconds are the median of its scaled times, rounded to a tenth. It prints, sorted by
+// key, one line `  '<key>': <seconds>,` for each program of at least --min seconds, 2 by default, then the line
 // `// DEFAULT_ROM_SECONDS: <seconds>` with the mean of the others, rounded to a tenth.
 // Usage: node tools/rom-seconds.mjs [--min <seconds>] <log> [<log> ...]
 // Exit code: 0 when the lines are printed, 1 when a log cannot be read, holds no program's time or shares no program
@@ -23,6 +24,9 @@ const MIN = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
 const MS_PER_SECOND = 1000;
 const TENTHS_PER_SECOND = 10;
 const DEFAULT_MIN_SECONDS = 2;
+/** The escape character, and the two characters that `gh run view --log` prints for it. */
+const ESCAPE = '\u001b';
+const CARET_ESCAPE = '^[';
 
 function fail(message, code) {
   console.error(`rom-seconds: ${message}`);
@@ -32,7 +36,7 @@ function fail(message, code) {
 /** The milliseconds of each program in a log's text, by its key, as test/rom-seconds.ts writes the keys. */
 function readTimes(text) {
   const times = new Map();
-  for (const line of stripVTControlCharacters(text).split('\n')) {
+  for (const line of stripVTControlCharacters(text.replaceAll(CARET_ESCAPE, ESCAPE)).split('\n')) {
     const match = TEST.exec(line);
     if (match === null) continue;
     const name = match[2].split(' > ').at(-1);

@@ -262,8 +262,12 @@ Read on 2026-12-14 at the pin, fetched from
   expects 157 lines to pass, 10 to be Bugs and 1 to show its corrected reference, and each `bug` line names the Bug that
   records it, one of its own or one it shares with the lines that fail alike.
 - The run took 84.6 s for one run of each line, 55 s of it `spritegap2.prg` and `spritegap3.prg`, about 27.5 s and
-  281,650,000 cycles each, and `VICII/split-tests/spritescan/spritescan.prg` 9.7 s. Split as `ROMS_SHARD` splits the
-  lines into three parts, by their order, the parts took 12.9 s, 36.1 s and 35.6 s.
+  281,650,000 cycles each, and `VICII/split-tests/spritescan/spritescan.prg` 9.7 s.
+- CI's ROM tests time each line on Commodore's ROMs. On 2026-12-14, in
+  https://github.com/NCodeGroup/c64/actions/runs/49416810783 on commit `9ec4c3a6fc6ed0acee1d63e5d3332ac97ef12723`,
+  `spritegap2.prg` took 59.3 s and `spritegap3.prg` 36.2 s. `test/rom-seconds.ts` gives each of the six lines whose
+  times in that run and two others of 2026-12-14, scaled to one runner, have a median of 2 s or more that median, so
+  `ROMS_SHARD` splits the lines by those seconds.
 
 ## `VICII/vsp-tester`
 
