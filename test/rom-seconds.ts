@@ -24,8 +24,8 @@
 // https://github.com/NCodeGroup/c64/actions/runs/49360772681 (jobs 151906956500, 151906956978 and 151906956480), each
 // part's times scaled to the speed of job 150463589332 by the programs the part shares with that job: they are the
 // tool's lines for those programs from job 150463589332's log without the lines of hzsync1, hzsync3 and hzsync6, then
-// those nine logs. The other programs of test/vice/vicii.txt took 0.17 s on average, scaled the same way, and are
-// expected to take DEFAULT_ROM_SECONDS too.
+// those nine logs. The other programs of test/vice/vicii.txt took 0.17 s on average, scaled the same way, so
+// DEFAULT_ROM_SECONDS, which they are given, overestimates them.
 
 import type { ViceCia } from './vice/runner.ts';
 
