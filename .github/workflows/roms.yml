@@ -33,15 +33,18 @@ concurrency:
   cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name != 'merge_group' }}
 
 jobs:
-  # vitest's --shard splits by test file, and the tests of test/vice/vice-cia.test.ts alone took 257 to 498 s of a test
-  # step of 298 to 571 s on 2026-12-12 (https://github.com/NCodeGroup/c64/actions/runs/48922113184/job/150463589332,
-  # https://github.com/NCodeGroup/c64/actions/runs/48921064914/job/150460207821), so ROMS_SHARD splits each suite's
-  # programs between the parts by the seconds each is expected to take. The runners of one run differ in speed: on
-  # 2026-12-12 one ran the same programs about 1.7 times as slowly as another, with test steps of 183 s and 297 s and
-  # setup steps of 16 s and 23 s (https://github.com/NCodeGroup/c64/actions/runs/48925461851/job/150474759951,
-  # https://github.com/NCodeGroup/c64/actions/runs/48925461851/job/150474759717). Three parts that split each describe's
-  # expected seconds evenly come to test steps of 102 to 116 s each, simulated from those runs' times at the speed of
-  # run 48922113184's runner, and each further part costs about that setup and one more runner.
+  # vitest's --shard splits by test file, and the tests of test/vice/vice-interrupts.test.ts, the longest file of each
+  # part, took 748 s in all on 2026-12-15, 213 to 287 s in each of the three parts of
+  # https://github.com/NCodeGroup/c64/actions/runs/49439079680, whose longest test step took 288 s, so ROMS_SHARD splits
+  # each suite's programs between the parts by the seconds each is expected to take. The runners of one run differ in
+  # speed: on 2026-12-12 one ran the same programs about 1.7 times as slowly as another, with test steps of 183 s and
+  # 297 s (https://github.com/NCodeGroup/c64/actions/runs/48925461851/job/150474759951,
+  # https://github.com/NCodeGroup/c64/actions/runs/48925461851/job/150474759717). The three parts, which split each
+  # describe's expected seconds evenly, took test steps of 241 s, 288 s and 267 s in that run of 2026-12-15, after
+  # setups of 21 s, 33 s and 31 s (https://github.com/NCodeGroup/c64/actions/runs/49439079680/job/152183545822,
+  # https://github.com/NCodeGroup/c64/actions/runs/49439079680/job/152183546252,
+  # https://github.com/NCodeGroup/c64/actions/runs/49439079680/job/152183546305), and each further part costs about one
+  # more setup and one more runner.
   part:
     name: ROM tests (${{ matrix.part }})
     strategy:
