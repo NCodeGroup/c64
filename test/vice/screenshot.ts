@@ -27,6 +27,8 @@ export const BLUE = 6;
 const BYTES_PER_PIXEL = 4;
 const OPAQUE = 0xff;
 const BYTE_PIXELS = 8; // a byte of graphics shows one pixel per bit, bit 7 first
+const HEX = 16;
+const RUN_DIGITS = /^[0-9a-f]+$/; // a run's pixels: one digit of a palette index each
 
 /** The size of the screen VICE shows for `model`: the window and both borders, the lines from first to last. */
 export function screenSize(model: ViceScreenModel): { width: number; height: number } {
@@ -141,6 +143,46 @@ export function drawByte(image: Rgba, drawn: ScreenshotByte): Rgba {
     setPixel(pixels, row * image.width + column + bit, rgb[set === 1 ? foreground : background]!);
   }
   return { width: image.width, height: image.height, pixels };
+}
+
+/** A run of pixels in one row of a screenshot, in colours of SCREENSHOT_PALETTE. */
+export interface ScreenshotRun {
+  /** The row of the pixels. */
+  readonly row: number;
+  /** The column of the first pixel. */
+  readonly column: number;
+  /** One hexadecimal digit for each pixel, its palette index, such as `06e`. */
+  readonly pixels: string;
+}
+
+/**
+ * A copy of `image` with the pixels of `run` over it; throws a RangeError where its digits are no palette indexes or
+ * its pixels leave the image.
+ */
+export function drawRun(image: Rgba, run: ScreenshotRun): Rgba {
+  const { row, column, pixels: digits } = run;
+  if (!RUN_DIGITS.test(digits)) throw new RangeError(`the run '${digits}' is not one palette index for each pixel`);
+  if (row < 0 || row >= image.height || column < 0 || column + digits.length > image.width) {
+    throw new RangeError(
+      `${digits.length} pixels at column ${column} of row ${row} leave an image of ${image.width} by ${image.height}`,
+    );
+  }
+  const rgb = PALETTES[SCREENSHOT_PALETTE].rgb;
+  const pixels = image.pixels.slice();
+  for (let i = 0; i < digits.length; i++) {
+    setPixel(pixels, row * image.width + column + i, rgb[Number.parseInt(digits[i]!, HEX)]!);
+  }
+  return { width: image.width, height: image.height, pixels };
+}
+
+/** What a correction draws over a reference: a byte of graphics or a run of pixels. */
+export type ScreenshotPatch = ScreenshotByte | ScreenshotRun;
+
+/** `image` with each of `patches` drawn over it, in their order; `image` itself is left as it was. */
+export function drawPatches(image: Rgba, patches: readonly ScreenshotPatch[]): Rgba {
+  let drawn = image;
+  for (const patch of patches) drawn = 'byte' in patch ? drawByte(drawn, patch) : drawRun(drawn, patch);
+  return drawn;
 }
 
 /** A run of a program and the screenshot of the frame when it ended. */
