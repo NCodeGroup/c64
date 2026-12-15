@@ -49,7 +49,8 @@ function run(context: TestContext): ViceRun {
   if (result === undefined) {
     const written = program(context).slice();
     written.set(CALL_WRITTEN, LINE_TEXT);
-    const limit = VICII_PROGRAMS.find((p) => p.path === PATH)?.limit ?? 0;
+    const limit = VICII_PROGRAMS.find((p) => p.path === PATH)?.limit;
+    if (limit === undefined) throw new Error(`${PATH} has no line in test/vice/vicii.txt`);
     result = runVice(readOpenRoms(), written, 'old', limit);
   }
   return result;
