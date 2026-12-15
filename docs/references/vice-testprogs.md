@@ -151,7 +151,8 @@ https://github.com/VICE-Team/svn-mirror/blob/3.10.0/vice/src/autostart.c.
   26.15.0, 4 cores of an Intel Xeon at 2.30 GHz), ran each line with the harness of `test/vice/` on the Open ROMs as
   they are, three lines side by side: all 19 wrote `$00`, after 322,245,675 to 322,245,781 of their 450,000,000 cycles,
   in 27.1 to 28.8 s each. `test/vice/programs.txt` expects each to pass, and CI's ROM tests run them on Commodore's
-  ROMs.
+  ROMs: on 2026-12-14, in https://github.com/NCodeGroup/c64/actions/runs/49416810783 on commit
+  `9ec4c3a6fc6ed0acee1d63e5d3332ac97ef12723`, all 19 wrote `$00`, split between its three parts, in 28.6 to 87.9 s each.
 - 21 lines are listed as `needs sprites` and are not run. 20 of them need sprite DMA to hold the CPU, and the set
   `vice-testprogs` of `test/data.lock.json` holds none of their programs: `shaabsy2` to `shaabsy5` and `shazpy2` to
   `shazpy5` of `CPU/sha/`, `shsabsy2` to `shsabsy5` of `CPU/shs/`, and `shxy2` to `shxy5` and `shyx2` to `shyx5` of
