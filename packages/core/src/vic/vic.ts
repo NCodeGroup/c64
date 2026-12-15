@@ -888,21 +888,26 @@ export class Vic {
       // step and needs no field in the state block, since the first pixel's colour mode is the one the step before
       // ended with: the delayed registers hold what the last pixel read, so the rule it carries never acts there.
       let held = 0;
+      // True in the step after a write that clears MCM while ECM is set: the pixels keep MCM's mode through the fifth
+      // and its shifting through the eighth (Q19).
+      let mcmLate = false;
       for (let i = 0; i < PIXELS_PER_CYCLE; i++) {
         // A write of the cycle before: a colour shows from the second pixel, the bits it set in $D011 and MCM's mode
         // from the fifth, BMM it cleared from the sixth (Q14), the other bits it cleared in $D011 from the seventh, and
-        // MCM's shifting from the eighth, where a set MCM clears the flip-flop before the load.
+        // MCM's shifting from the eighth, where a set MCM clears the flip-flop before the load. MCM cleared with ECM
+        // set shows its mode from the sixth pixel and shifts as before to the step's end.
         if (i === 1) colors = regs;
         else if (i === 4) {
           ctrl1 |= regs[REG_CTRL1]!;
-          pixelMode = graphicsMode(ctrl1, regs[REG_CTRL2]!);
+          mcmLate = (ctrl1 & CTRL1_ECM) !== 0 && (ctrl2 & CTRL2_MCM) !== 0 && (regs[REG_CTRL2]! & CTRL2_MCM) === 0;
+          pixelMode = graphicsMode(ctrl1, mcmLate ? ctrl2 : regs[REG_CTRL2]!);
         } else if (i === 5) {
           ctrl1 &= regs[REG_CTRL1]! | ~CTRL1_BMM;
           pixelMode = graphicsMode(ctrl1, regs[REG_CTRL2]!);
         } else if (i === 6) {
           ctrl1 = regs[REG_CTRL1]!;
           pixelMode = graphicsMode(ctrl1, regs[REG_CTRL2]!);
-        } else if (i === 7) {
+        } else if (i === 7 && !mcmLate) {
           if ((ctrl2 & CTRL2_MCM) === 0 && (regs[REG_CTRL2]! & CTRL2_MCM) !== 0) flop = 0;
           ctrl2 = regs[REG_CTRL2]!;
         }
