@@ -84,6 +84,16 @@ describe('tools/rom-seconds.mjs', { timeout: NODE_TIMEOUT }, () => {
     expect(crlf.stdout).toBe("  'lorenz:start': 1,\n// DEFAULT_ROM_SECONDS: 0\n");
   });
 
+  it('reads a log that writes each escape character as ^[, as gh run view --log prints one', () => {
+    const lines = [line('✓', DISK, "Lorenz's suite, disk 1 > start writes $00 to $D7FF", 1000)];
+    const escaped = run(['--min', '0.5', write(lines)]);
+    const shown = lines.map((text) => `ROM tests (1/3)\tUNKNOWN STEP\t${text.replaceAll('\u001b', '^[')}`);
+    const caret = run(['--min', '0.5', write(shown)]);
+    expect(caret.status).toBe(0);
+    expect(caret.stdout).toBe(escaped.stdout);
+    expect(caret.stdout).toBe("  'lorenz:start': 1,\n// DEFAULT_ROM_SECONDS: 0\n");
+  });
+
   it.each<[string[], string]>([
     [[], 'rom-seconds: usage: node tools/rom-seconds.mjs'],
     [['--min'], 'rom-seconds: --min needs a number of seconds'],
