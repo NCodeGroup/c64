@@ -8,6 +8,7 @@ import { LORENZ_PROGRAMS } from './lorenz/programs.ts';
 import { DEFAULT_ROM_SECONDS, lorenzRomKey, ROM_SECONDS, viceRomKey } from './rom-seconds.ts';
 import { assignRomShards, parseRomShard, romSeconds } from './roms.ts';
 import { VICE_PROGRAMS, viceNeeds } from './vice/programs.ts';
+import { VICII_CIA, VICII_PROGRAMS } from './vice/vicii-programs.ts';
 
 describe('ROMS_SHARD', () => {
   it('takes the whole of each suite where it is unset or empty', () => {
@@ -52,7 +53,8 @@ describe('ROM_SECONDS', () => {
       .map((p) => viceRomKey(p.path, p.cia));
   const lorenz = (disk: number): string[] =>
     LORENZ_PROGRAMS.filter((p) => p.disk === disk && p.status !== 'drive').map((p) => lorenzRomKey(p.name));
-  const describes = [vice('CPU'), vice('CIA'), vice('interrupts'), lorenz(1), lorenz(2), lorenz(3), lorenz(4)];
+  const vicii = VICII_PROGRAMS.map((p) => viceRomKey(p.path, VICII_CIA));
+  const describes = [vice('CPU'), vice('CIA'), vice('interrupts'), vicii, lorenz(1), lorenz(2), lorenz(3), lorenz(4)];
   const keys = describes.flat();
 
   it('names each program the suites run by a key of its own', () => {
@@ -66,6 +68,7 @@ describe('ROM_SECONDS', () => {
 
   it("gives a program its entry's seconds, and one without an entry DEFAULT_ROM_SECONDS", () => {
     expect(romSeconds(viceRomKey('CPU/decimalmode/scanner.prg', 'old'))).toBe(32.5);
+    expect(romSeconds(viceRomKey('VICII/spritegap/spritegap2.prg', VICII_CIA))).toBe(22.2);
     expect(romSeconds(lorenzRomKey('ldab'))).toBe(DEFAULT_ROM_SECONDS);
   });
 

@@ -13,15 +13,19 @@
 // 150534581209 and 150534581601), https://github.com/NCodeGroup/c64/actions/runs/48943395069 (jobs 150533447085 and
 // 150533447332) and https://github.com/NCodeGroup/c64/actions/runs/48943049692 (jobs 150532474118 and 150532474349),
 // scaled the same way: the tool prints them from job 150463589332's log without those three programs' lines, then those
-// six logs. hzsync1 and hzsync3 took 1.1 s. A program the table lacks took less than 2 s, except those of
-// test/vice/vicii.txt, which no run of CI's ROM tests has timed yet (docs/references/vice-testprogs.md, "The VIC-II
-// programs", gives the planning run's times), and is expected to take DEFAULT_ROM_SECONDS, the mean of the programs
-// that took less. test/rom-sequencer.ts holds the seconds of each test file, measured apart, by which the files are
-// ordered.
+// six logs. hzsync1 and hzsync3 took 1.1 s. A program the table lacks took less than 2 s, and is expected to take
+// DEFAULT_ROM_SECONDS, the mean of the programs that took less in those runs of 2026-12-12. test/rom-sequencer.ts holds
+// the seconds of each test file, measured apart, by which the files are ordered.
 //
-// The 19 entries of interrupts/irqdma are no such medians: no run of CI's ROM tests has timed those lines yet. Each
-// took 27.1 to 28.8 s on the Open ROMs in the planning run of 2026-12-14, three lines side by side in a Linux
-// container (docs/references/vice-testprogs.md, "The CPU, CIA and interrupt programs"), and the table gives each 28.
+// The entries of the programs of test/vice/vicii.txt and of interrupts/irqdma, which none of those runs ran, are the
+// medians of three times measured on 2026-12-14 in the parts that ran them in
+// https://github.com/NCodeGroup/c64/actions/runs/49416810783 (jobs 152106425480, 152106425242 and 152106424711),
+// https://github.com/NCodeGroup/c64/actions/runs/49394583401 (jobs 152027603878, 152027604431 and 152027604421) and
+// https://github.com/NCodeGroup/c64/actions/runs/49360772681 (jobs 151906956500, 151906956978 and 151906956480), each
+// part's times scaled to the speed of job 150463589332 by the programs the part shares with that job: they are the
+// tool's lines for those programs from job 150463589332's log without the lines of hzsync1, hzsync3 and hzsync6, then
+// those nine logs. The other programs of test/vice/vicii.txt took 0.17 s on average, scaled the same way, and are
+// expected to take DEFAULT_ROM_SECONDS too.
 
 import type { ViceCia } from './vice/runner.ts';
 
@@ -105,23 +109,29 @@ export const ROM_SECONDS: Readonly<Record<string, number>> = {
   'vice:CPU/lax/lax-none.prg,old': 2.2,
   'vice:CPU/lax/lax.prg,old': 2.1,
   'vice:CPU/shxy/shx-test.prg,old': 6.5,
-  'vice:interrupts/irqdma/nmitest6.prg,new': 28,
-  'vice:interrupts/irqdma/nmitest6.prg,old': 28,
-  'vice:interrupts/irqdma/nmitest6b.prg,new': 28,
-  'vice:interrupts/irqdma/nmitest6b.prg,old': 28,
-  'vice:interrupts/irqdma/test1.prg,old': 28,
-  'vice:interrupts/irqdma/test1b.prg,old': 28,
-  'vice:interrupts/irqdma/test2.prg,old': 28,
-  'vice:interrupts/irqdma/test2b.prg,old': 28,
-  'vice:interrupts/irqdma/test3.prg,old': 28,
-  'vice:interrupts/irqdma/test3b.prg,old': 28,
-  'vice:interrupts/irqdma/test4.prg,old': 28,
-  'vice:interrupts/irqdma/test4b.prg,old': 28,
-  'vice:interrupts/irqdma/test5.prg,old': 28,
-  'vice:interrupts/irqdma/test5b.prg,old': 28,
-  'vice:interrupts/irqdma/test6.prg,old': 28,
-  'vice:interrupts/irqdma/test6b.prg,new': 28,
-  'vice:interrupts/irqdma/test6b.prg,old': 28,
-  'vice:interrupts/irqdma/test7.prg,old': 28,
-  'vice:interrupts/irqdma/test7b.prg,old': 28,
+  'vice:VICII/split-tests/bascan/bascan.prg,old': 3.2,
+  'vice:VICII/split-tests/lightpen/lightpen.prg,old': 3.6,
+  'vice:VICII/split-tests/spritescan/spritescan.prg,old': 5.8,
+  'vice:VICII/spritegap/spritegap2.prg,old': 22.2,
+  'vice:VICII/spritegap/spritegap3.prg,old': 17.3,
+  'vice:VICII/spritesteal/spritesteal.prg,old': 2,
+  'vice:interrupts/irqdma/nmitest6.prg,new': 25.7,
+  'vice:interrupts/irqdma/nmitest6.prg,old': 21.2,
+  'vice:interrupts/irqdma/nmitest6b.prg,new': 29.7,
+  'vice:interrupts/irqdma/nmitest6b.prg,old': 27.3,
+  'vice:interrupts/irqdma/test1.prg,old': 14,
+  'vice:interrupts/irqdma/test1b.prg,old': 32.8,
+  'vice:interrupts/irqdma/test2.prg,old': 27.1,
+  'vice:interrupts/irqdma/test2b.prg,old': 25.4,
+  'vice:interrupts/irqdma/test3.prg,old': 15.8,
+  'vice:interrupts/irqdma/test3b.prg,old': 15,
+  'vice:interrupts/irqdma/test4.prg,old': 22,
+  'vice:interrupts/irqdma/test4b.prg,old': 20.1,
+  'vice:interrupts/irqdma/test5.prg,old': 19.4,
+  'vice:interrupts/irqdma/test5b.prg,old': 22,
+  'vice:interrupts/irqdma/test6.prg,old': 22,
+  'vice:interrupts/irqdma/test6b.prg,new': 21.9,
+  'vice:interrupts/irqdma/test6b.prg,old': 21.7,
+  'vice:interrupts/irqdma/test7.prg,old': 15.1,
+  'vice:interrupts/irqdma/test7b.prg,old': 16.8,
 };
