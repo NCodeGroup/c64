@@ -1148,7 +1148,7 @@ VICE's autostart does: it boots Commodore's ROMs to READY, puts the program at `
 it and feeds `RUN` and RETURN into the keyboard buffer. It stops at the program's first write to `$D7FF`, or at the
 line's cycle limit, VICE's timeout, counted from power-on. A line's `cia-new` runs both CIAs as 8521s without the
 timer B bug. A line expects a pass, a failure or no write, as VICE's list does, or the failure an open Bug records,
-or names what the program needs and is not run: an NTSC VIC-II, the drive, or the VIC-II's sprites
+or names what the program needs and is not run: an NTSC VIC-II or the drive
 ([vice-testprogs.md](../references/vice-testprogs.md), "The CPU, CIA and interrupt programs").
 
 The same harness runs the programs `test/vice/vicii.txt` lists: every line of type `exitcode` or `screenshot` with a
