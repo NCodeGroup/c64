@@ -5,6 +5,13 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { LineReader } from '../../tools/trace-lines.mjs';
 
+/**
+ * Room for each case of the test that reads 20,000 lines cut into chunks at random places, the case of one-byte
+ * chunks the slowest, while a full run loads the machine. A conservative bound, not a measurement: see the
+ * test-timeout convention in AGENTS.md.
+ */
+const CHUNKS_TIMEOUT = 30_000;
+
 // A generator of 32-bit unsigned integers from a seed (mulberry32), so each run cuts the same chunks.
 function random(seed: number): () => number {
   let state = seed >>> 0;
@@ -44,15 +51,19 @@ describe('tools/trace-lines.mjs', () => {
     [3, 100],
     [4, 5000],
     [5, 70_000],
-  ])('reads every line of chunks cut at random places (seed %i, chunks of at most %i bytes)', async (seed, max) => {
-    const expected = lines(20_000);
-    const reader = new LineReader(chunks(`${expected.join('\n')}\n`, seed, max));
+  ])(
+    'reads every line of chunks cut at random places (seed %i, chunks of at most %i bytes)',
+    { timeout: CHUNKS_TIMEOUT },
+    async (seed, max) => {
+      const expected = lines(20_000);
+      const reader = new LineReader(chunks(`${expected.join('\n')}\n`, seed, max));
 
-    const read: string[] = [];
-    while (await reader.read()) read.push(reader.text(reader.start, reader.end));
+      const read: string[] = [];
+      while (await reader.read()) read.push(reader.text(reader.start, reader.end));
 
-    expect(read).toEqual(expected);
-  });
+      expect(read).toEqual(expected);
+    },
+  );
 
   it('gives the 16 whole lines before each line however the chunks were cut', async () => {
     const expected = lines(5_000);

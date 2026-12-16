@@ -28,6 +28,12 @@ const HZSYNC6_FRAMES_LATER = 3;
  * run loads the machine. A conservative bound, not a measurement: see the test-timeout convention in AGENTS.md.
  */
 const HZSYNC6_SWEEP_TIMEOUT = 30_000;
+/**
+ * Room for each case of the test that replays hzsync0, hzsync2, hzsync4 or hzsync5 at every 199th cycle of a pulse of
+ * the mains, PASSES passes at each, while a full run loads the machine. A conservative bound, not a measurement: see
+ * the test-timeout convention in AGENTS.md.
+ */
+const HZSYNC_PHASES_TIMEOUT = 30_000;
 
 /** Runs the mains' events up to `cycle`, each pulse counted in the first cycle of the raster line after it is due. */
 function runTo(rig: CiaRig, cycle: number): void {
@@ -231,12 +237,16 @@ describe("VICE's hzsync programs, replayed on the time of day", () => {
     ['hzsync2', [5, 6]],
     ['hzsync4', [3, 4]],
     ['hzsync5', [5, 6]],
-  ])('%s counts only the frames it accepts at every phase of the mains', (program, accepted) => {
-    for (let shift = 0; shift < TOD_PULSE; shift += 199) {
-      const counts = replay(program, shift);
-      expect(counts.filter((count) => !accepted.includes(count))).toEqual([]);
-    }
-  });
+  ])(
+    '%s counts only the frames it accepts at every phase of the mains',
+    { timeout: HZSYNC_PHASES_TIMEOUT },
+    (program, accepted) => {
+      for (let shift = 0; shift < TOD_PULSE; shift += 199) {
+        const counts = replay(program, shift);
+        expect(counts.filter((count) => !accepted.includes(count))).toEqual([]);
+      }
+    },
+  );
 
   it.each<Program>(['hzsync1', 'hzsync3'])(
     '%s counts 1 or 2 frames in every pass after its first at every phase',
