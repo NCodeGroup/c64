@@ -1,7 +1,11 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { ConfigEnv, PluginOption, UserConfig } from 'vite';
 import { describe, expect, it } from 'vitest';
 import config, {
@@ -11,6 +15,14 @@ import config, {
   fontLicenseAssets,
   ISOLATION_HEADERS,
   LICENSE_FILE,
+  LICENSE_RULE,
+  LICENSE_TEXTS,
+  LICENSES_PLUGIN,
+  licensesText,
+  NOTICE_FILE,
+  NOTICE_HEADING,
+  SOURCE_COMMIT,
+  sourceCommit,
   TRANSFER_MODE,
 } from '../../packages/web/vite.config.ts';
 
@@ -18,6 +30,13 @@ import config, {
 const REACT_PLUGIN = 'vite:react';
 /** The folder the page vendors the brand's fonts and their licences to. */
 const BRAND_FONTS = '../../packages/web/vendor/brand/fonts/';
+/** The repository's root, from this folder. */
+const REPOSITORY = '../../';
+/**
+ * Room for each test of the config, which starts git to name the build's commit whenever `config` runs, while a full
+ * run loads the machine. A conservative bound, not a measurement: see the test-timeout convention in AGENTS.md.
+ */
+const GIT_TIMEOUT = 30_000;
 
 function resolve(mode: string, command: ConfigEnv['command'] = 'serve'): UserConfig {
   return config({ mode, command, isSsrBuild: false, isPreview: false }) as UserConfig;
@@ -45,7 +64,7 @@ async function vitePin(file: string): Promise<string> {
   return pin;
 }
 
-describe("the page's Vite config", () => {
+describe("the page's Vite config", { timeout: GIT_TIMEOUT }, () => {
   it('sends the isolation headers from the dev server', () => {
     expect(resolve('development').server?.headers).toEqual(ISOLATION_HEADERS);
   });
@@ -97,6 +116,66 @@ describe("the page's Vite config", () => {
       FONT_LICENSES.map((name) => readFile(new URL(`${BRAND_FONTS}${name}`, import.meta.url))),
     );
     expect((await fontLicenseAssets()).map((asset) => Buffer.from(asset.source))).toEqual(vendored);
+  });
+
+  it('writes licenses.txt in a build', () => {
+    expect(pluginNames(resolve('production', 'build').plugins ?? [])).toContain(LICENSES_PLUGIN);
+  });
+
+  it('starts licenses.txt with NOTICE.md', async () => {
+    const notices = await readFile(new URL(`${REPOSITORY}${NOTICE_FILE}`, import.meta.url), 'utf8');
+    expect((await licensesText()).startsWith(notices)).toBe(true);
+  });
+
+  it('gives the heading NOTICE.md starts with', async () => {
+    const notices = await readFile(new URL(`${REPOSITORY}${NOTICE_FILE}`, import.meta.url), 'utf8');
+    expect(notices.split('\n')[0]).toBe(NOTICE_HEADING);
+  });
+
+  it("puts the project's licence and the brand's terms in licenses.txt", () => {
+    expect(LICENSE_TEXTS.map((text) => text.path)).toEqual([
+      'LICENSE.txt',
+      'packages/web/vendor/brand/COPYRIGHT.txt',
+      'packages/web/vendor/brand/LICENSE.txt',
+    ]);
+  });
+
+  it.each(LICENSE_TEXTS)('holds $path in licenses.txt under its title', async ({ title, path }) => {
+    const text = await readFile(new URL(`${REPOSITORY}${path}`, import.meta.url), 'utf8');
+    expect(await licensesText()).toContain(`${LICENSE_RULE}\n${title} (${path})\n${LICENSE_RULE}\n\n${text}`);
+  });
+
+  it('names the commit the checkout is at', () => {
+    const root = fileURLToPath(new URL(REPOSITORY, import.meta.url));
+    expect(sourceCommit()).toBe(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim());
+  });
+
+  it('refuses to name a commit where the folder is no checkout', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'c64-no-checkout-'));
+    try {
+      expect(() => sourceCommit(folder)).toThrow(`the build cannot name the commit of ${folder}`);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the failure of git as the cause of the refusal', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'c64-no-checkout-'));
+    try {
+      let refusal: unknown;
+      try {
+        sourceCommit(folder);
+      } catch (error) {
+        refusal = error;
+      }
+      expect((refusal as Error).cause).toBeInstanceOf(Error);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it('gives the page the commit the build is made from', () => {
+    expect(resolve('production', 'build').define).toEqual({ [SOURCE_COMMIT]: JSON.stringify(sourceCommit()) });
   });
 
   it('compiles React', () => {

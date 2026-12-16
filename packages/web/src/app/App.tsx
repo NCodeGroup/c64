@@ -6,7 +6,7 @@
 // picks, pauses the machine while the page is hidden unless the setting keeps it running, and shows the status block
 // in the performance panel (docs/designs/emulator-design.md, sections 5, 8 and 9).
 
-import { Alert, Box, Button, Container, FormControlLabel, Stack, Switch, Typography } from '@mui/material';
+import { Alert, Box, Button, Container, FormControlLabel, Link, Stack, Switch, Typography } from '@mui/material';
 import { STATUS_INTERVAL_MS, type TransportMode } from '@ncode-c64/core/protocol';
 import { type ChangeEvent, type ReactElement, useEffect, useRef, useState } from 'react';
 import type { RomKind } from '../lookups/roms.ts';
@@ -19,6 +19,7 @@ import { openRomBackend, romLock } from '../roms/browser-store.ts';
 import { RomManager } from '../roms/manager.ts';
 import { PerformancePanel } from './PerformancePanel.tsx';
 import { RomPanel } from './RomPanel.tsx';
+import { ABOUT_PAGE } from './source.ts';
 
 /**
  * The frames after a power-on before the page loads a program, since the KERNAL's cold start wipes a program loaded
@@ -305,6 +306,9 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
         <Typography variant="h4" component="h1">
           NCode C64
         </Typography>
+        <Link id="about" href={ABOUT_PAGE}>
+          About NCode C64: its source and its licences
+        </Link>
         {mode === 'transfer' && (
           <Alert id="shared-memory-unavailable" severity="info">
             Shared memory is unavailable: this page is not cross-origin isolated, so the emulator runs on the transfer
