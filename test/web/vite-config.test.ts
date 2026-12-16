@@ -31,6 +31,11 @@ const REACT_PLUGIN = 'vite:react';
 const BRAND_FONTS = '../../packages/web/vendor/brand/fonts/';
 /** The repository's root, from this folder. */
 const REPOSITORY = '../../';
+/**
+ * Room for each test of the config, which starts git to name the build's commit whenever `config` runs, while a full
+ * run loads the machine. A conservative bound, not a measurement: see the test-timeout convention in AGENTS.md.
+ */
+const GIT_TIMEOUT = 30_000;
 
 function resolve(mode: string, command: ConfigEnv['command'] = 'serve'): UserConfig {
   return config({ mode, command, isSsrBuild: false, isPreview: false }) as UserConfig;
@@ -58,7 +63,7 @@ async function vitePin(file: string): Promise<string> {
   return pin;
 }
 
-describe("the page's Vite config", () => {
+describe("the page's Vite config", { timeout: GIT_TIMEOUT }, () => {
   it('sends the isolation headers from the dev server', () => {
     expect(resolve('development').server?.headers).toEqual(ISOLATION_HEADERS);
   });
