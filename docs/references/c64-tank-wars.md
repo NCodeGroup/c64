@@ -2,7 +2,7 @@
 
 ## Sources
 
-- https://github.com/polewskm/c64-tank-wars (default branch `main`); play page https://c64.ncode.io/.
+- https://github.com/NCodeGroup/c64-tank-wars (default branch `main`); play page https://tank-wars.ncode.io/.
 
 ## Pinned version
 
@@ -20,7 +20,7 @@ MIT (GitHub SPDX `MIT`; `LICENSE.txt` begins "MIT License / Copyright (c) Marcin
 | `tankwars-basic-v1.4.0.prg` (BASIC V2 version) | 3387 | `cbbf17d4e9ad1b31746763e548f8b18812b2843757c78d0fa7b374f0f40c60ff` |
 | `tankwars-v1.4.0.d64` (both programs plus a BASIC menu) | 174848 | `493bbd468efd4f2938f3094abd37344ca5130c64c482d5d225ff3f85bfe2f68b` |
 
-Asset names follow `tankwars-<tag>.prg`, `tankwars-basic-<tag>.prg`, `tankwars-<tag>.d64`. The site also serves per-version files at `https://c64.ncode.io/v1/tankwars.d64`, `.../v1/tankwars.prg` and `.../v1/tankwars-basic.prg`.
+Asset names follow `tankwars-<tag>.prg`, `tankwars-basic-<tag>.prg`, `tankwars-<tag>.d64`. The site also serves per-version files at `https://tank-wars.ncode.io/v1/tankwars.d64`, `.../v1/tankwars.prg` and `.../v1/tankwars-basic.prg`.
 
 ## What the emulator uses it for
 

@@ -121,7 +121,7 @@ commit it gives.
 | Wolfgang Lorenz, C64 Emulator Test Suite | `general/Lorenz-2.15/` of <https://github.com/libsidplayfp/VICE-testprogs> | 2.15, at `e7aa2aab2e5ac4208fcd53acd4bb237902149e4f` | Public domain by its own headers | The CPU, the port, banking and the CIAs on the whole machine | [lorenz-suite.md](references/lorenz-suite.md) | Fetched, never committed |
 | VICE's test programs | <https://sourceforge.net/p/vice-emu/code/HEAD/tree/testprogs/>; pinned through the mirror <https://github.com/libsidplayfp/VICE-testprogs> | `e7aa2aab2e5ac4208fcd53acd4bb237902149e4f` (SVN r46309) | No licence file; each program has its own header or none | Every chip's acceptance tests | [vice-testprogs.md](references/vice-testprogs.md) | Open (5) |
 | VICE `src/autostart.c` | <https://github.com/VICE-Team/svn-mirror/blob/3.10.0/vice/src/autostart.c> | Tag `3.10.0`, `4d283a2e7dd59b7e378524878e81ecc7826b700c`; read 2026-12-08 | GPL-2.0-or-later by its header | The run command autostart feeds into the keyboard buffer | [vice-testprogs.md](references/vice-testprogs.md) | — |
-| C64 Tank Wars, Marcin Polewski | <https://github.com/polewskm/c64-tank-wars> | v1.4.0, `1115cffd961d1279ee3c82e32e87e30cb1fb1ecf` | MIT | The first library program and an end-to-end test | [c64-tank-wars.md](references/c64-tank-wars.md) | — |
+| C64 Tank Wars, Marcin Polewski | <https://github.com/NCodeGroup/c64-tank-wars> | v1.4.0, `1115cffd961d1279ee3c82e32e87e30cb1fb1ecf` | MIT | The first library program and an end-to-end test | [c64-tank-wars.md](references/c64-tank-wars.md) | — |
 
 ## Open licence questions
 

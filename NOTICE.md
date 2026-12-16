@@ -241,7 +241,7 @@ page names; `pnpm-lock.yaml` pins the rest.
 
 ### C64 Tank Wars
 
-- **What:** a game for the C64 by Marcin Polewski. <https://github.com/polewskm/c64-tank-wars>
+- **What:** a game for the C64 by Marcin Polewski. <https://github.com/NCodeGroup/c64-tank-wars>
 - **Version:** v1.4.0, commit `1115cffd961d1279ee3c82e32e87e30cb1fb1ecf`.
 - **Licence:** MIT.
 - **Use:** the first program of the site's library
