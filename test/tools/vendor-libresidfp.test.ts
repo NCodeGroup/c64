@@ -3,7 +3,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -335,5 +335,60 @@ describe('tools/vendor-libresidfp.mjs --check', { timeout: GIT_TIMEOUT }, () => 
     const result = check(writeLock(fixtureLock()));
 
     expect([result.status, result.stderr.split('\n')[0]]).toEqual([1, 'the lock pins no file; run --update']);
+  });
+});
+
+describe('packages/sid-wasm/vendor/libresidfp.lock.json', { timeout: GIT_TIMEOUT }, () => {
+  const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+  const VENDOR = join(ROOT, 'packages', 'sid-wasm', 'vendor');
+  const lock = JSON.parse(readFileSync(join(VENDOR, 'libresidfp.lock.json'), 'utf8')) as Record<string, unknown>;
+
+  it('pins libresidfp v1.3.0 by its tag and commit', () => {
+    expect([lock.repository, lock.tag, lock.commit, lock.license]).toEqual([
+      'libsidplayfp/libresidfp',
+      'v1.3.0',
+      '5393471a02a505ff43aa710148b2d35289b72c31',
+      'GPL-2.0-or-later',
+    ]);
+  });
+
+  it('takes the src/ tree with COPYING, README.md and AUTHORS', () => {
+    expect(lock.paths).toEqual(['AUTHORS', 'COPYING', 'README.md', 'src']);
+  });
+
+  it('generates the two headers autotools makes from their templates', () => {
+    expect(lock.generated).toEqual({
+      'siddefs-fp.h': 'src/siddefs-fp.h.in',
+      'residfp/sidversion.h': 'src/residfp/sidversion.h.in',
+    });
+  });
+
+  it('fills the templates with the values configure gives a release build of v1.3.0', () => {
+    expect(lock.substitutions).toEqual({
+      HAVE_BUILTIN_EXPECT: '1',
+      LIB_LEVEL: '0',
+      LIB_MAJOR: '1',
+      LIB_MINOR: '3',
+      PACKAGE_VERSION: '1.3.0',
+      RESIDFP_BRANCH_HINTS: '1',
+      RESIDFP_INLINE: 'inline',
+      RESIDFP_INLINING: '1',
+    });
+  });
+
+  it('matches the committed files', () => {
+    const result = run(['--check']);
+
+    expect([result.status, result.stdout.trim()]).toEqual([0, 'libresidfp v1.3.0: 57 vendored files match the lock.']);
+  });
+
+  it('names a committed file that is changed', () => {
+    const copy = join(dir, 'committed');
+    cpSync(VENDOR, copy, { recursive: true });
+    writeFileSync(join(copy, 'libresidfp', 'src', 'SID.h'), '// changed\n');
+
+    const result = run(['--check', '--lock', join(copy, 'libresidfp.lock.json')]);
+
+    expect([result.status, result.stderr.split('\n')[0]]).toEqual([1, 'libresidfp/src/SID.h: differs from the lock']);
   });
 });
