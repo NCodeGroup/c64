@@ -1279,7 +1279,7 @@ checks those runs first.
 
 | Failure | Impact | Detection | Response |
 | --- | --- | --- | --- |
-| The isolation headers are missing | No `SharedArrayBuffer` | `crossOriginIsolated` is false | The page runs on the transfer path and the panel shows it; the deploy story's check fails on the live site |
+| The isolation headers are missing | No `SharedArrayBuffer` | `crossOriginIsolated` is false | The page runs on the transfer path and the panel shows it; the check job of `.github/workflows/pages.yml` fails on the live site |
 | WebAssembly or the JIT is blocked, as in Lockdown Mode | No SID; a slow core | `typeof WebAssembly`, and instantiating the SID module fails | The page says what is blocked and why the emulator cannot start |
 | The AudioContext is suspended | No audio clock | `AudioContext.state` | The timer paces the machine until a user gesture starts audio |
 | The device is too slow | Underruns, slow motion | `A_UNDERRUNS`, `S_EMU_US_AVG`, `S_WARNINGS` bit 0 | The page shows a warning and offers to turn the TV look off; emulation is never thinned |

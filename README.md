@@ -28,7 +28,7 @@ The design is written and the emulator is being built. The repository holds the 
 
 ## Site
 
-The emulator's home is <https://c64.ncode.io/>. The epic "The VIC-II on PAL" in [ROADMAP.md](ROADMAP.md) publishes the first page there.
+The emulator's home is <https://c64.ncode.io/>. [.github/workflows/pages.yml](.github/workflows/pages.yml) builds the page and publishes it there with GitHub Pages on every push to `main`, then checks the live site: Cloudflare's proxy in front of it adds the headers that make the page cross-origin isolated ([the decision](docs/decisions/1004-the-site-is-github-pages-behind-cloudflare-which-adds-the-isolation-headers.md)). Its About page, at <https://c64.ncode.io/about/>, links the source at the commit the site was built from, and its `licenses.txt` holds [NOTICE.md](NOTICE.md) and the licence texts ([the decision](docs/decisions/1000-the-project-is-licensed-under-gpl-3-0-or-later.md)).
 
 ## ROMs
 

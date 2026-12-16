@@ -1,0 +1,113 @@
+name: Pages
+
+# Builds the page and publishes it at https://c64.ncode.io/ on every push to the default branch, with GitHub's own
+# Pages actions and no deploy secret, then checks the live site (ADR-1004). The build writes licenses.txt from
+# NOTICE.md, and its About page links the repository at the commit the build was made from (ADR-1000). It copies the
+# files packages/web/assets.lock.json pins, the Open ROMs and their licence files, into the site at build time, as CI
+# fetches them (ADR-1012, ADR-1013). The repository's Settings › Pages takes its source from GitHub Actions, and the
+# github-pages environment lets only the default branch deploy. Cloudflare's proxy in front of the site adds the three
+# isolation headers, which GitHub Pages can't set: the check job fails while the live page lacks one of them, isn't
+# cross-origin isolated in Chromium, or doesn't serve its About page and licenses.txt.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time. A newer push never cancels the deployment in progress; it replaces a run still waiting
+# behind it, so the newest commit's run always runs.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      # Installs the pnpm version package.json's packageManager field names (ADR-0202).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      # The files packages/web/assets.lock.json pins, cached by the lock's hash, checked against its sizes and SHA-256
+      # hashes and never committed (ADR-1012, ADR-1013): the build copies them into the site.
+      - name: Restore the assets
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/web/public/roms
+          key: assets-${{ hashFiles('packages/web/assets.lock.json') }}
+          restore-keys: assets-
+      - name: Fetch the assets
+        run: |
+          node tools/fetch-assets.mjs
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Build the page
+        run: |
+          pnpm --filter @ncode-c64/web run build
+          if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: packages/web/dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # tools/check-site.mjs fetches the page, its About page and licenses.txt, and opens the page in the Chromium headless
+  # shell of the playwright-core version pnpm-lock.yaml pins. Cloudflare and GitHub's CDN may serve the earlier site
+  # for a little while after a deployment, so the check runs up to five times, 30 seconds apart.
+  check:
+    name: Check the live site
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      # Installs the pnpm version package.json's packageManager field names (ADR-0202).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: |
+          pnpm exec playwright-core install --with-deps --only-shell chromium
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Check https://c64.ncode.io/
+        run: |
+          for ($attempt = 1; $attempt -le 5; $attempt++) {
+            node tools/check-site.mjs https://c64.ncode.io/
+            if (-not $LASTEXITCODE) { exit 0 }
+            if ($attempt -lt 5) { Start-Sleep -Seconds 30 }
+          }
+          exit 1
