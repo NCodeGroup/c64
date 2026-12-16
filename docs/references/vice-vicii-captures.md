@@ -479,8 +479,10 @@ reference as ADR-1040 corrects it and with the core's screen of the program on t
   ([vice-testprogs.md](vice-testprogs.md), "`VICII/spritefetchbug`"), exits 0 for `vicii_reg_timing.prg` as a 6569 and
   255 for the other five lines. Its `-v` names column 109 of row 188 first for `-a5.prg` and `-ff.prg` as a 6569, and
   column 72 of row 28 for each program as an 8565.
-- A second run of each line wrote `$00` and a screenshot equal to the first in every byte. So x64sc at the pin draws the
-  reload in cycle 58 that the bullet of group C reads in VICE's code
+- A second run of each line wrote `$00` and a screenshot equal to the first in every byte, though the autostart's random
+  delay differs from one run to the next ([vice.md](vice.md), "Command line used for headless testing"). The background
+  that x64sc draws in group C's six pixels is the pair 00 that VICE's reload in cycle 58 starts, as the bullet of group
+  C reads it in VICE's code
   ([ADR-1042](../decisions/1042-vices-x64sc-draws-the-pixels-of-vicii-timing-past-the-window-as-its-references-do.md)).
 
 No capture of a 6569 runs these programs: the folder's photographs show the program of `8ac555a`, which section "The
