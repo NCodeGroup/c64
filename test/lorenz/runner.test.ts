@@ -15,6 +15,11 @@ import { OPEN_ROMS_FETCHED } from '../roms.ts';
 import { LORENZ_CYCLE_LIMIT, LORENZ_LOAD_ADDRESS, runLorenz } from './runner.ts';
 
 const TIMEOUT = 60_000;
+/**
+ * Room for each test that runs Lorenz's programs on the Open ROMs, start.prg and ldab.prg, while a full run loads the
+ * machine. A conservative bound, not a measurement: see the test-timeout convention in AGENTS.md.
+ */
+const PROGRAMS_TIMEOUT = 240_000;
 const LORENZ_DATA = join(TEST_DATA, 'lorenz');
 const LORENZ_FETCHED = existsSync(join(LORENZ_DATA, 'ldab.prg'));
 const JAM = 0x02; // a JAM opcode (docs/lookups/opcodes.ts)
@@ -84,7 +89,7 @@ describe("the runner of Lorenz's suite refuses", () => {
 describe.skipIf(!(OPEN_ROMS_FETCHED && LORENZ_FETCHED) && !REQUIRE_TEST_DATA)(
   "Lorenz's programs on the Open ROMs",
   () => {
-    it('runs start and ldab to $00', { timeout: TIMEOUT }, () => {
+    it('runs start and ldab to $00', { timeout: PROGRAMS_TIMEOUT }, () => {
       for (const name of ['start', 'ldab']) {
         const file = join(LORENZ_DATA, `${name}.prg`);
         expect(existsSync(file), 'run node tools/fetch-test-data.mjs lorenz').toBe(true);
@@ -93,7 +98,7 @@ describe.skipIf(!(OPEN_ROMS_FETCHED && LORENZ_FETCHED) && !REQUIRE_TEST_DATA)(
       }
     });
 
-    it('reads the line ldab prints when it passes', { timeout: TIMEOUT }, () => {
+    it('reads the line ldab prints when it passes', { timeout: PROGRAMS_TIMEOUT }, () => {
       const run = runLorenz(readOpenRoms(), new Uint8Array(readFileSync(join(LORENZ_DATA, 'ldab.prg'))));
       expect(run.screen).toContain('LDAB - OK'.padEnd(40));
     });
