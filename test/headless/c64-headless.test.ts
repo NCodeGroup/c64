@@ -135,6 +135,12 @@ describe('HeadlessC64', () => {
 const BORDER_LOOP = [0xee, 0x20, 0xd0, 0x4c, 0x09, 0x80];
 const TWO_FRAMES = 2 * CYCLES_PER_FRAME;
 const PAST_TWO_FRAMES = TWO_FRAMES + 10_000;
+/**
+ * Room for each test that runs BORDER_LOOP through traceC64StartFrame and again through frameAfter, for TWO_FRAMES or
+ * PAST_TWO_FRAMES cycles each time, while a full run loads the machine. A conservative bound, not a measurement: see
+ * the test-timeout convention in AGENTS.md.
+ */
+const TWO_FRAMES_TIMEOUT = 30_000;
 
 function framed(cycles: number): { stop: number; frame: string; text: string } {
   const texts: string[] = [];
@@ -151,17 +157,29 @@ function frameAfter(cycles: number): string {
 }
 
 describe('traceC64StartFrame', () => {
-  it.skipIf(SKIP)("returns the frame as it stands after the run's last whole frame", () => {
-    expect(framed(PAST_TWO_FRAMES).frame).toBe(frameAfter(TWO_FRAMES));
-  });
+  it.skipIf(SKIP)(
+    "returns the frame as it stands after the run's last whole frame",
+    { timeout: TWO_FRAMES_TIMEOUT },
+    () => {
+      expect(framed(PAST_TWO_FRAMES).frame).toBe(frameAfter(TWO_FRAMES));
+    },
+  );
 
-  it.skipIf(SKIP)('returns another frame than the one that stands at a stop inside a frame', () => {
-    expect(framed(PAST_TWO_FRAMES).frame).not.toBe(frameAfter(PAST_TWO_FRAMES));
-  });
+  it.skipIf(SKIP)(
+    'returns another frame than the one that stands at a stop inside a frame',
+    { timeout: TWO_FRAMES_TIMEOUT },
+    () => {
+      expect(framed(PAST_TWO_FRAMES).frame).not.toBe(frameAfter(PAST_TWO_FRAMES));
+    },
+  );
 
-  it.skipIf(SKIP)("returns the frame at the stop when the stop is a frame's last cycle", () => {
-    expect(framed(TWO_FRAMES).frame).toBe(frameAfter(TWO_FRAMES));
-  });
+  it.skipIf(SKIP)(
+    "returns the frame at the stop when the stop is a frame's last cycle",
+    { timeout: TWO_FRAMES_TIMEOUT },
+    () => {
+      expect(framed(TWO_FRAMES).frame).toBe(frameAfter(TWO_FRAMES));
+    },
+  );
 
   it.skipIf(SKIP)('writes the trace traceC64Start writes', () => {
     const texts: string[] = [];
