@@ -640,7 +640,7 @@ describe('the page in Chromium', () => {
     await waitForText(page, 'status-run-state', 'running');
     await page.evaluate(RELEASE_PERSIST);
     await page.waitForTimeout(POWER_WATCH_MS);
-    expect(await page.evaluate(POWER_ONS), 'the page powers the machine on once for each restart').toBe(1);
+    expect(await page.evaluate(POWER_ONS), 'the machine is powered on once').toBe(1);
   });
 
   it('says the ROM images are kept for the session where the browser keeps nothing', {

@@ -120,8 +120,8 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
   const [started, setStarted] = useState(false);
   const [program, setProgram] = useState<string | null>(null);
   const [keepRunning, setKeepRunning] = useState(false);
-  // The number of the last restart asked for. A restart boots only while it is the last, so the restarts that changes
-  // ask for one after another, such as the three images chosen in turn, power the machine on once.
+  // The number of the last restart asked for. A restart boots only while it is the last, so changes that come one
+  // after another, such as the three images chosen in turn, power the machine on once.
   const restarts = useRef(0);
 
   useEffect(() => {
