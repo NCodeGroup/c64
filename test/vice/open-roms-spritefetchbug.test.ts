@@ -72,7 +72,9 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)(`VICE's ${PATH} on the
   }, (context) => {
     const { image } = run(context);
     const reference = decodePng(fetched(context, viciiReference(PATH)));
-    const corrected = drawPatches(reference, VICII_CORRECTIONS.get(PATH)?.drawn ?? []);
+    const correction = VICII_CORRECTIONS.get(PATH);
+    if (correction === undefined) throw new Error(`${PATH} has no correction in test/vice/vicii-programs.ts: ADR-1039`);
+    const corrected = drawPatches(reference, correction.drawn);
     const runs = differingRuns(withRows(corrected, image, FIRST_ROW, LAST_ROW), corrected, SHOWN_RUNS);
     expect(runs, runs.join('\n')).toEqual([]);
   });
