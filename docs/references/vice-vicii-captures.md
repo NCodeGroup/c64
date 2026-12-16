@@ -408,6 +408,57 @@ black 0; columns 353 and 355 of rows 197 to 210, core 0 and reference orange 8).
 
 `gpz_8565R2_0288_22.jpg` shows an 8565R2, which `test/vice/vicii.txt` does not run.
 
+## The 45 pixels of vicii_reg_timing
+
+The three programs ran on 2026-12-15 on the core with the Open ROMs, their BASIC line `SYS(2080)` written as
+`SYS 2080` as `test/vice/open-roms-vicii-timing.test.ts` does, and on the oracle (VirtualC64 at the pin,
+`9ca323a3d51a68aa7a888ad7d948fac8b26ac89a`) from a start state that puts the program in RAM at the core's READY, cycle
+176,904, with RUN in the keyboard buffer. Each program writes `$00` to `$D7FF` at master cycle 979,840. The core's
+trace and the oracle's were equal for 1,100,000 cycles, and the last whole frames, cropped to the screenshot's 384 × 272
+pixels, differed only in the pixels below. The programs draw with a font of their own at `$3000`, so no pixel of the
+screen depends on the character generator.
+
+The core's screenshot differs from the reference in 45 pixels, the same in all three programs but for the colour of
+group A, in three groups. Rows are the screenshot's, row `r` being raster line `r + 16`, and a run is written as the
+palette indexes of its pixels:
+
+| Group | Pixels | Core | Reference | Oracle |
+| --- | --- | --- | --- | --- |
+| A | Column 109 of rows 172 to 178 | `0` in `vicii_reg_timing.prg`, `f` in `-a5` and `-ff` | `c` in `vicii_reg_timing.prg`, `1` in `-a5` and `-ff` | The reference's |
+| B | Rows 180 to 186, columns 121 and 125 (rows 180 to 182), 120 and 124 (rows 183 to 185), 122 and 126 (row 186) | `0`, `f00`, `f00`, `00f`, `00f`, `ff`, `0` | `f`, `0ff`, `0ff`, `ff0`, `ff0`, `00`, `f` | The reference's |
+| C | Column 353 of rows 197 and 205, column 355 of rows 201, 202, 209 and 210 | `0` | `8` | The core's |
+
+On the oracle, `-a5.prg` and `-ff.prg` also differ from their references in column 109 of rows 188 to 194, where the
+core shows the reference's `f`: the oracle shows `0`.
+
+The causes, each read from the code at the pins (VICE 3.10.0, `4d283a2e7dd59b7e378524878e81ecc7826b700c`):
+
+- **A: the BMM row** writes `$D011` `$3B` in cycle 22 and `$1B` in cycle 26 of rasters 188 to 194, with MCM and ECM
+  clear. The step of cycle 27 draws columns 104 to 111, so column 109 is its sixth pixel. The core clears BMM from the
+  sixth pixel (design Q14); the oracle's `drawCanvasSlowPath` (`VICIIDraw.cpp` lines 248 to 258) and VICE's
+  `draw_graphics8` (`vicii-draw-cycle.c` lines 252 to 256) clear every mode bit from the seventh.
+- **B: the ECM row** writes `$D011` `$5B` in cycle 22 and `$1B` in cycle 26 of rasters 196 to 202. The g-access of cycle
+  27 is the video matrix's cell 11, character `$40`, colour `$0F`, drawn in the step of cycle 29 as columns 120 to 127.
+  The core takes ECM from the written and the delayed register in display state (design Q13), so the mask `$39FF`
+  clears bit 9 of the address and it reads `$3001` to `$3007`, `$88 $44 $44 $22 $22 $FF $11`, where the oracle's
+  `gAccessAddr65x` (`VICIICycles.cpp` lines 1023 to 1048) and VICE's `vicii_fetch_graphics` (`vicii-fetch.c` lines 163
+  to 182 and 239 to 240) take ECM from the written register alone and read `$3201` to `$3207`,
+  `$CC $33 $33 $CC $CC $33 $33`. Both addresses are in the program's RAM of `$3000` to `$33FF`, not in the fill of
+  `$3400` to `$3FFF`. The bytes differ in 2, 6, 6, 6, 6, 4 and 2 bits of the seven lines of rows 180 to 186.
+- **C: the ROL and ASL rows** write `$D016` in cycle 46, and read-modify-write it with the dummy write of the old value
+  in cycle 55 and the new value in cycle 56, which clears CSEL and sets MCM, XSCROLL being 1, 2 or 3. The set of
+  border pixels is the same in the core, the oracle and VICE for every write that changes CSEL in cycles 55 to 58: the
+  border stays open. What differs is the pixel at column 352 plus XSCROLL, the pixel of the step of cycle 58 where the
+  shift register loads. VICE's `draw_graphics` loads it at the pixel of XSCROLL in every cycle
+  (`vicii-draw-cycle.c` lines 152 to 158 and 268 to 294), in cycle 58 from a latch of zeros, which clears the pair and
+  starts a pair 00, the background; the oracle sets `sr.canLoad` false in cycle 57 (`VICIICycles.cpp` line 582,
+  `VICIIDraw.cpp` line 367) and the core loads only from a fresh g-access. In the six rows the core's pixel there is
+  the second of a multicolour pair, black, and in the other ROL and ASL rows it is the background already. This is
+  read from the code and checked against the core's frame; VICE was not run.
+
+No capture of a 6569 runs these programs: the folder's photographs show the program of `8ac555a`, which section "The
+photographs of vicii_reg_timing" gives.
+
 ## What other documents say
 
 ADR-1037 ([1037](../decisions/1037-a-measurement-of-the-6569-corrects-a-vice-reference-screenshot.md)), titled "A
@@ -419,6 +470,9 @@ made (both read 2026-12-14).
 [ADR-1038](../decisions/1038-the-captured-6569r5-decides-where-6569s-differ-and-corrects-a-drawn-reference.md) amends
 it: a reference is what its folder's readme and history say it is, and where the two captured 6569s differ the 6569R5's
 capture decides.
+[ADR-1039](../decisions/1039-the-references-of-vicii-timing-are-corrected-where-the-core-keeps-the-6569r5s-and-the-oracles-pixels.md)
+applies it to `VICII/vicii_timing`, which has no capture, as the analogy of the writes of `VICII/videomode` and corrects
+the three references in 45 pixels.
 
 `docs/designs/vic-ii.md` ([vic-ii.md](../designs/vic-ii.md)) says "VICE's reference screenshot of
 `VICII/split-tests/modesplit`" in section 14 (the g-access after a write that clears ECM) and section 15 (the pixel from
