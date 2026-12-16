@@ -196,8 +196,12 @@ The copyright notice in `vice/README` at that tag, in full:
 - **Version:** v1.3.0, commit `5393471a02a505ff43aa710148b2d35289b72c31`.
 - **Licence:** GPL-2.0-or-later.
 - **Use:** the SID, compiled unmodified to WebAssembly and kept under `packages/sid-wasm/vendor/libresidfp/` with its
-  `COPYING` and README.
-- **Files from it:** none.
+  `COPYING`, `README.md` and `AUTHORS`. `node tools/vendor-libresidfp.mjs --update` took the files from the commit
+  above, and `pnpm run lint` checks them against `packages/sid-wasm/vendor/libresidfp.lock.json`.
+- **Files from it:** every file in `packages/sid-wasm/vendor/libresidfp/`: its `src/` tree, `COPYING`, `README.md` and
+  `AUTHORS`; and `siddefs-fp.h` and `residfp/sidversion.h` in `packages/sid-wasm/vendor/libresidfp-generated/`, made
+  from its `src/siddefs-fp.h.in` and `src/residfp/sidversion.h.in` with the values its `configure.ac` gives a release
+  build.
 
 ### reSID
 
@@ -319,9 +323,11 @@ re-expressed. [docs/references.md](docs/references.md) lists each with its versi
 
 ## Tools
 
-- **wasi-sdk,** Apache-2.0: the toolchain that compiles the SID module
-  ([ADR-1010](docs/decisions/1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md)). The licences of the
-  libraries it links into the module are listed here by the story that first ships the module.
+- **wasi-sdk** 35, Apache-2.0: the toolchain that compiles the SID module
+  ([ADR-1010](docs/decisions/1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md)), fetched by
+  `node tools/fetch-toolchains.mjs` from the release archive for the machine that `tools/toolchains.lock.json` pins,
+  and never committed. The licences of the libraries it links into the module are listed here by the story that first
+  ships the module.
 
 ## Not Used
 
