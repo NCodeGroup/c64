@@ -158,6 +158,8 @@ describe('the root scripts', () => {
   });
 
   it('run the brand check in the lint script', async () => {
-    expect((await scripts()).lint).toBe('biome ci --error-on-warnings . && pnpm run brand:check');
+    expect((await scripts()).lint).toBe(
+      'biome ci --error-on-warnings . && pnpm run brand:check && pnpm run libresidfp:check',
+    );
   });
 });

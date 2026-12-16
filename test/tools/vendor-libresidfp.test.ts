@@ -392,3 +392,17 @@ describe('packages/sid-wasm/vendor/libresidfp.lock.json', { timeout: GIT_TIMEOUT
     expect([result.status, result.stderr.split('\n')[0]]).toEqual([1, 'libresidfp/src/SID.h: differs from the lock']);
   });
 });
+
+describe('the root scripts', () => {
+  const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+  const scripts = (JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> })
+    .scripts;
+
+  it('check the vendored libresidfp against its lock', () => {
+    expect(scripts['libresidfp:check']).toBe('node tools/vendor-libresidfp.mjs --check');
+  });
+
+  it('run the libresidfp check in the lint script', () => {
+    expect(scripts.lint?.split(' && ')).toContain('pnpm run libresidfp:check');
+  });
+});
