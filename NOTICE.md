@@ -19,10 +19,38 @@ entry here, in the same pull request. The site's build writes `licenses.txt` fro
   `9ca323a3d51a68aa7a888ad7d948fac8b26ac89a`.
 - **Licence:** MIT. Its files say "Copyright (C) Dirk W. Hoffmann" and "Published under the terms of the MIT
   License", and do not hold the licence's text: the text is the `LICENSE` file of Peddle's repository, and each
-  ported file carries it in full below the project's header.
+  ported file carries it in full below the project's header. It is quoted in full below too, since the site's
+  minified bundle keeps no comment.
 - **Use:** the source the 6510 is ported from
   ([ADR-1017](docs/decisions/1017-the-6510-is-ported-from-peddle.md)).
 - **Files from it:** `packages/core/src/cpu/cpu.ts`.
+
+The `LICENSE` file of Peddle's repository at commit `dc8ec1246076ee13a8235eaab689646f3fc72b06`, in full, as
+`packages/core/src/cpu/cpu.ts` quotes it:
+
+```text
+MIT License
+
+Copyright (c) 2022 Dirk Hoffmann
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ### VirtualC64
 

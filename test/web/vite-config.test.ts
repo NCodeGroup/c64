@@ -11,6 +11,11 @@ import config, {
   fontLicenseAssets,
   ISOLATION_HEADERS,
   LICENSE_FILE,
+  LICENSE_RULE,
+  LICENSE_TEXTS,
+  LICENSES_PLUGIN,
+  licensesText,
+  NOTICE_FILE,
   TRANSFER_MODE,
 } from '../../packages/web/vite.config.ts';
 
@@ -18,6 +23,8 @@ import config, {
 const REACT_PLUGIN = 'vite:react';
 /** The folder the page vendors the brand's fonts and their licences to. */
 const BRAND_FONTS = '../../packages/web/vendor/brand/fonts/';
+/** The repository's root, from this folder. */
+const REPOSITORY = '../../';
 
 function resolve(mode: string, command: ConfigEnv['command'] = 'serve'): UserConfig {
   return config({ mode, command, isSsrBuild: false, isPreview: false }) as UserConfig;
@@ -97,6 +104,28 @@ describe("the page's Vite config", () => {
       FONT_LICENSES.map((name) => readFile(new URL(`${BRAND_FONTS}${name}`, import.meta.url))),
     );
     expect((await fontLicenseAssets()).map((asset) => Buffer.from(asset.source))).toEqual(vendored);
+  });
+
+  it('writes licenses.txt in a build', () => {
+    expect(pluginNames(resolve('production', 'build').plugins ?? [])).toContain(LICENSES_PLUGIN);
+  });
+
+  it('starts licenses.txt with NOTICE.md', async () => {
+    const notices = await readFile(new URL(`${REPOSITORY}${NOTICE_FILE}`, import.meta.url), 'utf8');
+    expect((await licensesText()).startsWith(notices)).toBe(true);
+  });
+
+  it("puts the project's licence and the brand's terms in licenses.txt", () => {
+    expect(LICENSE_TEXTS.map((text) => text.path)).toEqual([
+      'LICENSE.txt',
+      'packages/web/vendor/brand/COPYRIGHT.txt',
+      'packages/web/vendor/brand/LICENSE.txt',
+    ]);
+  });
+
+  it.each(LICENSE_TEXTS)('holds $path in licenses.txt under its title', async ({ title, path }) => {
+    const text = await readFile(new URL(`${REPOSITORY}${path}`, import.meta.url), 'utf8');
+    expect(await licensesText()).toContain(`${LICENSE_RULE}\n${title} (${path})\n${LICENSE_RULE}\n\n${text}`);
   });
 
   it('compiles React', () => {
