@@ -8,6 +8,9 @@
 ## Pinned versions
 
 - libresidfp: tag `v1.3.0` -> `5393471a02a505ff43aa710148b2d35289b72c31` (release 2026-11-13); HEAD when read `0056f9bde6d9802fb348a1fd0d3f5cadec59b73d`.
+- libresidfp is vendored at that commit, unmodified: `packages/sid-wasm/vendor/libresidfp/` holds its `src/` tree, 52 files, with `COPYING`, `README.md` and `AUTHORS`, and `packages/sid-wasm/vendor/libresidfp.lock.json` names the tag and commit and pins each file's SHA-256 ([ADR-1009](../decisions/1009-upstream-code-is-placed-by-the-licence-of-each-file.md)). `node tools/vendor-libresidfp.mjs --update` fetches the commit with git and writes them, and `pnpm run lint` runs its offline `--check`.
+- The two headers autotools generates, `siddefs-fp.h` from `src/siddefs-fp.h.in` and `residfp/sidversion.h` from `src/residfp/sidversion.h.in`, are in `packages/sid-wasm/vendor/libresidfp-generated/`, each `@NAME@` filled with the value `configure.ac` gives a release build: `RESIDFP_BRANCH_HINTS` 1 (`--enable-branch-hints` is the default), `HAVE_BUILTIN_EXPECT` 1 (clang has `__builtin_expect`), `RESIDFP_INLINING` 1 and `RESIDFP_INLINE` `inline` (no `--enable-debug`), `PACKAGE_VERSION` `1.3.0`, and `LIB_MAJOR` 1, `LIB_MINOR` 3 and `LIB_LEVEL` 0 (its `m4_define`s).
+- wasi-sdk: tag `wasi-sdk-35` -> `cd0673eeb91c404ee808e4215dbc157ee9a5cca4` (release 2026-12-11, read 2026-12-16), <https://github.com/WebAssembly/wasi-sdk>. `tools/toolchains.lock.json` pins the URL, size and SHA-256 of its six platform archives, `https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sdk-35.0-<arch>-<os>.tar.gz` for `x86_64` and `arm64` on `linux`, `windows` and `macos`, as the release's API lists them, and `node tools/fetch-toolchains.mjs` unpacks the one for the machine into `.cache/toolchains/wasi-sdk/` without its top folder, `wasi-sdk-35.0-<arch>-<os>/` ([ADR-1010](../decisions/1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md)). Its `VERSION` file names `35.0+m`, LLVM 23.1.6 and the commit's first twelve digits. The x86_64 Linux archive holds 81 relative symbolic links, such as `bin/clang++ -> clang`, and no licence file; the x86_64 Windows archive holds no symbolic link, since Windows' `tar` unpacked it whole where it cannot make the Linux archive's (read 2026-12-16).
 - libsidplayfp: tag `v3.2.0` -> `0ec6e4a4bc66dde05fb79e3d47cae988cb7d7030` (release 2026-12-06; notes mention "Support new residfp caps and noise level tunables").
 - Pin the engine (libresidfp); the player is not needed.
 
@@ -23,7 +26,7 @@ The 6581/8580 SID engine (cycle-exact, analogue filter modelled), either compile
 
 ## libresidfp layout (v1.3.0)
 
-`src/`: `SID.cpp/.h`, `Voice.h`, `WaveformGenerator.*`, `WaveformCalculator.*`, `EnvelopeGenerator.*`, `Filter.*`, `Filter6581.*`, `Filter8580.*`, `FilterModelConfig*.cpp/.h`, `Integrator*.cpp/.h`, `OpAmp.*`, `Spline.*`, `Dac.*`, `ExternalFilter.*`, `Noise.h`, `State.*`, `array.h`, `siddefs-fp.h.in`, `version.cc`; `src/resample/` (`SincResampler.*`, `TwoPassSincResampler.h`, `ZeroOrderResampler.h`, `PassThrough.h`, `Resampler.h`); `src/residfp/` (`residfp.cpp/.h`, `residfp_defs.h`, `sidversion.h.in`). Build system: autotools (`configure.ac`, `Makefile.am`); also `tests/`, `docs/`.
+`src/`: `SID.cpp/.h`, `Voice.h`, `WaveformGenerator.*`, `WaveformCalculator.*`, `EnvelopeGenerator.*`, `Filter.*`, `Filter6581.*`, `Filter8580.*`, `FilterModelConfig*.cpp/.h`, `Integrator*.cpp/.h`, `OpAmp.*`, `Spline.*`, `Dac.*`, `ExternalFilter.*`, `Noise.h`, `Limiter.h`, `State.*`, `array.h`, `siddefs-fp.h.in`, `version.cc`; `src/resample/` (`SincResampler.*`, `TwoPassSincResampler.h`, `ZeroOrderResampler.h`, `PassThrough.h`, `Resampler.h`, `test.cpp`); `src/residfp/` (`residfp.cpp/.h`, `residfp_defs.h`, `sidversion.h.in`). Build system: autotools (`configure.ac`, `Makefile.am`); also `tests/`, `docs/`.
 
 README: "Cycle exact SID emulation ... replicate the SID as faithfully as possible while keeping good performance for realtime use. Both the 6581 and the 8580 models are emulated." and "reSIDfp is a fork of Dag Lem's reSID 0.16".
 
@@ -40,5 +43,5 @@ README: "Cycle exact SID emulation ... replicate the SID as faithfully as possib
 ## Toolchain notes (latest at lookup, 2026-12-06)
 
 - Emscripten: latest GitHub release `7.0.2` (2026-12-06, emscripten-core/emscripten). emsdk tags: `7.0.3` (`6f5f24bb9f054458008a460357f4c012f5808513`), `7.0.2`, `7.0.1`. The emsdk 7.0.3 versus emscripten 7.0.2 mismatch is as found and unexplained. emsdk licence: GitHub `NOASSERTION` (UNCONFIRMED).
-- wasi-sdk: latest release `wasi-sdk-34` (2026-08-25), licence Apache-2.0 (GitHub SPDX).
+- wasi-sdk: latest release `wasi-sdk-35` (2026-12-11, read 2026-12-16), licence Apache-2.0 (GitHub SPDX); the project pins it, as Pinned versions says.
 - Trade-off (reasoned, not measured): for a pure compute module with an exported C API, wasi-sdk (`--target=wasm32-wasi`, `-O2`, `-Wl,--no-entry`, explicit `--export=` flags) gives a small `.wasm` with no JS glue that any host can instantiate; libc++ availability and exception support must be checked. Emscripten adds JS glue, `AudioWorklet` support and more size overhead.
