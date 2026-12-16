@@ -153,6 +153,21 @@ describe("the page's Vite config", { timeout: GIT_TIMEOUT }, () => {
     }
   });
 
+  it('keeps the failure of git as the cause of the refusal', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'c64-no-checkout-'));
+    try {
+      let refusal: unknown;
+      try {
+        sourceCommit(folder);
+      } catch (error) {
+        refusal = error;
+      }
+      expect((refusal as Error).cause).toBeInstanceOf(Error);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
   it('gives the page the commit the build is made from', () => {
     expect(resolve('production', 'build').define).toEqual({ [SOURCE_COMMIT]: JSON.stringify(sourceCommit()) });
   });

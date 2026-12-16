@@ -88,7 +88,7 @@ export function sourceCommit(folder = REPOSITORY): string {
     return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: folder, encoding: 'utf8', stdio: 'pipe' }).trim();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`the build cannot name the commit of ${folder}: ${message}`);
+    throw new Error(`the build cannot name the commit of ${folder}: ${message}`, { cause: error });
   }
 }
 
