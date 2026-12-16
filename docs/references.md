@@ -90,7 +90,7 @@ commit it gives.
 | reSID, Dag Lem | <https://github.com/libsidplayfp/resid> | `3bf8eff22bc81743d2d5fa089eaf2414bf3ed6e4` | GPL-2.0-or-later by its file headers | Read for the envelope, waveforms and filter | [sid-6581-8580.md](references/sid-6581-8580.md) | Not compiled in |
 | libresidfp, the reSIDfp engine | <https://github.com/libsidplayfp/libresidfp> | v1.3.0, `5393471a02a505ff43aa710148b2d35289b72c31` | GPL-2.0-or-later | The SID, compiled to WebAssembly unmodified | [resid-fp.md](references/resid-fp.md) | — |
 | libsidplayfp | <https://github.com/libsidplayfp/libsidplayfp> | v3.2.0, `0ec6e4a4bc66dde05fb79e3d47cae988cb7d7030` | GPL-2.0-or-later | Read for its builder; not used | [resid-fp.md](references/resid-fp.md) | — |
-| wasi-sdk | No URL is in the summary; E4's kickoff story records it with the pin | `wasi-sdk-34`, released 2026-08-25 | Apache-2.0 | The SID module's toolchain ([ADR-1010](decisions/1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md)) | [resid-fp.md](references/resid-fp.md) | Open (3) |
+| wasi-sdk | <https://github.com/WebAssembly/wasi-sdk> | `wasi-sdk-35`, `cd0673eeb91c404ee808e4215dbc157ee9a5cca4`, released 2026-12-11, read 2026-12-16 | Apache-2.0 | The SID module's toolchain, pinned in `tools/toolchains.lock.json` ([ADR-1010](decisions/1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md)) | [resid-fp.md](references/resid-fp.md) | Open (3) |
 | Wikipedia, "MOS Technology 6581" | <https://en.wikipedia.org/wiki/MOS_Technology_6581> | The page as fetched | CC BY-SA by Wikipedia's convention | The models' differences | [sid-6581-8580.md](references/sid-6581-8580.md) | Facts only |
 
 ## Palettes and ROMs

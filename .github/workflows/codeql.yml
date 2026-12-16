@@ -125,6 +125,11 @@ jobs:
           build-mode: none
           # The extended suite the baseline gave CodeQL's default setup (the template's ADR-0030).
           queries: security-extended
+          # The files under a vendor/ folder are other authors' code, kept as released and never edited (ADR-1009), so
+          # an alert in one is not the project's to fix: the analysis leaves them out, as Biome and the header check do.
+          config: |
+            paths-ignore:
+              - '**/vendor/**'
       - name: Analyze
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
