@@ -146,7 +146,7 @@ VICII/spriteenable/spriteenable2.prg,screenshot,10000000,pass
 VICII/spriteenable/spriteenable3.prg,screenshot,10000000,pass
 VICII/spriteenable/spriteenable4.prg,screenshot,10000000,pass
 VICII/spriteenable/spriteenable5.prg,screenshot,10000000,pass
-VICII/spritefetchbug/test-136-2a.prg,screenshot,10000000,bug 237
+VICII/spritefetchbug/test-136-2a.prg,screenshot,10000000,adr 1039
 VICII/spritegap/spritegap2.prg,exitcode,1000000000,pass
 VICII/spritegap/spritegap3.prg,exitcode,1000000000,pass
 VICII/spritepriorities/test1.prg,screenshot,20000000,pass

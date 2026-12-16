@@ -3,7 +3,7 @@
 
 // Reads test/vice/vicii.txt, the list of VICE's VIC-II programs that test/vice/ runs: one line per program, with its
 // check, its cycle limit and what the harness expects of it (docs/references/vice-testprogs.md, "The VIC-II
-// programs"), and holds the corrections of the references that a decision record makes (ADR-1037, ADR-1038).
+// programs"), and holds the corrections of the references that a decision record makes (ADR-1037 to ADR-1039).
 
 import { readFileSync } from 'node:fs';
 import type { ViceCia } from './runner.ts';
@@ -56,12 +56,26 @@ export interface ViciiCorrection {
 const VIDEOMODE_W_ROW_105 = `555${'7755'.repeat(19)}`;
 
 /**
+ * The first of the eight columns, 362 to 369, in which VICII/spritefetchbug/test-136-2a.prg shows the last pair of
+ * bits of a line of sprite 0, at the X coordinates 354 to 361 (ADR-1039).
+ */
+const SPRITE_FETCH_COLUMN = 362;
+/** The rows of the lines of sprite 0 whose last pair is "01", and the pair's eight pixels: $D025's black, 0. */
+const SPRITE_FETCH_ROWS_01: readonly number[] = [43, 44, 51, 52, 59, 60, 67, 68, 75, 76];
+const SPRITE_FETCH_PAIR_01 = '00000000';
+/** The rows of the lines of sprite 0 whose last pair is "11", and the pair's eight pixels: $D026's white, 1. */
+const SPRITE_FETCH_ROWS_11: readonly number[] = [47, 48, 55, 56, 63, 64, 71, 72, 79, 80];
+const SPRITE_FETCH_PAIR_11 = '11111111';
+
+/**
  * The corrections of the references, by program. The first bad line of VICII/colorfetchbug/main.prg starts in idle
  * state, in the cycle that triggers a DMA delay: VICE's reference shows the byte at $3FFF there, $55, in row 32 from
  * column 40, and the 6569 the byte at $38FF, $8A, in black over the blue background (ADR-1037; docs/designs/vic-ii.md,
  * Q17). Five references of VICII/videomode take the pixels of the step after a write that clears ECM or BMM as the
  * captured 6569R5 and videomode-y.prg's reference show them, and videomode-w.prg's the colours its program sets
- * (ADR-1038; docs/references/vice-vicii-captures.md).
+ * (ADR-1038; docs/references/vice-vicii-captures.md). VICII/spritefetchbug/test-136-2a.prg takes both bits of sprite
+ * 0's last pair in the eight pixels that show it while the sprite's shift register is frozen, as the 6569R3 of the
+ * folder's readme shows them (ADR-1039; docs/references/vice-testprogs.md, "VICII/spritefetchbug").
  */
 export const VICII_CORRECTIONS: ReadonlyMap<string, ViciiCorrection> = new Map([
   [
@@ -108,6 +122,16 @@ export const VICII_CORRECTIONS: ReadonlyMap<string, ViciiCorrection> = new Map([
         { row: 105, column: 216, pixels: '2' },
         { row: 105, column: 221, pixels: '3' },
         { row: 105, column: 223, pixels: '3' },
+      ],
+    },
+  ],
+  [
+    'VICII/spritefetchbug/test-136-2a.prg',
+    {
+      adr: 1039,
+      drawn: [
+        ...SPRITE_FETCH_ROWS_01.map((row) => ({ row, column: SPRITE_FETCH_COLUMN, pixels: SPRITE_FETCH_PAIR_01 })),
+        ...SPRITE_FETCH_ROWS_11.map((row) => ({ row, column: SPRITE_FETCH_COLUMN, pixels: SPRITE_FETCH_PAIR_11 })),
       ],
     },
   ],
