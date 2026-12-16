@@ -1,4 +1,4 @@
-# 1039. The references of `VICII/vicii_timing` are corrected where the core keeps the 6569R5's and the oracle's pixels
+# 1040. The references of `VICII/vicii_timing` are corrected where the core keeps the 6569R5's and the oracle's pixels
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
@@ -49,7 +49,7 @@ groups (the planning run of 2026-12-15 on the patched Open ROMs and on the oracl
    background's ([#264](https://github.com/NCodeGroup/c64/issues/264) tracks the capture). The core keeps the
    oracle's pixels, and VICE's reload in cycle 58 stays out of the core.
 3. **A correction is a list of runs of pixels,** as ADR-1038's fifth decision says: `VICII_CORRECTIONS` in
-   `test/vice/vicii-programs.ts` gives them, and the three lines of `test/vice/vicii.txt` expect `adr 1039`. Each of
+   `test/vice/vicii-programs.ts` gives them, and the three lines of `test/vice/vicii.txt` expect `adr 1040`. Each of
    the three programs takes these 27 runs, each written as the palette indexes of its pixels:
 
    | Rows | From column | Pixels | Rule |
@@ -92,5 +92,5 @@ groups (the planning run of 2026-12-15 on the patched Open ROMs and on the oracl
 
 - [vice-vicii-captures.md](../references/vice-vicii-captures.md), "How the references were made", "The photographs of
   vicii_reg_timing" and "The 45 pixels of vicii_reg_timing".
-- [The VIC-II's design](../designs/vic-ii.md), section 15, Q13, Q14 and Q20.
+- [The VIC-II's design](../designs/vic-ii.md), section 15, Q13, Q14 and Q21.
 - [ADR-1038](1038-the-captured-6569r5-decides-where-6569s-differ-and-corrects-a-drawn-reference.md).

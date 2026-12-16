@@ -9,7 +9,7 @@
 // exitcode that the list expects to pass must write $00 to $D7FF, and one with a Bug another byte; a line of type
 // screenshot that the list expects to pass must show its reference screenshot pixel for pixel when the program writes
 // $D7FF or reaches its limit, one that a decision record corrects must show the reference with the record's correction
-// drawn over it (ADR-1037, ADR-1038), and one with a Bug must not show its reference; where they differ, the actual,
+// drawn over it (ADR-1037 to ADR-1040), and one with a Bug must not show its reference; where they differ, the actual,
 // reference and difference images go into a temporary folder that the test's message names
 // (docs/references/vice-testprogs.md, "The VIC-II programs"). The programs come from the set vice-testprogs of
 // test/data.lock.json, which tools/fetch-test-data.mjs fetches. Where ROMS_SHARD names a part, as in CI's ROM tests, a

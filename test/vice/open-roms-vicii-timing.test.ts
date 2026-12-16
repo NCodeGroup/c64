@@ -1,9 +1,9 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// VICE's three VICII/vicii_timing programs on the Open ROMs, so every push proves the corrections of ADR-1039: each
+// VICE's three VICII/vicii_timing programs on the Open ROMs, so every push proves the corrections of ADR-1040: each
 // screenshot differs from its reference in the 45 pixels the decision record names and in no other, and equals the
-// reference with ADR-1039's correction drawn over it. The programs draw with a font of their own at $3000, so the
+// reference with ADR-1040's correction drawn over it. The programs draw with a font of their own at $3000, so the
 // screen does not depend on the character generator, and each writes $00 to $D7FF with the same screen on Commodore's
 // ROMs and the Open ROMs. Their BASIC line starts with SYS(2080), which the Open ROMs' BASIC stops with ?SYNTAX ERROR
 // IN 2019 (docs/references/open-roms.md, "Where a program sees the Open ROMs differ"), so the run writes it as SYS
@@ -85,7 +85,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)(
         expect(differences(shot(context, path), reference)).toBe(DIFFERING_PIXELS);
       });
 
-      it('shows its reference as ADR-1039 corrects it in every pixel', { timeout: TIMEOUT }, (context) => {
+      it('shows its reference as ADR-1040 corrects it in every pixel', { timeout: TIMEOUT }, (context) => {
         const reference = decodePng(fetched(context, viciiReference(path)));
         const corrected = drawPatches(reference, VICII_CORRECTIONS.get(path)?.drawn ?? []);
         expect(differences(shot(context, path), corrected)).toBe(0);

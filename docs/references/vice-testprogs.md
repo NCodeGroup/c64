@@ -245,10 +245,11 @@ Read on 2026-12-14 at the pin, fetched from
   `VICII/lp-trigger/test1.prg`, `VICII/rasterirq/rasterirq_hold.prg` and `VICII/split-tests/modesplit/modesplit.prg`.
   `VICII/lp-trigger/test2.prg`, `VICII/lplatency/lplatency.prg` and `VICII/split-tests/lightpen/lightpen.prg` wrote
   `$00`.
-- Two lines differed in that run where their screens show what the boot leaves in RAM, so it gave them no verdict:
-  `VICII/border/border-mcbm.prg` differed in 18,746 pixels of the window, rows 35 to 234, where it shows a bitmap from
-  screen and colour RAM, and `VICII/spritefetchbug/test-136-2a.prg` in 160 pixels of rows 43 to 80, where its sprite
-  shows the bytes at `$0440`, in the screen, which holds the Open ROMs' start message.
+- That run gave two lines no verdict. `VICII/border/border-mcbm.prg` differed in 18,746 pixels of the window, rows 35 to
+  234, where it shows a bitmap from screen and colour RAM, which hold what the boot leaves.
+  `VICII/spritefetchbug/test-136-2a.prg` differed in 160 pixels of rows 43 to 80, where sprite 0 shows bytes of `$0440`
+  to `$047F`, in the screen, which the run took for what the boot leaves: the program writes those bytes itself, and the
+  160 pixels are the same on any ROMs (section "`VICII/spritefetchbug`" below).
 - `VICII/vsp-tester/vsp-tester.prg` and `VICII/spritevssprite/spritevssprite.prg` are not in these counts: sections
   "`VICII/vsp-tester`" and "`VICII/spritevssprite`" below give the readme, the source and the run in the core of each,
   where it writes `$00`.
@@ -270,20 +271,21 @@ Read on 2026-12-14 at the pin, fetched from
   160 pixels, in both attempts, and each of the other lines ended as `test/vice/vicii.txt` expected of it at that
   commit, `VICII/colorfetchbug/main.prg` among them showing its reference in every pixel. Those two pixels of
   `videomode1.prg` follow a write that clears MCM with ECM set, and the core draws them as its reference shows them
-  ([the VIC-II's design](../designs/vic-ii.md), Q19), so the list expects `pass` of it. It expects `bug 237` of
-  `test-136-2a.prg`, [#237](https://github.com/NCodeGroup/c64/issues/237). It expects `adr 1038` of `videomode2.prg`,
-  `videomode-v.prg`, `videomode-w.prg`, `videomode-x.prg` and `videomode-z.prg`:
+  ([the VIC-II's design](../designs/vic-ii.md), Q19), so the list expects `pass` of it. It expects `adr 1038` of
+  `videomode2.prg`, `videomode-v.prg`, `videomode-w.prg`, `videomode-x.prg` and `videomode-z.prg`:
   [ADR-1038](../decisions/1038-the-captured-6569r5-decides-where-6569s-differ-and-corrects-a-drawn-reference.md)
   corrects their references in the pixels the bullet above counts and, in `videomode-w.prg`'s row 105, in the 79 pixels
   of columns 205 to 283, which the planning run left out as pixels of the character generator: there the reference shows
-  other colours than the program sets. It expects `adr 1039` of the three `vicii_timing` lines:
-  [ADR-1039](../decisions/1039-the-references-of-vicii-timing-are-corrected-where-the-core-keeps-the-6569r5s-and-the-oracles-pixels.md)
+  other colours than the program sets. It expects `adr 1040` of the three `vicii_timing` lines:
+  [ADR-1040](../decisions/1040-the-references-of-vicii-timing-are-corrected-where-the-core-keeps-the-6569r5s-and-the-oracles-pixels.md)
   corrects their references in the 45 pixels the bullet above counts, which
   [vice-vicii-captures.md](vice-vicii-captures.md), "The 45 pixels of vicii_reg_timing", gives. It expects `adr 1037` of
   `VICII/colorfetchbug/main.prg`, whose reference
   [ADR-1037](../decisions/1037-a-measurement-of-the-6569-corrects-a-vice-reference-screenshot.md) corrects in the 7
-  pixels that section "`VICII/vsp-tester`" below gives. In all it expects 158 lines to pass, 1 to be a Bug and 9 to show
-  their corrected references, and the `bug` line names the Bug that records it.
+  pixels that section "`VICII/vsp-tester`" below gives. It expects `adr 1039` of `test-136-2a.prg`, whose reference
+  [ADR-1039](../decisions/1039-the-6569-shows-both-bits-of-a-frozen-sprites-multicolour-pair.md) corrects in those 160
+  pixels, where the 6569R3 of its folder's readme shows both bits of a sprite's pair (section "`VICII/spritefetchbug`"
+  below). In all it expects 158 lines to pass and 10 to show their corrected references.
 - The run took 84.6 s for one run of each line, 55 s of it `spritegap2.prg` and `spritegap3.prg`, about 27.5 s and
   281,650,000 cycles each, and `VICII/split-tests/spritescan/spritescan.prg` 9.7 s.
 - CI's ROM tests time each line on Commodore's ROMs. On 2026-12-14, in
@@ -427,6 +429,85 @@ Read on 2026-12-14 at the pin, fetched from
   written as `SYS 2080`, wrote `$00` after 997,298 cycles, the count that the Linux run with the hold above gave with
   Commodore's IRQ entry written over the Open ROMs'. `test/vice/open-roms-spritevssprite.test.ts` runs it so on every
   push, and `test/vice/vicii.txt` runs it as it is on Commodore's ROMs.
+
+## `VICII/spritefetchbug`
+
+Read on 2026-12-15 at the pin, fetched from
+`https://raw.githubusercontent.com/libsidplayfp/VICE-testprogs/e7aa2aab2e5ac4208fcd53acd4bb237902149e4f/<path>`:
+`testbench/c64-testlist.in` and the files of the table. The folder's history is the `git log` of a clone of the mirror
+at the pin, read the same day.
+
+| File | SHA-256 |
+| --- | --- |
+| `VICII/spritefetchbug/readme.txt` | `21187b81b6f709f3be8a6a19f72989b354bc1b5ee41d71e5163eba59ff3b1e01` |
+| `VICII/spritefetchbug/Makefile` | `702c694d22c4f2cbf4cd37079c0edb450e3abb9f3f78bea38e2f8ddb4454ccac` |
+| `VICII/spritefetchbug/test.asm` | `2014adc68e41101b3d5772068087f915fa3e8119ecabb3fbf4d63c21fc6f4235` |
+| `VICII/spritefetchbug/test-136-2a.prg` | `febb9f08689675c0299a0851f446380bb25fe962e0c1f5cf5ba2fc455a9c5b74` |
+| `VICII/spritefetchbug/references/test-136-2a.prg.png` | `f62a5a6f3d8e6442c8e0364dc0909072b31e175f961fb2aacaa6bc028bbaae7e` |
+
+- `c64-testlist.in` lists `test-136-2a.prg` twice as type `screenshot`, timeout 10,000,000, with the options
+  `vicii-pal,vicii-old` (line 1111) and `vicii-pal,vicii-new` (line 1112), and no `comment:` note: VICE compares its run
+  as a 6569 and its run as an 8565 with the one reference. `test/vice/vicii.txt` lists the first.
+- `readme.txt`: "this program shows sprite fetch bugs in sideborder as described in this bug report:
+  https://sourceforge.net/p/vice-emu/bugs/217/ (and is based on the program posted there)". It quotes the report, "move
+  sprites until the first number reads 136. On real C64, C128 and x64 the sprite bug is no longer multicolor, however
+  that's not the case on x64sc.", and two answers: "Interestingly I cannot reproduce this on my x64 (6569R3). The bug is
+  multicolor on my c64 exactly like in x64sc. I do not have a c64c (856x) based machine here but there may be a
+  difference between those." (tlr), and "The bug can be reproduced on a C64C. Values of 136 and 13e (and 146, 14e, ...)
+  show the "not multicolor" bug. ... and 13a and 142" (amatthies). It ends: "TODO: more testing, collect results and
+  relate to chip revision(s)". It does not say what drew the reference.
+- VICE's bug 217, "Sprite fetch bugs in sideborder not emulated 100% by x64sc", read on 2026-12-15 at the readme's
+  address: created 2011-06-23, status open, updated last on 2020-07-21. Its comments hold the readme's two answers,
+  Daniel Kahlin's of 2011-07-23 and Andreas Matthies's of 2011-07-25, and end with Michiel Boland's of 2020-07-21:
+  "There is a race condition in the VIC-II chip. When the horizontal counter is at 356 ($164) the first data byte for
+  sprite 0 is fetched. This can be made to happen at the same time that the shift register for the sprite is being
+  shifted, for example by placing the sprite 2 pixels earlier at X=354. The effect will be that whatever was in bit 7 of
+  the data bus at the previous cycle will race the sprite's 'next' pixel. This is normally not relevant but the next
+  pixel value is used when the sprite is multicolor." No comment names the chip of the report's "real C64", and the last
+  names no revision.
+- The folder's history: the program and the readme were added 2013-09-06 (`c81cf95`, "added sprite fetch in sideborder
+  bug test"), and `test-136-2a.prg` with its reference 2019-04-16 (`295ba09`, "prepared for automatic testing"); both
+  last changed 2025-12-21 (`53d001c`, "made program not trigger accidential mid-line mode changes, so the screenshots
+  can be compared better. Also updated the reference"). No commit says what drew a reference. The reference of `295ba09`
+  holds the pin's pixels in columns 362 to 369 of rows 41 to 82, the pixels of the bullets below.
+- `test.asm`, which the `Makefile` builds with `-DXPOS=310 -DNUMLINES=42`, fills the screen with spaces and writes a
+  line of text to its first row (lines 20 to 40), writes `$01` to `$3FFF` (lines 42 and 43), copies 47 bytes to `$D000`
+  to `$D02E` (lines 48 to 53), sets the eight sprite pointers to `$11` (lines 55 to 60) and writes the bytes `$C0` to
+  `$FF` to `$0440` to `$047F` (lines 62 to 67): the sprites' data are the program's own, 21 lines of the three bytes
+  `$C0 + 3k`, `$C1 + 3k` and `$C2 + 3k` for line k, and they lie in the screen's second to fourth text rows. All eight
+  sprites are enabled, multicolour and expanded in X and Y, at Y `$38`; sprite 0 is at X `$136`, 310, with black, 0, in
+  `$D025`, white, 1, in `$D026` and its own colour 15. In 42 raster lines of each frame the program opens the side
+  border and writes YSCROLL ahead of the raster (lines 200 to 212), so no bad line falls in the raster lines 59 to 98,
+  the screenshot's rows 43 to 82, which show the idle byte; after five frames it writes `$00` to `$D7FF` (lines 376 to
+  379).
+- In the core (docs/designs/vic-ii.md, section 18) sprite 0 takes the twelfth and last pair of a line at X 354, the
+  third pixel of the step after its first data cycle, cycle 58. Its shift register is frozen from the next pixel and
+  stops at the third pixel of the step after its last data cycle, X 362, so the pair shows for 8 pixels, X 354 to 361,
+  the screenshot's columns 362 to 369, in the two rows of each line of data: rows 41 + 2k and 42 + 2k for line k.
+- The reference shows the pair for those 8 pixels too, and of the pair its first bit alone: sprite 0's own colour, 15,
+  for the pairs "10" and "11", and nothing for "00" and "01". The core shows both bits there, black for "01" and white
+  for "11". So the two differ in the lines of data whose last pair has its second bit set, the ten odd lines 1 to 19: in
+  rows 43, 44, 51, 52, 59, 60, 67, 68, 75 and 76, pair "01", and rows 47, 48, 55, 56, 63, 64, 71, 72, 79 and 80, pair
+  "11", 160 pixels in all.
+- Neither emulator's source draws the reference's pixels. The oracle's `drawSpritePixel`, which section 18 ports
+  ([virtualc64-vicii.md](virtualc64-vicii.md), "The sprites"), draws a frozen register's colour bits, both of them: in a
+  planning run of 2026-12-15, in the planning session's Linux container, `pnpm trace:compare` with `--frame` found the
+  oracle's trace and frame equal to the core's for a start state made from the program, which is not committed. VICE's
+  `viciisc` at tag `3.10.0`, commit `4d283a2e7dd59b7e378524878e81ecc7826b700c` of `VICE-Team/svn-mirror`, read on
+  2026-12-15 in `vice/src/viciisc/vicii-draw-cycle.c`, halts a sprite's shifting from the fourth of the eight pixels it
+  draws for the cycle of the sprite's pointer to the seventh of the next eight (`draw_sprites8`, lines 501 and 526) and
+  draws a halted sprite's `sbuf_pixel_reg`, the two bits it took last (`draw_sprites`, lines 359 to 419); the file reads
+  no data bus. VICE was not run, so whether x64sc shows its reference is not known here.
+- On the Open ROMs as they are (2026-12-15, in the planning session's Linux container, Node.js 26.15.0) the program
+  wrote `$00` to `$D7FF` after 301,238 cycles, and its screen differed from the reference in 417 pixels: those 160, and
+  257 in rows 35 to 41 and 83 to 105, where its text shows the Open ROMs' characters. Rows 43 to 82, the sprites' rows
+  below the first text row, hold no character there and differed in the 160 pixels alone. On Commodore's ROMs, CI's ROM
+  tests of 2026-12-14 counted 160 differing pixels (section "The VIC-II programs" above).
+- `test/vice/vicii.txt` expects `adr 1039` of the line:
+  [ADR-1039](../decisions/1039-the-6569-shows-both-bits-of-a-frozen-sprites-multicolour-pair.md) takes the readme's
+  6569R3 as the measurement of the 6569 and corrects the reference in the 160 pixels.
+  `test/vice/open-roms-spritefetchbug.test.ts` compares rows 43 to 82 with the corrected reference on the Open ROMs on
+  every push, and `test/vice/vice-vicii.test.ts` the whole screen on Commodore's ROMs.
 
 ## Reset and RDY
 

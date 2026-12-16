@@ -470,7 +470,7 @@ made (both read 2026-12-14).
 [ADR-1038](../decisions/1038-the-captured-6569r5-decides-where-6569s-differ-and-corrects-a-drawn-reference.md) amends
 it: a reference is what its folder's readme and history say it is, and where the two captured 6569s differ the 6569R5's
 capture decides.
-[ADR-1039](../decisions/1039-the-references-of-vicii-timing-are-corrected-where-the-core-keeps-the-6569r5s-and-the-oracles-pixels.md)
+[ADR-1040](../decisions/1040-the-references-of-vicii-timing-are-corrected-where-the-core-keeps-the-6569r5s-and-the-oracles-pixels.md)
 applies it to `VICII/vicii_timing`, which has no capture, as the analogy of the writes of `VICII/videomode` and corrects
 the three references in 45 pixels.
 
