@@ -446,15 +446,42 @@ The causes, each read from the code at the pins (VICE 3.10.0, `4d283a2e7dd59b7e3
   `$CC $33 $33 $CC $CC $33 $33`. Both addresses are in the program's RAM of `$3000` to `$33FF`, not in the fill of
   `$3400` to `$3FFF`. The bytes differ in 2, 6, 6, 6, 6, 4 and 2 bits of the seven lines of rows 180 to 186.
 - **C: the ROL and ASL rows** write `$D016` in cycle 46, and read-modify-write it with the dummy write of the old value
-  in cycle 55 and the new value in cycle 56, which clears CSEL and sets MCM, XSCROLL being 1, 2 or 3. The set of
-  border pixels is the same in the core, the oracle and VICE for every write that changes CSEL in cycles 55 to 58: the
-  border stays open. What differs is the pixel at column 352 plus XSCROLL, the pixel of the step of cycle 58 where the
-  shift register loads. VICE's `draw_graphics` loads it at the pixel of XSCROLL in every cycle
-  (`vicii-draw-cycle.c` lines 152 to 158 and 268 to 294), in cycle 58 from a latch of zeros, which clears the pair and
-  starts a pair 00, the background; the oracle sets `sr.canLoad` false in cycle 57 (`VICIICycles.cpp` line 582,
-  `VICIIDraw.cpp` line 367) and the core loads only from a fresh g-access. In the six rows the core's pixel there is
-  the second of a multicolour pair, black, and in the other ROL and ASL rows it is the background already. This is
-  read from the code and checked against the core's frame; VICE was not run.
+  in cycle 55 and the new value in cycle 56, which clears CSEL and sets MCM, XSCROLL being 1, 2 or 3. The set of border
+  pixels is the same in the core, the oracle and VICE for every write that changes CSEL in cycles 55 to 58: the border
+  stays open. What differs is the pixel at column 352 plus XSCROLL, the pixel of the step of cycle 58 where the shift
+  register loads. VICE's `draw_graphics` loads it at the pixel of XSCROLL in every cycle (`vicii-draw-cycle.c` lines 152
+  to 158 and 268 to 294), in cycle 58 from a latch of zeros, which clears the pair and starts a pair 00, the background;
+  the oracle sets `sr.canLoad` false in cycle 57 (`VICIICycles.cpp` line 582, `VICIIDraw.cpp` line 367) and the core
+  loads only from a fresh g-access. In the six rows the core's pixel there is the second of a multicolour pair, black,
+  and in the other ROL and ASL rows it is the background already. This is read from the code and checked against the
+  core's frame, and x64sc at the pin draws the background, `8`, in the six pixels (below).
+
+x64sc, built headless at VICE's tag `3.10.0` and run on 2026-12-16 in a planning session's Linux container on the Open
+ROMs, with each program's `SYS(2080)` written as `SYS 2080` and with the build and the command line that
+[vice.md](vice.md), "Command line used for headless testing", gives for a run without Commodore's ROMs, ran the six
+lines of the three programs in `testbench/c64-testlist.in` at the pin of [vice-testprogs.md](vice-testprogs.md): lines
+991 to 993 with `vicii-pal,vicii-old`, `MOS6569R3` in its log, and lines 994 to 996 with `vicii-pal,vicii-new`,
+`MOS8565`, each with `comment:unsafe reference`. Each program wrote `$00` to `$D7FF`, and each screenshot, 384 by 272
+pixels, was compared pixel for pixel through `decodePng` of `test/vice/png.ts` with the program's reference, with the
+reference as ADR-1040 corrects it and with the core's screen of the program on the same ROMs, which `runScreenshot` of
+`test/vice/screenshot.ts` took in the same session with Node.js 26.15.0:
+
+- As a 6569 x64sc draws each reference's pixels in all 45 pixels of the table, groups A, B and C, the background, `8`,
+  in group C. The screenshot of `vicii_reg_timing.prg` equals its reference in every pixel. Those of `-a5.prg` and
+  `-ff.prg` differ from their references in column 109 of rows 188 to 194 alone, 7 pixels, where x64sc draws `0`, as the
+  oracle does, and the references and the core `f`. So x64sc differs from the core and from the corrected reference in
+  the 45 pixels of `vicii_reg_timing.prg` and in 52 pixels of each other program.
+- As an 8565 x64sc draws group A's 7 pixels and group C's 6 as the references do, and group B's 32 otherwise. Its
+  screenshots differ from their references in 589, 596 and 603 pixels, in rows 28 to 248, and 471 of each program's are
+  light grey, `f`, in x64sc's screenshot. No reference of `VICII/vicii_timing` at the pin is named for the 8565, so
+  VICE's testbench compares these lines with the plain references too.
+- VICE's `cmpscreens`, run on the reference and each screenshot as `x64sc-hooks.sh` runs it for a PAL line
+  ([vice-testprogs.md](vice-testprogs.md), "`VICII/spritefetchbug`"), exits 0 for `vicii_reg_timing.prg` as a 6569 and
+  255 for the other five lines. Its `-v` names column 109 of row 188 first for `-a5.prg` and `-ff.prg` as a 6569, and
+  column 72 of row 28 for each program as an 8565.
+- A second run of each line wrote `$00` and a screenshot equal to the first in every byte. So x64sc at the pin draws the
+  reload in cycle 58 that the bullet of group C reads in VICE's code
+  ([ADR-1042](../decisions/1042-vices-x64sc-draws-the-pixels-of-vicii-timing-past-the-window-as-its-references-do.md)).
 
 No capture of a 6569 runs these programs: the folder's photographs show the program of `8ac555a`, which section "The
 photographs of vicii_reg_timing" gives.
