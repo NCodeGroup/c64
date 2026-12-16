@@ -25,11 +25,10 @@ const SCRIPT = fileURLToPath(new URL('../../tools/oracle/fetch.mjs', import.meta
 
 /**
  * Room for each test's child process, fetch.mjs and the git it starts against a patched checkout, and for the setup's
- * git, while a full run loads the machine. On 2026-12-12 the CI workflow's build-and-test job took 5,446 ms and
- * 11,212 ms for two of the tests, past vitest's 5,000 ms default
- * (https://github.com/NCodeGroup/c64/actions/runs/48920668787).
+ * git, while a full run loads the machine. A conservative bound, not a measurement: see the test-timeout convention in
+ * AGENTS.md.
  */
-const GIT_TIMEOUT = 30_000;
+const GIT_TIMEOUT = 60_000;
 
 // Windows makes a symbolic link only in Developer Mode or with an administrator's rights; this file's CI job runs on
 // Linux.

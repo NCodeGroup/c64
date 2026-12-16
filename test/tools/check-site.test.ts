@@ -16,7 +16,7 @@ const SCRIPT = fileURLToPath(new URL('../../tools/check-site.mjs', import.meta.u
  * Room for each test's child process, node running tools/check-site.mjs, which starts Chromium, while a full run loads
  * the machine. A conservative bound, not a measurement: see the test-timeout convention in AGENTS.md.
  */
-const NODE_TIMEOUT = 120_000;
+const NODE_TIMEOUT = 180_000;
 const OK = 200;
 const NOT_FOUND = 404;
 const SERVER_ERROR = 500;
