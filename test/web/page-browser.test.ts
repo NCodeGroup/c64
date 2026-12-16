@@ -6,10 +6,11 @@
 // transfer path, where it is not; it names the path, says what the browser lacks, shows the Worker's errors and
 // pauses the machine while the page is hidden unless the setting keeps it running; its ROM manager keeps the images
 // across a reload, names and warns about each, empties a slot, keeps, renames and deletes profiles, and shows why
-// where it cannot read its stored index; it keeps the machine running on a profile that lacks an image and runs it
-// from power-on again on one that holds the three; it wears NCode's theme, in the brand's typeface from the page's own
-// origin, with the licence of each font in the build; and its About page links the source at the commit the build was
-// made from and the licences, which the build writes into licenses.txt.
+// where it cannot read its stored index; it keeps the machine running on a profile that lacks an image, runs it from
+// power-on again on one that holds the three and powers it on once as the three are chosen one after another; it
+// wears NCode's theme, in the brand's typeface from the page's own origin, with the licence of each font in the build;
+// and its About page links the source at the commit the build was made from and the licences, which the build writes
+// into licenses.txt.
 
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -104,6 +105,24 @@ const HOLD_POWER = 'globalThis.holdingPower = true;';
 const POWER_HELD = 'globalThis.heldPowerAnswers.length > 0';
 const RELEASE_POWER =
   'globalThis.holdingPower = false; for (const deliver of globalThis.heldPowerAnswers.splice(0)) { deliver(); }';
+/** Counts in `powerOns` each `power` command that turns the machine on, as the page sends it to the Worker. */
+const COUNT_POWER_ONS =
+  'globalThis.powerOns = 0; const postToWorker = Worker.prototype.postMessage; ' +
+  'Worker.prototype.postMessage = function (message, ...rest) { ' +
+  "if (message.type === 'power' && message.on) { globalThis.powerOns++; } " +
+  'return postToWorker.call(this, message, ...rest); };';
+const POWER_ONS = 'globalThis.powerOns';
+/**
+ * Holds back the browser's answer to the page's request for persistent storage until `RELEASE_PERSIST` hands it on,
+ * as a browser that asks the user waits for the user's answer.
+ */
+const HOLD_PERSIST =
+  'globalThis.releasePersist = () => {}; const persist = StorageManager.prototype.persist; ' +
+  'StorageManager.prototype.persist = function () { ' +
+  'return new Promise((resolve) => { globalThis.releasePersist = () => resolve(persist.call(this)); }); };';
+const RELEASE_PERSIST = 'globalThis.releasePersist();';
+/** How long the page is watched for a power-on after the browser answers its request for persistent storage. */
+const POWER_WATCH_MS = 1_000;
 const NO_WEBASSEMBLY = 'delete globalThis.WebAssembly;';
 /** Leaves every canvas without a WebGL2 context, as a browser without WebGL2 does. */
 const NO_WEBGL2 =
@@ -611,6 +630,17 @@ describe('the page in Chromium', () => {
     await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeLessThan(before);
     await waitForText(page, 'status-run-state', 'running');
     expect(await page.locator('#status-run-state').textContent()).toBe('running');
+  });
+
+  it('powers the machine on once as the three images are chosen one after another', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, `${COUNT_POWER_ONS} ${HOLD_PERSIST}`);
+    await chooseRoms(page, zeroRoms());
+    await waitForText(page, 'status-run-state', 'running');
+    await page.evaluate(RELEASE_PERSIST);
+    await page.waitForTimeout(POWER_WATCH_MS);
+    expect(await page.evaluate(POWER_ONS), 'the page powers the machine on once for each restart').toBe(1);
   });
 
   it('says the ROM images are kept for the session where the browser keeps nothing', {
