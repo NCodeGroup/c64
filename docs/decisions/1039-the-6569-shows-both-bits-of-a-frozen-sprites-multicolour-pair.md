@@ -1,6 +1,6 @@
 # 1039. The 6569 shows both bits of a frozen sprite's multicolour pair
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1041)
 - **Date:** 2026-12-15
 - **Deciders:** Marcin Polewski
 

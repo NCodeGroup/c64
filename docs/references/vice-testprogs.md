@@ -497,7 +497,24 @@ at the pin, read the same day.
   2026-12-15 in `vice/src/viciisc/vicii-draw-cycle.c`, halts a sprite's shifting from the fourth of the eight pixels it
   draws for the cycle of the sprite's pointer to the seventh of the next eight (`draw_sprites8`, lines 501 and 526) and
   draws a halted sprite's `sbuf_pixel_reg`, the two bits it took last (`draw_sprites`, lines 359 to 419); the file reads
-  no data bus. VICE was not run, so whether x64sc shows its reference is not known here.
+  no data bus. x64sc, built at that tag, draws both bits there too, as a 6569 and as an 8565 (the next two bullets).
+- x64sc, built headless at VICE's tag `3.10.0` and run on 2026-12-16 in a planning session's Docker container of
+  `ubuntu:24.04` on Commodore's ROMs, with the build and the command line that [vice.md](vice.md), "Command line used
+  for headless testing", gives, ran both lines of the list. As a 6569, `MOS6569R3` in its log, the program wrote `$00`
+  to `$D7FF` after 6,866,341 cycles as VICE counts them, and as an 8565, `MOS8565`, after 6,807,373. Each screenshot,
+  384 by 272 pixels, differs from the reference in the 160 pixels of the bullets above alone, where it shows both bits
+  of the pair: black, `000000`, in the rows of the pair "01", where the reference shows the background's `444444`, and
+  white, `ffffff`, in those of the pair "11", where it shows sprite 0's `959595`. Each equals the reference as ADR-1039
+  corrects it, and the core's screen of the program on Commodore's ROMs and the old CIA, which `runScreenshot` of
+  `test/vice/screenshot.ts` took in the same session on Windows with Node.js 26.15.0, in every pixel.
+- VICE's own comparison fails both lines. `testbench/cmpscreens.c` at the pin, SHA-256
+  `017c049213f9f8f4979075f2a1c5644230648cd2627b2ab324ac15ea4d53098f`, fetched on 2026-12-16 with its `stb_image.h`,
+  SHA-256 `91f435e0fc6a620018b878b9859c74dff60d28046f87e649191ad6f35a98c722`, compares the whole of two screenshots
+  whose offsets are equal (lines 740 to 761), as `x64sc-hooks.sh` passes them for a PAL line, 32 and 35 for both images
+  (lines 322 to 325 and 345). Built with GCC and run so on the reference and each screenshot, it exits 255, its result
+  for pixels that differ (line 810), and its `-v` names column 362 of row 43 first. So x64sc at the pin shows the
+  reference neither as a 6569 nor as an 8565, and no emulator the project reads draws the reference's pixels
+  ([ADR-1041](../decisions/1041-vices-x64sc-shows-both-bits-of-a-frozen-sprites-pair-as-a-6569-and-as-an-8565.md)).
 - On the Open ROMs as they are (2026-12-15, in the planning session's Linux container, Node.js 26.15.0) the program
   wrote `$00` to `$D7FF` after 301,238 cycles, and its screen differed from the reference in 417 pixels: those 160, and
   257 in rows 35 to 41 and 83 to 105, where its text shows the Open ROMs' characters. Rows 43 to 82, the sprites' rows
