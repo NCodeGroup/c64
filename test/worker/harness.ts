@@ -59,6 +59,12 @@ const THREAD_EXIT_MS = 2000;
  * convention in AGENTS.md.
  */
 const THREAD_WAIT_MS = 10_000;
+/**
+ * Room for each message the shell posts over the loopback transport's MessageChannel, where it serves the Worker's
+ * protocol on the test thread, while a full run loads the machine. A conservative bound, not a measurement: see the
+ * test-timeout convention in AGENTS.md.
+ */
+const LOOPBACK_WAIT_MS = 2000;
 const SAMPLE_RATE = 48000;
 
 function sleep(ms: number): Promise<void> {
@@ -132,7 +138,7 @@ export class Host {
   async waitFor<T extends FromWorkerMessage>(
     type: T['type'],
     where?: (message: T) => boolean,
-    timeoutMs = this.transport === 'thread' ? THREAD_WAIT_MS : 2000,
+    timeoutMs = this.transport === 'thread' ? THREAD_WAIT_MS : LOOPBACK_WAIT_MS,
   ): Promise<T> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
