@@ -99,9 +99,9 @@ VICII/split-tests/fetchsplit/fetchsplit.prg,screenshot,20000000,pass
 VICII/split-tests/lightpen/lightpen.prg,exitcode,1000000000,pass
 VICII/split-tests/modesplit/modesplit.prg,screenshot,20000000,pass
 VICII/split-tests/spritescan/spritescan.prg,exitcode,1000000000,pass
-VICII/vicii_timing/vicii_reg_timing.prg,screenshot,35000000,bug 262
-VICII/vicii_timing/vicii_reg_timing-a5.prg,screenshot,35000000,bug 262
-VICII/vicii_timing/vicii_reg_timing-ff.prg,screenshot,35000000,bug 262
+VICII/vicii_timing/vicii_reg_timing.prg,screenshot,35000000,adr 1039
+VICII/vicii_timing/vicii_reg_timing-a5.prg,screenshot,35000000,adr 1039
+VICII/vicii_timing/vicii_reg_timing-ff.prg,screenshot,35000000,adr 1039
 VICII/videomode/rmwtest.prg,screenshot,10000000,pass
 VICII/videomode/videomode1.prg,screenshot,10000000,pass
 VICII/videomode/videomode2.prg,screenshot,10000000,adr 1038
