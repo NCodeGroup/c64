@@ -21,7 +21,7 @@ const C64_START = /^c64-.*\.start\.json$/; // a start state of scope c64 in TRAC
 const SECOND_FRAME_END = 39_312; // the cycles of two frames of 312 lines of 63 cycles
 const FIFTH_FRAME_END = 98_280; // the cycles of five frames of 312 lines of 63 cycles
 /**
- * Room for each test that traces a start state through linesOf for 78,626 cycles or more, as far as c64-keys's
+ * Room for each test that traces a start state through linesOf for 48,629 cycles or more, as far as c64-keys's
  * 610,211, writing a line for every cycle, while a full run loads the machine. A conservative bound, not a measurement:
  * see the test-timeout convention in AGENTS.md.
  */
@@ -319,7 +319,9 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     );
   });
 
-  it('c64-cli-sei-held takes no IRQ that a SEI first sees while a bad line holds it after the SEI', () => {
+  it('c64-cli-sei-held takes no IRQ that a SEI first sees while a bad line holds it after the SEI', {
+    timeout: TRACE_TIMEOUT,
+  }, () => {
     const lines = linesOf('c64-cli-sei-held', 48_629);
     expect(lines[48_583]).toBe(
       '48583 b s 8039 78 00 c 8039 11 00 00 ff 31 v 093 0b 71 1 0004 ffff 00 01 00 2 0040 ffff 00 01 00 p 2f 35',
