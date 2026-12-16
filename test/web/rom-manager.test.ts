@@ -237,6 +237,18 @@ describe('RomManager.add', () => {
     expect(heldWhenAsked).toBe(false);
   });
 
+  it('answers an add before the browser answers its request for persistent storage', async () => {
+    const asked = Promise.withResolvers<void>();
+    const { manager } = await open(new MemoryBackend(), () => {
+      asked.resolve();
+      return new Promise<boolean>(() => {});
+    });
+    const added = manager.add('kernal', KERNAL).then(() => 'added');
+    // A timer runs once every pending microtask has run, so an add that answers at once settles first.
+    const waiting = asked.promise.then(() => new Promise<string>((resolve) => setTimeout(() => resolve('waiting'), 0)));
+    expect(await Promise.race([added, waiting]), 'an add answers before the browser does').toBe('added');
+  });
+
   it('stores the first image where the browser refuses persistent storage', async () => {
     const { manager, backend } = await open(new MemoryBackend(), () => Promise.reject(new Error('refused')));
     await manager.add('kernal', KERNAL);
