@@ -246,7 +246,7 @@ describe('RomManager.add', () => {
     const added = manager.add('kernal', KERNAL).then(() => 'added');
     // A timer runs once every pending microtask has run, so an add that answers at once settles first.
     const waiting = asked.promise.then(() => new Promise<string>((resolve) => setTimeout(() => resolve('waiting'), 0)));
-    expect(await Promise.race([added, waiting]), 'the add waits for the answer').toBe('added');
+    expect(await Promise.race([added, waiting]), 'an add answers before the browser does').toBe('added');
   });
 
   it('stores the first image where the browser refuses persistent storage', async () => {
