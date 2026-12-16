@@ -125,13 +125,14 @@ export class RomManager {
    * Stores `bytes` under their SHA-1 and puts them in `slot` of the profile in use, refusing an image of another size
    * than the slot's with the RangeError of `identifyRom`. The index lists an image once, however many slots hold it,
    * and the image the slot held is deleted once no profile holds it. Storing the first image asks for persistent
-   * storage after the lock is released, so a prompt the browser shows holds no other manager's change; a refusal
-   * changes nothing, since the image is stored either way.
+   * storage after the lock is released and answers without waiting for the browser's answer, so a prompt the browser
+   * shows holds neither another manager's change nor the page's restart; a refusal changes nothing, since the image is
+   * stored either way.
    */
   async add(slot: RomKind, bytes: Uint8Array<ArrayBuffer>): Promise<RomRecord> {
     const { record, first } = await this.serial(() => this.store(slot, bytes));
     if (first) {
-      await this.persist().catch(() => false);
+      void this.persist().catch(() => false);
     }
     return record;
   }
