@@ -120,6 +120,9 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
   const [started, setStarted] = useState(false);
   const [program, setProgram] = useState<string | null>(null);
   const [keepRunning, setKeepRunning] = useState(false);
+  // The number of the last restart asked for. A restart boots only while it is the last, so the restarts that changes
+  // ask for one after another, such as the three images chosen in turn, power the machine on once.
+  const restarts = useRef(0);
 
   useEffect(() => {
     const target = canvas.current;
@@ -182,12 +185,17 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
   /** Renders the page again on the ROM manager's index, which it keeps outside React's state, after a change. */
   const showRomChange = () => setRomChanges((count) => count + 1);
 
-  /** Shows the ROM manager's change, then runs the machine on the profile in use once it holds the three images. */
+  /**
+   * Shows the ROM manager's change, then runs the machine on the profile in use once it holds the three images, unless
+   * a later restart has been asked for by the time the images are read: that one boots instead.
+   */
   const restart = (machine: MachineClient, manager: RomManager) => {
+    restarts.current += 1;
+    const number = restarts.current;
     machineImages(manager)
       .then(async (images) => {
         showRomChange();
-        if (images === undefined) {
+        if (images === undefined || number !== restarts.current) {
           return;
         }
         setRunning(true);
