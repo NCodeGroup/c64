@@ -145,6 +145,20 @@ describe('tools/check-site.mjs', { timeout: NODE_TIMEOUT }, () => {
     expect([result.code, result.stderr]).toEqual([1, expect.stringContaining(`${url} sends ${name}: (none)`)]);
   });
 
+  // Each header with a value it must not have and the one it must, spelled out rather than read from the config.
+  it.each([
+    ['Cross-Origin-Opener-Policy', 'same-origin-allow-popups', 'same-origin'],
+    ['Cross-Origin-Embedder-Policy', 'unsafe-none', 'require-corp'],
+    ['Cross-Origin-Resource-Policy', 'same-site', 'cross-origin'],
+  ])('fails a site whose page sends %s: %s', async (name, wrong, expected) => {
+    site = served({ headers: { ...ISOLATION_HEADERS, [name]: wrong } });
+    const result = await run([url]);
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      expect.stringContaining(`${url} sends ${name}: ${wrong}, not ${expected}`),
+    ]);
+  });
+
   it('fails a site whose page answers with an error', async () => {
     site = served({ status: SERVER_ERROR });
     const result = await run([url]);
