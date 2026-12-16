@@ -32,7 +32,11 @@ const PATHS: readonly string[] = [
   'CPU/shxy/shyx3.prg',
   'CPU/shxy/shyx4.prg',
 ];
-const TIMEOUT = 60_000;
+/**
+ * Room for each test that runs one of the programs of PATHS on the Open ROMs until it writes $D7FF, while a full run
+ * loads the machine. A conservative bound, not a measurement: see the test-timeout convention in AGENTS.md.
+ */
+const TIMEOUT = 120_000;
 const VICE_DATA = join(TEST_DATA, 'vice-testprogs');
 const FETCH = 'run node tools/fetch-test-data.mjs vice-testprogs';
 const SKIP = !OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA;

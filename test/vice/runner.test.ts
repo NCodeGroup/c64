@@ -23,7 +23,12 @@ import {
   VICE_LOAD_ADDRESS,
 } from './runner.ts';
 
-const TIMEOUT = 60_000;
+/**
+ * Room for each test that boots the Open ROMs and runs a program through the runner, the slowest of them running LOOPS
+ * until the master counter reaches LIMIT, while a full run loads the machine. A conservative bound, not a measurement:
+ * see the test-timeout convention in AGENTS.md.
+ */
+const TIMEOUT = 90_000;
 const LIMIT = 4_000_000; // cycles from power-on, the boot included: the first test checks READY comes well before it
 const JAM = 0x02; // a JAM opcode (docs/lookups/opcodes.ts)
 // The load address $0801, then the suite's BASIC line 2016 SYS02062 and the end of the program (lorenz-suite.md).
