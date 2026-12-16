@@ -356,6 +356,15 @@ Read on 2026-12-14 at the pin, fetched from
   and wrote `$FF`, exit code 255: after 4,451,794 to 4,550,074 cycles as VICE counts them as an 8565, and after
   4,569,730 and 4,609,042 as a 6569. So x64sc at the pin fails the program on the chip its list runs it on and on the
   chip `test/vice/vicii.txt` runs it on.
+- On Commodore's ROMs, x64sc, built and run on {{date}} as the third headless build of [vice.md](vice.md), "Command
+  line used for headless testing", ran the program as it is with `-drive8type 1541`, as an 8565, `MOS8565` in its log,
+  and as a 6569, `MOS6569R3`, and its result equals the Open ROMs' runs': on both chips it printed `3FFF` at `$0424` and
+  wrote `$FF`, exit code 255. The screen memory that x64sc's monitor saved at that write differs from that of x64sc's
+  run on the Open ROMs in the same session in 173 bytes, in rows 0 to 3 and 5 to 9 of the screen, where the ROMs and the
+  autostart print other text, and in none of the four digits, and the colour RAM is the same. Of the VIC-II's registers,
+  `$D020` holds light blue, 14, against the Open ROMs' blue, 6, and `$D022` to `$D025` and `$D027` to `$D02E` differ
+  too. The screenshot differs from that run's in every pixel of the side borders, columns 0 to 31 and 352 to 383, and in
+  pixels between them.
 - `VICII/colorfetchbug/main.prg` shows that byte. `main.asm` fills the memory from its own end to `$FFFF` with a count
   that leaves `$8A` at `$38FF` (lines 20 to 26), writes `$55` to `$3FFF` (lines 118 and 119) and writes no background
   colour, which the start leaves blue, 6. Its first bad line, in raster line `$30`, starts late (section
@@ -434,6 +443,16 @@ Read on 2026-12-14 at the pin, fetched from
   first, the four frames before the line's window of `$03`, frames 20 to 23 in the second line and one frame earlier in
   each next line, those in which the line's pixel is at X 80 to 83. They are the 76 bytes of the core's run without the
   hold (the next bullet), so x64sc at the pin fails the program as its list runs it, and as a 6569.
+- On Commodore's ROMs, x64sc, built and run on {{date}} as the third headless build of [vice.md](vice.md), "Command
+  line used for headless testing", ran the program as it is, its `SYS(2080)` and all, with `-drive8type 1541`, as an
+  8565, `MOS8565` in its log, and as a 6569, `MOS6569R3`, and its result equals the Open ROMs' runs': each run wrote
+  `$FF` to `$D7FF`, exit code 255, and the 800 bytes it stored from `$0400` differ from the table in the same 76. The
+  screen memory's 1,000 bytes and the colour RAM that x64sc's monitor saved at that write equal those of x64sc's run on
+  the Open ROMs in the same session in every byte, and of the VIC-II's registers only `$D022` to `$D025` and `$D029` to
+  `$D02E` differ, which the program's screen does not show: it is in the text mode, without ECM or MCM, and shows
+  sprites 0 and 1 alone, neither in multicolour. The screenshots differ in 2,318 pixels, none in the side borders: with
+  `$D018` at `$15` the VIC-II takes the characters from the character generator, so these are the pixels where
+  Commodore's character generator and the Open ROMs' draw the program's characters otherwise.
 - Two planning runs on 2026-12-14, in the planning session's Linux container and on the Open ROMs patched as section
   "The VIC-II programs" above says, ran each line of `test/vice/vicii.txt` for at most 40,000,000 cycles, one on the
   core with the hold of `$D01E` and one on the core without it. With the hold `spritevssprite.prg` wrote `$00` after
