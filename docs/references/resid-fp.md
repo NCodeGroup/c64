@@ -38,7 +38,7 @@ README: "Cycle exact SID emulation ... replicate the SID as faithfully as possib
 
 - Export a flat C API over `SID`: `sid_create/destroy`, `sid_set_model`, `sid_reset`, `sid_write(reg,val)`, `sid_read(reg)`, `sid_clock(cycles, int16_t* out, max)` returning the sample count, plus setters for the tunables. Use `extern "C"`; whether the sources tolerate `-fno-exceptions -fno-rtti`: UNCONFIRMED.
 - Clock strategy: call `clock(cycles, buf)` once per audio quantum after batching register writes with cycle stamps (cycle-exact digi and effects need the stamps).
-- The autotools build generates `siddefs-fp.h` and `sidversion.h` from `.in` files; replicate those substitutions by hand or run `./configure` once. `siddefs-fp.h.in` gates `[[likely]]` on C++20 and has C++17/23 variants.
+- The autotools build generates `siddefs-fp.h` and `sidversion.h` from `.in` files; both are in `packages/sid-wasm/vendor/libresidfp-generated/`, filled in as Pinned versions says. `siddefs-fp.h.in` gates `[[likely]]` on C++20 and has C++17/23 variants.
 
 ## Toolchain notes (latest at lookup, 2026-12-06)
 
