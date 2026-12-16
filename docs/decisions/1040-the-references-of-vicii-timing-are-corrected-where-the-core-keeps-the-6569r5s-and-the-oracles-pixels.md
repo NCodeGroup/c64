@@ -1,6 +1,6 @@
 # 1040. The references of `VICII/vicii_timing` are corrected where the core keeps the 6569R5's and the oracle's pixels
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1042)
 - **Date:** 2026-12-15
 - **Deciders:** Marcin Polewski
 - **Amends:** 1038
