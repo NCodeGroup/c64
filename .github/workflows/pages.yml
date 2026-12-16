@@ -79,7 +79,8 @@ jobs:
 
   # tools/check-site.mjs fetches the page, its About page and licenses.txt, and opens the page in the Chromium headless
   # shell of the playwright-core version pnpm-lock.yaml pins. Cloudflare and GitHub's CDN may serve the earlier site
-  # for a little while after a deployment, so the check runs up to five times, 30 seconds apart.
+  # for a little while after a deployment, so the check runs up to five times, waiting longer before each retry:
+  # 15, 30, 60 and then 120 seconds, almost 4 minutes in all.
   check:
     name: Check the live site
     needs: deploy
@@ -105,9 +106,11 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
       - name: Check https://c64.ncode.io/
         run: |
-          for ($attempt = 1; $attempt -le 5; $attempt++) {
+          # The waits before the second to the fifth attempt.
+          $delays = @(15, 30, 60, 120)
+          for ($attempt = 0; $attempt -le $delays.Count; $attempt++) {
+            if ($attempt) { Start-Sleep -Seconds $delays[$attempt - 1] }
             node tools/check-site.mjs https://c64.ncode.io/
             if (-not $LASTEXITCODE) { exit 0 }
-            if ($attempt -lt 5) { Start-Sleep -Seconds 30 }
           }
           exit 1
