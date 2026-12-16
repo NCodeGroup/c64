@@ -121,7 +121,14 @@ const HOLD_PERSIST =
   'StorageManager.prototype.persist = function () { ' +
   'return new Promise((resolve) => { globalThis.releasePersist = () => resolve(persist.call(this)); }); };';
 const RELEASE_PERSIST = 'globalThis.releasePersist();';
-/** How long the page is watched for a power-on after the browser answers its request for persistent storage. */
+/**
+ * How long the page is watched for another power-on once `RELEASE_PERSIST` hands on the browser's answer to its request
+ * for persistent storage. A restart that the answer releases, as one would were `RomManager.add` to wait for it, still
+ * has to read the index and the three images under the ROM manager's lock and have the Worker take the images before
+ * it posts the `power` command that `powerOns` counts: reads of the page's storage and one answer of the Worker, with
+ * no timer of its own and no wait for the user, the work the restart that ran the machine did before the test saw it
+ * running. The page offers no signal that no restart is left to boot, so the test waits out this window.
+ */
 const POWER_WATCH_MS = 1_000;
 const NO_WEBASSEMBLY = 'delete globalThis.WebAssembly;';
 /** Leaves every canvas without a WebGL2 context, as a browser without WebGL2 does. */
