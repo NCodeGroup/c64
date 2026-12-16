@@ -1,6 +1,6 @@
 # 1038. The captured 6569R5 decides where 6569s differ, and corrects a reference drawn to match a C64
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1039)
 - **Date:** 2026-12-15
 - **Deciders:** Marcin Polewski
 - **Amends:** 1037
