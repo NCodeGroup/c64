@@ -356,7 +356,7 @@ Read on 2026-12-14 at the pin, fetched from
   and wrote `$FF`, exit code 255: after 4,451,794 to 4,550,074 cycles as VICE counts them as an 8565, and after
   4,569,730 and 4,609,042 as a 6569. So x64sc at the pin fails the program on the chip its list runs it on and on the
   chip `test/vice/vicii.txt` runs it on.
-- On Commodore's ROMs, x64sc, built and run on {{date}} as the third headless build of [vice.md](vice.md), "Command
+- On Commodore's ROMs, x64sc, built and run on 2026-12-16 as the third headless build of [vice.md](vice.md), "Command
   line used for headless testing", ran the program as it is with `-drive8type 1541`, as an 8565, `MOS8565` in its log,
   and as a 6569, `MOS6569R3`, and its result equals the Open ROMs' runs': on both chips it printed `3FFF` at `$0424` and
   wrote `$FF`, exit code 255. The screen memory that x64sc's monitor saved at that write differs from that of x64sc's
@@ -443,7 +443,7 @@ Read on 2026-12-14 at the pin, fetched from
   first, the four frames before the line's window of `$03`, frames 20 to 23 in the second line and one frame earlier in
   each next line, those in which the line's pixel is at X 80 to 83. They are the 76 bytes of the core's run without the
   hold (the next bullet), so x64sc at the pin fails the program as its list runs it, and as a 6569.
-- On Commodore's ROMs, x64sc, built and run on {{date}} as the third headless build of [vice.md](vice.md), "Command
+- On Commodore's ROMs, x64sc, built and run on 2026-12-16 as the third headless build of [vice.md](vice.md), "Command
   line used for headless testing", ran the program as it is, its `SYS(2080)` and all, with `-drive8type 1541`, as an
   8565, `MOS8565` in its log, and as a 6569, `MOS6569R3`, and its result equals the Open ROMs' runs': each run wrote
   `$FF` to `$D7FF`, exit code 255, and the 800 bytes it stored from `$0400` differ from the table in the same 76. The

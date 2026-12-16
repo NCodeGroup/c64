@@ -485,7 +485,7 @@ reference as ADR-1040 corrects it and with the core's screen of the program on t
   C reads it in VICE's code
   ([ADR-1042](../decisions/1042-vices-x64sc-draws-the-pixels-of-vicii-timing-past-the-window-as-its-references-do.md)).
 
-On Commodore's ROMs, x64sc, built and run on {{date}} as the third headless build of [vice.md](vice.md), "Command
+On Commodore's ROMs, x64sc, built and run on 2026-12-16 as the third headless build of [vice.md](vice.md), "Command
 line used for headless testing", ran the six lines of the three programs as they are, their `SYS(2080)` and all, with
 `-drive8type 1541`: as a 6569, `MOS6569R3` in its log, and as an 8565, `MOS8565`. Each program wrote `$00` to `$D7FF`,
 and each screenshot equals in every pixel x64sc's screenshot of the same line on the Open ROMs in the same session, in
