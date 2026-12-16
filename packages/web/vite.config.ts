@@ -73,6 +73,12 @@ export const LICENSE_TEXTS: readonly LicenseText[] = [
 /** The line above and below each licence text's title in `licenses.txt`. */
 export const LICENSE_RULE = '='.repeat(80);
 
+/** The pages the build writes, each from its HTML file: the emulator's at the root, and the About page in `about/`. */
+export const PAGES: Readonly<Record<string, string>> = {
+  main: fileURLToPath(new URL('./index.html', import.meta.url)),
+  about: fileURLToPath(new URL('./about/index.html', import.meta.url)),
+};
+
 /** The name the page's code reads the build's commit by, which Vite's `define` replaces with the commit's SHA-1. */
 export const SOURCE_COMMIT = '__SOURCE_COMMIT__';
 
@@ -144,7 +150,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), fontLicenses(), licenses()],
     define: { [SOURCE_COMMIT]: JSON.stringify(sourceCommit()) },
     worker: { format: 'es' },
-    build: { assetsDir: FONT_FOLDER, license: { fileName: LICENSE_FILE } },
+    build: { assetsDir: FONT_FOLDER, license: { fileName: LICENSE_FILE }, rolldownOptions: { input: { ...PAGES } } },
     server: { headers },
     preview: { headers },
   };
