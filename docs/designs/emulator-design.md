@@ -1159,8 +1159,10 @@ palette and compares it pixel for pixel with the program's plain reference, `ref
 compares a 6569 run with. A line expects a pass, or the failure an open Bug records
 ([vice-testprogs.md](../references/vice-testprogs.md), "The VIC-II programs").
 
-The exact `x64sc` command line is UNCONFIRMED in [vice.md](../references/vice.md); the story that wires the
-differential screenshots runs it first and records the working options.
+[vice.md](../references/vice.md), "Command line used for headless testing", gives the `x64sc` command line that runs a
+screenshot line of VICE's list headless at the pinned tag, the testbench's options with `+logcolorize` first and
+`-drive8type 1541`, each with its reason, and the build it runs on. The story that wires the differential screenshots
+starts from it.
 
 #### 11.5 The frame comparison
 
