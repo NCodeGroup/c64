@@ -43,5 +43,5 @@ README: "Cycle exact SID emulation ... replicate the SID as faithfully as possib
 ## Toolchain notes (latest at lookup, 2026-12-06)
 
 - Emscripten: latest GitHub release `7.0.2` (2026-12-06, emscripten-core/emscripten). emsdk tags: `7.0.3` (`6f5f24bb9f054458008a460357f4c012f5808513`), `7.0.2`, `7.0.1`. The emsdk 7.0.3 versus emscripten 7.0.2 mismatch is as found and unexplained. emsdk licence: GitHub `NOASSERTION` (UNCONFIRMED).
-- wasi-sdk: latest release `wasi-sdk-35` (2026-12-11, read 2026-12-16), licence Apache-2.0 (GitHub SPDX); the project pins it, as Pinned versions says.
+- wasi-sdk: licence Apache-2.0 (GitHub SPDX); the release the project pins is under Pinned versions.
 - Trade-off (reasoned, not measured): for a pure compute module with an exported C API, wasi-sdk (`--target=wasm32-wasi`, `-O2`, `-Wl,--no-entry`, explicit `--export=` flags) gives a small `.wasm` with no JS glue that any host can instantiate; libc++ availability and exception support must be checked. Emscripten adds JS glue, `AudioWorklet` support and more size overhead.
