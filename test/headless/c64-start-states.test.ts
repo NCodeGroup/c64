@@ -20,6 +20,18 @@ const CI = fileURLToPath(new URL('../../.github/workflows/ci.yml', import.meta.u
 const C64_START = /^c64-.*\.start\.json$/; // a start state of scope c64 in TRACE
 const SECOND_FRAME_END = 39_312; // the cycles of two frames of 312 lines of 63 cycles
 const FIFTH_FRAME_END = 98_280; // the cycles of five frames of 312 lines of 63 cycles
+/**
+ * Room for each test that traces a start state through linesOf for 78,626 cycles or more, as far as c64-keys's
+ * 610,211, writing a line for every cycle, while a full run loads the machine. A conservative bound, not a measurement:
+ * see the test-timeout convention in AGENTS.md.
+ */
+const TRACE_TIMEOUT = 60_000;
+/**
+ * Room for each test that runs a start state through traceC64StartFrame to read a frame, for as many as the 300,000
+ * cycles of c64-vic-side-border's whole run, while a full run loads the machine. A conservative bound, not a
+ * measurement: see the test-timeout convention in AGENTS.md.
+ */
+const FRAME_TIMEOUT = 30_000;
 
 /** The bytes of `test/trace/<path>`, a file a start state there names: the loader `parseC64StartState` takes. */
 function loadTrace(path: string): Uint8Array {
@@ -83,7 +95,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     ]);
   });
 
-  it('c64-reset runs the five reset cycles and both vector reads over the VIC-II', { timeout: 60_000 }, () => {
+  it('c64-reset runs the five reset cycles and both vector reads over the VIC-II', { timeout: TRACE_TIMEOUT }, () => {
     const lines = linesOf('c64-reset', 606_466);
     for (let i = 0; i < 5; i++) {
       const cycle = 606_457 + i;
@@ -103,7 +115,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines.some((line) => /^\d+ b h [0-9a-f]{4} -- 0[cd] /.test(line))).toBe(true);
   });
 
-  it('c64-vic-compare-312 writes $D012 in cycle 63 of line 311', () => {
+  it('c64-vic-compare-312 writes $D012 in cycle 63 of line 311', { timeout: TRACE_TIMEOUT }, () => {
     const lines = linesOf('c64-vic-compare-312', 78_626);
     expect(lines[78_623]).toBe('78623 b w d012 38 00 v 137 3f 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
   });
@@ -143,7 +155,9 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
 
   // Line 59 of the second frame, which the first loop leaves as the program's table sets it: white (1) sprite 0 from
   // X 100, in front of the text's black (0) and purple (4) foreground, and light red (a) sprite 3 behind it from X 200.
-  it('c64-vic-sprite-pixels shows a sprite in front of the text and one behind it in its second frame', () => {
+  it('c64-vic-sprite-pixels shows a sprite in front of the text and one behind it in its second frame', {
+    timeout: FRAME_TIMEOUT,
+  }, () => {
     const text = readFileSync(resolve(TRACE, 'c64-vic-sprite-pixels.start.json'), 'utf8');
     const start = { ...parseC64StartState(text, loadTrace), stopCycles: SECOND_FRAME_END };
     const { frame } = traceC64StartFrame(start, readOpenRoms(), '', { write: () => {} });
@@ -160,7 +174,9 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
   // pixels in standard text mode, the colour nibble's grey (c) on the background's blue (6), and from the fifth in
   // multicolour text mode's colours, whose pairing follows from the eighth: a set bit shows as the pair 10, $D023's
   // black (0).
-  it('c64-vic-mcm-split shows the colours of a write that sets MCM from the fifth pixel of the next step', () => {
+  it('c64-vic-mcm-split shows the colours of a write that sets MCM from the fifth pixel of the next step', {
+    timeout: FRAME_TIMEOUT,
+  }, () => {
     const text = readFileSync(resolve(TRACE, 'c64-vic-mcm-split.start.json'), 'utf8');
     const start = { ...parseC64StartState(text, loadTrace), stopCycles: FIFTH_FRAME_END };
     const { frame } = traceC64StartFrame(start, readOpenRoms(), '', { write: () => {} });
@@ -179,7 +195,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[226]).toBe('226 b r dd0d 81 02 v 003 26 71 1 ffff ffff 00 00 00 2 0014 0002 80 01 41 p 2f 35');
   });
 
-  it('c64-keys reads a key of each word of the matrix through $DC01', { timeout: 60_000 }, () => {
+  it('c64-keys reads a key of each word of the matrix through $DC01', { timeout: TRACE_TIMEOUT }, () => {
     const lines = linesOf('c64-keys', 610_211);
     // lo: PA1, PB2
     expect(lines[511_233]!.startsWith('511233 b r dc01 fb ')).toBe(true);
@@ -190,7 +206,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[610_210]!.startsWith('610210 b r dc01 ff ')).toBe(true);
   });
 
-  it('c64-port-fade lets bit 5 of the port fade and then drives it again', { timeout: 60_000 }, () => {
+  it('c64-port-fade lets bit 5 of the port fade and then drives it again', { timeout: TRACE_TIMEOUT }, () => {
     const lines = linesOf('c64-port-fade', 350_127);
     expect(lines[350_124]!.endsWith(' p 2f f5')).toBe(true);
     expect(lines[350_125]!.endsWith(' p 2f 35')).toBe(true);
@@ -203,7 +219,7 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
   });
 
   it('c64-cia1-tod reads the running time of day through its latch, before the first tenth', {
-    timeout: 60_000,
+    timeout: TRACE_TIMEOUT,
   }, () => {
     const lines = linesOf('c64-cia1-tod', 90_000);
     expect(lines[200]).toBe('200 b w dc08 00 00 v 003 0c 71 1 ffff ffff 00 80 00 2 ffff ffff 00 00 00 p 2f 35');
@@ -211,7 +227,9 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
     expect(lines[89_999]).toBe('89999 b r dc0b 01 00 v 0b4 24 71 1 ffff ffff 00 80 00 2 ffff ffff 00 00 00 p 2f 35');
   });
 
-  it('c64-cia2-tod starts the time of day and raises no alarm before the first tenth', { timeout: 60_000 }, () => {
+  it('c64-cia2-tod starts the time of day and raises no alarm before the first tenth', {
+    timeout: TRACE_TIMEOUT,
+  }, () => {
     const lines = linesOf('c64-cia2-tod', 90_000);
     expect(lines[194]).toBe('194 b w dd08 00 00 v 003 06 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
     expect(lines[89_999]).toBe('89999 b w 0400 cf 00 v 0b4 24 71 1 ffff ffff 00 00 00 2 ffff ffff 00 00 00 p 2f 35');
@@ -389,7 +407,9 @@ describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('the start states on t
 
   // Where the write to $D016 falls in cycle 56 the right border stays open, so the row ends in the background colour, 1,
   // not the border's, 0 (docs/designs/emulator-design.md, section 11.5).
-  it('c64-vic-side-border leaves the right border open on seven lines of its last whole frame', () => {
+  it('c64-vic-side-border leaves the right border open on seven lines of its last whole frame', {
+    timeout: FRAME_TIMEOUT,
+  }, () => {
     const text = readFileSync(resolve(TRACE, 'c64-vic-side-border.start.json'), 'utf8');
     const { frame } = traceC64StartFrame(parseC64StartState(text, loadTrace), readOpenRoms(), '', { write: () => {} });
     const open = frame

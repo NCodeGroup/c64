@@ -29,11 +29,11 @@ const HZSYNC6_FRAMES_LATER = 3;
  */
 const HZSYNC6_SWEEP_TIMEOUT = 30_000;
 /**
- * Room for each case of the test that replays hzsync0, hzsync2, hzsync4 or hzsync5 at every 199th cycle of a pulse of
- * the mains, PASSES passes at each, while a full run loads the machine. A conservative bound, not a measurement: see
- * the test-timeout convention in AGENTS.md.
+ * Room for each test that replays a program's PASSES passes at every phase of the mains, the program moved from 0
+ * to TOD_PULSE cycles in steps of 199, while a full run loads the machine. A conservative bound, not a measurement:
+ * see the test-timeout convention in AGENTS.md.
  */
-const HZSYNC_PHASES_TIMEOUT = 30_000;
+const EVERY_PHASE_TIMEOUT = 30_000;
 
 /** Runs the mains' events up to `cycle`, each pulse counted in the first cycle of the raster line after it is due. */
 function runTo(rig: CiaRig, cycle: number): void {
@@ -239,7 +239,7 @@ describe("VICE's hzsync programs, replayed on the time of day", () => {
     ['hzsync5', [5, 6]],
   ])(
     '%s counts only the frames it accepts at every phase of the mains',
-    { timeout: HZSYNC_PHASES_TIMEOUT },
+    { timeout: EVERY_PHASE_TIMEOUT },
     (program, accepted) => {
       for (let shift = 0; shift < TOD_PULSE; shift += 199) {
         const counts = replay(program, shift);
@@ -250,6 +250,7 @@ describe("VICE's hzsync programs, replayed on the time of day", () => {
 
   it.each<Program>(['hzsync1', 'hzsync3'])(
     '%s counts 1 or 2 frames in every pass after its first at every phase',
+    { timeout: EVERY_PHASE_TIMEOUT },
     (program) => {
       for (let shift = 0; shift < TOD_PULSE; shift += 199) {
         const counts = replay(program, shift).slice(1);

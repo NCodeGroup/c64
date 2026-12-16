@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { LineReader } from '../../tools/trace-lines.mjs';
 
 /**
- * Room for each case of the test that reads 20,000 lines cut into chunks at random places, the case of one-byte
- * chunks the slowest, while a full run loads the machine. A conservative bound, not a measurement: see the
+ * Room for each case of the table that cuts 20,000 lines into chunks at random places, of as little as one byte,
+ * and reads every line back, while a full run loads the machine. A conservative bound, not a measurement: see the
  * test-timeout convention in AGENTS.md.
  */
 const CHUNKS_TIMEOUT = 30_000;
