@@ -1,7 +1,11 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { ConfigEnv, PluginOption, UserConfig } from 'vite';
 import { describe, expect, it } from 'vitest';
 import config, {
@@ -16,6 +20,8 @@ import config, {
   LICENSES_PLUGIN,
   licensesText,
   NOTICE_FILE,
+  SOURCE_COMMIT,
+  sourceCommit,
   TRANSFER_MODE,
 } from '../../packages/web/vite.config.ts';
 
@@ -126,6 +132,24 @@ describe("the page's Vite config", () => {
   it.each(LICENSE_TEXTS)('holds $path in licenses.txt under its title', async ({ title, path }) => {
     const text = await readFile(new URL(`${REPOSITORY}${path}`, import.meta.url), 'utf8');
     expect(await licensesText()).toContain(`${LICENSE_RULE}\n${title} (${path})\n${LICENSE_RULE}\n\n${text}`);
+  });
+
+  it('names the commit the checkout is at', () => {
+    const root = fileURLToPath(new URL(REPOSITORY, import.meta.url));
+    expect(sourceCommit()).toBe(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim());
+  });
+
+  it('refuses to name a commit where the folder is no checkout', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'c64-no-checkout-'));
+    try {
+      expect(() => sourceCommit(folder)).toThrow(`the build cannot name the commit of ${folder}`);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it('gives the page the commit the build is made from', () => {
+    expect(resolve('production', 'build').define).toEqual({ [SOURCE_COMMIT]: JSON.stringify(sourceCommit()) });
   });
 
   it('compiles React', () => {

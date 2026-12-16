@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Vite's settings for the page (ADR-0095): the React plugin, module workers, a file of the bundled packages' licences,
-// the licences of the brand's fonts beside the fonts, `licenses.txt` with NOTICE.md and the licence texts it names
-// (ADR-1000), and the isolation headers of ADR-1004 on the dev and preview servers, which the mode `transfer` leaves
-// out, so a preview there runs the page on the transfer path.
+// the licences of the brand's fonts beside the fonts, `licenses.txt` with NOTICE.md and the licence texts it names,
+// the commit the build is made from, which the About page links (ADR-1000), and the isolation headers of ADR-1004 on
+// the dev and preview servers, which the mode `transfer` leaves out, so a preview there runs the page on the transfer
+// path.
 
+import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
@@ -71,6 +73,19 @@ export const LICENSE_TEXTS: readonly LicenseText[] = [
 /** The line above and below each licence text's title in `licenses.txt`. */
 export const LICENSE_RULE = '='.repeat(80);
 
+/** The name the page's code reads the build's commit by, which Vite's `define` replaces with the commit's SHA-1. */
+export const SOURCE_COMMIT = '__SOURCE_COMMIT__';
+
+/** The commit the checkout in `folder` is at, which the build is made from; throws where git cannot name it. */
+export function sourceCommit(folder = REPOSITORY): string {
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: folder, encoding: 'utf8', stdio: 'pipe' }).trim();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`the build cannot name the commit of ${folder}: ${message}`);
+  }
+}
+
 /** A file the build writes as it is. */
 export interface BuildAsset {
   readonly fileName: string;
@@ -127,6 +142,7 @@ export default defineConfig(({ mode }) => {
   const headers = mode === TRANSFER_MODE ? {} : { ...ISOLATION_HEADERS };
   return {
     plugins: [react(), fontLicenses(), licenses()],
+    define: { [SOURCE_COMMIT]: JSON.stringify(sourceCommit()) },
     worker: { format: 'es' },
     build: { assetsDir: FONT_FOLDER, license: { fileName: LICENSE_FILE } },
     server: { headers },
