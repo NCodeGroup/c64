@@ -50,10 +50,10 @@ folder's rules](README.md)).
 
 - The third group's correction rests on the core and the oracle, and the references and x64sc at the pin draw the other
   pixel; no capture of a 6569 shows either, and #264's decides between them.
-- VICE's testbench at the pin passes the `vicii-old` line of `vicii_reg_timing.prg` on x64sc and fails the other five:
-  the `vicii-old` lines of `-a5.prg` and `-ff.prg` in the 7 pixels of column 109 where x64sc draws the oracle's black,
-  and the three `vicii-new` lines. ADR-1040's correction leaves those 7 pixels alone, since the core draws the
-  references' light grey there.
+- VICE's `cmpscreens`, run on each reference and screenshot as `x64sc-hooks.sh` runs it for a PAL line, accepts the
+  screenshot of the `vicii-old` line of `vicii_reg_timing.prg` and rejects the other five: the `vicii-old` lines of
+  `-a5.prg` and `-ff.prg` in the 7 pixels of column 109 where x64sc draws the oracle's black, and the three `vicii-new`
+  lines. ADR-1040's correction leaves those 7 pixels alone, since the core draws the references' light grey there.
 - The run is a planning session's, on the Open ROMs, and no CI job repeats it. The programs draw with a font of their
   own, so no pixel of their screens depends on the character generator (ADR-1040, decision 4). Where vice.md pins
   another tag, the first decision holds for the tag the run names until x64sc is run at the other one.
