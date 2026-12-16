@@ -11,6 +11,11 @@ import { createCpu } from './helpers.ts';
 
 const IMAGE = join(TEST_DATA, 'dormann', '6502_functional_test.bin');
 const MAX_CYCLES = 200_000_000;
+/**
+ * Room for the test that runs the functional test cycle by cycle to its success trap, while a full run loads the
+ * machine. A conservative bound, not a measurement: see the test-timeout convention in AGENTS.md.
+ */
+const DORMANN_TIMEOUT = 240_000;
 
 describe("Klaus Dormann's 6502 functional test", () => {
   it.skipIf(!existsSync(IMAGE) && !REQUIRE_TEST_DATA)(
@@ -40,6 +45,6 @@ describe("Klaus Dormann's 6502 functional test", () => {
       expect(trapped, `no trap within ${MAX_CYCLES} cycles`).toBe(true);
       expect(cpu.pc.toString(16).padStart(4, '0')).toBe('3469');
     },
-    120_000,
+    DORMANN_TIMEOUT,
   );
 });
