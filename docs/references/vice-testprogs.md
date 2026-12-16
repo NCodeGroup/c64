@@ -392,6 +392,16 @@ Read on 2026-12-14 at the pin, fetched from
   `adbcc5e4f93ced48af1054c4a46d6ba809460f03` (2026-12-14). `test/vice/vicii.txt` expects `adr 1037` of its line:
   [ADR-1037](../decisions/1037-a-measurement-of-the-6569-corrects-a-vice-reference-screenshot.md) corrects the reference
   in row 32 from column 40 with the byte at `$38FF`, `$8A`, in black over blue.
+- A reviewer without Commodore's ROMs checks that correction on the Open ROMs as they are: `runScreenshot` of
+  `test/vice/screenshot.ts` runs `main.prg` three times, with the character generator's bytes as they are, each byte
+  inverted and each byte XORed with `$55`, as the bullet "Comparing on the Open ROMs" of section "Reference screenshots"
+  above says, and the pixels that are the same in the three runs are compared with the reference as the pin holds it,
+  without the correction drawn over it. In such a run on 2026-12-16, in a planning session on Windows with Node.js
+  26.15.0, they differed in the 17,408 pixels of the side borders, columns 0 to 31 and 352 to 383 of all 272 rows, where
+  the Open ROMs leave the border blue, 6, and the reference shows light blue, 14, as Commodore's KERNAL sets it, and
+  between the side borders in the 7 pixels of row 32 that ADR-1037 corrects, columns 40, 41 and 43 to 47, and in no
+  other. A correction of another reference is checked the same way: outside the pixels that the two starts' register
+  values explain, the pixels that differ are the ones the correction draws.
 
 ## `VICII/spritevssprite`
 
