@@ -208,10 +208,15 @@ describe('tools/fetch-toolchains.mjs downloads, checks and unpacks an archive', 
     expect(readFileSync(join(CACHE, 'tool', 'bin', 'tool.txt'), 'utf8')).toBe(TOOL);
   });
 
-  it("writes a stamp that names the archive's hash and deletes the archive", async () => {
+  it("writes a stamp that names the archive's hash", async () => {
     await run(['--lock', good()]);
 
     expect(JSON.parse(readFileSync(join(CACHE, 'tool.json'), 'utf8')).sha256).toBe(sha(GOOD));
+  });
+
+  it('deletes the archive and the folder it unpacked into', async () => {
+    await run(['--lock', good()]);
+
     expect(leftovers()).toEqual([false, false]);
   });
 
@@ -244,6 +249,19 @@ describe('tools/fetch-toolchains.mjs downloads, checks and unpacks an archive', 
     const result = await run(['--lock', good()]);
 
     expect([result.status, existsSync(join(CACHE, 'tool', 'stale.txt'))]).toEqual([0, false]);
+  });
+
+  it('keeps the earlier toolchain and its stamp when the new archive is refused', async () => {
+    await run(['--lock', good()]);
+
+    const result = await run(['--lock', good({ sha256: '1'.repeat(64) })]);
+
+    const stamp = JSON.parse(readFileSync(join(CACHE, 'tool.json'), 'utf8'));
+    expect([result.status, readFileSync(join(CACHE, 'tool', 'VERSION'), 'utf8'), stamp.sha256]).toEqual([
+      1,
+      VERSION,
+      sha(GOOD),
+    ]);
   });
 
   it('refuses a download whose hash differs and unpacks nothing', async () => {

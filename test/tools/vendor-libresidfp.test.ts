@@ -327,7 +327,7 @@ describe('tools/vendor-libresidfp.mjs --check', { timeout: GIT_TIMEOUT }, () => 
     const result = check(lockPath);
 
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain(`ENOTDIR`);
+    expect(result.stderr).toContain('ENOTDIR');
     expect(result.stderr).toContain(join(lockPath, '..', 'libresidfp-generated'));
   });
 
