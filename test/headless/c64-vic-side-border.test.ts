@@ -22,9 +22,17 @@ const LAST_LINE = 250; // its last line
 const RIGHT_EDGE_X = 344; // the first X the 40-column window leaves to the border
 const BORDER = 0; // $D020 in the program
 const BACKGROUND = 1; // $D021 in the program
+/**
+ * Room for the test that runs c64-vic-side-border's start state on the Open ROMs for RUN_CYCLES cycles, writing its
+ * trace to a sink that drops it, while a full run loads the machine. A conservative bound, not a measurement: see the
+ * test-timeout convention in AGENTS.md.
+ */
+const RUN_TIMEOUT = 30_000;
 
 describe.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)('c64-vic-side-border on the Open ROMs', () => {
-  it('shows the background where the right border is open, on some lines of the window, and the border elsewhere', () => {
+  it('shows the background where the right border is open, on some lines of the window, and the border elsewhere', {
+    timeout: RUN_TIMEOUT,
+  }, () => {
     const bytes = readFileSync(START);
     const start = parseC64StartState(bytes.toString('utf8'), () => new Uint8Array());
     const sink = { write: (_text: string) => undefined };

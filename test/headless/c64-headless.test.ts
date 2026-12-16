@@ -136,9 +136,9 @@ const BORDER_LOOP = [0xee, 0x20, 0xd0, 0x4c, 0x09, 0x80];
 const TWO_FRAMES = 2 * CYCLES_PER_FRAME;
 const PAST_TWO_FRAMES = TWO_FRAMES + 10_000;
 /**
- * Room for each test that runs BORDER_LOOP through traceC64StartFrame and again through frameAfter, for TWO_FRAMES or
- * PAST_TWO_FRAMES cycles each time, while a full run loads the machine. A conservative bound, not a measurement: see
- * the test-timeout convention in AGENTS.md.
+ * Room for each test that runs BORDER_LOOP through traceC64StartFrame and again through frameAfter or traceC64Start,
+ * for TWO_FRAMES or PAST_TWO_FRAMES cycles each time, while a full run loads the machine. A conservative bound, not a
+ * measurement: see the test-timeout convention in AGENTS.md.
  */
 const TWO_FRAMES_TIMEOUT = 30_000;
 
@@ -181,7 +181,7 @@ describe('traceC64StartFrame', () => {
     },
   );
 
-  it.skipIf(SKIP)('writes the trace traceC64Start writes', () => {
+  it.skipIf(SKIP)('writes the trace traceC64Start writes', { timeout: TWO_FRAMES_TIMEOUT }, () => {
     const texts: string[] = [];
     traceC64Start(prepare({ program: BORDER_LOOP, cycles: PAST_TWO_FRAMES }), readOpenRoms(), 'abc', {
       write: (text) => texts.push(text),

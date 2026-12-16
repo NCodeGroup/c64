@@ -13,7 +13,12 @@ import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
 import { bootToReady, machineOn, press, screen, screenRow } from '../machine-helpers.ts';
 import { NEEDS_ROMS, OPEN_ROMS_FETCHED, requireRoms } from '../roms.ts';
 
-const TIMEOUT = 60_000;
+/**
+ * Room for each test that boots a set of ROMs to READY or to its start screen, the slowest of them typing each of
+ * TYPED_KEYS and then RETURN on Commodore's KERNAL, while a full run loads the machine. A conservative bound, not a
+ * measurement: see the test-timeout convention in AGENTS.md.
+ */
+const TIMEOUT = 150_000;
 
 /**
  * The 50 matrix keys that print a character with no SHIFT, in the order typed, and the text `screenRow` reads back

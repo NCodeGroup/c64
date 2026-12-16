@@ -532,6 +532,9 @@ describe('the page in Chromium', () => {
 
   it('keeps running while hidden where the setting was on at the start', { timeout: PAGE_TIMEOUT }, async (context) => {
     const page = await open(context, ISOLATION_HEADERS);
+    // The ROM panel appears above the switch once the Worker and the ROM manager are ready and moves it down, so a
+    // click that it lands in would let go of the mouse on another element and leave the switch as it was.
+    await page.waitForSelector('#rom-kernal:enabled', { state: 'attached', timeout: PAGE_TIMEOUT });
     await page.getByLabel('Keep running while the tab is hidden').check();
     await chooseRoms(page, zeroRoms());
     await waitForText(page, 'status-run-state', 'running');
