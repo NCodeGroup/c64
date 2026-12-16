@@ -254,7 +254,7 @@ Read on 2026-12-14 at the pin, fetched from
   "`VICII/vsp-tester`" and "`VICII/spritevssprite`" below give the readme, the source and the run in the core of each,
   where it writes `$00`.
 - Eight lines failed. `vicii_reg_timing.prg`, `-a5.prg` and `-ff.prg` of `VICII/vicii_timing` each differed in 45
-  pixels, at column 109 of rows 172 to 178, columns 120 to 127 of rows 180 to 186 and columns 353 to 355 of rows 197 to
+  pixels, at column 109 of rows 172 to 178, columns 120 to 127 of rows 180 to 186 and columns 353 and 355 of rows 197 to
   210; `videomode2.prg` differed in 1 pixel of row 110, `videomode-v.prg` in 6 of rows 100 to 105, `videomode-w.prg` in
   1 of row 100, and `videomode-x.prg` and `videomode-z.prg` in 3 of row 105, while `videomode1.prg` and
   `videomode-y.prg` matched. `c64-testlist.in` marks the lines of the three `vicii_timing` programs and of all seven
@@ -271,19 +271,21 @@ Read on 2026-12-14 at the pin, fetched from
   160 pixels, in both attempts, and each of the other lines ended as `test/vice/vicii.txt` expected of it at that
   commit, `VICII/colorfetchbug/main.prg` among them showing its reference in every pixel. Those two pixels of
   `videomode1.prg` follow a write that clears MCM with ECM set, and the core draws them as its reference shows them
-  ([the VIC-II's design](../designs/vic-ii.md), Q19), so the list expects `pass` of it. It expects `bug 262` of the
-  three `vicii_timing` lines, [#262](https://github.com/NCodeGroup/c64/issues/262). It expects `adr 1038` of
+  ([the VIC-II's design](../designs/vic-ii.md), Q19), so the list expects `pass` of it. It expects `adr 1038` of
   `videomode2.prg`, `videomode-v.prg`, `videomode-w.prg`, `videomode-x.prg` and `videomode-z.prg`:
   [ADR-1038](../decisions/1038-the-captured-6569r5-decides-where-6569s-differ-and-corrects-a-drawn-reference.md)
   corrects their references in the pixels the bullet above counts and, in `videomode-w.prg`'s row 105, in the 79 pixels
   of columns 205 to 283, which the planning run left out as pixels of the character generator: there the reference shows
-  other colours than the program sets. It expects `adr 1037` of `VICII/colorfetchbug/main.prg`, whose reference
+  other colours than the program sets. It expects `adr 1040` of the three `vicii_timing` lines:
+  [ADR-1040](../decisions/1040-the-references-of-vicii-timing-are-corrected-where-the-core-keeps-the-6569r5s-and-the-oracles-pixels.md)
+  corrects their references in the 45 pixels the bullet above counts, which
+  [vice-vicii-captures.md](vice-vicii-captures.md), "The 45 pixels of vicii_reg_timing", gives. It expects `adr 1037` of
+  `VICII/colorfetchbug/main.prg`, whose reference
   [ADR-1037](../decisions/1037-a-measurement-of-the-6569-corrects-a-vice-reference-screenshot.md) corrects in the 7
   pixels that section "`VICII/vsp-tester`" below gives. It expects `adr 1039` of `test-136-2a.prg`, whose reference
   [ADR-1039](../decisions/1039-the-6569-shows-both-bits-of-a-frozen-sprites-multicolour-pair.md) corrects in those 160
   pixels, where the 6569R3 of its folder's readme shows both bits of a sprite's pair (section "`VICII/spritefetchbug`"
-  below). In all it expects 158 lines to pass, 3 to be Bugs and 7 to show their corrected references, and each `bug`
-  line names the Bug that records it, one of its own or one it shares with the lines that fail alike.
+  below). In all it expects 158 lines to pass and 10 to show their corrected references.
 - The run took 84.6 s for one run of each line, 55 s of it `spritegap2.prg` and `spritegap3.prg`, about 27.5 s and
   281,650,000 cycles each, and `VICII/split-tests/spritescan/spritescan.prg` 9.7 s.
 - CI's ROM tests time each line on Commodore's ROMs. On 2026-12-14, in

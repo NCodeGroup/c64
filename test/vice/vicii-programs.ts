@@ -3,11 +3,11 @@
 
 // Reads test/vice/vicii.txt, the list of VICE's VIC-II programs that test/vice/ runs: one line per program, with its
 // check, its cycle limit and what the harness expects of it (docs/references/vice-testprogs.md, "The VIC-II
-// programs"), and holds the corrections of the references that a decision record makes (ADR-1037 to ADR-1039).
+// programs"), and holds the corrections of the references that a decision record makes (ADR-1037 to ADR-1040).
 
 import { readFileSync } from 'node:fs';
 import type { ViceCia } from './runner.ts';
-import { BLACK, BLUE, type ScreenshotPatch } from './screenshot.ts';
+import { BLACK, BLUE, type ScreenshotPatch, type ScreenshotRun } from './screenshot.ts';
 
 /**
  * The CIA of VICE's VIC-II programs: testbench/c64-testlist.in names none for them, so the old one, as for the others.
@@ -55,6 +55,54 @@ export interface ViciiCorrection {
  */
 const VIDEOMODE_W_ROW_105 = `555${'7755'.repeat(19)}`;
 
+/** The seven rows from 172 of VICII/vicii_timing's screenshots in which a cleared BMM shows from the sixth pixel. */
+const TIMING_BMM_FIRST_ROW = 172;
+const TIMING_BMM_ROWS = 7;
+const TIMING_BMM_COLUMN = 109;
+
+/**
+ * The runs of pixels that the three screenshots of VICII/vicii_timing share where the core's screen and the reference
+ * differ besides the cleared BMM's: the 14 of the g-access after a write that clears ECM in columns 120 to 127 of rows
+ * 180 to 186, and the 6 of the first pixels past the window after the program's write of $D016, in columns 353 and 355
+ * (ADR-1040).
+ */
+const TIMING_SHARED_RUNS: readonly ScreenshotRun[] = [
+  { row: 180, column: 121, pixels: '0' },
+  { row: 180, column: 125, pixels: '0' },
+  { row: 181, column: 121, pixels: 'f00' },
+  { row: 181, column: 125, pixels: 'f00' },
+  { row: 182, column: 121, pixels: 'f00' },
+  { row: 182, column: 125, pixels: 'f00' },
+  { row: 183, column: 120, pixels: '00f' },
+  { row: 183, column: 124, pixels: '00f' },
+  { row: 184, column: 120, pixels: '00f' },
+  { row: 184, column: 124, pixels: '00f' },
+  { row: 185, column: 120, pixels: 'ff' },
+  { row: 185, column: 124, pixels: 'ff' },
+  { row: 186, column: 122, pixels: '0' },
+  { row: 186, column: 126, pixels: '0' },
+  { row: 197, column: 353, pixels: '0' },
+  { row: 201, column: 355, pixels: '0' },
+  { row: 202, column: 355, pixels: '0' },
+  { row: 205, column: 353, pixels: '0' },
+  { row: 209, column: 355, pixels: '0' },
+  { row: 210, column: 355, pixels: '0' },
+];
+
+/**
+ * The correction of a screenshot of VICII/vicii_timing (ADR-1040): the pixel of column 109 in each of the seven rows of
+ * the BMM test, whose palette index `bmm` is the one the core draws for the program's fill of $3400 to $3FFF, then the
+ * runs the three programs share.
+ */
+function timingCorrection(bmm: string): ViciiCorrection {
+  const bmmRuns: ScreenshotRun[] = Array.from({ length: TIMING_BMM_ROWS }, (_, index) => ({
+    row: TIMING_BMM_FIRST_ROW + index,
+    column: TIMING_BMM_COLUMN,
+    pixels: bmm,
+  }));
+  return { adr: 1040, drawn: [...bmmRuns, ...TIMING_SHARED_RUNS] };
+}
+
 /**
  * The first of the eight columns, 362 to 369, in which VICII/spritefetchbug/test-136-2a.prg shows the last pair of
  * bits of a line of sprite 0, at the X coordinates 354 to 361 (ADR-1039).
@@ -75,7 +123,10 @@ const SPRITE_FETCH_PAIR_11 = '11111111';
  * captured 6569R5 and videomode-y.prg's reference show them, and videomode-w.prg's the colours its program sets
  * (ADR-1038; docs/references/vice-vicii-captures.md). VICII/spritefetchbug/test-136-2a.prg takes both bits of sprite
  * 0's last pair in the eight pixels that show it while the sprite's shift register is frozen, as the 6569R3 of the
- * folder's readme shows them (ADR-1039; docs/references/vice-testprogs.md, "VICII/spritefetchbug").
+ * folder's readme shows them (ADR-1039; docs/references/vice-testprogs.md, "VICII/spritefetchbug"). The three
+ * screenshots of VICII/vicii_timing take the 45 pixels in which the core's screen differs, 27 runs each: the 6569R5's
+ * pixels after a write that clears BMM or ECM, and the six past the window where VICE's pixel pipeline starts a
+ * background pair in cycle 58 and the oracle and the core do not (ADR-1040; docs/references/vice-vicii-captures.md).
  */
 export const VICII_CORRECTIONS: ReadonlyMap<string, ViciiCorrection> = new Map([
   [
@@ -135,6 +186,9 @@ export const VICII_CORRECTIONS: ReadonlyMap<string, ViciiCorrection> = new Map([
       ],
     },
   ],
+  ['VICII/vicii_timing/vicii_reg_timing.prg', timingCorrection('0')],
+  ['VICII/vicii_timing/vicii_reg_timing-a5.prg', timingCorrection('f')],
+  ['VICII/vicii_timing/vicii_reg_timing-ff.prg', timingCorrection('f')],
 ]);
 
 function parseExpect(text: string, where: string): ViciiExpect {

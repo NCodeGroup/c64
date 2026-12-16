@@ -22,6 +22,31 @@ const VIDEOMODE = 'VICII/videomode/';
 // The line whose reference shows the first bit alone of sprite 0's last pair where the 6569 shows both, which ADR-1039
 // corrects (docs/references/vice-testprogs.md, "VICII/spritefetchbug"; docs/designs/vic-ii.md, Q20).
 const SPRITE_FETCH_REFERENCE = 'VICII/spritefetchbug/test-136-2a.prg';
+// The folder of the three programs whose references ADR-1040 corrects.
+const TIMING = 'VICII/vicii_timing/';
+// The runs that those three corrections share, as `row column pixels`, after the seven rows of column 109.
+const TIMING_SHARED_RUNS = [
+  '180 121 0',
+  '180 125 0',
+  '181 121 f00',
+  '181 125 f00',
+  '182 121 f00',
+  '182 125 f00',
+  '183 120 00f',
+  '183 124 00f',
+  '184 120 00f',
+  '184 124 00f',
+  '185 120 ff',
+  '185 124 ff',
+  '186 122 0',
+  '186 126 0',
+  '197 353 0',
+  '201 355 0',
+  '202 355 0',
+  '205 353 0',
+  '209 355 0',
+  '210 355 0',
+];
 
 function written(p: ViciiProgram): string {
   if (p.expect === 'pass') return 'pass';
@@ -46,14 +71,14 @@ describe("the list of VICE's VIC-II programs", () => {
     expect(new Set(VICII_PROGRAMS.map((p) => p.path)).size).toBe(168);
   });
 
-  it('expects a pass from 158 lines, one Bug from three and a corrected reference from seven', () => {
+  it('expects a pass from 158 lines and a corrected reference from ten', () => {
     const counts: Record<string, number> = {};
     for (const p of VICII_PROGRAMS) counts[written(p)] = (counts[written(p)] ?? 0) + 1;
-    expect(counts).toEqual({ pass: 158, 'bug 262': 3, 'adr 1037': 1, 'adr 1038': 5, 'adr 1039': 1 });
+    expect(counts).toEqual({ pass: 158, 'adr 1037': 1, 'adr 1038': 5, 'adr 1039': 1, 'adr 1040': 3 });
   });
 
-  it('records the three screenshots of VICII/vicii_timing as failing under one Bug', () => {
-    expect(inFolder('VICII/vicii_timing/').map(written)).toEqual(['bug 262', 'bug 262', 'bug 262']);
+  it('expects the three screenshots of VICII/vicii_timing to show their references as ADR-1040 corrects them', () => {
+    expect(inFolder(TIMING).map(written)).toEqual(['adr 1040', 'adr 1040', 'adr 1040']);
   });
 
   it("expects VICE's reference from two videomode programs and the one ADR-1038 corrects from five", () => {
@@ -214,13 +239,14 @@ describe("the corrections of VICE's references", () => {
     });
   });
 
-  it("correct the references of colorfetchbug's main.prg, five videomode programs and test-136-2a.prg alone", () => {
+  it("correct the references of colorfetchbug's main.prg, five videomode programs, test-136-2a.prg and the three of VICII/vicii_timing, and no other", () => {
     expect([...VICII_CORRECTIONS.keys()]).toEqual([
       DMA_DELAY_REFERENCE,
       ...['videomode2.prg', 'videomode-v.prg', 'videomode-w.prg', 'videomode-x.prg', 'videomode-z.prg'].map(
         (name) => VIDEOMODE + name,
       ),
       SPRITE_FETCH_REFERENCE,
+      ...['vicii_reg_timing.prg', 'vicii_reg_timing-a5.prg', 'vicii_reg_timing-ff.prg'].map((name) => TIMING + name),
     ]);
   });
 
@@ -245,6 +271,17 @@ describe("the corrections of VICE's references", () => {
     const black = [43, 44, 51, 52, 59, 60, 67, 68, 75, 76].map((row) => `${row} 362 00000000`);
     const white = [47, 48, 55, 56, 63, 64, 71, 72, 79, 80].map((row) => `${row} 362 11111111`);
     expect([correction?.adr, drawn]).toEqual([1039, [...black, ...white]]);
+  });
+
+  it.each([
+    ['vicii_reg_timing.prg', '0'],
+    ['vicii_reg_timing-a5.prg', 'f'],
+    ['vicii_reg_timing-ff.prg', 'f'],
+  ])('draw the runs of pixels that ADR-1040 gives over the reference of %s', (name, bmm) => {
+    const correction = VICII_CORRECTIONS.get(TIMING + name);
+    const drawn = correction?.drawn.map((p) => ('pixels' in p ? `${p.row} ${p.column} ${p.pixels}` : 'a byte'));
+    const column = [172, 173, 174, 175, 176, 177, 178].map((row) => `${row} 109 ${bmm}`);
+    expect([correction?.adr, drawn]).toEqual([1040, [...column, ...TIMING_SHARED_RUNS]]);
   });
 });
 
