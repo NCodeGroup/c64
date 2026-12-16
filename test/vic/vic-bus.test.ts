@@ -7,6 +7,13 @@ import { VIC_CYCLES_6569 } from '../../packages/core/src/lookups/vic-cycles.ts';
 import { REG_SPRITE_ENABLE, REG_SPRITE_Y } from '../../packages/core/src/vic/vic.ts';
 import { byteAt, createVic, runTo, type VicRig } from './helpers.ts';
 
+/**
+ * Room for the test that steps four VIC-IIs cycle by cycle, through as many as two whole frames each, to see in which
+ * line DEN is latched, while a full run loads the machine. A conservative bound, not a measurement: see the
+ * test-timeout convention in AGENTS.md.
+ */
+const DEN_TIMEOUT = 30_000;
+
 interface CycleView {
   ba: boolean;
   holds: boolean;
@@ -120,7 +127,7 @@ describe('Vic bad lines and BA', () => {
     expect(ba(0xff)).toEqual([]);
   });
 
-  it('latches DEN in line 0x30 (Bauer 3.5)', () => {
+  it('latches DEN in line 0x30 (Bauer 3.5)', { timeout: DEN_TIMEOUT }, () => {
     const quiet = createVic();
     quiet.vic.write(0x11, 0x0b);
     runTo(quiet.vic, 311, 63);
