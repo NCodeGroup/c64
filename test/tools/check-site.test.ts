@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
-import { ISOLATION_HEADERS } from '../../packages/web/vite.config.ts';
+import { ISOLATION_HEADERS, LICENSES_FILE, NOTICE_HEADING } from '../../packages/web/vite.config.ts';
 import { startChromium } from '../web/browser.ts';
 
 const SCRIPT = fileURLToPath(new URL('../../tools/check-site.mjs', import.meta.url));
@@ -22,9 +22,9 @@ const NOT_FOUND = 404;
 const SERVER_ERROR = 500;
 const PAGE = '/';
 const ABOUT = '/about/';
-const LICENSES = '/licenses.txt';
+const LICENSES = `/${LICENSES_FILE}`;
 /** A licenses.txt that starts as NOTICE.md does. */
-const NOTICES = '# Notices\n\nNCode C64 is licensed under GPL-3.0-or-later.\n';
+const NOTICES = `${NOTICE_HEADING}\n\nNCode C64 is licensed under GPL-3.0-or-later.\n`;
 /** A path where no Chromium is, for the test of a Chromium that does not start. */
 const NO_CHROMIUM = path.join(fileURLToPath(new URL('.', import.meta.url)), 'no-chromium');
 
@@ -174,14 +174,17 @@ describe('tools/check-site.mjs', { timeout: NODE_TIMEOUT }, () => {
     const result = await run([url]);
     expect([result.code, result.stderr]).toEqual([
       1,
-      expect.stringContaining(`${url}licenses.txt answers ${NOT_FOUND}`),
+      expect.stringContaining(`${url}${LICENSES_FILE} answers ${NOT_FOUND}`),
     ]);
   });
 
   it('fails a site whose licenses.txt cannot be fetched', async () => {
     site = served({ closed: [LICENSES] });
     const result = await run([url]);
-    expect([result.code, result.stderr]).toEqual([1, expect.stringContaining(`${url}licenses.txt cannot be fetched`)]);
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      expect.stringContaining(`${url}${LICENSES_FILE} cannot be fetched`),
+    ]);
   });
 
   it('fails a site whose licenses.txt does not start with the notices', async () => {
@@ -189,7 +192,7 @@ describe('tools/check-site.mjs', { timeout: NODE_TIMEOUT }, () => {
     const result = await run([url]);
     expect([result.code, result.stderr]).toEqual([
       1,
-      expect.stringContaining(`${url}licenses.txt does not start with # Notices`),
+      expect.stringContaining(`${url}${LICENSES_FILE} does not start with ${NOTICE_HEADING}`),
     ]);
   });
 

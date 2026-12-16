@@ -53,6 +53,9 @@ export const LICENSES_PLUGIN = 'ncode-c64:licenses';
 /** The notices `licenses.txt` starts with, from the repository's root. */
 export const NOTICE_FILE = 'NOTICE.md';
 
+/** The first line of NOTICE.md, which `licenses.txt` starts with and the site's check looks for. */
+export const NOTICE_HEADING = '# Notices';
+
 /** A licence text `licenses.txt` holds after the notices: its title, and its path from the repository's root. */
 export interface LicenseText {
   readonly title: string;

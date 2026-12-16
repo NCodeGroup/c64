@@ -20,6 +20,7 @@ import config, {
   LICENSES_PLUGIN,
   licensesText,
   NOTICE_FILE,
+  NOTICE_HEADING,
   SOURCE_COMMIT,
   sourceCommit,
   TRANSFER_MODE,
@@ -124,6 +125,11 @@ describe("the page's Vite config", { timeout: GIT_TIMEOUT }, () => {
   it('starts licenses.txt with NOTICE.md', async () => {
     const notices = await readFile(new URL(`${REPOSITORY}${NOTICE_FILE}`, import.meta.url), 'utf8');
     expect((await licensesText()).startsWith(notices)).toBe(true);
+  });
+
+  it('gives the heading NOTICE.md starts with', async () => {
+    const notices = await readFile(new URL(`${REPOSITORY}${NOTICE_FILE}`, import.meta.url), 'utf8');
+    expect(notices.split('\n')[0]).toBe(NOTICE_HEADING);
   });
 
   it("puts the project's licence and the brand's terms in licenses.txt", () => {

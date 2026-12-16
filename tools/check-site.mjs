@@ -12,13 +12,10 @@
 // when the URL is missing or is not an http or https URL.
 
 import { chromium } from 'playwright-core';
-import { ISOLATION_HEADERS } from '../packages/web/vite.config.ts';
+import { ISOLATION_HEADERS, LICENSES_FILE, NOTICE_HEADING } from '../packages/web/vite.config.ts';
 
-/** The About page and the file of notices and licence texts, below the site's URL. */
+/** The About page, below the site's URL. */
 const ABOUT_PATH = 'about/';
-const LICENSES_PATH = 'licenses.txt';
-/** The first line of NOTICE.md, which licenses.txt starts with. */
-const LICENSES_START = '# Notices';
 const OK = 200;
 /** How long one request may take, in milliseconds: a conservative bound for one file of a static site. */
 const REQUEST_TIMEOUT = 30_000;
@@ -68,13 +65,13 @@ async function checkFiles(site) {
   const about = await get(aboutUrl);
   if (about.error !== undefined) failures.push(about.error);
   else if (about.response.status !== OK) failures.push(`${aboutUrl} answers ${about.response.status}, not ${OK}`);
-  const licensesUrl = new URL(LICENSES_PATH, site);
+  const licensesUrl = new URL(LICENSES_FILE, site);
   const licenses = await get(licensesUrl);
   if (licenses.error !== undefined) failures.push(licenses.error);
   else if (licenses.response.status !== OK) {
     failures.push(`${licensesUrl} answers ${licenses.response.status}, not ${OK}`);
-  } else if (!licenses.body.startsWith(LICENSES_START)) {
-    failures.push(`${licensesUrl} does not start with ${LICENSES_START}`);
+  } else if (!licenses.body.startsWith(NOTICE_HEADING)) {
+    failures.push(`${licensesUrl} does not start with ${NOTICE_HEADING}`);
   }
   return failures;
 }
