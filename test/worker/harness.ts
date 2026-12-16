@@ -53,6 +53,12 @@ export interface HostOptions {
 const POLL_MS = 2;
 const PROBE_FIRST_ID = 0x40000000;
 const THREAD_EXIT_MS = 2000;
+/**
+ * Room for each message a worker thread posts, the first of them after the thread starts and loads the Worker's
+ * modules, while a full run loads the machine. A conservative bound, not a measurement: see the test-timeout
+ * convention in AGENTS.md.
+ */
+const THREAD_WAIT_MS = 10_000;
 const SAMPLE_RATE = 48000;
 
 function sleep(ms: number): Promise<void> {
@@ -126,7 +132,7 @@ export class Host {
   async waitFor<T extends FromWorkerMessage>(
     type: T['type'],
     where?: (message: T) => boolean,
-    timeoutMs = 2000,
+    timeoutMs = this.transport === 'thread' ? THREAD_WAIT_MS : 2000,
   ): Promise<T> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
