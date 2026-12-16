@@ -114,16 +114,29 @@ describe('tools/fetch-toolchains.mjs downloads, checks and unpacks an archive', 
   let GOOD = Buffer.alloc(0);
   /** Bytes that are not an archive. */
   const NOT_ARCHIVE = Buffer.from('not an archive\n');
+  /** How many times tools/fetch-toolchains.mjs tries a download, its ATTEMPTS, which the script doesn't export. */
+  const ATTEMPTS = 3;
 
   let requests = 0;
   let flakyRequests = 0;
+  let limitedRequests = 0;
   let baseUrl = '';
   const server = createServer((request, response) => {
     requests++;
     if (request.url === '/files/flaky.tar.gz' && ++flakyRequests === 1) {
       response.writeHead(503);
       response.end();
-    } else if (request.url === '/files/tool.tar.gz' || request.url === '/files/flaky.tar.gz') {
+    } else if (request.url === '/files/limited.tar.gz' && ++limitedRequests === 1) {
+      response.writeHead(429);
+      response.end();
+    } else if (request.url === '/files/down.tar.gz') {
+      response.writeHead(503);
+      response.end();
+    } else if (
+      request.url === '/files/tool.tar.gz' ||
+      request.url === '/files/flaky.tar.gz' ||
+      request.url === '/files/limited.tar.gz'
+    ) {
       response.writeHead(200, { 'content-length': GOOD.length });
       response.end(GOOD);
     } else if (request.url === '/files/unsized.tar.gz') {
@@ -166,6 +179,7 @@ describe('tools/fetch-toolchains.mjs downloads, checks and unpacks an archive', 
     rmSync(CACHE, { recursive: true, force: true });
     requests = 0;
     flakyRequests = 0;
+    limitedRequests = 0;
   });
 
   function good(overrides: Record<string, unknown> = {}): string {
@@ -313,6 +327,22 @@ describe('tools/fetch-toolchains.mjs downloads, checks and unpacks an archive', 
 
     expect([result.status, result.stdout.trim()]).toEqual([0, 'toolchains: 0 cached, 1 downloaded, 0 failed']);
     expect(requests).toBe(2);
+  });
+
+  it('tries again after a 429', async () => {
+    const result = await run(['--lock', good({ url: `${baseUrl}/files/limited.tar.gz` })]);
+
+    expect([result.status, result.stdout.trim()], result.stderr).toEqual([
+      0,
+      'toolchains: 0 cached, 1 downloaded, 0 failed',
+    ]);
+    expect(requests).toBe(2);
+  });
+
+  it('gives up with exit 1 after its last try when every request answers 503', async () => {
+    const result = await run(['--lock', good({ url: `${baseUrl}/files/down.tar.gz` })]);
+
+    expect([result.status, requests], result.stderr).toEqual([1, ATTEMPTS]);
   });
 
   it('fails when the connection is refused', async () => {
