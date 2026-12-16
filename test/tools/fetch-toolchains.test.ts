@@ -343,3 +343,73 @@ describe('tools/fetch-toolchains.mjs downloads, checks and unpacks an archive', 
     expect(requests).toBe(0);
   });
 });
+
+describe('tools/toolchains.lock.json', () => {
+  const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+  const lock = JSON.parse(readFileSync(join(ROOT, 'tools', 'toolchains.lock.json'), 'utf8')) as {
+    toolchains: Record<string, Record<string, unknown> & { archives: Record<string, Record<string, unknown>> }>;
+  };
+  const RELEASE = 'https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/';
+
+  it('pins the release wasi-sdk 35 by its tag and commit', () => {
+    const { archives: _archives, ...release } = lock.toolchains['wasi-sdk'] ?? { archives: {} };
+    expect([Object.keys(lock.toolchains), release]).toEqual([
+      ['wasi-sdk'],
+      {
+        version: '35.0',
+        tag: 'wasi-sdk-35',
+        commit: 'cd0673eeb91c404ee808e4215dbc157ee9a5cca4',
+        released: '2026-12-11',
+        license: 'Apache-2.0',
+        reference: 'docs/references/resid-fp.md',
+      },
+    ]);
+  });
+
+  it("pins the size and SHA-256 of each of the release's six archives", () => {
+    const archives = Object.entries(lock.toolchains['wasi-sdk']?.archives ?? {});
+    expect(archives.map(([platform, archive]) => [platform, archive.url, archive.size, archive.sha256])).toEqual([
+      [
+        'x86_64-linux',
+        `${RELEASE}wasi-sdk-35.0-x86_64-linux.tar.gz`,
+        195366330,
+        '92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72',
+      ],
+      [
+        'arm64-linux',
+        `${RELEASE}wasi-sdk-35.0-arm64-linux.tar.gz`,
+        195694314,
+        '9f80f1cf1a9fcbcd205a9ac1f0a73b3e979b1f21a91838969429a4fd6401c76d',
+      ],
+      [
+        'x86_64-windows',
+        `${RELEASE}wasi-sdk-35.0-x86_64-windows.tar.gz`,
+        674205817,
+        '1b7b1a913800d15a033e70ec0d2ea5809023e683e08d0d57fd88c752545935ab',
+      ],
+      [
+        'arm64-windows',
+        `${RELEASE}wasi-sdk-35.0-arm64-windows.tar.gz`,
+        674810302,
+        '954213d3a1dd008ae82d0b028a1721f51dc1dd4c41b1ec12595b8c7ebff4e7c5',
+      ],
+      [
+        'x86_64-macos',
+        `${RELEASE}wasi-sdk-35.0-x86_64-macos.tar.gz`,
+        181040218,
+        '6499bc021cfe4d9130505ea54e3fa2334c994db8839051fb400eefbbe55f3b52',
+      ],
+      [
+        'arm64-macos',
+        `${RELEASE}wasi-sdk-35.0-arm64-macos.tar.gz`,
+        178394605,
+        '257b6c4cf1fa06006418c59e7c53a5ccf7d7020a8f18698ddef5550c17db3109',
+      ],
+    ]);
+  });
+
+  it('is fetched into a folder that Git ignores', { timeout: CHILD_TIMEOUT }, () => {
+    const result = spawnSync('git', ['check-ignore', '-q', '.cache/toolchains/wasi-sdk/VERSION'], { cwd: ROOT });
+    expect(result.status).toBe(0);
+  });
+});
