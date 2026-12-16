@@ -46,7 +46,8 @@ groups (the planning run of 2026-12-15 on the patched Open ROMs and on the oracl
    settles the 39 pixels.
 2. **Where no capture shows the pixel and the core draws what the oracle draws, the reference is corrected,** for the
    6 pixels of the third group, until a capture of a 6569 shows whether the pixel of XSCROLL in cycle 58 is the
-   background's. The core keeps the oracle's pixels, and VICE's reload in cycle 58 stays out of the core.
+   background's ([#264](https://github.com/NCodeGroup/c64/issues/264) tracks the capture). The core keeps the
+   oracle's pixels, and VICE's reload in cycle 58 stays out of the core.
 3. **A correction is a list of runs of pixels,** as ADR-1038's fifth decision says: `VICII_CORRECTIONS` in
    `test/vice/vicii-programs.ts` gives them, and the three lines of `test/vice/vicii.txt` expect `adr 1039`. Each of
    the three programs takes these 27 runs, each written as the palette indexes of its pixels:
@@ -81,8 +82,9 @@ groups (the planning run of 2026-12-15 on the patched Open ROMs and on the oracl
 - Each of the three lines proves every pixel of its screen: the 45 corrected ones against what the core draws, which
   the captures of `VICII/videomode` and the oracle support, and the rest against the reference.
 - The first and the second group rest on the captures of other programs. The third rests on the core's and the oracle's
-  agreement and on VICE's code alone. A capture of a 6569R5 running `vicii_reg_timing.prg` ends the correction of each
-  group where it shows the core's pixels, and decides the core where it shows the reference's.
+  agreement and on VICE's code alone. A capture of a 6569R5 running `vicii_reg_timing.prg`
+  ([#264](https://github.com/NCodeGroup/c64/issues/264)) ends the correction of each group where it shows the core's
+  pixels, and decides the core where it shows the reference's.
 - On the oracle, `-a5.prg` and `-ff.prg` differ from their references in column 109 of rows 188 to 194 too, where the
   core shows the reference's pixel. The correction leaves those pixels alone.
 
