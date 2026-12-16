@@ -7,8 +7,9 @@
 // pauses the machine while the page is hidden unless the setting keeps it running; its ROM manager keeps the images
 // across a reload, names and warns about each, empties a slot, keeps, renames and deletes profiles, and shows why
 // where it cannot read its stored index; it keeps the machine running on a profile that lacks an image and runs it
-// from power-on again on one that holds the three; and it wears NCode's theme, in the brand's typeface from the
-// page's own origin, with the licence of each font in the build.
+// from power-on again on one that holds the three; it wears NCode's theme, in the brand's typeface from the page's own
+// origin, with the licence of each font in the build; and its About page links the source at the commit the build was
+// made from and the licences, which the build writes into licenses.txt.
 
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -22,11 +23,20 @@ import { ROM_SIZES } from '../../packages/web/src/lookups/roms.ts';
 import { VICE_WINDOW_FIRST_LINE } from '../../docs/lookups/vice-screens.ts';
 import { MODEL_6569 } from '../../packages/core/src/protocol/layout.ts';
 import { visibleWindow } from '../../packages/core/src/protocol/video.ts';
+import { ABOUT_PAGE } from '../../packages/web/src/app/source.ts';
 import { COLOUR_NAMES, DEFAULT_PALETTE, PALETTES } from '../../packages/web/src/lookups/palettes.ts';
 import { letterbox, pixelAspect } from '../../packages/web/src/presenter/geometry.ts';
 import { UNREADABLE_INDEX } from '../../packages/web/src/roms/manager.ts';
 import { KERNAL_WITHOUT_BASIC } from '../../packages/web/src/roms/warnings.ts';
-import { FONT_FOLDER, FONT_LICENSES, ISOLATION_HEADERS } from '../../packages/web/vite.config.ts';
+import {
+  FONT_FOLDER,
+  FONT_LICENSES,
+  ISOLATION_HEADERS,
+  LICENSE_FILE,
+  LICENSES_FILE,
+  licensesText,
+  sourceCommit,
+} from '../../packages/web/vite.config.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { readOpenRoms } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
@@ -194,8 +204,16 @@ describe('the page in Chromium', () => {
     await rm(site, { recursive: true, force: true });
   }, BROWSER_TIMEOUT);
 
-  /** Opens the built page with `headers` on every response, running `initScript` first where one is given. */
-  async function open(context: TestContext, headers: Readonly<Record<string, string>>, initScript = ''): Promise<Page> {
+  /**
+   * Opens the built page at `address`, the emulator's by default, with `headers` on every response, running
+   * `initScript` first where one is given.
+   */
+  async function open(
+    context: TestContext,
+    headers: Readonly<Record<string, string>>,
+    initScript = '',
+    address = '/',
+  ): Promise<Page> {
     const started = browser;
     if (typeof started === 'string') {
       return context.skip(started);
@@ -206,7 +224,7 @@ describe('the page in Chromium', () => {
       await page.addInitScript(initScript);
     }
     await routeBuild(page, site, { ...headers });
-    await page.goto(`${ORIGIN}/`);
+    await page.goto(`${ORIGIN}${address}`);
     return page;
   }
 
@@ -453,6 +471,37 @@ describe('the page in Chromium', () => {
     const read = (folder: string) =>
       Promise.all(FONT_LICENSES.map((name) => readFile(path.join(folder, name), 'utf8')));
     expect(await read(path.join(site, FONT_FOLDER))).toEqual(await read(path.join(WEB, 'vendor', 'brand', 'fonts')));
+  });
+
+  it('writes licenses.txt into the build', async () => {
+    expect(await readFile(path.join(site, LICENSES_FILE), 'utf8')).toBe(await licensesText());
+  });
+
+  it('links the About page from the emulator', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    expect(await page.locator('#about').getAttribute('href')).toBe('/about/');
+  });
+
+  it('links the source at the commit the build was made from', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, '', ABOUT_PAGE);
+    expect(await page.locator('#source').getAttribute('href')).toBe(
+      `https://github.com/NCodeGroup/c64/tree/${sourceCommit()}`,
+    );
+  });
+
+  it('names the commit the build was made from on the About page', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, '', ABOUT_PAGE);
+    expect(await page.locator('#commit').textContent()).toBe(sourceCommit());
+  });
+
+  it('links licenses.txt from the About page', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, '', ABOUT_PAGE);
+    expect(await page.locator('#licenses').getAttribute('href')).toBe(`/${LICENSES_FILE}`);
+  });
+
+  it("links the bundled packages' licences from the About page", { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, '', ABOUT_PAGE);
+    expect(await page.locator('#third-party-licenses').getAttribute('href')).toBe(`/${LICENSE_FILE}`);
   });
 
   it('keeps running while hidden where the setting was on at the start', { timeout: PAGE_TIMEOUT }, async (context) => {
