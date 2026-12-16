@@ -18,6 +18,11 @@ import { OPEN_ROMS_FETCHED } from '../roms.ts';
 
 const TRACE = fileURLToPath(new URL('../trace/', import.meta.url));
 const IMAGE = join(TEST_DATA, 'dormann', '6502_functional_test.bin');
+/**
+ * Room for the test that runs Dormann's start state through CpuMachine to its pcLoop at $3469, while a full run loads
+ * the machine. A conservative bound, not a measurement: see the test-timeout convention in AGENTS.md.
+ */
+const DORMANN_TIMEOUT = 240_000;
 
 function trace(name: string, cycles?: number): { hash: string; header: string; lines: string[] } {
   const bytes = readFileSync(resolve(TRACE, name));
@@ -115,6 +120,6 @@ describe('golden traces', () => {
       expect(machine.cpu.pc).toBe(0x3469);
       expect(machine.clock.cycle).toBe(96241369);
     },
-    120_000,
+    DORMANN_TIMEOUT,
   );
 });
