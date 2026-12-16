@@ -310,7 +310,9 @@ Read on 2026-12-14 at the pin, fetched from
 | `VICII/colorfetchbug/references/main.prg.png` | `11b47ecc8a7f87a718356053d52913b20f82576ccd21982653e0aba76d7fc5da` |
 
 - `c64-testlist.in` lists `vsp-tester.prg` as type `exitcode`, timeout 15,000,000, option `vicii-pal` (line 1041), with
-  no `vicii-old`, `vicii-new` or `expect:` option, and `vsp-tester-ntsc.prg` with `vicii-ntsc` (line 1042).
+  no `vicii-old`, `vicii-new` or `expect:` option: VICE runs it on its 8565, and `test/vice/vicii.txt` as a 6569, as
+  section "The VIC-II programs" above says of such a line. `vsp-tester-ntsc.prg` is listed with `vicii-ntsc` (line
+  1042).
 - `readme.txt`, which links VICE's bug 1855, https://sourceforge.net/p/vice-emu/bugs/1855/, which this summary did not
   read: "On real c64 hardware triggering a badline during idle state ("DMA delay") causes the VIC to retrieve a
   different idle byte than usual in the trigger cycle. Ordinarily idle bytes are sourced from $3fff (or $39ff when ECM
@@ -343,8 +345,17 @@ Read on 2026-12-14 at the pin, fetched from
   BASIC and the KERNAL off, so the ROMs set only the state it starts from.
 - Neither emulator reads `$38FF`. The oracle's `gAccess` reads `0x3FFF` in idle state, `0x39FF` with ECM
   ([virtualc64-vicii.md](virtualc64-vicii.md)), and VICE's `vicii_fetch_idle_gfx` at tag `3.10.0` reads the same two
-  ([vic-ii-models.md](vic-ii-models.md), "The graphics pipeline at VICE's tag 3.10.0"). So a screenshot of VICE at that
-  tag shows the byte at `$3FFF` in a cycle that triggers a DMA delay.
+  ([vic-ii-models.md](vic-ii-models.md), "The graphics pipeline at VICE's tag 3.10.0"). x64sc, built at that tag, reads
+  `$3FFF` in the cycle that triggers the program's DMA delay, as an 8565 and as a 6569 (the next bullet), so a
+  screenshot of it shows the byte at `$3FFF` in such a cycle.
+- x64sc, built headless at VICE's tag `3.10.0` and run on 2026-12-16 in a planning session's Linux container on the Open
+  ROMs, with the build and the command line that [vice.md](vice.md), "Command line used for headless testing", gives for
+  a run without Commodore's ROMs, ran the program as an 8565, `MOS8565` in its log, as the list's line runs it, and as a
+  6569, `MOS6569R3`. The program turns the ROMs off, so they set only the state it starts from. In each run it printed
+  `3FFF` at `$0424`, the screen codes `$33 $06 $06 $06` that x64sc's monitor saved at the program's write to `$D7FF`,
+  and wrote `$FF`, exit code 255: after 4,451,794 to 4,550,074 cycles as VICE counts them as an 8565, and after
+  4,569,730 and 4,609,042 as a 6569. So x64sc at the pin fails the program on the chip its list runs it on and on the
+  chip `test/vice/vicii.txt` runs it on.
 - `VICII/colorfetchbug/main.prg` shows that byte. `main.asm` fills the memory from its own end to `$FFFF` with a count
   that leaves `$8A` at `$38FF` (lines 20 to 26), writes `$55` to `$3FFF` (lines 118 and 119) and writes no background
   colour, which the start leaves blue, 6. Its first bad line, in raster line `$30`, starts late (section
@@ -412,7 +423,17 @@ Read on 2026-12-14 at the pin, fetched from
   at tag `3.10.0`, commit `4d283a2e7dd59b7e378524878e81ecc7826b700c` of `VICE-Team/svn-mirror`, read on 2026-12-14 in
   `vice/src/viciisc/`, sets `clear_collisions` in `d01e_read` (`vicii-mem.c`, lines 520 to 535) and clears the register
   in the next `vicii_cycle`, after that call's `vicii_draw_cycle` (`vicii-cycle.c`, lines 410 to 425): the same clear.
-  VICE was not run, so whether x64sc passes the program is not known here.
+  x64sc, built at that tag, fails the program so, as an 8565 and as a 6569 (the next bullet).
+- x64sc, built headless at VICE's tag `3.10.0` and run on 2026-12-16 in a planning session's Linux container on the Open
+  ROMs, with the `SYS(2080)` of the program's BASIC line written as `SYS 2080` and with the build and the command line
+  that [vice.md](vice.md), "Command line used for headless testing", gives for a run without Commodore's ROMs, ran the
+  program as an 8565, `MOS8565` in its log, as the list's line runs it, and as a 6569, `MOS6569R3`. Each run wrote `$FF`
+  to `$D7FF`, exit code 255: after 3,828,265 to 3,965,857 cycles as VICE counts them as an 8565, and after 3,828,265 and
+  3,847,921 as a 6569. The 800 bytes it stored from `$0400`, which x64sc's monitor saved at that write, were the same on
+  both chips and differed from the table in 76, `$03` where the table holds `$00`: in each of the 19 lines after the
+  first, the four frames before the line's window of `$03`, frames 20 to 23 in the second line and one frame earlier in
+  each next line, those in which the line's pixel is at X 80 to 83. They are the 76 bytes of the core's run without the
+  hold (the next bullet), so x64sc at the pin fails the program as its list runs it, and as a 6569.
 - Two planning runs on 2026-12-14, in the planning session's Linux container and on the Open ROMs patched as section
   "The VIC-II programs" above says, ran each line of `test/vice/vicii.txt` for at most 40,000,000 cycles, one on the
   core with the hold of `$D01E` and one on the core without it. With the hold `spritevssprite.prg` wrote `$00` after
