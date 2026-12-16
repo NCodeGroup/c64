@@ -44,7 +44,9 @@ function fetched(context: TestContext, path: string): Uint8Array {
 
 const shots = new Map<string, Rgba>();
 
-/** The screenshot of the program `path` on the Open ROMs and the old CIA with its call written as SYS 2080, made once. */
+/**
+ * The screenshot of the program `path` on the Open ROMs and the old CIA with its call written as SYS 2080, made once.
+ */
 function shot(context: TestContext, path: string): Rgba {
   let image = shots.get(path);
   if (image === undefined) {
