@@ -23,6 +23,13 @@ const FAILS = '#!/bin/sh\nexit 1\n';
 /** A compiler that writes the word fake to the file it builds and adds the file's path to outputs.log beside bin. */
 const LOGS_OUTPUT =
   '#!/bin/sh\nfor last; do :; done\nprintf fake > "$last"\nprintf "%s\\n" "$last" >> "$(dirname "$0")/../outputs.log"\n';
+/**
+ * A compiler that writes the word fake to the file it builds and adds that file's path to zeroed.log beside bin when
+ * its arguments hold the flag that zeroes locals.
+ */
+const LOGS_ZEROED =
+  '#!/bin/sh\nfor last; do :; done\nprintf fake > "$last"\nlog="$(dirname "$0")/../zeroed.log"\n: >> "$log"\n' +
+  'case " $* " in *" -ftrivial-auto-var-init=zero "*) printf "%s\\n" "$last" >> "$log";; esac\n';
 const NO_SCRIPTS = process.platform === 'win32';
 const FAKE = Buffer.from('fake');
 
@@ -127,6 +134,18 @@ describe('tools/build-sid.mjs', () => {
       expect(outputs.filter((name) => name.toLowerCase().endsWith('sid.o'))).toEqual(['12-SID.o', '18-sid.o']);
     },
   );
+
+  it.skipIf(NO_SCRIPTS)('compiles State.cpp alone with its locals zeroed', { timeout: CHILD_TIMEOUT }, () => {
+    const root = toolchain(LOGS_ZEROED);
+
+    build(['--toolchain', root, '--out', folder('out')]);
+
+    const zeroed = readFileSync(join(root, 'zeroed.log'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((file) => basename(file).replace(/^\d+-/, ''));
+    expect(zeroed).toEqual(['State.o']);
+  });
 
   it.skipIf(NO_SCRIPTS)('writes the module and a stamp of its inputs and its hash', { timeout: CHILD_TIMEOUT }, () => {
     const out = folder('out');
