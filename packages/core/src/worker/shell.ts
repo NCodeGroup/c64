@@ -39,7 +39,9 @@ import {
 import { readInput } from '../protocol/input.ts';
 import type { ErrorCode, FromWorkerMessage, TransportMode } from '../protocol/messages.ts';
 import { PROTOCOL_VERSION } from '../protocol/messages.ts';
-import { STOP_DEBUG_CART, STOP_FRAME, STOP_JAM } from '../machine.ts';
+import { STOP_AUDIO, STOP_DEBUG_CART, STOP_FRAME, STOP_JAM } from '../machine.ts';
+import type { SidEngine } from '../sid/engine.ts';
+import { SID_HELD_FRAMES } from '../sid/sid.ts';
 import { type FrameSink, SharedFrameSink, TransferFrameSink } from './frame-sink.ts';
 import { createC64ShellMachine, type ShellMachine } from './machine.ts';
 import {
@@ -61,9 +63,17 @@ export interface WorkerPort {
   close?(): void;
 }
 
+/**
+ * Makes an instance of the SID module that `init` carries as `sidModule`, calls its `_initialize` and gives its
+ * exports; throws where it cannot. The page's Worker entry gives it, since the core never names WebAssembly
+ * (docs/designs/sid.md, section 4).
+ */
+export type SidFactory = (module: unknown) => SidEngine;
+
 export interface ShellOptions {
   timers?: Timers;
   createMachine?: () => ShellMachine;
+  createSid?: SidFactory;
 }
 
 /** The command types the shell serves. */
@@ -116,10 +126,17 @@ const US_PER_MS = 1000;
 const BYTE_BITS = 8;
 const BYTE_MASK = 0xff;
 
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export class WorkerShell {
   private readonly port: WorkerPort;
   private readonly timers: Timers;
   private readonly createMachine: () => ShellMachine;
+  private readonly createSid: SidFactory | undefined;
+  /** Where the frames of each audio block go until the audio ring takes them: room for all the SID holds. */
+  private readonly audioScratch = new Float32Array(SID_HELD_FRAMES * 2);
   private mode: TransportMode | undefined;
   private machine: ShellMachine | undefined;
   private status: StatusBlock | undefined;
@@ -145,6 +162,7 @@ export class WorkerShell {
     this.port = port;
     this.timers = options.timers ?? systemTimers();
     this.createMachine = options.createMachine ?? createC64ShellMachine;
+    this.createSid = options.createSid;
     port.onmessage = (event) => this.handle(event.data);
   }
 
@@ -473,6 +491,10 @@ export class WorkerShell {
       if (stop & STOP_DEBUG_CART) {
         this.post({ type: 'debugExit', code: machine.debugExit, cycle: machine.cycle });
       }
+      if (stop & STOP_AUDIO) {
+        // The audio ring is not built yet, so the frames of the block are taken and dropped.
+        machine.takeAudio(this.audioScratch);
+      }
       if (stop & STOP_JAM) {
         this.stopTick();
         this.setRunState(RUN_JAMMED, { reason: 'jam', pc: machine.pc });
@@ -562,6 +584,7 @@ export class WorkerShell {
     const machine = this.createMachine();
     this.machine = machine;
     this.pacer = new TimerPacer(machine.clockHz);
+    this.attachSid(machine, message);
     let status: StatusBlock;
     if (ctl !== undefined) {
       const words = new Int32Array(ctl);
@@ -588,6 +611,37 @@ export class WorkerShell {
         ? { type: 'ready', protocol: PROTOCOL_VERSION, coreVersion: CORE_VERSION, mode }
         : { type: 'ready', requestId, protocol: PROTOCOL_VERSION, coreVersion: CORE_VERSION, mode },
     );
+  }
+
+  /**
+   * Gives the machine its SID on an instance of `init`'s `sidModule`, on the machine's clock at `init`'s `sampleRate`,
+   * or leaves it silent and posts a `log` message of level `warn` that names why (docs/designs/sid.md, section 4).
+   */
+  private attachSid(machine: ShellMachine, message: Fields): void {
+    const reason = this.sidRefusal(machine, message);
+    if (reason !== undefined) {
+      this.post({ type: 'log', level: 'warn', message: `the machine has no SID: ${reason}` });
+    }
+  }
+
+  /** Attaches the SID and returns undefined, or returns why the machine stays silent. */
+  private sidRefusal(machine: ShellMachine, message: Fields): string | undefined {
+    const { sidModule, sampleRate } = message;
+    if (sidModule === undefined) return 'init carries no sidModule';
+    if (this.createSid === undefined) return 'this Worker cannot instantiate the SID module';
+    if (typeof sampleRate !== 'number') return 'init carries no sampleRate as a number';
+    let engine: SidEngine;
+    try {
+      engine = this.createSid(sidModule);
+    } catch (error) {
+      return `the SID module cannot be instantiated: ${errorText(error)}`;
+    }
+    try {
+      machine.attachSid(engine, machine.clockHz, sampleRate);
+    } catch (error) {
+      return errorText(error);
+    }
+    return undefined;
   }
 
   private armStatusTimer(): void {

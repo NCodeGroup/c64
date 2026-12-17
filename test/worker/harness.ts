@@ -25,7 +25,13 @@ import type {
 } from '../../packages/core/src/protocol/messages.ts';
 import { PROTOCOL_VERSION } from '../../packages/core/src/protocol/messages.ts';
 import { slotHeaderIndex, slotPixelsOffset, takeSlot } from '../../packages/core/src/protocol/video.ts';
-import { serveWorker, type WorkerPort, type WorkerShell } from '../../packages/core/src/worker/shell.ts';
+import {
+  type ShellOptions,
+  type SidFactory,
+  serveWorker,
+  type WorkerPort,
+  type WorkerShell,
+} from '../../packages/core/src/worker/shell.ts';
 import type { FakeMachine } from './fake-machine.ts';
 import type { FakeTimers } from './fake-timers.ts';
 
@@ -48,6 +54,8 @@ export interface HostOptions {
   transport?: Transport;
   timers?: FakeTimers;
   machine?: FakeMachine;
+  /** The shell's hook that makes the SID module's instance; the loopback transport only. */
+  createSid?: SidFactory | undefined;
 }
 
 const POLL_MS = 2;
@@ -110,15 +118,11 @@ export class Host {
       this.closed = true;
     });
     const machine = options.machine;
-    this.shell = serveWorker(
-      port2 as unknown as WorkerPort,
-      options.timers === undefined && machine === undefined
-        ? {}
-        : {
-            ...(options.timers === undefined ? {} : { timers: options.timers }),
-            ...(machine === undefined ? {} : { createMachine: () => machine }),
-          },
-    );
+    const shellOptions: ShellOptions = {};
+    if (options.timers !== undefined) shellOptions.timers = options.timers;
+    if (machine !== undefined) shellOptions.createMachine = () => machine;
+    if (options.createSid !== undefined) shellOptions.createSid = options.createSid;
+    this.shell = serveWorker(port2 as unknown as WorkerPort, shellOptions);
     this.port = port1;
     this.otherPort = port2;
   }
