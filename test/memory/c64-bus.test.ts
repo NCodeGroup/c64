@@ -16,6 +16,7 @@ import {
   MT_ROML,
 } from '../../packages/core/src/memory/bank-map.ts';
 import { DEBUG_CART_ADDRESS, PORT_FLOATING } from '../../packages/core/src/memory/c64-bus.ts';
+import type { SidRegisters } from '../../packages/core/src/sid/engine.ts';
 import {
   BLOCK_VERSION,
   MEM_COLOR_RAM,
@@ -51,6 +52,21 @@ function expectedByte(type: number): number {
       return 0;
     default:
       return OPEN_BYTE;
+  }
+}
+
+/** A SID that answers a read of register r with $80 + r and records each call. */
+class FakeSid implements SidRegisters {
+  readonly reads: number[][] = [];
+  readonly writes: number[][] = [];
+
+  read(index: number, register: number): number {
+    this.reads.push([index, register]);
+    return 0x80 + register;
+  }
+
+  write(index: number, register: number, value: number): void {
+    this.writes.push([index, register, value]);
   }
 }
 
@@ -374,5 +390,67 @@ describe('C64Bus', () => {
     bus.write(DEBUG_CART_ADDRESS, 0x33);
     expect(written).toEqual([0x00, 0xff]);
     expect(bus.ram[DEBUG_CART_ADDRESS]).toBe(0x33);
+  });
+
+  it("reads SID 0's register for each address of $D400-$D7FF, its 32 registers mirrored", () => {
+    const { bus } = createBusRig();
+    const sid = new FakeSid();
+    bus.attachSid(sid);
+    expect([0xd400, 0xd41b, 0xd43c, 0xd5e0, 0xd7ff].map((address) => bus.read(address))).toEqual([
+      0x80, 0x9b, 0x9c, 0x80, 0x9f,
+    ]);
+    expect(sid.reads).toEqual([
+      [0, 0x00],
+      [0, 0x1b],
+      [0, 0x1c],
+      [0, 0x00],
+      [0, 0x1f],
+    ]);
+  });
+
+  it("writes SID 0's register for each address of $D400-$D7FF and leaves the RAM below", () => {
+    const { bus } = createBusRig();
+    const sid = new FakeSid();
+    bus.attachSid(sid);
+    bus.ram[0xd418] = RAM_BYTE;
+    bus.write(0xd418, 0x0f);
+    bus.write(0xd7e4, 0x21);
+    expect(sid.writes).toEqual([
+      [0, 0x18, 0x0f],
+      [0, 0x04, 0x21],
+    ]);
+    expect(bus.ram[0xd418]).toBe(RAM_BYTE);
+  });
+
+  it('gives a write to $D7FF to the debug cartridge and to the SID', () => {
+    const { bus } = createBusRig();
+    const sid = new FakeSid();
+    bus.attachSid(sid);
+    const written: number[] = [];
+    bus.debugCartridge = (value) => written.push(value);
+    bus.write(DEBUG_CART_ADDRESS, 0x2a);
+    expect([written, sid.writes]).toEqual([[0x2a], [[0, 0x1f, 0x2a]]]);
+  });
+
+  it('keeps the SID off the pages of its neighbours and off I/O 1 and I/O 2', () => {
+    const { bus, vic } = createBusRig();
+    const sid = new FakeSid();
+    bus.attachSid(sid);
+    vic.lastPhi1 = 0xa5;
+    for (const address of [0xd3ff, 0xd800, 0xdc00, 0xdd00, 0xde00, 0xdfff]) {
+      bus.write(address, 0x00);
+      bus.read(address);
+    }
+    expect([sid.reads, sid.writes, bus.read(0xde00)]).toEqual([[], [], 0xa5]);
+  });
+
+  it('reaches no SID while the RAM or the character ROM is mapped at $D000', () => {
+    const { bus } = createBusRig();
+    const sid = new FakeSid();
+    bus.attachSid(sid);
+    setConfig(bus, 0x18);
+    bus.write(0xd418, 0x0f);
+    bus.read(0xd41b);
+    expect([sid.reads, sid.writes, bus.ram[0xd418]]).toEqual([[], [], 0x0f]);
   });
 });

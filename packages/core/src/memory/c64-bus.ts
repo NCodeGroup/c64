@@ -14,6 +14,7 @@
 import { type Cia, REGISTER_MASK } from '../cia/cia.ts';
 import type { Clock } from '../clock/clock.ts';
 import type { Bus } from '../cpu/bus.ts';
+import { SID_REGISTER_MASK, type SidRegisters } from '../sid/engine.ts';
 import { checkBlock } from '../state/block.ts';
 import {
   MEM_COLOR_RAM,
@@ -86,6 +87,9 @@ const VIC_ADDRESS = 0x3fff; // the VIC-II's 14-bit address
 // $1FFF of banks 0 and 2 (Bauer 2.4; VICIIMemory.cpp isCharRomAddr, docs/references/virtualc64-vicii.md).
 const CHAR_ROM_BITS = 0x7000;
 const CHAR_ROM_PAGES = 0x1000;
+// The SID's pages, `$D400-$D7FF`, end before page 8 of `$Dxxx`: "every 32-byte area in this 1K block is a mirror of
+// every other" (docs/references/c64-memory-map.md).
+const SID_PAGES_END = 8;
 /** The debug cartridge's register: a test program writes its exit code here (docs/references/vice-testprogs.md). */
 export const DEBUG_CART_ADDRESS = 0xd7ff;
 // C64::random of the oracle, which fills colour RAM at power-on.
@@ -117,6 +121,7 @@ export class C64Bus implements Bus, VicMemory {
   private cia1!: Cia;
   private cia2!: Cia;
   private cpu: ProgramCounter | undefined;
+  private sid: SidRegisters | null = null; // null: no SID, and its pages are open addresses
   private mapBase = 0; // the configuration's number times 16: its row of BANK_MAP
   private ultimax = 0; // 1 when EXROM is high and GAME low
   private vicBase = 0; // the VIC-II's bank times 16 KB
@@ -142,6 +147,11 @@ export class C64Bus implements Bus, VicMemory {
    */
   attachCpu(cpu: ProgramCounter): void {
     this.cpu = cpu;
+  }
+
+  /** Gives the bus the SIDs: SID 0 fills `$D400-$D7FF`, its 32 registers mirrored through the pages. */
+  attachSid(sid: SidRegisters): void {
+    this.sid = sid;
   }
 
   /** Gives the bus CIA 1, whose registers fill `$DC00-$DCFF`. */
@@ -363,7 +373,8 @@ export class C64Bus implements Bus, VicMemory {
     }
     if (chip === CIA1_PAGE) return this.cia1.read(a & REGISTER_MASK);
     if (chip === CIA2_PAGE) return this.cia2.read(a & REGISTER_MASK);
-    return this.vic.lastPhi1; // the SID, I/O 1 and I/O 2 until their stories wire them
+    if (chip < SID_PAGES_END && this.sid !== null) return this.sid.read(0, a & SID_REGISTER_MASK);
+    return this.vic.lastPhi1; // I/O 1 and I/O 2 until their stories wire them, and the SID's pages with no SID
   }
 
   private writeIo(a: number, v: number): void {
@@ -372,8 +383,12 @@ export class C64Bus implements Bus, VicMemory {
     else if (chip >= 8 && chip < 12) this.colorRam[a & COLOR_RAM_ADDRESS] = v & COLOR_BITS;
     else if (chip === CIA1_PAGE) this.cia1.write(a & REGISTER_MASK, v);
     else if (chip === CIA2_PAGE) this.cia2.write(a & REGISTER_MASK, v);
-    else if (a === DEBUG_CART_ADDRESS && this.debugCartridge !== null) this.debugCartridge(v);
-    // The SID, I/O 1 and I/O 2 take no other write until their stories wire them.
+    else {
+      if (a === DEBUG_CART_ADDRESS && this.debugCartridge !== null) this.debugCartridge(v);
+      // The debug cartridge's register is also SID 0's register 31, so a write to it reaches both.
+      if (chip < SID_PAGES_END && this.sid !== null) this.sid.write(0, a & SID_REGISTER_MASK, v);
+      // I/O 1 and I/O 2 take no write until their stories wire them.
+    }
   }
 
   private updateBanking(): void {
