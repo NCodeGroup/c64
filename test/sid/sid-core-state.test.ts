@@ -187,3 +187,41 @@ describe("the SIDs' adopt", () => {
     expect([engine.calls, engine.runs]).toEqual([[], []]);
   });
 });
+
+describe("the SIDs' adopt of a saved state", () => {
+  it('loads the SIDW block and gives the engine the rate of the host where it holds SIDs', () => {
+    const { sid, engine } = createSidRig();
+    holdOneSid(sid);
+    engine.calls.length = 0;
+    sid.adopt();
+    expect(engine.calls).toEqual([
+      ['sid_state_load', STAND_IN_ONE_SID],
+      ['sid_set_sample_rate', 48000],
+    ]);
+  });
+
+  it('gives the state region the image of the SIDW block where it holds SIDs', () => {
+    const { sid, engine } = createSidRig();
+    holdOneSid(sid);
+    image(sid).fill(0xa5, REGION_HEADER, STAND_IN_ONE_SID);
+    sid.adopt();
+    expect(region(engine).subarray(0, STAND_IN_ONE_SID)).toEqual(image(sid).subarray(0, STAND_IN_ONE_SID));
+  });
+
+  it('refuses a state the engine refuses to load and keeps the log and E', () => {
+    const { sid, clock, engine } = createSidRig();
+    holdOneSid(sid);
+    engine.loadAnswer = -1;
+    sid.write(0, 0x18, 0x0f);
+    clock.cycle = 500;
+    expect(() => sid.adopt()).toThrow("the SID module refused the 'SIDW' block's state");
+    expect([sid.entries, sid.engineCycle]).toEqual([1, 0]);
+  });
+
+  it('throws where the engine refuses the rate of the host after a load', () => {
+    const { sid, engine } = createSidRig();
+    holdOneSid(sid);
+    engine.rateAnswer = -1;
+    expect(() => sid.adopt()).toThrow('the SID module refused a sample rate of 48000 Hz');
+  });
+});
