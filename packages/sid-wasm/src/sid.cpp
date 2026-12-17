@@ -237,7 +237,7 @@ alignas(8) uint8_t g_state[SID_STATE_MAX_BYTES];
 // Whether a SID's saved engine state names a model, combined waveforms, a clock, a rate and a resampler that the
 // wrapper sets up: State::restoreState passes them to setters that throw on any other value or build a resampler.
 bool engineStateFits(const uint8_t* at, const StateHeader& header) {
-    reSIDfp::State state;
+    reSIDfp::State state{};
     std::memcpy(static_cast<void*>(&state), at, sizeof(state));
     const int model = static_cast<int>(state.*reach(StateModel{}));
     const int waveforms = static_cast<int>(state.*reach(StateWaveforms{}));
