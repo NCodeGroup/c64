@@ -9,6 +9,8 @@
 // (docs/designs/sid.md), rather than show its error.
 // Usage: node tools/check-site.mjs <site URL>, such as node tools/check-site.mjs https://c64.ncode.io/
 // C64_CHROMIUM names a Chromium or headless shell to start instead of the one playwright-core installs.
+// CHECK_SITE_START_TIMEOUT, a whole number of milliseconds, overrides how long the page may take to start its machine,
+// which the test of a page that never starts shortens.
 // Exit code: 0 when every check passes; 1 when a check fails or a request fails, each failure printed on stderr; 2
 // when the URL is missing or is not an http or https URL.
 
@@ -36,6 +38,8 @@ const STARTED = '#rom-kernal:enabled';
 const PAGE_ERROR = '#error';
 /** How long the page may take to start its machine once loaded: a conservative bound, as for one request. */
 const START_TIMEOUT = 30_000;
+const START_TIMEOUT_TEXT = process.env.CHECK_SITE_START_TIMEOUT ?? '';
+const startTimeout = /^[1-9][0-9]{0,8}$/.test(START_TIMEOUT_TEXT) ? Number(START_TIMEOUT_TEXT) : START_TIMEOUT;
 const USAGE = 'usage: node tools/check-site.mjs <site URL>, such as https://c64.ncode.io/';
 
 /** The error's message and, for a failed fetch, its cause's, on one line. */
@@ -94,7 +98,7 @@ async function checkFiles(site) {
 /** The failure of a page that shows its error or does not start its machine, which waits for the SID module. */
 async function checkStarted(site, page) {
   try {
-    await page.waitForSelector(`${STARTED}, ${PAGE_ERROR}`, { state: 'attached', timeout: START_TIMEOUT });
+    await page.waitForSelector(`${STARTED}, ${PAGE_ERROR}`, { state: 'attached', timeout: startTimeout });
   } catch (error) {
     return [`${site} does not start its machine: ${describe(error)}`];
   }

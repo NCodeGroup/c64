@@ -24,6 +24,8 @@ const PAGE = '/';
 const ABOUT = '/about/';
 const LICENSES = `/${LICENSES_FILE}`;
 const SID_MODULE = '/assets/sid.wasm';
+/** How long the check lets a page that never starts take, in milliseconds: short, since nothing will start it. */
+const NEVER_STARTS_TIMEOUT = 1_000;
 /** The bytes of the smallest WebAssembly module, its magic and its version, which compiles. */
 const MODULE_BYTES = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
 /** A page without a script, as the About page is. */
@@ -65,6 +67,8 @@ interface Site {
   licenses: string;
   /** The bytes of the SID module. */
   sidModule: Uint8Array;
+  /** The page's HTML. */
+  page: string;
 }
 
 function served(change: Partial<Site> = {}): Site {
@@ -76,6 +80,7 @@ function served(change: Partial<Site> = {}): Site {
     closed: [],
     licenses: NOTICES,
     sidModule: MODULE_BYTES,
+    page: STAND_IN_PAGE,
   };
   return { ...site, ...change };
 }
@@ -93,7 +98,7 @@ function content(wanted: string): [string, string | Uint8Array] {
   if (wanted === SID_MODULE) {
     return ['application/wasm', site.sidModule];
   }
-  return ['text/html', wanted === PAGE ? STAND_IN_PAGE : PLAIN_PAGE];
+  return ['text/html', wanted === PAGE ? site.page : PLAIN_PAGE];
 }
 
 const server = createServer((request, response) => {
@@ -275,6 +280,18 @@ describe('tools/check-site.mjs', { timeout: NODE_TIMEOUT }, () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       expect.stringContaining(`${url} shows an error: WebAssembly.compile()`),
+    ]);
+  });
+
+  it('fails a site whose page neither starts its machine nor shows an error', async (context) => {
+    needChromium(context);
+    site = served({ page: PLAIN_PAGE });
+    const result = await run([url], { ...process.env, CHECK_SITE_START_TIMEOUT: String(NEVER_STARTS_TIMEOUT) });
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      expect.stringContaining(
+        `${url} does not start its machine: page.waitForSelector: Timeout ${NEVER_STARTS_TIMEOUT}ms exceeded.`,
+      ),
     ]);
   });
 
