@@ -137,6 +137,10 @@ export class WorkerShell {
   private readonly createSid: SidFactory | undefined;
   /** Where the frames of each audio block go until the audio ring takes them: room for all the SID holds. */
   private readonly audioScratch = new Float32Array(SID_HELD_FRAMES * 2);
+  /** The `sidModule` and `sampleRate` of `init` once its SID attached, from which a power-on makes a new instance. */
+  private sidSource: { readonly module: unknown; readonly sampleRate: number } | undefined;
+  /** True once the shell answered an exception with `internal`, as a trap of the SID module makes it do. */
+  private sidSpent = false;
   private mode: TransportMode | undefined;
   private machine: ShellMachine | undefined;
   private status: StatusBlock | undefined;
@@ -194,6 +198,7 @@ export class WorkerShell {
       this.dispatch(message, requestId);
     } catch (error) {
       const code: ErrorCode = error instanceof ShellError ? error.code : 'internal';
+      if (code === 'internal') this.sidSpent = true;
       const text = error instanceof Error ? error.message : String(error);
       this.post(
         requestId === undefined
@@ -284,6 +289,7 @@ export class WorkerShell {
     if (typeof on !== 'boolean') {
       throw new ShellError('message', 'power needs on as a boolean');
     }
+    if (on) this.renewSid();
     this.stopTick();
     if (on) {
       this.machine?.powerOn();
@@ -378,6 +384,7 @@ export class WorkerShell {
       this.refreshStatus();
     } catch (error) {
       this.stopTick();
+      this.sidSpent = true;
       this.setRunState(RUN_ERROR, { reason: 'error' });
       this.post({ type: 'error', code: 'internal', message: error instanceof Error ? error.message : String(error) });
       return;
@@ -641,7 +648,27 @@ export class WorkerShell {
     } catch (error) {
       return errorText(error);
     }
+    this.sidSource = { module: sidModule, sampleRate };
     return undefined;
+  }
+
+  /**
+   * Before a power-on, once the shell has answered an exception with `internal`, as a trap of the SID module makes it
+   * do, gives the machine a new instance of `init`'s `sidModule` on its clock at `init`'s `sampleRate`, so the SIDs
+   * power on in an instance that never trapped (docs/designs/sid.md, section 8). Where the hook or `attachSid` fails,
+   * it throws an `internal` error and changes nothing, and the next power-on tries again. A shell whose `init` attached
+   * no SID makes none.
+   */
+  private renewSid(): void {
+    const source = this.sidSource;
+    if (!this.sidSpent || source === undefined) return;
+    const machine = this.machine as ShellMachine;
+    try {
+      machine.attachSid((this.createSid as SidFactory)(source.module), machine.clockHz, source.sampleRate);
+    } catch (error) {
+      throw new ShellError('internal', `a new instance of the SID module failed: ${errorText(error)}`);
+    }
+    this.sidSpent = false;
   }
 
   private armStatusTimer(): void {

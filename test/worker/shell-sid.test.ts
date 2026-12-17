@@ -6,8 +6,14 @@
 // section 4).
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { RUN_RUNNING } from '../../packages/core/src/protocol/layout.ts';
-import type { LogMessage, ReadyMessage, StateMessage } from '../../packages/core/src/protocol/messages.ts';
+import { RUN_ERROR, RUN_PAUSED, RUN_RUNNING } from '../../packages/core/src/protocol/layout.ts';
+import type {
+  ErrorMessage,
+  LogMessage,
+  ReadyMessage,
+  StateMessage,
+} from '../../packages/core/src/protocol/messages.ts';
+import type { SidEngine } from '../../packages/core/src/sid/engine.ts';
 import { PAL_PHI2_HZ } from '../../packages/core/src/worker/machine.ts';
 import type { SidFactory } from '../../packages/core/src/worker/shell.ts';
 import { StandInEngine } from '../sid/stand-in-engine.ts';
@@ -29,6 +35,10 @@ const REFUSED_RATE = 7999;
 const RATE_REFUSAL = `the SID module refused 1 SIDs on a clock of ${PAL_PHI2_HZ} Hz at ${REFUSED_RATE} Hz`;
 
 const makeEngine: SidFactory = () => ENGINE;
+/** The text of the exception that fails a run, as a trap of the SID module throws it. */
+const TRAP = 'unreachable';
+/** The requestId of the power-on whose answer a test reads. */
+const POWER_REQUEST = 7;
 
 /** One way init leaves the machine without a SID, and the reason the shell's log gives for it. */
 interface Refusal {
@@ -79,6 +89,21 @@ const REFUSALS: readonly Refusal[] = [
     refuse: new RangeError(RATE_REFUSAL),
     reason: RATE_REFUSAL,
   },
+];
+
+/** One way the new instance of a power-on after a failed run fails, and the text the power-on's error gives for it. */
+interface RenewalFailure {
+  readonly name: string;
+  /** What the hook throws instead of making an engine. */
+  readonly make: Error | undefined;
+  /** What the machine's attachSid throws. */
+  readonly attach: Error | undefined;
+  readonly reason: string;
+}
+
+const RENEWAL_FAILURES: readonly RenewalFailure[] = [
+  { name: 'the hook throws', make: new RangeError('out of memory'), attach: undefined, reason: 'out of memory' },
+  { name: 'attachSid throws', make: undefined, attach: new RangeError(RATE_REFUSAL), reason: RATE_REFUSAL },
 ];
 
 describe.each(MODES)('%s path', (mode) => {
@@ -172,5 +197,164 @@ describe.each(MODES)('%s path', (mode) => {
   it('runs 100 ms of cycles in 100 ms while the runs stop at each audio block', async () => {
     await runWithSid();
     expect(machine.cycle).toBe(CAP_CYCLES);
+  });
+
+  /** The modules the hook of `startPowered` was handed, oldest first. */
+  let handed: unknown[] = [];
+  /** The engines the hook of `startPowered` made, oldest first. */
+  let made: SidEngine[] = [];
+  /** What the hook of `startPowered` throws instead of making an engine, while set. */
+  let failMake: Error | undefined;
+
+  /** Starts a shell whose hook makes a new engine at each call, sends init with `init` and powers the machine on. */
+  const startPowered = async (init: object = { sidModule: MODULE, sampleRate: SAMPLE_RATE }) => {
+    handed = [];
+    made = [];
+    failMake = undefined;
+    await start((module) => {
+      if (failMake !== undefined) throw failMake;
+      const engine = new StandInEngine();
+      handed.push(module);
+      made.push(engine);
+      return engine;
+    }, init);
+    host.post({ type: 'power', on: true });
+    await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_PAUSED);
+  };
+
+  /** Fails the next run with TRAP, as a trap of the SID module does, and waits for the run state 4. */
+  const failRun = async () => {
+    machine.throwNext = new Error(TRAP);
+    host.post({ type: 'run' });
+    await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_RUNNING);
+    timers.advance(4);
+    await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_ERROR);
+  };
+
+  /** Powers the machine on again and waits until the Worker has handled it. */
+  const powerOn = async () => {
+    host.post({ type: 'power', on: true });
+    await host.settle();
+  };
+
+  /** Starts a powered shell, fails a run and makes the next new instance fail as `failure` says. */
+  const failRenewal = async (failure: RenewalFailure) => {
+    await startPowered();
+    await failRun();
+    failMake = failure.make;
+    machine.refuseSid = failure.attach;
+  };
+
+  it('makes a new instance at the power-on after a failed run', async () => {
+    await startPowered();
+    await failRun();
+    await powerOn();
+    expect(made.length).toBe(2);
+  });
+
+  it('hands the hook the sidModule of init again after a failed run', async () => {
+    await startPowered();
+    await failRun();
+    await powerOn();
+    expect(handed).toEqual([MODULE, MODULE]);
+  });
+
+  it('attaches the new instance it makes after a failed run', async () => {
+    await startPowered();
+    await failRun();
+    await powerOn();
+    expect(machine.sids.map((sid) => sid.engine === made[1])).toEqual([false, true]);
+  });
+
+  it("attaches the new instance on the machine's clock at the sampleRate of init", async () => {
+    await startPowered();
+    await failRun();
+    await powerOn();
+    expect([machine.sids[1]?.clockHz, machine.sids[1]?.sampleRate]).toEqual([PAL_PHI2_HZ, SAMPLE_RATE]);
+  });
+
+  it('attaches the new instance before it powers the machine on', async () => {
+    await startPowered();
+    await failRun();
+    const sidsAtPowerOn: number[] = [];
+    const powerOnMachine = machine.powerOn.bind(machine);
+    machine.powerOn = () => {
+      sidsAtPowerOn.push(machine.sids.length);
+      powerOnMachine();
+    };
+    await powerOn();
+    expect(sidsAtPowerOn).toEqual([2]);
+  });
+
+  it('powers the machine on after the new instance', async () => {
+    await startPowered();
+    await failRun();
+    await powerOn();
+    expect(machine.powerOns).toBe(2);
+  });
+
+  it('makes one new instance for a failed run however often it powers on', async () => {
+    await startPowered();
+    await failRun();
+    await powerOn();
+    await powerOn();
+    expect(made.length).toBe(2);
+  });
+
+  it('makes no new instance at a power-on after runs that did not fail', async () => {
+    await startPowered();
+    await powerOn();
+    expect(made.length).toBe(1);
+  });
+
+  it('makes no new instance at a power-on after a refused command', async () => {
+    await startPowered();
+    host.post({ type: 'power' });
+    await host.waitFor<ErrorMessage>('error', (m) => m.code === 'message');
+    await powerOn();
+    expect(made.length).toBe(1);
+  });
+
+  it('makes no new instance after a failed run where init attached no SID', async () => {
+    await startPowered({});
+    await failRun();
+    await powerOn();
+    expect(made.length).toBe(0);
+  });
+
+  it('makes a new instance at the power-on after a command fails with internal', async () => {
+    await startPowered();
+    machine.reset = () => {
+      throw new Error(TRAP);
+    };
+    host.post({ type: 'reset' });
+    await host.waitFor<ErrorMessage>('error', (m) => m.code === 'internal');
+    await powerOn();
+    expect(made.length).toBe(2);
+  });
+
+  it.for(RENEWAL_FAILURES)('answers the power-on with internal where $name', async (failure) => {
+    await failRenewal(failure);
+    host.post({ type: 'power', on: true, requestId: POWER_REQUEST });
+    const error = await host.waitFor<ErrorMessage>('error', (m) => m.requestId === POWER_REQUEST);
+    expect([error.code, error.message]).toEqual([
+      'internal',
+      `a new instance of the SID module failed: ${failure.reason}`,
+    ]);
+  });
+
+  it.for(RENEWAL_FAILURES)('leaves the machine unpowered where $name', async (failure) => {
+    await failRenewal(failure);
+    await powerOn();
+    expect(machine.powerOns).toBe(1);
+  });
+
+  it.for(RENEWAL_FAILURES)('makes the new instance at the next power-on where $name', async (failure) => {
+    await failRenewal(failure);
+    await powerOn();
+    failMake = undefined;
+    machine.refuseSid = undefined;
+    await powerOn();
+    expect(machine.sids.length).toBe(2);
   });
 });
