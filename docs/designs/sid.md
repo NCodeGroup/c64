@@ -1,6 +1,6 @@
 # Design: the SID
 
-- **Status:** In progress (phase 2 of 2)
+- **Status:** Done
 - **Date:** 2026-12-16
 - **Issue:** [#298](https://github.com/NCodeGroup/c64/issues/298), the kickoff of the epic
   [#295](https://github.com/NCodeGroup/c64/issues/295) under E4, [#7](https://github.com/NCodeGroup/c64/issues/7), in
@@ -10,10 +10,9 @@
 This document is the design of the emulator's SID: the module that holds libresidfp behind the project's C wrapper, what
 the wrapper's calls do, the write log and when the core runs the engine, the resampler and the frames, the fixed memory,
 and the two blocks a snapshot keeps. It follows [the whole design](emulator-design.md), whose sections 4.5 and 6 it
-fixes. Phase 1, the module with ten of its thirteen functions and its tests, is built. Phase 2 builds the last three
-functions, which save and load a state, and everything the core does: the three functions, the core's log, its catch-up,
-its frames and the layout of its two blocks are built, and the blocks' `flush()` and `adopt()` and the changes of model,
-pan and rate are not. Each section says which it describes.
+fixes. Both phases are built: phase 1, the module with ten of its thirteen functions and its tests, and phase 2, the
+last three functions, which save and load a state, and everything the core does: its log, its catch-up, its frames, its
+two blocks with their `flush()` and `adopt()`, and the changes of model, pan and rate.
 
 A fact about the engine or the build links [resid-fp.md](../references/resid-fp.md), where it has its source. A figure
 marked measured is the figure of the date it gives, on x86_64 Linux with wasi-sdk 35.0 and Node.js 26.15.0 on an Intel
@@ -85,8 +84,8 @@ the core (phase 2)                    sid.wasm
   `wasm32-wasip1`: `--target=wasm32-wasi` compiles and fails to link, since the SDK's libraries are only under that
   target's folder (measured 2026-12-16, [resid-fp.md](../references/resid-fp.md)). The module is a WASI reactor, so it
   exports `_initialize`, which runs the static constructors once and traps when called a second time. The core calls it
-  once and instantiates the module with no import object. The module is 69,104 bytes, and a build, 20 compiles in turn
-  and a link, takes about 12 seconds (measured 2026-12-17).
+  once and instantiates the module with no import object. A build, 20 compiles in turn and a link, takes about 12
+  seconds (measured 2026-12-17), and on x86_64 Windows it links a module of 69,275 bytes (measured 2026-12-17, Q5).
 - **The exports.** The wrapper names each export with `__attribute__((export_name))` in `sid.cpp`, and `-Wl,--strip-all`
   strips the module, which is the same byte for byte from another source and output folder (measured 2026-12-16). The
   module also exports `memory` and `_initialize`.
@@ -181,9 +180,8 @@ log gives a wrong sound and never a write outside the module's memory.
 
 ### 4. When the engine runs
 
-The engine is clocked through the cycle of an access before the access lands, to `clock.cycle + 1` (D1). Of this
-section, a change of model, pan or rate and the snapshot are not built. The core, `Sid` in
-`packages/core/src/sid/sid.ts`, keeps E, the master cycles the engine has clocked, and:
+The engine is clocked through the cycle of an access before the access lands, to `clock.cycle + 1` (D1). The core, `Sid`
+in `packages/core/src/sid/sid.ts`, keeps E, the master cycles the engine has clocked, and:
 
 - **A write** in cycle c appends an entry stamped c + 1 - E and keeps the value in a shadow register. A
   read-modify-write instruction's two writes are two entries.
@@ -194,13 +192,15 @@ section, a change of model, pan or rate and the snapshot are not built. The core
   registers ([resid-fp.md](../references/resid-fp.md), "What the engine does"). The write that fills the log runs
   `c + 1 - E` cycles.
 - **A reset, a change of model, pan or rate, and a snapshot** first run the engine to `clock.cycle`, at a cycle
-  boundary.
+  boundary. `setModel(index, model)`, `setPan(index, left, right)` and `setSampleRate(rate)` then call the module's
+  setter and keep the model or the pan in the `SID ` block and the rate in the core; a refusal throws a `RangeError` and
+  keeps the value as it was.
 - **No run exceeds 32,768 cycles.** `SID_FLUSH` fires at least every 128 frames, at most 17,600 cycles (a rate of 8,000
   Hz and a clock of 1,100,000 Hz), and the engine gives at most one sample for each cycle it clocks, so a run's frames
   fit the output region.
 - **The audio block** is `floor(128 * clock / rate)` cycles, 2,627 on the PAL clock at 48,000 Hz, counted from the cycle
-  of the power-on. The handler of slot `SID_FLUSH` arms the next block from its own cycle, and the machine ends the run
-  with `STOP_AUDIO`.
+  of the power-on or of the last change of rate. The handler of slot `SID_FLUSH` arms the next block from its own cycle,
+  and the machine ends the run with `STOP_AUDIO`.
 - **The frames** of each run go to a store of 32,768 frames in the core. `takeAudio(out)` moves out the oldest that
   `out` has room for and runs no engine. When nobody takes them, the oldest are dropped and counted. A power-on keeps
   the frames, and no block holds them.
