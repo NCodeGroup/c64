@@ -354,15 +354,16 @@ engine's `reset()` does not restart the noise generator, so a reset leaves the n
 the call into it throws a `RuntimeError`, which neither `Sid` nor `C64Machine` catches: it reaches the host's call into
 the core, and the core makes no new instance. In the Worker, a trap while the machine runs stops the pacer, makes the
 run state 4 and posts an `error` of code `internal` with the trap's text, as any exception there does ([the whole
-design](emulator-design.md#5-the-worker-and-main-thread-protocol), section 5), and so does a trap in a `reset`, so no
-run goes on in the instance that trapped. A trap in the `attachSid` of `init` leaves a silent machine and a `log`
-message (section 4). The Worker keeps the `sidModule` and the `sampleRate` of an `init` whose SID attached. Once it has
-answered an exception with an `error` of code `internal`, from a run or from a command, its next `power` with `on` first
-makes a new instance with its hook and attaches it on the machine's clock at that rate, then powers the machine on, so
-the SIDs power on in an instance that never trapped, and the old instance is dropped. The Worker cannot tell a trap from
-another exception, so it makes a new instance after any of them, whose first `sid_init` builds the tables again (section
-6). Where the hook or `attachSid` fails, the `power` answers an `error` of code `internal` that names why and changes
-nothing, and the next `power` with `on` tries again. A Worker whose `init` attached no SID makes none.
+design](emulator-design.md#5-the-worker-and-main-thread-protocol), section 5), and so does a trap in a `reset` or in a
+power-on, so no run goes on in the instance that trapped. A trap in the `attachSid` of `init` leaves a silent machine
+and a `log` message (section 4). The Worker keeps the `sidModule` and the `sampleRate` of an `init` whose SID attached.
+Once it has answered an exception with an `error` of code `internal`, from a run or from a command, its next `power`
+with `on` first makes a new instance with its hook and attaches it on the machine's clock at that rate, then powers the
+machine on, so the SIDs power on in an instance that never trapped, and the old instance is dropped. The Worker cannot
+tell a trap from another exception, so it makes a new instance after any of them, whose first `sid_init` builds the
+tables again (section 6). Where the hook or `attachSid` fails, the `power` answers an `error` of code `internal` that
+names why and changes nothing, and the next `power` with `on` tries again. A Worker whose `init` attached no SID makes
+none.
 
 ## Security Analysis
 
