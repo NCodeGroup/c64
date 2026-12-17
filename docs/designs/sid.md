@@ -250,8 +250,8 @@ and 94 ms for an 8580 at 44,100 Hz (measured 2026-12-16). Running out of memory 
 
 ### 7. State and snapshots
 
-Phase 2 builds this section. The engine's figures were measured 2026-12-16 ([resid-fp.md](../references/resid-fp.md),
-"What the engine does"), and the blocks follow section 4.5 of [the whole
+Phase 2 built what this section describes. The engine's figures were measured 2026-12-16
+([resid-fp.md](../references/resid-fp.md), "What the engine does"), and the blocks follow section 4.5 of [the whole
 design](emulator-design.md#45-chip-state-and-snapshots): a 16-byte header, then the fields from the widest element to
 the narrowest, as the `SID ` block and the four header fields of `SIDW` lay them out. Each SID's part of `SIDW` is the
 module's own layout instead, its engine's bytes before its noise words and its pan, which the core copies whole and
@@ -297,10 +297,11 @@ SID takes 33,400 bytes. A `SIDW` whose `count` is 0 is the power-on image.
 
 Neither block holds the log or E. `flush()` runs the engine to `clock.cycle`, which empties the log, calls
 `sid_state_save` and copies the region into `SIDW`, zero after the last SID, and throws where the module answers a size
-other than the header and one to three SIDs. The `SID ` block is the home of its fields and needs no flush. `adopt()`
-first checks both blocks' headers, the `SID ` block's count, 1 to 3, its models and its pans, 0 to 1, and that a `SIDW`
-that holds SIDs holds as many as the `SID ` block, on the machine's clock, and refuses a block that fails, changing
-nothing. It then loads the blocks as below, drops the log and sets E to `clock.cycle`, and the frames held stay.
+other than the header and one to `SID_MAX` SIDs, which `packages/core/src/state/layout.ts` sets to 3. The `SID ` block
+is the home of its fields and needs no flush. `adopt()` first checks both blocks' headers, the `SID ` block's count, 1
+to `SID_MAX`, its models and its pans, 0 to 1, and that a `SIDW` that holds SIDs holds as many as the `SID ` block, on
+the machine's clock, and refuses a block that fails, changing nothing. It then loads the blocks as below, drops the log
+and sets E to `clock.cycle`, and the frames held stay.
 
 **Loading** a `SIDW` whose count is 0 means `sid_init` on the machine's clock and the host's rate, then the models, the
 pans and each shadow register as a write, in a run of no cycles. Otherwise the core first calls `sid_set_sample_rate`
@@ -438,7 +439,8 @@ value the engine never saves there gives a wrong sound or a trap. Any other fail
 - **Q5.** The build on macOS was not run. On x86_64 Windows, with the same wasi-sdk 35.0 and Node.js 26.15.0, it links a
   module of 69,288 bytes (measured 2026-12-17), whose frames hash as Linux's do in `test/sid/`. Whether CI's Linux
   runner links the same bytes, and so whether a snapshot's header keeps the same hash of the module on both, is unknown;
-  the step `Build the SID module` of CI's `build-and-test` job prints the size it links.
+  the step `Build the SID module` of CI's `build-and-test` job prints the size it links, and
+  [#337](https://github.com/NCodeGroup/c64/issues/337) measures it there.
 - **Q6.** Only V8 ran the hash of the frames the tests compare, so whether another engine's float arithmetic gives the
   same bytes is unknown.
 - **Q7.** Which of the engine's tunables, such as the filter curves, the DAC leakage and the noise level, the page
