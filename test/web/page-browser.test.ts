@@ -10,9 +10,9 @@
 // power-on again on one that holds the three and powers it on once as the three are chosen one after another; it
 // wears NCode's theme, in the brand's typeface from the page's own origin, with the licence of each font in the build;
 // its About page links the source at the commit the build was made from and the licences, which the build writes into
-// licenses.txt; and its build carries the SID module, byte for byte, as an asset that its Worker can fetch, and the
-// page says why where it cannot fetch or compile the module. Without the SID module the file skips, or fails where CI
-// is true.
+// licenses.txt, the texts of the SID module's libraries among them; and its build carries the SID module, byte for
+// byte, as an asset that its Worker can fetch, and the page says why where it cannot fetch or compile the module.
+// Without the SID module the file skips, or fails where CI is true.
 
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -173,6 +173,13 @@ const DARK_PAGE = 'rgb(10, 10, 8)';
 const SID_MODULE_ABSENT = SID_MODULE === undefined && !REQUIRE_SID_MODULE;
 /** The name the build's output gives the SID module's asset. */
 const SID_MODULE_NAME = 'sid.wasm';
+/** The licence texts of the wasi-sdk's libraries that the SID module links in, from the repository's root. */
+const SID_LIBRARY_LICENSES = [
+  'packages/sid-wasm/vendor/wasi-sdk-licenses/musl-COPYRIGHT',
+  'packages/sid-wasm/vendor/wasi-sdk-licenses/cloudlibc-LICENSE',
+  'packages/sid-wasm/vendor/wasi-sdk-licenses/libcxx-LICENSE.TXT',
+  'packages/sid-wasm/vendor/wasi-sdk-licenses/libcxxabi-LICENSE.TXT',
+];
 const HTTP_NOT_FOUND = 404;
 
 /** The page's script that answers each fetch of a `.wasm` file the page makes with `response`, a `Response`. */
@@ -556,6 +563,14 @@ describe('the page in Chromium', () => {
 
   it.skipIf(SID_MODULE_ABSENT)('writes licenses.txt into the build', async () => {
     expect(await readFile(path.join(site, LICENSES_FILE), 'utf8')).toBe(await licensesText());
+  });
+
+  it.skipIf(SID_MODULE_ABSENT)("carries the licence texts of the SID module's libraries in licenses.txt", async () => {
+    const built = await readFile(path.join(site, LICENSES_FILE), 'utf8');
+    const texts = await Promise.all(
+      SID_LIBRARY_LICENSES.map(async (file) => [file, await readFile(path.join(ROOT, file), 'utf8')] as const),
+    );
+    expect(texts.filter(([, text]) => !built.includes(text)).map(([file]) => file)).toEqual([]);
   });
 
   it('links the About page from the emulator', { timeout: PAGE_TIMEOUT }, async (context) => {

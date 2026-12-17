@@ -63,15 +63,35 @@ export interface LicenseText {
   readonly path: string;
 }
 
+/** The folder, from the repository's root, of the licence texts of the wasi-sdk's libraries in the SID module. */
+const SID_LIBRARY_LICENSES = 'packages/sid-wasm/vendor/wasi-sdk-licenses';
+
 /**
- * The licence texts of the code the page conveys that no other file of the build carries: the project's own, and the
- * terms of the brand's theme and stylesheet, which the build bundles. The bundled packages' texts are in
- * `third-party-licenses.md`, the fonts' beside the fonts, and the Open ROMs' beside the images.
+ * The licence texts of the code the page conveys that no other file of the build carries: the project's own, the terms
+ * of the brand's theme and stylesheet, which the build bundles, and those of the wasi-sdk's libraries that the SID
+ * module links in, which NOTICE.md names. The bundled packages' texts are in `third-party-licenses.md`, the fonts'
+ * beside the fonts, and the Open ROMs' beside the images.
  */
 export const LICENSE_TEXTS: readonly LicenseText[] = [
   { title: 'NCode C64: the GNU General Public License, version 3', path: 'LICENSE.txt' },
   { title: "NCode Brand's copyright notice", path: 'packages/web/vendor/brand/COPYRIGHT.txt' },
   { title: 'NCode Brand: the Apache License, version 2.0', path: 'packages/web/vendor/brand/LICENSE.txt' },
+  {
+    title: 'musl, in the SID module: its copyright notice and the MIT License',
+    path: `${SID_LIBRARY_LICENSES}/musl-COPYRIGHT`,
+  },
+  {
+    title: 'cloudlibc, in the SID module: the BSD 2-Clause License',
+    path: `${SID_LIBRARY_LICENSES}/cloudlibc-LICENSE`,
+  },
+  {
+    title: 'libc++, in the SID module: the Apache License, version 2.0, with LLVM Exceptions',
+    path: `${SID_LIBRARY_LICENSES}/libcxx-LICENSE.TXT`,
+  },
+  {
+    title: 'libc++abi, in the SID module: the Apache License, version 2.0, with LLVM Exceptions',
+    path: `${SID_LIBRARY_LICENSES}/libcxxabi-LICENSE.TXT`,
+  },
 ];
 
 /** The line above and below each licence text's title in `licenses.txt`. */

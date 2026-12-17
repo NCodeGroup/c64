@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,6 +47,15 @@ const GIT_TIMEOUT = 30_000;
 const EMPTY_PAGE = '<!doctype html><title>page</title>';
 /** The page's `package.json`, from this folder. */
 const WEB_MANIFEST = '../../packages/web/package.json';
+/** The folder, from the repository's root, of the licence texts of the wasi-sdk's libraries in the SID module. */
+const SID_LIBRARY_LICENSES = 'packages/sid-wasm/vendor/wasi-sdk-licenses/';
+/** The SHA-256 of each licence text in that folder, as wasi-libc and LLVM hold it at the commits NOTICE.md names. */
+const SID_LIBRARY_LICENSE_HASHES: Readonly<Record<string, string>> = {
+  'musl-COPYRIGHT': 'b870108ec5e7790e9f9919064f1b9421d62d5f9b0e6c230c6adf7ea2da62e97b',
+  'cloudlibc-LICENSE': 'c8b789cf5a746611e6300a0cc7750dbf92b61912a709d04e639245f7290656d0',
+  'libcxx-LICENSE.TXT': '539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b',
+  'libcxxabi-LICENSE.TXT': 'e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c',
+};
 
 function resolve(mode: string, command: ConfigEnv['command'] = 'serve'): UserConfig {
   return config({ mode, command, isSsrBuild: false, isPreview: false }) as UserConfig;
@@ -141,13 +151,25 @@ describe("the page's Vite config", { timeout: GIT_TIMEOUT }, () => {
     expect(notices.split('\n')[0]).toBe(NOTICE_HEADING);
   });
 
-  it("puts the project's licence and the brand's terms in licenses.txt", () => {
+  it("puts the project's licence, the brand's terms and the SID module's library licences in licenses.txt", () => {
     expect(LICENSE_TEXTS.map((text) => text.path)).toEqual([
       'LICENSE.txt',
       'packages/web/vendor/brand/COPYRIGHT.txt',
       'packages/web/vendor/brand/LICENSE.txt',
+      'packages/sid-wasm/vendor/wasi-sdk-licenses/musl-COPYRIGHT',
+      'packages/sid-wasm/vendor/wasi-sdk-licenses/cloudlibc-LICENSE',
+      'packages/sid-wasm/vendor/wasi-sdk-licenses/libcxx-LICENSE.TXT',
+      'packages/sid-wasm/vendor/wasi-sdk-licenses/libcxxabi-LICENSE.TXT',
     ]);
   });
+
+  it.each(Object.entries(SID_LIBRARY_LICENSE_HASHES))(
+    'keeps %s as its upstream commit holds it',
+    async (name, hash) => {
+      const text = await readFile(new URL(`${REPOSITORY}${SID_LIBRARY_LICENSES}${name}`, import.meta.url));
+      expect(createHash('sha256').update(text).digest('hex')).toBe(hash);
+    },
+  );
 
   it.each(LICENSE_TEXTS)('holds $path in licenses.txt under its title', async ({ title, path }) => {
     const text = await readFile(new URL(`${REPOSITORY}${path}`, import.meta.url), 'utf8');
