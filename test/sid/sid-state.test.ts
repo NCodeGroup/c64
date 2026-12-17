@@ -391,6 +391,19 @@ describe.skipIf(SID_MODULE === undefined && !REQUIRE_SID_MODULE)("the SID module
       (state: DataView) => state.setInt32(SID0 + ENGINE_CUTOFF_6581, PAST_11_BITS, true),
     ],
     [
+      'a negative 6581 cutoff whose low byte is the byte of the engine',
+      TWO_SIDS,
+      (state: DataView) => {
+        state.setInt32(SID0 + ENGINE_CUTOFF_6581, -1, true);
+        state.setUint8(SID0 + ENGINE_CUTOFF_BYTE, CUTOFF_MAX_BYTE);
+      },
+    ],
+    [
+      'an 8580 cutoff past 11 bits whose low byte is the byte of the engine',
+      TWO_SIDS,
+      (state: DataView) => state.setInt32(SID1 + ENGINE_CUTOFF_8580, PAST_11_BITS, true),
+    ],
+    [
       'an 8580 cutoff whose low byte is not the byte of the engine',
       TWO_SIDS,
       (state: DataView) => state.setInt32(SID1 + ENGINE_CUTOFF_8580, CUTOFF_MAX, true),
