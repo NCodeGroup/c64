@@ -60,6 +60,23 @@ export {
   STOP_FRAME,
   STOP_JAM,
 } from './machine.ts';
+export type { SidEngine, SidRegisters } from './sid/engine.ts';
+export {
+  SID_BLOCK_FRAMES,
+  SID_LOG_ENTRIES,
+  SID_LOG_ENTRY_BYTES,
+  SID_LOG_REGISTER,
+  SID_LOG_RESERVED,
+  SID_LOG_SID,
+  SID_LOG_STAMP,
+  SID_LOG_VALUE,
+  SID_MODEL_6581,
+  SID_MODEL_8580,
+  SID_OUT_FRAMES,
+  SID_REGISTER_MASK,
+  SID_RUN_MAX_CYCLES,
+} from './sid/engine.ts';
+export { SID_HELD_FRAMES, Sid } from './sid/sid.ts';
 export {
   Input,
   INPUT_JOY1,

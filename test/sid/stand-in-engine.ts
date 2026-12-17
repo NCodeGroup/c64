@@ -1,0 +1,95 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import {
+  SID_LOG_ENTRY_BYTES,
+  SID_LOG_REGISTER,
+  SID_LOG_SID,
+  SID_LOG_STAMP,
+  SID_LOG_VALUE,
+  type SidEngine,
+} from '../../packages/core/src/sid/engine.ts';
+
+/** Where the stand-in keeps the module's write log in its memory. */
+export const STAND_IN_LOG = 4096;
+/** Where the stand-in keeps the module's output frames in its memory. */
+export const STAND_IN_OUT = 65536;
+
+const MEMORY_BYTES = 8 * 65536;
+
+/** One `sid_run` the stand-in saw: its cycles, and each log entry as `[stamp, sid, register, value]`. */
+export interface StandInRun {
+  readonly cycles: number;
+  readonly writes: readonly (readonly number[])[];
+}
+
+/** Stands in for the SID module in the unit tests: records each call and writes numbered frames. */
+export class StandInEngine implements SidEngine {
+  readonly memory = { buffer: new ArrayBuffer(MEMORY_BYTES) };
+  readonly calls: (string | number)[][] = [];
+  readonly runs: StandInRun[] = [];
+  readonly reads: number[][] = [];
+  initAnswer = 0;
+  modelAnswer = 0;
+  panAnswer = 0;
+  readAnswer = 0x5a;
+  runAnswer: number | undefined;
+  cyclesPerFrame = 16;
+  frames = 0;
+
+  sid_init(clockHz: number, sampleRate: number, sidCount: number): number {
+    this.calls.push(['sid_init', clockHz, sampleRate, sidCount]);
+    return this.initAnswer;
+  }
+
+  sid_set_model(index: number, model: number): number {
+    this.calls.push(['sid_set_model', index, model]);
+    return this.modelAnswer;
+  }
+
+  sid_set_pan(index: number, left: number, right: number): number {
+    this.calls.push(['sid_set_pan', index, left, right]);
+    return this.panAnswer;
+  }
+
+  sid_reset(): number {
+    this.calls.push(['sid_reset']);
+    return 0;
+  }
+
+  sid_log_ptr(): number {
+    return STAND_IN_LOG;
+  }
+
+  sid_out_ptr(): number {
+    return STAND_IN_OUT;
+  }
+
+  sid_run(cycles: number, entries: number): number {
+    const view = new DataView(this.memory.buffer);
+    const writes: number[][] = [];
+    for (let i = 0; i < entries; i++) {
+      const at = STAND_IN_LOG + i * SID_LOG_ENTRY_BYTES;
+      writes.push([
+        view.getUint32(at + SID_LOG_STAMP, true),
+        view.getUint8(at + SID_LOG_SID),
+        view.getUint8(at + SID_LOG_REGISTER),
+        view.getUint8(at + SID_LOG_VALUE),
+      ]);
+    }
+    this.runs.push({ cycles, writes });
+    const produced = Math.floor(cycles / this.cyclesPerFrame);
+    const out = new Float32Array(this.memory.buffer, STAND_IN_OUT, produced * 2);
+    for (let i = 0; i < produced; i++) {
+      this.frames++;
+      out[i * 2] = this.frames;
+      out[i * 2 + 1] = -this.frames;
+    }
+    return this.runAnswer ?? produced;
+  }
+
+  sid_read(index: number, register: number): number {
+    this.reads.push([index, register]);
+    return this.readAnswer;
+  }
+}
