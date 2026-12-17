@@ -11,8 +11,9 @@ This document is the design of the emulator's SID: the module that holds libresi
 the wrapper's calls do, the write log and when the core runs the engine, the resampler and the frames, the fixed memory,
 and the two blocks a snapshot keeps. It follows [the whole design](emulator-design.md), whose sections 4.5 and 6 it
 fixes. Phase 1, the module with ten of its thirteen functions and its tests, is built. Phase 2 builds the last three
-functions, which save and load a state, and everything the core does: the three functions are built with their tests,
-and the core's part is planned. Each section says which it describes.
+functions, which save and load a state, and everything the core does: the three functions, the core's log, its catch-up,
+its frames and the layout of its two blocks are built, and the blocks' `flush()` and `adopt()` and the changes of model,
+pan and rate are not. Each section says which it describes.
 
 A fact about the engine or the build links [resid-fp.md](../references/resid-fp.md), where it has its source. A figure
 marked measured is the figure of the date it gives, on x86_64 Linux with wasi-sdk 35.0 and Node.js 26.15.0 on an Intel
@@ -47,9 +48,9 @@ The central decisions:
 - **G3.** A snapshot restores the SIDs bit for bit in 100,240 bytes.
 - **G4.** The same cycles and writes give the same frames, however they are cut into runs.
 
-Non-goals: the core's log and catch-up (phase 2); the ring, the pacing and the AudioWorklet, which are other stories of
-E4; SIDs at other addresses; VICE's SID test programs. No trace comparison covers the SID: the oracle's SID is reSID 1.0
-and its trace has no SID column ([the whole design](emulator-design.md), section 11.2).
+Non-goals: the ring, the pacing and the AudioWorklet, which are other stories of E4; SIDs at other addresses; VICE's SID
+test programs. No trace comparison covers the SID: the oracle's SID is reSID 1.0 and its trace has no SID column ([the
+whole design](emulator-design.md), section 11.2).
 
 ## Context
 
@@ -167,8 +168,9 @@ log gives a wrong sound and never a write outside the module's memory.
 
 ### 4. When the engine runs
 
-The engine is clocked through the cycle of an access before the access lands, to `clock.cycle + 1` (D1). The core (phase
-2) keeps E, the master cycles the engine has clocked, and:
+The engine is clocked through the cycle of an access before the access lands, to `clock.cycle + 1` (D1). Of this
+section, a change of model, pan or rate and the snapshot are not built. The core, `Sid` in
+`packages/core/src/sid/sid.ts`, keeps E, the master cycles the engine has clocked, and:
 
 - **A write** in cycle c appends an entry stamped c + 1 - E and keeps the value in a shadow register. A
   read-modify-write instruction's two writes are two entries.
@@ -183,6 +185,20 @@ The engine is clocked through the cycle of an access before the access lands, to
 - **No run exceeds 32,768 cycles.** `SID_FLUSH` fires at least every 128 frames, at most 17,600 cycles (a rate of 8,000
   Hz and a clock of 1,100,000 Hz), and the engine gives at most one sample for each cycle it clocks, so a run's frames
   fit the output region.
+- **The audio block** is `floor(128 * clock / rate)` cycles, 2,627 on the PAL clock at 48,000 Hz, counted from the cycle
+  of the power-on. The handler of slot `SID_FLUSH` arms the next block from its own cycle, and the machine ends the run
+  with `STOP_AUDIO`.
+- **The frames** of each run go to a store of 32,768 frames in the core. `takeAudio(out)` moves out the oldest that
+  `out` has room for and runs no engine. When nobody takes them, the oldest are dropped and counted. A power-on keeps
+  the frames, and no block holds them.
+- **A machine has a SID** only once its host gives it the exports of an instance of the module, with `attachSid(engine,
+  clockHz, sampleRate)`; the core never names `WebAssembly`. Until then `$D400-$D7FF` are open addresses, slot
+  `SID_FLUSH` is never armed and `takeAudio` gives no frame, so a host that blocks WebAssembly runs a silent machine.
+- **One SID** answers at `$D400-$D7FF`, its 32 registers mirrored through the 1 KB
+  ([c64-memory-map.md](../references/c64-memory-map.md)). A write to `$D7FF` reaches the debug cartridge and the SID's
+  register 31.
+- **A clock or a rate the engine refuses** throws a `RangeError` from `attachSid` and leaves the machine as it was. A
+  frame count of `sid_run` outside 0 to 32,768 is limited to that range, and the answer of `sid_read` to 8 bits.
 
 ### 5. The resampler and the frames
 
@@ -380,8 +396,8 @@ a wrong sound or a trap. Any other failure in the module is a trap.
   pacing story of E4 ([the whole design](emulator-design.md), section 7).
 - **Q2.** The cost on the reference devices: 122 ms for a second of PAL on a 6581 was measured on one Xeon only (section
   6). Settled by the first run of the module on those devices.
-- **Q3.** What the core does where no module is loaded, as when the host blocks WebAssembly. Settled by the core's story
-  of phase 2.
+- **Q3.** What the core does where no module is loaded, as when the host blocks WebAssembly. Settled: a machine has no
+  SID until its host attaches one, and runs silent without (section 4).
 - **Q4.** A state that survives a new build of the module, before 1.0.0. Today a snapshot is tied to one build, and the
   project is pre-release.
 - **Q5.** The build on Windows and macOS was not run, and whether its bytes equal Linux's is unknown.
