@@ -83,6 +83,15 @@ const REFUSALS: readonly Refusal[] = [
     reason: 'the SID module cannot be instantiated: sidModule is not a WebAssembly.Module',
   },
   {
+    name: 'the hook throws a string',
+    createSid: () => {
+      throw 'refused';
+    },
+    init: { sidModule: MODULE },
+    refuse: undefined,
+    reason: 'the SID module cannot be instantiated: refused',
+  },
+  {
     name: 'the engine refuses the rate',
     createSid: makeEngine,
     init: { sidModule: MODULE, sampleRate: REFUSED_RATE },
@@ -94,8 +103,8 @@ const REFUSALS: readonly Refusal[] = [
 /** One way the new instance of a power-on after a failed run fails, and the text the power-on's error gives for it. */
 interface RenewalFailure {
   readonly name: string;
-  /** What the hook throws instead of making an engine. */
-  readonly make: Error | undefined;
+  /** What the hook throws instead of making an engine: an Error, or a string, which is not one. */
+  readonly make: Error | string | undefined;
   /** What the machine's attachSid throws. */
   readonly attach: Error | undefined;
   readonly reason: string;
@@ -103,6 +112,7 @@ interface RenewalFailure {
 
 const RENEWAL_FAILURES: readonly RenewalFailure[] = [
   { name: 'the hook throws', make: new RangeError('out of memory'), attach: undefined, reason: 'out of memory' },
+  { name: 'the hook throws a string', make: 'refused', attach: undefined, reason: 'refused' },
   { name: 'attachSid throws', make: undefined, attach: new RangeError(RATE_REFUSAL), reason: RATE_REFUSAL },
 ];
 
@@ -204,7 +214,7 @@ describe.each(MODES)('%s path', (mode) => {
   /** The engines the hook of `startPowered` made, oldest first. */
   let made: SidEngine[] = [];
   /** What the hook of `startPowered` throws instead of making an engine, while set. */
-  let failMake: Error | undefined;
+  let failMake: Error | string | undefined;
 
   /** Starts a shell whose hook makes a new engine at each call, sends init with `init` and powers the machine on. */
   const startPowered = async (init: object = { sidModule: MODULE, sampleRate: SAMPLE_RATE }) => {
