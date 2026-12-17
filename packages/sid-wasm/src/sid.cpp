@@ -193,6 +193,15 @@ constexpr int SID_STATE_HEADER_BYTES = 24;
 constexpr int SID_STATE_SID_BYTES = SID_ENGINE_STATE_BYTES + 16;
 constexpr int SID_STATE_MAX_BYTES = SID_STATE_HEADER_BYTES + SID_MAX * SID_STATE_SID_BYTES;
 
+// The ranges the engine's code keeps the State fields it uses as indices in: a voice's accumulator and ring modulation
+// mask take 24 bits, its waveform output and triangle and sawtooth pipeline 12, its attack, decay and release and a
+// filter's volume 4, and a resampler's ring index stays below the 2,048 samples of its ring (SincResampler.h).
+constexpr uint32_t SID_ACCUMULATOR_MASK = 0xffffff;
+constexpr uint32_t SID_WAVE_MASK = 0xfff;
+constexpr uint8_t SID_NIBBLE_MASK = 0x0f;
+constexpr int SID_RESAMPLER_RING = 2048;
+static_assert(SID_ENGINE_STATE_BYTES == sizeof(reSIDfp::State) + 2 * 2 * SID_RESAMPLER_RING * sizeof(int32_t));
+
 // The state region's header (docs/designs/sid.md, section 7).
 struct StateHeader {
     double clockHz;
@@ -231,11 +240,51 @@ SID_REACH(StateWaveforms, reSIDfp::CombinedWaveforms reSIDfp::State::*, &reSIDfp
 SID_REACH(StateClock, double reSIDfp::State::*, &reSIDfp::State::clockFrequency);
 SID_REACH(StateRate, double reSIDfp::State::*, &reSIDfp::State::samplingFrequency);
 SID_REACH(StateMethod, reSIDfp::SamplingMethod reSIDfp::State::*, &reSIDfp::State::method);
+SID_REACH(StateAccumulator, uint32_t (reSIDfp::State::*)[3], &reSIDfp::State::accumulator);
+SID_REACH(StateRingMask, uint32_t (reSIDfp::State::*)[3], &reSIDfp::State::ring_msb_mask);
+SID_REACH(StateWaveOutput, uint32_t (reSIDfp::State::*)[3], &reSIDfp::State::waveform_output);
+SID_REACH(StateTriSaw, uint32_t (reSIDfp::State::*)[3], &reSIDfp::State::tri_saw_pipeline);
+SID_REACH(StateAttack, uint8_t (reSIDfp::State::*)[3], &reSIDfp::State::attack);
+SID_REACH(StateDecay, uint8_t (reSIDfp::State::*)[3], &reSIDfp::State::decay);
+SID_REACH(StateRelease, uint8_t (reSIDfp::State::*)[3], &reSIDfp::State::release);
+SID_REACH(StateVolume, uint8_t (reSIDfp::State::*)[2], &reSIDfp::State::vol);
+SID_REACH(StateSampleIndex, int (reSIDfp::State::*)[2], &reSIDfp::State::tp_sampleIndex);
+SID_REACH(StateSampleOffset, int (reSIDfp::State::*)[2], &reSIDfp::State::tp_sampleOffset);
 
 alignas(8) uint8_t g_state[SID_STATE_MAX_BYTES];
 
+// Whether every element of one of the State object's arrays is at most `limit`.
+template <typename T, std::size_t N>
+bool atMost(const T (&values)[N], T limit) {
+    for (const T value : values) {
+        if (value > limit) return false;
+    }
+    return true;
+}
+
+// Whether a SID's saved engine state keeps each field the engine uses as an index in the range the engine's own code
+// keeps it in: a value out of it would write outside a resampler's ring or read outside a table.
+bool engineIndicesFit(const reSIDfp::State& state) {
+    if (!atMost(state.*reach(StateAccumulator{}), SID_ACCUMULATOR_MASK)) return false;
+    if (!atMost(state.*reach(StateRingMask{}), SID_ACCUMULATOR_MASK)) return false;
+    if (!atMost(state.*reach(StateWaveOutput{}), SID_WAVE_MASK)) return false;
+    if (!atMost(state.*reach(StateTriSaw{}), SID_WAVE_MASK)) return false;
+    if (!atMost(state.*reach(StateAttack{}), SID_NIBBLE_MASK)) return false;
+    if (!atMost(state.*reach(StateDecay{}), SID_NIBBLE_MASK)) return false;
+    if (!atMost(state.*reach(StateRelease{}), SID_NIBBLE_MASK)) return false;
+    if (!atMost(state.*reach(StateVolume{}), SID_NIBBLE_MASK)) return false;
+    for (const int index : state.*reach(StateSampleIndex{})) {
+        if (index < 0 || index >= SID_RESAMPLER_RING) return false;
+    }
+    for (const int offset : state.*reach(StateSampleOffset{})) {
+        if (offset < 0) return false;
+    }
+    return true;
+}
+
 // Whether a SID's saved engine state names a model, combined waveforms, a clock, a rate and a resampler that the
-// wrapper sets up: State::restoreState passes them to setters that throw on any other value or build a resampler.
+// wrapper sets up, which State::restoreState passes to setters that throw on any other value or build a resampler,
+// and keeps its indices in range.
 bool engineStateFits(const uint8_t* at, const StateHeader& header) {
     reSIDfp::State state{};
     std::memcpy(static_cast<void*>(&state), at, sizeof(state));
@@ -244,7 +293,8 @@ bool engineStateFits(const uint8_t* at, const StateHeader& header) {
     if (model != reSIDfp::MOS6581 && model != reSIDfp::CSG8580) return false;
     if (waveforms != reSIDfp::AVERAGE && waveforms != reSIDfp::WEAK && waveforms != reSIDfp::STRONG) return false;
     if (static_cast<int>(state.*reach(StateMethod{})) != reSIDfp::RESAMPLE) return false;
-    return state.*reach(StateClock{}) == header.clockHz && state.*reach(StateRate{}) == header.sampleRate;
+    if (state.*reach(StateClock{}) != header.clockHz || state.*reach(StateRate{}) != header.sampleRate) return false;
+    return engineIndicesFit(state);
 }
 
 }  // namespace

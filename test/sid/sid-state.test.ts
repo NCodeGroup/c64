@@ -43,6 +43,26 @@ const ENGINE_WAVEFORMS = 16;
 const ENGINE_CLOCK = 552;
 const ENGINE_RATE = 560;
 const ENGINE_METHOD = 568;
+const ENGINE_RING_MASK = 72;
+const ENGINE_WAVE_OUTPUT = 144;
+const ENGINE_ACCUMULATOR = 156;
+const ENGINE_TRI_SAW = 180;
+const ENGINE_ATTACK = 384;
+const ENGINE_DECAY = 387;
+const ENGINE_RELEASE = 393;
+const ENGINE_VOLUME = 434;
+const ENGINE_SAMPLE_INDEX = 588;
+const ENGINE_SAMPLE_OFFSET = 596;
+/** The bytes of each element of the engine's 32-bit arrays, and the second and third element of its arrays. */
+const WORD = 4;
+const ELEMENT_2 = 1;
+const ELEMENT_3 = 2;
+/** The first values past the ranges the engine keeps the fields it uses as indices in. */
+const PAST_24_BITS = 0x1000000;
+const PAST_12_BITS = 0x1000;
+const PAST_4_BITS = 0x10;
+/** The samples in each resampler's ring, the first ring index past it. */
+const RESAMPLER_RING = 2048;
 /** Where a SID's pan follows its engine state and its two noise words. */
 const TAIL_PAN_LEFT = SID_ENGINE_STATE_BYTES + 8;
 const TAIL_PAN_RIGHT = SID_ENGINE_STATE_BYTES + 12;
@@ -148,6 +168,57 @@ describe.skipIf(SID_MODULE === undefined && !REQUIRE_SID_MODULE)("the SID module
       'a second SID whose engine model is not one',
       TWO_SIDS,
       (state: DataView) => state.setInt32(SID1 + ENGINE_MODEL, 2, true),
+    ],
+    [
+      'an accumulator past 24 bits',
+      TWO_SIDS,
+      (state: DataView) => state.setUint32(SID0 + ENGINE_ACCUMULATOR + ELEMENT_3 * WORD, PAST_24_BITS, true),
+    ],
+    [
+      'a ring modulation mask past 24 bits',
+      TWO_SIDS,
+      (state: DataView) => state.setUint32(SID0 + ENGINE_RING_MASK + ELEMENT_2 * WORD, PAST_24_BITS, true),
+    ],
+    [
+      'a waveform output past 12 bits',
+      TWO_SIDS,
+      (state: DataView) => state.setUint32(SID0 + ENGINE_WAVE_OUTPUT + ELEMENT_3 * WORD, PAST_12_BITS, true),
+    ],
+    [
+      'a triangle and sawtooth pipeline past 12 bits',
+      TWO_SIDS,
+      (state: DataView) => state.setUint32(SID0 + ENGINE_TRI_SAW, PAST_12_BITS, true),
+    ],
+    [
+      'an attack past 4 bits',
+      TWO_SIDS,
+      (state: DataView) => state.setUint8(SID0 + ENGINE_ATTACK + ELEMENT_3, PAST_4_BITS),
+    ],
+    [
+      'a decay past 4 bits',
+      TWO_SIDS,
+      (state: DataView) => state.setUint8(SID0 + ENGINE_DECAY + ELEMENT_2, PAST_4_BITS),
+    ],
+    ['a release past 4 bits', TWO_SIDS, (state: DataView) => state.setUint8(SID0 + ENGINE_RELEASE, PAST_4_BITS)],
+    [
+      'a volume past 4 bits',
+      TWO_SIDS,
+      (state: DataView) => state.setUint8(SID0 + ENGINE_VOLUME + ELEMENT_2, PAST_4_BITS),
+    ],
+    [
+      'a resampler ring index past the ring',
+      TWO_SIDS,
+      (state: DataView) => state.setInt32(SID0 + ENGINE_SAMPLE_INDEX + ELEMENT_2 * WORD, RESAMPLER_RING, true),
+    ],
+    [
+      'a negative resampler ring index',
+      TWO_SIDS,
+      (state: DataView) => state.setInt32(SID0 + ENGINE_SAMPLE_INDEX, -1, true),
+    ],
+    [
+      'a negative resampler sample offset',
+      TWO_SIDS,
+      (state: DataView) => state.setInt32(SID0 + ENGINE_SAMPLE_OFFSET + ELEMENT_2 * WORD, -1, true),
     ],
   ])(
     'refuses a state with %s',

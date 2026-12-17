@@ -266,9 +266,13 @@ pans and each shadow register as a write. Otherwise the core copies the image to
 not fit (D7), and else recreates the SIDs at the saved clock and rate and restores them with their noise words. The
 engine's model sits at offset 12 of a SID's `State` object, the combined waveforms at 16, the clock at 552, the rate at
 560 and the resampling method at 568; the wrapper checks each against the values it accepts, which `State::restoreState`
-would pass to setters that throw or allocate. The core then calls `sid_set_sample_rate` with the host's rate. A negative
-answer fails the load. The snapshot header's SHA-256 of the module guards the load first, since the engine's state is
-the build's: `residfp.h` says the state "is not portable across different builds".
+would pass to setters that throw or allocate. It also checks each field the engine uses as an index against the range
+the engine's own code keeps it in: each voice's accumulator and ring modulation mask, at offsets 156 and 72, within 24
+bits, its waveform output and its triangle and sawtooth pipeline, at 144 and 180, within 12 bits, its attack, decay and
+release, at 384, 387 and 393, and each filter's volume, at 434, within 4 bits, and each resampler's ring index, at 588,
+within 0 to 2,047, and its sample offset, at 596, not negative. The core then calls `sid_set_sample_rate` with the
+host's rate. A negative answer fails the load. The snapshot header's SHA-256 of the module guards the load first, since
+the engine's state is the build's: `residfp.h` says the state "is not portable across different builds".
 
 `test/sid/sid-state.test.ts` checks that a state saved after the known register sequence continues bit for bit in a new
 instance, for two SIDs of different models and pans, and that `sid_state_load` refuses each state this section names,
@@ -364,8 +368,11 @@ the entry point and the import object).
 Options: trust the snapshot, since its header's hash guards the module; or check the state first.
 
 Chosen: the check. `sid_state_load` checks the sizes, the pans and the engine's model, combined waveforms, clock, rate
-and resampler before it changes a SID, since `State::restoreState` passes them to setters that throw or allocate. Any
-other failure in the module is a trap.
+and resampler before it changes a SID, since `State::restoreState` passes them to setters that throw or allocate, and
+each engine field that the engine uses as an index and keeps in a range its own code fixes, since a value outside that
+range would write outside a resampler's ring or read outside a table. The filter's analogue state, whose range follows
+from the circuit and not from a mask, and the engine's flags are not checked: a value the engine never saves there gives
+a wrong sound or a trap. Any other failure in the module is a trap.
 
 ## Open Questions
 
