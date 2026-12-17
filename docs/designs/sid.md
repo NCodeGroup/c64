@@ -85,7 +85,7 @@ the core (phase 2)                    sid.wasm
   target's folder (measured 2026-12-16, [resid-fp.md](../references/resid-fp.md)). The module is a WASI reactor, so it
   exports `_initialize`, which runs the static constructors once and traps when called a second time. The core calls it
   once and instantiates the module with no import object. A build, 20 compiles in turn and a link, takes about 12
-  seconds (measured 2026-12-17), and on x86_64 Windows it links a module of 69,275 bytes (measured 2026-12-17, Q5).
+  seconds (measured 2026-12-17), and on x86_64 Windows it links a module of 69,288 bytes (measured 2026-12-17, Q5).
 - **The exports.** The wrapper names each export with `__attribute__((export_name))` in `sid.cpp`, and `-Wl,--strip-all`
   strips the module, which is the same byte for byte from another source and output folder (measured 2026-12-16). The
   module also exports `memory` and `_initialize`.
@@ -260,8 +260,11 @@ and leaves out the noise generator's two words, and the `State` object keeps eac
 wrapper's functions add the words, the pans and the clock and rate, keep each filter's whole cutoff in the `State`
 object's two fields of the zero-order resampler, at offsets 572 and 576, which a SID that resamples never reads, and
 reach the words, the cutoffs and the private fields they need through explicit template instantiations, with no change
-to the vendored headers. `sid_state_ptr()` returns the state region, `sid_state_save()` writes it and returns its bytes,
-and `sid_state_load(bytes)` restores it.
+to the vendored headers. `State::saveState` copies a local `State` object whole, its padding and the fields of the
+resamplers a SID that resamples doesn't use included, so `tools/build-sid.mjs` builds `State.cpp` alone with
+`-ftrivial-auto-var-init=zero`, which zeroes those bytes, and every save of one state gives the same bytes.
+`sid_state_ptr()` returns the state region, `sid_state_save()` writes it and returns its bytes, and
+`sid_state_load(bytes)` restores it.
 
 `SID `, version 1, 144 bytes, holds what the core keeps outside the engine:
 
@@ -430,7 +433,7 @@ value the engine never saves there gives a wrong sound or a trap. Any other fail
 - **Q4.** A state that survives a new build of the module, before 1.0.0. Today a snapshot is tied to one build, and the
   project is pre-release.
 - **Q5.** The build on macOS was not run. On x86_64 Windows, with the same wasi-sdk 35.0 and Node.js 26.15.0, it links a
-  module of 69,275 bytes (measured 2026-12-17), whose frames hash as Linux's do in `test/sid/`. Whether CI's Linux
+  module of 69,288 bytes (measured 2026-12-17), whose frames hash as Linux's do in `test/sid/`. Whether CI's Linux
   runner links the same bytes, and so whether a snapshot's header keeps the same hash of the module on both, is unknown;
   the step `Build the SID module` of CI's `build-and-test` job prints the size it links.
 - **Q6.** Only V8 ran the hash of the frames the tests compare, so whether another engine's float arithmetic gives the
