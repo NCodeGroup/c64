@@ -6,6 +6,7 @@ import {
   BLOCK_CYCLES,
   hashFrames,
   knownSequence,
+  PAL_CLOCK_HZ,
   play,
   REQUIRE_SID_MODULE,
   SID_ENGINE_STATE_BYTES,
@@ -66,6 +67,16 @@ const RESAMPLER_RING = 2048;
 /** Where a SID's pan follows its engine state and its two noise words. */
 const TAIL_PAN_LEFT = SID_ENGINE_STATE_BYTES + 8;
 const TAIL_PAN_RIGHT = SID_ENGINE_STATE_BYTES + 12;
+/** The limits of the clock, the sample rate and each pan that sid_init and sid_state_load take, both included. */
+const CLOCK_MIN = 900000;
+const CLOCK_MAX = 1100000;
+const RATE_MIN = 8000;
+const RATE_MAX = 192000;
+const PAN_MIN = 0;
+const PAN_MAX = 1;
+/** How far past a limit the refused clocks and rates, in Hz, and the refused pans sit. */
+const PAST_HZ = 1;
+const PAST_PAN = 0.01;
 
 /** Two SIDs, a 6581 and an 8580 with pans of their own, played up to `end`. */
 function twoSids(end: number): { sid: SidExports; frames: Float32Array } {
@@ -82,6 +93,24 @@ function holding(state: Uint8Array): SidExports {
   sid._initialize();
   stateBytes(sid, state.length).set(state);
   return sid;
+}
+
+/** The state an instance saves after `sid_init` on `clockHz`, at `sampleRate` and with `count` SIDs. */
+function savedState(clockHz: number, sampleRate: number, count: number): Uint8Array {
+  const sid = sidInstance();
+  sid._initialize();
+  if (sid.sid_init(clockHz, sampleRate, count) !== 0) {
+    throw new Error(`sid_init refused ${clockHz} Hz, ${sampleRate} Hz and ${count} SIDs`);
+  }
+  return stateBytes(sid, sid.sid_state_save()).slice();
+}
+
+/** Sets the header's field at `header` and each SID's engine field at `engine`, which must equal it, to `value`. */
+function setWithEngines(state: DataView, header: number, engine: number, value: number): void {
+  state.setFloat64(header, value, true);
+  for (let i = 0; i < state.getUint32(HEADER_COUNT, true); i++) {
+    state.setFloat64(SID0 + i * SID_STATE_SID_BYTES + engine, value, true);
+  }
 }
 
 function joined(head: Float32Array, tail: Float32Array): Float32Array {
@@ -135,6 +164,34 @@ describe.skipIf(SID_MODULE === undefined && !REQUIRE_SID_MODULE)("the SID module
   );
 
   it.each([
+    ['the lowest clock', CLOCK_MIN, 48000, 2, (_state: DataView) => {}],
+    ['the highest clock', CLOCK_MAX, 48000, 2, (_state: DataView) => {}],
+    ['the lowest sample rate', PAL_CLOCK_HZ, RATE_MIN, 2, (_state: DataView) => {}],
+    ['the highest sample rate', PAL_CLOCK_HZ, RATE_MAX, 2, (_state: DataView) => {}],
+    ['three SIDs', PAL_CLOCK_HZ, 48000, 3, (_state: DataView) => {}],
+    [
+      'pans of 0 and 1',
+      PAL_CLOCK_HZ,
+      48000,
+      2,
+      (state: DataView) => {
+        state.setFloat32(SID0 + TAIL_PAN_LEFT, PAN_MIN, true);
+        state.setFloat32(SID0 + TAIL_PAN_RIGHT, PAN_MAX, true);
+        state.setFloat32(SID1 + TAIL_PAN_LEFT, PAN_MAX, true);
+        state.setFloat32(SID1 + TAIL_PAN_RIGHT, PAN_MIN, true);
+      },
+    ],
+  ])(
+    'loads a state with %s',
+    (_name, clockHz, sampleRate, count, change) => {
+      const state = savedState(clockHz, sampleRate, count);
+      change(new DataView(state.buffer));
+      expect(holding(state).sid_state_load(state.length)).toBe(0);
+    },
+    SID_TIMEOUT,
+  );
+
+  it.each([
     ['a length that is not the header and its SIDs', TWO_SIDS - 1, (_state: DataView) => {}],
     ['no SID', TWO_SIDS, (state: DataView) => state.setUint32(HEADER_COUNT, 0, true)],
     ['four SIDs', TWO_SIDS, (state: DataView) => state.setUint32(HEADER_COUNT, 4, true)],
@@ -163,6 +220,46 @@ describe.skipIf(SID_MODULE === undefined && !REQUIRE_SID_MODULE)("the SID module
       'a right pan that is NaN',
       TWO_SIDS,
       (state: DataView) => state.setFloat32(SID0 + TAIL_PAN_RIGHT, Number.NaN, true),
+    ],
+    [
+      'a clock just under the lowest',
+      TWO_SIDS,
+      (state: DataView) => setWithEngines(state, HEADER_CLOCK, ENGINE_CLOCK, CLOCK_MIN - PAST_HZ),
+    ],
+    [
+      'a clock just above the highest',
+      TWO_SIDS,
+      (state: DataView) => setWithEngines(state, HEADER_CLOCK, ENGINE_CLOCK, CLOCK_MAX + PAST_HZ),
+    ],
+    [
+      'a sample rate just under the lowest',
+      TWO_SIDS,
+      (state: DataView) => setWithEngines(state, HEADER_RATE, ENGINE_RATE, RATE_MIN - PAST_HZ),
+    ],
+    [
+      'a sample rate just above the highest',
+      TWO_SIDS,
+      (state: DataView) => setWithEngines(state, HEADER_RATE, ENGINE_RATE, RATE_MAX + PAST_HZ),
+    ],
+    [
+      'a left pan just under 0',
+      TWO_SIDS,
+      (state: DataView) => state.setFloat32(SID0 + TAIL_PAN_LEFT, PAN_MIN - PAST_PAN, true),
+    ],
+    [
+      'a left pan just above 1',
+      TWO_SIDS,
+      (state: DataView) => state.setFloat32(SID0 + TAIL_PAN_LEFT, PAN_MAX + PAST_PAN, true),
+    ],
+    [
+      'a right pan just under 0',
+      TWO_SIDS,
+      (state: DataView) => state.setFloat32(SID1 + TAIL_PAN_RIGHT, PAN_MIN - PAST_PAN, true),
+    ],
+    [
+      'a right pan just above 1',
+      TWO_SIDS,
+      (state: DataView) => state.setFloat32(SID1 + TAIL_PAN_RIGHT, PAN_MAX + PAST_PAN, true),
     ],
     [
       'a second SID whose engine model is not one',
