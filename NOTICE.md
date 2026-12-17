@@ -222,14 +222,23 @@ The copyright notice in `vice/README` at that tag, in full:
     Limited.", in each file's header.
   - dlmalloc (`malloc` and `free`): CC0-1.0, by Doug Lea, in `dlmalloc/src/malloc.c` of wasi-libc.
   - wasi-libc's own code (`sbrk` and `crt1-reactor.o`): Apache-2.0 WITH LLVM-exception, Apache-2.0 or MIT, at the
-    licensee's choice, in `LICENSE` at the root of wasi-libc.
+    licensee's choice, in `LICENSE` at the root of wasi-libc; the project takes it under Apache-2.0 WITH LLVM-exception,
+    whose text LLVM's two licence files hold.
   - cloudlibc (`errno`): BSD-2-Clause, "Copyright (c) 2015-2017 Nuxi (https://nuxi.nl/) and contributors.", in
     `libc-bottom-half/cloudlibc/LICENSE` of wasi-libc.
   - libc++ (`memory.cpp`, `functional.cpp` and the templates of its headers) and libc++abi (its handlers, its type
     information, and `new` and `delete`): Apache-2.0 WITH LLVM-exception, in `libcxx/LICENSE.TXT` and
     `libcxxabi/LICENSE.TXT` of LLVM; the exception lets code embedded by compiling be redistributed without the
-    licence's attribution conditions.
-- **Use:** linked into the module by `node tools/build-sid.mjs`; nothing of them is committed.
+    licence's attribution conditions. Each file also holds the Legacy LLVM License, under which the library is dual
+    licensed under the University of Illinois/NCSA Open Source License and the MIT License.
+- **Use:** linked into the module by `node tools/build-sid.mjs`; none of their code is committed. The site's build
+  writes their licence texts into `licenses.txt`, after this file, from the copies that Files from it names.
+- **Files from it:** `packages/sid-wasm/vendor/wasi-sdk-licenses/`, which holds four licence texts as they are at the
+  commits above: `musl-COPYRIGHT`, wasi-libc's `libc-top-half/musl/COPYRIGHT`, musl's MIT License, which also names the
+  Sun Microsystems and Arm Limited copyrights of its math code; `cloudlibc-LICENSE`, wasi-libc's
+  `libc-bottom-half/cloudlibc/LICENSE`, the BSD-2-Clause; and `libcxx-LICENSE.TXT` and `libcxxabi-LICENSE.TXT`, LLVM's
+  `libcxx/LICENSE.TXT` and `libcxxabi/LICENSE.TXT`, the Apache-2.0 WITH LLVM-exception. `test/web/vite-config.test.ts`
+  checks each against its SHA-256 at those commits.
 
 ### reSID
 
