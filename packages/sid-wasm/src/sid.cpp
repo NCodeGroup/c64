@@ -88,3 +88,98 @@ SID_EXPORT(sid_init) int sid_init(double clock_hz, double sample_rate, int sid_c
     create(clock_hz, sample_rate, sid_count);
     return 0;
 }
+
+SID_EXPORT(sid_set_sample_rate) int sid_set_sample_rate(double sample_rate) {
+    if (g_count == 0) return SID_ERR_NOT_READY;
+    if (!within(sample_rate, SID_RATE_MIN, SID_RATE_MAX)) return SID_ERR_ARGUMENT;
+    if (sample_rate == g_sampleRate) return 0;
+    for (int i = 0; i < g_count; i++) {
+        g_sid[i]->setSamplingParameters(g_clockHz, reSIDfp::RESAMPLE, sample_rate);
+    }
+    g_sampleRate = sample_rate;
+    return 0;
+}
+
+SID_EXPORT(sid_set_model) int sid_set_model(int index, int model) {
+    if (g_count == 0) return SID_ERR_NOT_READY;
+    if (index < 0 || index >= g_count) return SID_ERR_ARGUMENT;
+    if (model != reSIDfp::MOS6581 && model != reSIDfp::CSG8580) return SID_ERR_ARGUMENT;
+    g_sid[index]->setChipModel(static_cast<reSIDfp::ChipModel>(model));
+    return 0;
+}
+
+SID_EXPORT(sid_set_pan) int sid_set_pan(int index, float left, float right) {
+    if (g_count == 0) return SID_ERR_NOT_READY;
+    if (index < 0 || index >= g_count) return SID_ERR_ARGUMENT;
+    if (!within(left, 0.0, 1.0) || !within(right, 0.0, 1.0)) return SID_ERR_ARGUMENT;
+    g_pan[index][0] = left;
+    g_pan[index][1] = right;
+    return 0;
+}
+
+SID_EXPORT(sid_set_paddles) int sid_set_paddles(int index, int x, int y) {
+    if (g_count == 0) return SID_ERR_NOT_READY;
+    if (index < 0 || index >= g_count) return SID_ERR_ARGUMENT;
+    if (x < 0 || x > 0xff || y < 0 || y > 0xff) return SID_ERR_ARGUMENT;
+    g_sid[index]->setPaddle(static_cast<uint8_t>(x), static_cast<uint8_t>(y));
+    return 0;
+}
+
+SID_EXPORT(sid_reset) int sid_reset(void) {
+    if (g_count == 0) return SID_ERR_NOT_READY;
+    for (int i = 0; i < g_count; i++) {
+        g_sid[i]->reset();
+    }
+    return 0;
+}
+
+namespace {
+
+// Clocks every SID `cycles` cycles and mixes their samples into the output region from frame `frames` on. The SIDs
+// share their clock and their resampler's setup and are clocked together, so each gives the same number of samples.
+int clockAll(unsigned cycles, int frames) {
+    if (cycles == 0) return frames;
+    int produced = 0;
+    for (int i = 0; i < g_count; i++) {
+        const int samples = g_sid[i]->clock(cycles, g_scratch);
+        if (i == 0) {
+            produced = samples;
+            std::memset(&g_out[frames * 2], 0, static_cast<size_t>(produced) * 2 * sizeof(float));
+        }
+        const int mixed = samples < produced ? samples : produced;
+        for (int k = 0; k < mixed; k++) {
+            const float sample = static_cast<float>(g_scratch[k]) * SID_SAMPLE_SCALE;
+            g_out[(frames + k) * 2] += sample * g_pan[i][0];
+            g_out[(frames + k) * 2 + 1] += sample * g_pan[i][1];
+        }
+    }
+    return frames + produced;
+}
+
+}  // namespace
+
+SID_EXPORT(sid_log_ptr) uint8_t* sid_log_ptr(void) { return reinterpret_cast<uint8_t*>(g_log); }
+
+SID_EXPORT(sid_out_ptr) float* sid_out_ptr(void) { return g_out; }
+
+SID_EXPORT(sid_run) int sid_run(unsigned cycles, int entries) {
+    if (g_count == 0) return SID_ERR_NOT_READY;
+    if (cycles > SID_RUN_MAX_CYCLES || entries < 0 || entries > SID_LOG_ENTRIES) return SID_ERR_ARGUMENT;
+    unsigned done = 0;
+    int frames = 0;
+    for (int e = 0; e < entries; e++) {
+        const LogEntry& entry = g_log[e];
+        unsigned at = entry.cycles < cycles ? entry.cycles : cycles;
+        if (at < done) at = done;
+        frames = clockAll(at - done, frames);
+        done = at;
+        if (entry.sid < g_count) g_sid[entry.sid]->write(entry.reg & SID_REGISTER_MASK, entry.value);
+    }
+    return clockAll(cycles - done, frames);
+}
+
+SID_EXPORT(sid_read) int sid_read(int index, int reg) {
+    if (g_count == 0) return SID_ERR_NOT_READY;
+    if (index < 0 || index >= g_count) return SID_ERR_ARGUMENT;
+    return g_sid[index]->read(reg & SID_REGISTER_MASK);
+}
