@@ -42,6 +42,7 @@ import {
 /** The most frames the SIDs hold for `takeAudio`: the most one run gives. */
 export const SID_HELD_FRAMES = SID_OUT_FRAMES;
 
+/** The SIDs of a machine: the write log, the lazy catch-up of the engine, the frames and the two state blocks. */
 export class Sid implements SidRegisters {
   /** The `SID ` block: the pans, the count, the models and the shadow registers, each a view's home. */
   readonly block: ArrayBuffer;
