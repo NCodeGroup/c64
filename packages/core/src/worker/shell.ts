@@ -309,7 +309,15 @@ export class WorkerShell {
     if (this.runState === RUN_OFF) {
       throw new ShellError('state', 'the machine is off');
     }
-    this.machine?.reset();
+    try {
+      this.machine?.reset();
+    } catch (error) {
+      // The reset calls the SIDs, and an exception there may be a trap, which ends the SID module's instance: stop the
+      // run, as a failed run does, so none goes on in it, and let `handle` answer the command.
+      this.stopTick();
+      this.setRunState(RUN_ERROR, { reason: 'error' });
+      throw error;
+    }
     if (this.runState === RUN_JAMMED) {
       this.setRunState(RUN_PAUSED);
     }

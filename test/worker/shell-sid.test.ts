@@ -357,4 +357,46 @@ describe.each(MODES)('%s path', (mode) => {
     await powerOn();
     expect(machine.sids.length).toBe(2);
   });
+
+  it('makes no new instance at a power-off after a failed run', async () => {
+    await startPowered();
+    await failRun();
+    host.post({ type: 'power', on: false });
+    await host.settle();
+    expect(made.length).toBe(1);
+  });
+
+  it('makes the new instance at the power-on after a power-off that follows a failed run', async () => {
+    await startPowered();
+    await failRun();
+    host.post({ type: 'power', on: false });
+    await host.settle();
+    await powerOn();
+    expect(made.length).toBe(2);
+  });
+
+  /** Starts a powered shell, runs it and makes its next reset fail with TRAP, as a trap of the SID module does. */
+  const failReset = async () => {
+    await startPowered();
+    host.post({ type: 'run' });
+    await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_RUNNING);
+    machine.reset = () => {
+      throw new Error(TRAP);
+    };
+    host.post({ type: 'reset' });
+  };
+
+  it('makes the run state 4 where a reset fails with internal', async () => {
+    await failReset();
+    const state = await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_ERROR);
+    expect([state.runState, state.reason]).toEqual([RUN_ERROR, 'error']);
+  });
+
+  it('runs no more cycles after a reset fails with internal', async () => {
+    await failReset();
+    await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_ERROR);
+    const cycle = machine.cycle;
+    timers.advance(100);
+    expect(machine.cycle).toBe(cycle);
+  });
 });
