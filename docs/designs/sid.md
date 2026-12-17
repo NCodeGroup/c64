@@ -207,20 +207,22 @@ Hz (measured 2026-12-16). That is about 0.02% above nominal; the worklet's drift
 The memory is 384 pages of 65,536 bytes, 25,165,824 bytes, initial and maximum alike, and the module never grows it
 (D5). The engine's first `new SID` in an instance builds 21,945,764 bytes of filter tables and 246,072 of pulldown
 tables, in about 0.47 seconds (measured 2026-12-16); later SIDs reuse them. The wrapper's own regions are the log,
-32,768 bytes, the output, 262,144 bytes, and a scratch buffer of mono samples, 65,536 bytes.
+32,768 bytes, the output, 262,144 bytes, a scratch buffer of mono samples, 65,536 bytes, and the state region, 100,224
+bytes.
 
-In a fixed memory the module needs 344 pages for one SID at 48,000 Hz, 347 for three, and 349 to pass forty rounds of
-re-initializing and changing the rate over eleven rates from 8,000 to 192,000 Hz; a prototype with the planned state
-region needs two pages more each, so 351 (measured 2026-12-16). The SDK's allocator, dlmalloc, stays, since it frees. A
-second of PAL, 985,248 cycles in runs of 2,627, takes 122 ms for a 6581 at 48,000 Hz and 94 ms for an 8580 at 44,100 Hz
-(measured 2026-12-16). Running out of memory is a trap, a `RuntimeError: unreachable`.
+In a fixed memory the module without its state region needs 344 pages for one SID at 48,000 Hz, 347 for three, and 349
+to pass forty rounds of re-initializing and changing the rate over eleven rates from 8,000 to 192,000 Hz; the state
+region adds two pages to each, so 351 (measured 2026-12-16, with a prototype of the region). The SDK's allocator,
+dlmalloc, stays, since it frees. A second of PAL, 985,248 cycles in runs of 2,627, takes 122 ms for a 6581 at 48,000 Hz
+and 94 ms for an 8580 at 44,100 Hz (measured 2026-12-16). Running out of memory is a trap, a
+`RuntimeError: unreachable`.
 
 ### 7. State and snapshots
 
-This section is planned: phase 2 builds the three functions and the blocks. Its figures are the prototype's, measured
-2026-12-16 ([resid-fp.md](../references/resid-fp.md), "What the engine does"), and the blocks follow section 4.5 of [the
-whole design](emulator-design.md#45-chip-state-and-snapshots): a 16-byte header, then the fields from the widest element
-to the narrowest.
+Phase 2 builds this section: the wrapper's three functions are built, and the core's blocks are planned. The engine's
+figures were measured 2026-12-16 ([resid-fp.md](../references/resid-fp.md), "What the engine does"), and the blocks
+follow section 4.5 of [the whole design](emulator-design.md#45-chip-state-and-snapshots): a 16-byte header, then the
+fields from the widest element to the narrowest.
 
 `State::saveState` writes 33,384 bytes for a SID that resamples, the 616-byte `State` object and two 16,384-byte rings,
 and leaves out the noise generator's two words. The wrapper's functions add the words, the pans and the clock and rate,
@@ -268,8 +270,9 @@ would pass to setters that throw or allocate. The core then calls `sid_set_sampl
 answer fails the load. The snapshot header's SHA-256 of the module guards the load first, since the engine's state is
 the build's: `residfp.h` says the state "is not portable across different builds".
 
-A prototype of these functions continues bit for bit in a new instance, for two SIDs of different models and pans
-(measured 2026-12-16).
+`test/sid/sid-state.test.ts` checks that a state saved after the known register sequence continues bit for bit in a new
+instance, for two SIDs of different models and pans, and that `sid_state_load` refuses each state this section names,
+changing nothing.
 
 ### 8. Power-on and reset
 
@@ -343,9 +346,9 @@ each side's pan, summed over the SIDs and unclipped.
 
 Options: a memory that grows; a fixed memory of 384 pages.
 
-Chosen: the fixed memory. Three SIDs under re-initialization and rate changes need 351 pages with the planned state
-region (section 6), and 384 leaves room. The host allocates one size at instantiation, and the module has no path that
-grows it.
+Chosen: the fixed memory. Three SIDs under re-initialization and rate changes need 351 pages with the state region
+(section 6), and 384 leaves room. The host allocates one size at instantiation, and the module has no path that grows
+it.
 
 ### D6. A snapshot keeps the saved state, not the memory
 
@@ -385,10 +388,11 @@ other failure in the module is a trap.
 | Phase | Epic | Builds from this document |
 | --- | --- | --- |
 | 1. This document and the module (built) | [#295](https://github.com/NCodeGroup/c64/issues/295) | Sections 1 to 3, 5, 6 and 8, the ten sound functions |
-| 2. The wrapper's state functions, and the core's log, catch-up and blocks | [#295](https://github.com/NCodeGroup/c64/issues/295) | Sections 4 and 7 |
+| 2. The wrapper's state functions (built), and the core's log, catch-up and blocks | [#295](https://github.com/NCodeGroup/c64/issues/295) | Sections 4 and 7 |
 
-Both phases are stories of the epic #295, under E4, [#7](https://github.com/NCodeGroup/c64/issues/7). Phase 2 builds the
-three state functions with their tests before the core's snapshot of the SID, which needs the sizes 144 and 100,240.
+Both phases are stories of the epic #295, under E4, [#7](https://github.com/NCodeGroup/c64/issues/7). The three state
+functions and their tests are built, and `packages/core/src/state/layout.ts` holds the sizes of the two blocks, 144 and
+100,240, which the core's snapshot of the SID needs.
 
 ## References
 
