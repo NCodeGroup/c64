@@ -11,7 +11,8 @@
 // wears NCode's theme, in the brand's typeface from the page's own origin, with the licence of each font in the build;
 // its About page links the source at the commit the build was made from and the licences, which the build writes into
 // licenses.txt; and its build carries the SID module, byte for byte, as an asset that its Worker can fetch, and the
-// page says why where it cannot fetch the module. Without the SID module the file skips, or fails where CI is true.
+// page says why where it cannot fetch or compile the module. Without the SID module the file skips, or fails where CI
+// is true.
 
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -173,11 +174,22 @@ const SID_MODULE_ABSENT = SID_MODULE === undefined && !REQUIRE_SID_MODULE;
 /** The name the build's output gives the SID module's asset. */
 const SID_MODULE_NAME = 'sid.wasm';
 const HTTP_NOT_FOUND = 404;
+
+/** The page's script that answers each fetch of a `.wasm` file the page makes with `response`, a `Response`. */
+function answerWasm(response: string): string {
+  return (
+    'const fetchFirst = globalThis.fetch; ' +
+    "globalThis.fetch = (input, ...rest) => String(input).endsWith('.wasm') " +
+    `? Promise.resolve(${response}) : fetchFirst(input, ...rest);`
+  );
+}
+
 /** Answers each fetch of a `.wasm` file the page makes with HTTP 404, as an origin that lacks the SID module does. */
-const NO_SID_MODULE =
-  'const fetchFirst = globalThis.fetch; ' +
-  "globalThis.fetch = (input, ...rest) => String(input).endsWith('.wasm') " +
-  `? Promise.resolve(new Response('not found', { status: ${HTTP_NOT_FOUND} })) : fetchFirst(input, ...rest);`;
+const NO_SID_MODULE = answerWasm(`new Response('not found', { status: ${HTTP_NOT_FOUND} })`);
+/** Answers each fetch of a `.wasm` file the page makes with text, which is no WebAssembly module and cannot compile. */
+const NOT_A_SID_MODULE = answerWasm("new Response('not a module')");
+/** How the compiler's error starts, which the page shows as it is: Chromium's words after it vary with its version. */
+const COMPILE_ERROR = /^WebAssembly\.compile\(\): \S/;
 
 /** The script that fetches `url` and says whether `WebAssembly.validate` accepts the bytes it answers. */
 function validateFetched(url: string): string {
@@ -762,8 +774,10 @@ describe('the page in Chromium', () => {
   });
 
   it.skipIf(SID_MODULE_ABSENT)('holds the SID module as tools/build-sid.mjs wrote it', async () => {
-    const built = await readFile(path.join(site, sidModuleFile ?? SID_MODULE_NAME));
-    const written = SID_MODULE ?? new Uint8Array();
+    expect(sidModuleFile, `the build's output names no asset ${SID_MODULE_NAME}`).toBeDefined();
+    expect(SID_MODULE, 'tools/build-sid.mjs wrote no SID module').toBeDefined();
+    const built = await readFile(path.join(site, sidModuleFile!));
+    const written = SID_MODULE!;
     expect(createHash('sha256').update(built).digest('hex')).toBe(createHash('sha256').update(written).digest('hex'));
   });
 
@@ -780,5 +794,11 @@ describe('the page in Chromium', () => {
     expect(await page.locator('#error').textContent()).toBe(
       `the SID module /${sidModuleFile} cannot be fetched: HTTP ${HTTP_NOT_FOUND}`,
     );
+  });
+
+  it('shows the error where the SID module does not compile', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, NOT_A_SID_MODULE);
+    await page.waitForSelector('#error', { timeout: PAGE_TIMEOUT });
+    expect(await page.locator('#error').textContent()).toMatch(COMPILE_ERROR);
   });
 });
