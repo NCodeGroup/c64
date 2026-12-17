@@ -9,11 +9,16 @@ import {
   SID_LOG_VALUE,
   type SidEngine,
 } from '../../packages/core/src/sid/engine.ts';
+import { SIDW_CLOCK, SIDW_SID_SIZE, SIDW_SIDS } from '../../packages/core/src/state/layout.ts';
 
 /** Where the stand-in keeps the module's write log in its memory. */
 export const STAND_IN_LOG = 4096;
 /** Where the stand-in keeps the module's output frames in its memory. */
 export const STAND_IN_OUT = 65536;
+/** Where the stand-in keeps the module's state region in its memory. */
+export const STAND_IN_STATE = 393216;
+/** The bytes of the state region for one SID: its header, then the SID's part. */
+export const STAND_IN_ONE_SID = SIDW_SIDS - SIDW_CLOCK + SIDW_SID_SIZE;
 
 const MEMORY_BYTES = 8 * 65536;
 
@@ -30,9 +35,12 @@ export class StandInEngine implements SidEngine {
   readonly runs: StandInRun[] = [];
   readonly reads: number[][] = [];
   initAnswer = 0;
+  rateAnswer = 0;
   modelAnswer = 0;
   panAnswer = 0;
   readAnswer = 0x5a;
+  saveAnswer = STAND_IN_ONE_SID;
+  loadAnswer = 0;
   runAnswer: number | undefined;
   cyclesPerFrame = 16;
   frames = 0;
@@ -40,6 +48,11 @@ export class StandInEngine implements SidEngine {
   sid_init(clockHz: number, sampleRate: number, sidCount: number): number {
     this.calls.push(['sid_init', clockHz, sampleRate, sidCount]);
     return this.initAnswer;
+  }
+
+  sid_set_sample_rate(sampleRate: number): number {
+    this.calls.push(['sid_set_sample_rate', sampleRate]);
+    return this.rateAnswer;
   }
 
   sid_set_model(index: number, model: number): number {
@@ -91,5 +104,20 @@ export class StandInEngine implements SidEngine {
   sid_read(index: number, register: number): number {
     this.reads.push([index, register]);
     return this.readAnswer;
+  }
+
+  sid_state_ptr(): number {
+    return STAND_IN_STATE;
+  }
+
+  /** Records the save and answers `saveAnswer`; the region holds what a test wrote there. */
+  sid_state_save(): number {
+    this.calls.push(['sid_state_save']);
+    return this.saveAnswer;
+  }
+
+  sid_state_load(bytes: number): number {
+    this.calls.push(['sid_state_load', bytes]);
+    return this.loadAnswer;
   }
 }

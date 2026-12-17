@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { SID_LOG_ENTRY_BYTES } from '../../packages/core/src/sid/engine.ts';
-import { STAND_IN_LOG, STAND_IN_OUT, StandInEngine } from './stand-in-engine.ts';
+import { SID_LOG_ENTRY_BYTES, SID_OUT_FRAMES } from '../../packages/core/src/sid/engine.ts';
+import { SIDW_CLOCK, SIDW_SIZE } from '../../packages/core/src/state/layout.ts';
+import { STAND_IN_LOG, STAND_IN_ONE_SID, STAND_IN_OUT, STAND_IN_STATE, StandInEngine } from './stand-in-engine.ts';
 
 describe('the stand-in SID engine', () => {
   it('records the cycles and the log entries of a run', () => {
@@ -54,5 +55,29 @@ describe('the stand-in SID engine', () => {
       ['sid_set_pan', 0, 0.5, 1],
       ['sid_reset'],
     ]);
+  });
+
+  it('records each call of the rate and the state and answers what a test sets', () => {
+    const engine = new StandInEngine();
+    engine.loadAnswer = -1;
+    const answers = [
+      engine.sid_set_sample_rate(44100),
+      engine.sid_state_save(),
+      engine.sid_state_load(STAND_IN_ONE_SID),
+      engine.sid_state_ptr(),
+    ];
+    expect(answers).toEqual([0, STAND_IN_ONE_SID, -1, STAND_IN_STATE]);
+    expect(engine.calls).toEqual([
+      ['sid_set_sample_rate', 44100],
+      ['sid_state_save'],
+      ['sid_state_load', STAND_IN_ONE_SID],
+    ]);
+  });
+
+  it('keeps its state region after its output frames and inside its memory', () => {
+    const engine = new StandInEngine();
+    const outEnd = STAND_IN_OUT + SID_OUT_FRAMES * 2 * Float32Array.BYTES_PER_ELEMENT;
+    const stateEnd = STAND_IN_STATE + SIDW_SIZE - SIDW_CLOCK;
+    expect([outEnd <= STAND_IN_STATE, stateEnd <= engine.memory.buffer.byteLength]).toEqual([true, true]);
   });
 });
