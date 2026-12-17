@@ -16,7 +16,8 @@ two blocks with their `flush()` and `adopt()`, and the changes of model, pan and
 
 A fact about the engine or the build links [resid-fp.md](../references/resid-fp.md), where it has its source. A figure
 marked measured is the figure of the date it gives, on x86_64 Linux with wasi-sdk 35.0 and Node.js 26.15.0 on an Intel
-Xeon at 2.10 GHz; no CI job measures it. The registers are those of [sid-6581-8580.md](../references/sid-6581-8580.md).
+Xeon at 2.10 GHz, unless the text beside it names another machine or links the CI job that measured it. The registers
+are those of [sid-6581-8580.md](../references/sid-6581-8580.md).
 
 ## Summary
 
@@ -85,7 +86,9 @@ the core (phase 2)                    sid.wasm
   target's folder (measured 2026-12-16, [resid-fp.md](../references/resid-fp.md)). The module is a WASI reactor, so it
   exports `_initialize`, which runs the static constructors once and traps when called a second time. The core calls it
   once and instantiates the module with no import object. A build, 20 compiles in turn and a link, takes about 12
-  seconds (measured 2026-12-17), and on x86_64 Windows it links a module of 69,288 bytes (measured 2026-12-17, Q5).
+  seconds (measured 2026-12-17). It links a module of 69,288 bytes on x86_64 Windows (measured 2026-12-17) and of 69,272
+  bytes on CI's x86_64 Linux runner (measured 2026-12-17,
+  [job](https://github.com/NCodeGroup/c64/actions/runs/50138026285/job/154602717590)), so the two builds differ (Q5).
 - **The exports.** The wrapper names each export with `__attribute__((export_name))` in `sid.cpp`, and `-Wl,--strip-all`
   strips the module, which is the same byte for byte from another source and output folder (measured 2026-12-16). The
   module also exports `memory` and `_initialize`.
@@ -437,10 +440,13 @@ value the engine never saves there gives a wrong sound or a trap. Any other fail
 - **Q4.** A state that survives a new build of the module, before 1.0.0. Today a snapshot is tied to one build, and the
   project is pre-release.
 - **Q5.** The build on macOS was not run. On x86_64 Windows, with the same wasi-sdk 35.0 and Node.js 26.15.0, it links a
-  module of 69,288 bytes (measured 2026-12-17), whose frames hash as Linux's do in `test/sid/`. Whether CI's Linux
-  runner links the same bytes, and so whether a snapshot's header keeps the same hash of the module on both, is unknown;
-  the step `Build the SID module` of CI's `build-and-test` job prints the size it links, and
-  [#337](https://github.com/NCodeGroup/c64/issues/337) measures it there.
+  module of 69,288 bytes (measured 2026-12-17), whose frames hash as Linux's do in `test/sid/`. On CI's x86_64 Linux
+  runner, `ubuntu-latest` on image ubuntu-26.04 version 20261214.36.1, with the same wasi-sdk and Node.js, it links a
+  module of 69,272 bytes, which the step `Build the SID module` of the `build-and-test` job prints (measured 2026-12-17,
+  [job](https://github.com/NCodeGroup/c64/actions/runs/50138026285/job/154602717590)), and its frames hash as the tests
+  in `test/sid/` expect. The two builds' bytes differ, and with them the hash of the module that a snapshot's header
+  is to keep, so the load is to refuse a snapshot that the other build saved (Failure Modes); why their bytes differ
+  is unknown.
 - **Q6.** Only V8 ran the hash of the frames the tests compare, so whether another engine's float arithmetic gives the
   same bytes is unknown.
 - **Q7.** Which of the engine's tunables, such as the filter curves, the DAC leakage and the noise level, the page
