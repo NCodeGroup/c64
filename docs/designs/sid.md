@@ -445,7 +445,8 @@ value the engine never saves there gives a wrong sound or a trap. Any other fail
   module of 69,272 bytes, which the step `Build the SID module` of the `build-and-test` job prints (measured 2026-12-17,
   [job](https://github.com/NCodeGroup/c64/actions/runs/50138026285/job/154602717590)), and its frames hash as the tests
   in `test/sid/` expect. The two builds' bytes differ, and with them the hash of the module that a snapshot's header
-  keeps, so a load refuses a snapshot that the other build saved; why their bytes differ is unknown.
+  is to keep, so the load is to refuse a snapshot that the other build saved (Failure Modes); why their bytes differ
+  is unknown.
 - **Q6.** Only V8 ran the hash of the frames the tests compare, so whether another engine's float arithmetic gives the
   same bytes is unknown.
 - **Q7.** Which of the engine's tunables, such as the filter curves, the DAC leakage and the noise level, the page
