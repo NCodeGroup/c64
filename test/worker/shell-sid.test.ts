@@ -399,4 +399,30 @@ describe.each(MODES)('%s path', (mode) => {
     timers.advance(100);
     expect(machine.cycle).toBe(cycle);
   });
+
+  /** Starts a powered shell, runs it and makes its next power-on fail with TRAP, as a trap in `sid_init` does. */
+  const failPowerOn = async () => {
+    await startPowered();
+    host.post({ type: 'run' });
+    await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_RUNNING);
+    const powerOnMachine = machine.powerOn.bind(machine);
+    machine.powerOn = () => {
+      machine.powerOn = powerOnMachine;
+      throw new Error(TRAP);
+    };
+    host.post({ type: 'power', on: true });
+  };
+
+  it('makes the run state 4 where a power-on fails with internal', async () => {
+    await failPowerOn();
+    const state = await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_ERROR);
+    expect([state.runState, state.reason]).toEqual([RUN_ERROR, 'error']);
+  });
+
+  it('makes a new instance at the power-on after a power-on fails with internal', async () => {
+    await failPowerOn();
+    await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_ERROR);
+    await powerOn();
+    expect(made.length).toBe(2);
+  });
 });

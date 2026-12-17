@@ -292,7 +292,14 @@ export class WorkerShell {
     if (on) this.renewSid();
     this.stopTick();
     if (on) {
-      this.machine?.powerOn();
+      try {
+        this.machine?.powerOn();
+      } catch (error) {
+        // The power-on calls the SIDs, and an exception there may be a trap, which ends the SID module's instance: the
+        // tick is stopped already, so make the run state say so, as a failed run does, and let `handle` answer.
+        this.setRunState(RUN_ERROR, { reason: 'error' });
+        throw error;
+      }
       this.frameNumber = 0;
       this.stats.clear();
       this.frameMs = 0;
