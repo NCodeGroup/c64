@@ -47,7 +47,7 @@ The build shows otherwise ([the summary](../references/resid-fp.md), measured 20
 
 ## References
 
-- `docs/designs/sid.md`
+- [The SID's design](../designs/sid.md)
 - [The summary of libresidfp](../references/resid-fp.md)
 - [The whole design](../designs/emulator-design.md#45-chip-state-and-snapshots), section 4.5
 - [ADR-1010](1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md)
