@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The state layout: the block header, the scheduler's slots, the offsets of the `CLK `, `CPU `, `VIC `, `MEM `, `CIA1`,
-// `CIA2` and `INP ` blocks, the sizes of the `SID ` and `SIDW` blocks, which docs/designs/sid.md section 7 fixes, and
-// a sketched size for every other block.
+// `CIA2`, `INP `, `SID ` and `SIDW` blocks, the last two as docs/designs/sid.md section 7 gives them, and a sketched
+// size for every other block.
 //
 // Sources: docs/designs/emulator-design.md section 4.5 (the block header, the FourCCs, the order of the blocks),
 // section 3 (the slots), docs/designs/cpu.md section 3 (the `CPU ` block) and section 8 (the `MEM ` block),
@@ -205,16 +205,33 @@ export const INP_SIZE = 80;
 export const INP_WORDS = 16; // Int32 x INP_WORD_COUNT
 export const INP_WORD_COUNT = 16;
 
-// Sketched blocks: each size is an estimate that its chip's design document replaces (ADR-1007, consequences). The
-// SID's design, docs/designs/sid.md, section 7, fixes the sizes of `SID ` and `SIDW`.
-
-// `SID `: 16 header + 6 pans x 4 + a count + 3 models + 3 SIDs x 32 shadow registers + 4 reserved.
+// The `SID ` block, layout version 1 (docs/designs/sid.md section 7): what the core keeps of its SIDs outside the
+// engine. Bytes 140 to 143 are reserved.
 export const SID_FOURCC = 0x53494420;
-export const SID_SIZE_SKETCH = 144;
+export const SID_VERSION = 1;
+export const SID_SIZE = 144;
+export const SID_MAX = 3; // the most SIDs the module holds
+export const SID_PAN = 16; // Float32 x SID_PAN_COUNT: left, then right, for each SID
+export const SID_PAN_COUNT = 6;
+export const SID_COUNT = 40; // Uint8: the number of SIDs, 1 to SID_MAX
+export const SID_MODEL = 41; // Uint8 x SID_MAX: 0 a 6581, 1 an 8580
+export const SID_REGS = 44; // Uint8 x SID_REGS_SIZE: the last value written to each register
+export const SID_REGS_PER_SID = 32;
+export const SID_REGS_SIZE = 96;
 
-// `SIDW`: 16 header + the SID module's state region, 24 + 3 SIDs x 33,400 bytes (ADR-1043).
+// The `SIDW` block, layout version 1 (docs/designs/sid.md section 7; ADR-1043): the image of the SID module's state
+// region, its 24-byte header, then 33,400 bytes for each SID that the core copies whole and never reads.
 export const SIDW_FOURCC = 0x53494457;
-export const SIDW_SIZE_SKETCH = 100240;
+export const SIDW_VERSION = 1;
+export const SIDW_SIZE = 100240;
+export const SIDW_CLOCK = 16; // Float64: the clock in Hz
+export const SIDW_SAMPLE_RATE = 24; // Float64: the sample rate in Hz
+export const SIDW_COUNT = 32; // Uint32: the number of SIDs, 0 in the power-on image
+export const SIDW_ENGINE_BYTES = 36; // Uint32: the engine's bytes for each SID
+export const SIDW_SIDS = 40; // Uint8 x SID_MAX x SIDW_SID_SIZE: each SID's engine state, noise words and pan
+export const SIDW_SID_SIZE = 33400;
+
+// Sketched blocks: each size is an estimate that its chip's design document replaces (ADR-1007, consequences).
 
 // `DRV8`, `DRV9` sketch: 16 header + 48 for the 6502 + 2,048 RAM + 2 x 64 for the VIAs + 64 (design section 4.5).
 export const DRV8_FOURCC = 0x44525638;

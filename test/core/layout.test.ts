@@ -147,6 +147,21 @@ const clkFields: readonly Field[] = [
   ['CLK_BA_LOW', L.CLK_BA_LOW, 290, 1],
 ];
 
+const sidFields: readonly Field[] = [
+  ['SID_PAN', L.SID_PAN, 16, 4 * L.SID_PAN_COUNT, 4],
+  ['SID_COUNT', L.SID_COUNT, 40, 1],
+  ['SID_MODEL', L.SID_MODEL, 41, L.SID_MAX, 1],
+  ['SID_REGS', L.SID_REGS, 44, L.SID_REGS_SIZE, 1],
+];
+
+const sidwFields: readonly Field[] = [
+  ['SIDW_CLOCK', L.SIDW_CLOCK, 16, 8],
+  ['SIDW_SAMPLE_RATE', L.SIDW_SAMPLE_RATE, 24, 8],
+  ['SIDW_COUNT', L.SIDW_COUNT, 32, 4],
+  ['SIDW_ENGINE_BYTES', L.SIDW_ENGINE_BYTES, 36, 4],
+  ['SIDW_SIDS', L.SIDW_SIDS, 40, L.SID_MAX * L.SIDW_SID_SIZE, 1],
+];
+
 /** The alignment of a field: its element width, 8 for the 32 `Float64` entries of `CLK_DUE`. */
 function elementWidth(field: Field): number {
   return field[4] ?? (field[3] === 256 ? 8 : field[3]);
@@ -275,10 +290,23 @@ describe('the state layout', () => {
     expect(L.INP_WORDS + 4 * L.INP_WORD_COUNT).toBe(L.INP_SIZE);
   });
 
+  it('lays out the SID block as sid.md section 7 does', () => {
+    expect(L.SID_SIZE).toBe(144);
+    expect(L.SID_VERSION).toBe(1);
+    expect([L.SID_MAX, L.SID_PAN_COUNT, L.SID_REGS_PER_SID, L.SID_REGS_SIZE]).toEqual([3, 6, 32, 96]);
+    checkTable(sidFields, L.SID_SIZE);
+  });
+
+  it('lays out the SIDW block as sid.md section 7 does', () => {
+    expect(L.SIDW_SIZE).toBe(100240);
+    expect(L.SIDW_VERSION).toBe(1);
+    expect(L.SIDW_SID_SIZE).toBe(33400);
+    expect(L.SIDW_SIDS + L.SID_MAX * L.SIDW_SID_SIZE).toBe(L.SIDW_SIZE);
+    checkTable(sidwFields, L.SIDW_SIZE);
+  });
+
   it('sketches the sizes of the other blocks in multiples of 8', () => {
     const sizes: ReadonlyArray<readonly [number, number]> = [
-      [L.SID_SIZE_SKETCH, 144],
-      [L.SIDW_SIZE_SKETCH, 100240],
       [L.DRV_SIZE_SKETCH, 2304],
       [L.DSK_SIZE_SKETCH, 666320],
       [L.TAPE_SIZE_SKETCH, 64],
