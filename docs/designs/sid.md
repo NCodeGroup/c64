@@ -155,7 +155,9 @@ int      sid_state_load(int bytes);    /* restores the region's state, or refuse
 
 The ranges are the constants at the top of `packages/sid-wasm/src/sid.cpp`. `sid_init` and `sid_set_sample_rate` are the
 only calls that take a clock or a rate; a call with an argument out of range returns -1 and leaves every SID as it was.
-`sid_set_paddles` gives the engine's `setPaddle`, which POTX and POTY (`$D419` and `$D41A`) read.
+`sid_set_paddles` gives the engine's `setPaddle`, which POTX and POTY (`$D419` and `$D41A`) read. The core calls it for
+SID 0 before each CPU read of either register, with the counts of the control ports that CIA 1's PA7 and PA6 select
+from the input block's `I_POT1` and `I_POT2` words ([emulator-design.md](emulator-design.md), sections 4.3 and 6).
 
 ### 3. The write log and a run
 

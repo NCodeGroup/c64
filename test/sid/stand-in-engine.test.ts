@@ -46,13 +46,15 @@ describe('the stand-in SID engine', () => {
       engine.sid_init(985248, 48000, 1),
       engine.sid_set_model(0, 1),
       engine.sid_set_pan(0, 0.5, 1),
+      engine.sid_set_paddles(0, 0x12, 0x34),
       engine.sid_reset(),
     ];
-    expect(answers).toEqual([0, -1, 0, 0]);
+    expect(answers).toEqual([0, -1, 0, 0, 0]);
     expect(engine.calls).toEqual([
       ['sid_init', 985248, 48000, 1],
       ['sid_set_model', 0, 1],
       ['sid_set_pan', 0, 0.5, 1],
+      ['sid_set_paddles', 0, 0x12, 0x34],
       ['sid_reset'],
     ]);
   });

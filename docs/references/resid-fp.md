@@ -67,6 +67,13 @@ Paths in `src/` are under `packages/sid-wasm/vendor/libresidfp/`. Measured figur
 
 - For a CPU access in the cycle numbered N from 1, libsidplayfp v3.2.0 (commit `0ec6e4a4bc66dde05fb79e3d47cae988cb7d7030`, `src/builders/residfp-builder/residfp-emu.cpp` lines 82-99) clocks the engine N cycles, the access cycle included, then applies the access; VirtualC64 v6.2 (commit `9ca323a3d51a68aa7a888ad7d948fac8b26ac89a`, `VCCore/Components/SID/SIDBridge.cpp` lines 52 and 123, `C64.cpp` line 1027) does the same with its reSID 1.0; VICE 3.10.0 x64sc (commit `4d283a2e7dd59b7e378524878e81ecc7826b700c`, `vice/src/sid/sid.c` lines 259-261, `vice/src/sound.c` line 1397) clocks N - 1 (read 2026-12-16).
 
+## What POTX and POTY read
+
+- libresidfp: a new `SID` holds `paddleX` and `paddleY` at `0xff` (`src/SID.h` lines 122-123), `setPaddle(x, y)` sets them (`src/SID.cpp` lines 617-621), and `read` of register `0x19` or `0x1a` returns `paddleX` or `paddleY` and makes it the bus value (`src/SID.cpp` lines 376-384). The wrapper's `sid_set_paddles(index, x, y)` calls `setPaddle` on SID `index` (`packages/sid-wasm/src/sid.cpp`).
+- VirtualC64 v6.2 (commit `9ca323a3d51a68aa7a888ad7d948fac8b26ac89a`, read 2026-12-17): `SIDBridge::peek` answers a read of register `0x19` or `0x1A` of SID 0 with `readPotX()` or `readPotY()`, never with reSID's register (`VCCore/Components/SID/SIDBridge.cpp` lines 56-70). `readPotX` starts from `0xFF` and ANDs control port 1's `readPotX()` when bit 7 of `cia1.getPA()` is 0 and control port 2's when bit 6 is 0 (lines 92-101); `readPotY` does the same with `readPotY()` (lines 103-112). `getPA()` is CIA 1's port A as `updatePA` last stored it ([virtualc64-cia.md](virtualc64-cia.md), "The C64's wiring of CIA 1").
+- VirtualC64 v6.2: `ControlPort::readPotX` and `readPotY` return the mouse's count when a mouse is plugged in and `0xFF` for any other device or none (`VCCore/Ports/ControlPort.cpp` lines 75-97).
+- The files read, fetched as `https://raw.githubusercontent.com/dirkwhoffmann/VirtualC64/9ca323a3d51a68aa7a888ad7d948fac8b26ac89a/VCCore/<file>`, and the SHA-256 of each: `Components/SID/SIDBridge.cpp` `9b731430d46bfaeae1dff180ad9c00ca6a0876e15fd811162e81d8bd35dae150`, `Ports/ControlPort.cpp` `d08fdf69193ceb77f9bbb045453d5b017eb6144ba4e7f028c4b5c2e31f16e8e9`.
+
 ## Toolchain notes (latest at lookup, 2026-12-06)
 
 - Emscripten: latest GitHub release `7.0.2` (2026-12-06, emscripten-core/emscripten). emsdk tags: `7.0.3` (`6f5f24bb9f054458008a460357f4c012f5808513`), `7.0.2`, `7.0.1`. The emsdk 7.0.3 versus emscripten 7.0.2 mismatch is as found and unexplained. emsdk licence: GitHub `NOASSERTION` (UNCONFIRMED).

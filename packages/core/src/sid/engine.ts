@@ -12,6 +12,7 @@ export interface SidEngine {
   sid_set_sample_rate(sampleRate: number): number;
   sid_set_model(index: number, model: number): number;
   sid_set_pan(index: number, left: number, right: number): number;
+  sid_set_paddles(index: number, x: number, y: number): number;
   sid_reset(): number;
   sid_log_ptr(): number;
   sid_out_ptr(): number;
@@ -42,6 +43,9 @@ export const SID_RUN_MAX_CYCLES = 32768;
 export const SID_OUT_FRAMES = 32768;
 /** A SID's registers repeat every 32 bytes; the wrapper masks a register with this too. */
 export const SID_REGISTER_MASK = 0x1f;
+/** The read-only registers POTX and POTY: the counts of the paddle lines. */
+export const SID_POTX = 0x19;
+export const SID_POTY = 0x1a;
 export const SID_MODEL_6581 = 0;
 export const SID_MODEL_8580 = 1;
 /** The frames of an audio block: slot `SID_FLUSH` fires every this many frames' worth of cycles. */

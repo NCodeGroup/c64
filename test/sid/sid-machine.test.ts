@@ -10,6 +10,8 @@ import {
   SID_REGISTER_MASK,
   STOP_AUDIO,
 } from '../../packages/core/src/index.ts';
+import { INPUT_POT1, POT_PLUGGED } from '../../packages/core/src/input/input.ts';
+import { INP_WORD_COUNT } from '../../packages/core/src/state/layout.ts';
 import {
   BLOCK_CYCLES,
   hashFrames,
@@ -47,6 +49,16 @@ const OPENING = [
   [0x01, 0x1c],
   [0x04, 0x21],
 ] as const;
+// LDA #$FF; STA $DC02; LDA #$7F; STA $DC00; LDA $D419; LDX $D41A; JMP $1010: makes CIA 1's port A an output with PA7 at
+// 0, which puts control port 1's paddle lines on SID 0, then reads POTX into A and POTY into X, and loops on its JMP.
+const POTS = Uint8Array.of(
+  ...[0xa9, 0xff, 0x8d, 0x02, 0xdc, 0xa9, 0x7f, 0x8d, 0x00, 0xdc],
+  ...[0xad, 0x19, 0xd4, 0xae, 0x1a, 0xd4, 0x4c, 0x10, 0x10],
+);
+// Control port 1's I_POT word: a paddle pair plugged in, POTX $12 and POTY $34.
+const PORT1_POTS = POT_PLUGGED | 0x3412;
+// More cycles than POTS takes to read POTY, and fewer than an audio block.
+const POTS_CYCLES = 100;
 const TABLE_SIZE = 256;
 const WRITABLE_REGISTERS = 25;
 const SEED = 0x2545f491;
@@ -83,8 +95,8 @@ interface Run {
   frames: Float32Array;
 }
 
-/** A machine with SIDs on the real module, PLAYER at its reset vector, and each write of `$D400-$D7FF` recorded. */
-function player(): Run {
+/** A machine with SIDs on the real module and `program` at its reset vector. */
+function sidMachine(program: Uint8Array): C64Machine {
   const m = new C64Machine();
   const kernal = new Uint8Array(KERNAL_SIZE);
   kernal[KERNAL_SIZE - 4] = PROGRAM & 0xff;
@@ -94,8 +106,14 @@ function player(): Run {
   engine._initialize();
   m.attachSid(engine, PAL_CLOCK_HZ, SAMPLE_RATE);
   m.powerOn();
+  m.poke(PROGRAM, program);
+  return m;
+}
+
+/** A machine with SIDs on the real module, PLAYER at its reset vector, and each write of `$D400-$D7FF` recorded. */
+function player(): Run {
+  const m = sidMachine(PLAYER);
   const { registers, values } = tables();
-  m.poke(PROGRAM, PLAYER);
   m.poke(REGISTERS, registers);
   m.poke(VALUES, values);
   const writes: SidWrite[] = [];
@@ -133,6 +151,20 @@ describe.skipIf(SID_MODULE === undefined && !REQUIRE_SID_MODULE)('the machine wi
       runBlocks(run, BLOCKS);
       const direct = play(sidReady(SAMPLE_RATE), run.writes, 0, run.m.sid!.engineCycle, BLOCK_CYCLES);
       expect([run.frames.length, hashFrames(run.frames)]).toEqual([direct.length, hashFrames(direct)]);
+    },
+    SID_TIMEOUT,
+  );
+
+  it(
+    "reads control port 1's paddles through POTX and POTY",
+    () => {
+      const m = sidMachine(POTS);
+      const words = new Int32Array(INP_WORD_COUNT);
+      words[INPUT_POT1] = PORT1_POTS;
+      m.setInput(words);
+      m.run(1);
+      m.run(POTS_CYCLES);
+      expect([m.cpu.a, m.cpu.x]).toEqual([0x12, 0x34]);
     },
     SID_TIMEOUT,
   );
