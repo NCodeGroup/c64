@@ -22,6 +22,11 @@ export const ISOLATION = {
 export const BROWSER_TIMEOUT = 60_000;
 /** Where CI has Chromium, a test that cannot start it fails instead of skipping. */
 export const REQUIRE_BROWSER = process.env.CI === 'true';
+/**
+ * Chromium's arguments for a runner without a GPU, which draws WebGL2 in software (ADR-1035, item 2). CHROMIUM_ARGS in
+ * tools/check-site.mjs, the live site's check, holds a copy, since a script of tools/ does not import from test/: a
+ * change to one goes in both.
+ */
 export const CHROMIUM_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 
 const OK = 200;

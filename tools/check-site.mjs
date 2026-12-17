@@ -26,7 +26,9 @@ const REQUEST_TIMEOUT = 30_000;
 const BROWSER_TIMEOUT = 60_000;
 /**
  * Chromium's arguments for a runner without a GPU, which draws WebGL2 in software, as the browser tests' do
- * (ADR-1035, item 2): without them the page cannot create its WebGL2 context, shows its error and never starts.
+ * (ADR-1035, item 2): without them the page cannot create its WebGL2 context, shows its error and never starts. The
+ * browser tests' CHROMIUM_ARGS in test/web/browser.ts holds the same flags, since a script of tools/ does not import
+ * from test/: a change to one goes in both.
  */
 const CHROMIUM_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 /**
