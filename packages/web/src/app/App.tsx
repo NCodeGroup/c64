@@ -1,17 +1,20 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The first page: it starts the Worker, shows the screen, keeps the user's ROM images in the ROM manager and runs the
-// machine on the profile in use once it holds a KERNAL, a BASIC and a character ROM, loads and runs a `.prg` the user
-// picks, pauses the machine while the page is hidden unless the setting keeps it running, and shows the status block
-// in the performance panel (docs/designs/emulator-design.md, sections 5, 8 and 9).
+// The first page: it starts the Worker with the SID module that the build carries, compiled, shows the screen, keeps
+// the user's ROM images in the ROM manager and runs the machine on the profile in use once it holds a KERNAL, a BASIC
+// and a character ROM, loads and runs a `.prg` the user picks, pauses the machine while the page is hidden unless the
+// setting keeps it running, and shows the status block in the performance panel (docs/designs/emulator-design.md,
+// sections 5, 8 and 9, and docs/designs/sid.md, section 1).
 
 import { Alert, Box, Button, Container, FormControlLabel, Link, Stack, Switch, Typography } from '@mui/material';
 import { STATUS_INTERVAL_MS, type TransportMode } from '@ncode-c64/core/protocol';
+import sidModuleUrl from '@ncode-c64/sid-wasm/sid.wasm?url';
 import { type ChangeEvent, type ReactElement, useEffect, useRef, useState } from 'react';
 import type { RomKind } from '../lookups/roms.ts';
 import { detectCapabilities, transportMode } from '../machine/capabilities.ts';
 import { MachineClient, type RomImages } from '../machine/client.ts';
+import { loadSidModule } from '../machine/sid-module.ts';
 import { readStatus, type StatusView } from '../machine/status.ts';
 import { HiddenPause } from '../machine/visibility.ts';
 import { Presenter, present } from '../presenter/presenter.ts';
@@ -142,7 +145,12 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
     worker.onerror = (event) => setError(event.message);
     const stop = present(presenter, machine.frames);
     const timer = setInterval(() => setStatus(readStatus(machine.status())), STATUS_INTERVAL_MS);
-    Promise.all([machine.init(), openRoms()])
+    const sidModule = loadSidModule(
+      sidModuleUrl,
+      (url) => fetch(url),
+      (bytes) => WebAssembly.compile(bytes),
+    );
+    Promise.all([sidModule.then((compiled) => machine.init(compiled)), openRoms()])
       .then(async ([, manager]) => {
         setClient(machine);
         setRoms(manager);
