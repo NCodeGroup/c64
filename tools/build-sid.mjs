@@ -54,6 +54,10 @@ const ENGINE_SOURCES = [
 const WRAPPER_SOURCES = ['sid.cpp', 'stubs.cpp'];
 /** The only source that throws, at an enum value out of range, which stubs.cpp turns into a trap. */
 const EXCEPTIONS_SOURCE = 'SID.cpp';
+// The source whose State::saveState copies a local State object whole into a save, with its padding and the fields of
+// the resamplers a SID that resamples doesn't use: with its locals zeroed, a save of one state is the same bytes.
+const ZEROED_LOCALS_SOURCE = 'State.cpp';
+const ZEROED_LOCALS_FLAG = '-ftrivial-auto-var-init=zero';
 const MEMORY_PAGES = 384;
 const PAGE_BYTES = 65536;
 const MEMORY_BYTES = MEMORY_PAGES * PAGE_BYTES;
@@ -199,7 +203,8 @@ function main(args) {
       const object = join(objects, `${index}-${basename(source, '.cpp')}.o`);
       built.push(object);
       const exceptions = basename(source) === EXCEPTIONS_SOURCE ? '-fexceptions' : '-fno-exceptions';
-      return { args: [...COMPILE_FLAGS, exceptions, '-c', source, '-o', object], target: source };
+      const zeroed = basename(source) === ZEROED_LOCALS_SOURCE ? [ZEROED_LOCALS_FLAG] : [];
+      return { args: [...COMPILE_FLAGS, exceptions, ...zeroed, '-c', source, '-o', object], target: source };
     });
     steps.push({ args: [...LINK_FLAGS, ...built, '-o', part], target: part });
     for (const step of steps) {

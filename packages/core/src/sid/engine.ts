@@ -9,6 +9,7 @@
 export interface SidEngine {
   readonly memory: { readonly buffer: ArrayBuffer };
   sid_init(clockHz: number, sampleRate: number, sidCount: number): number;
+  sid_set_sample_rate(sampleRate: number): number;
   sid_set_model(index: number, model: number): number;
   sid_set_pan(index: number, left: number, right: number): number;
   sid_set_paddles(index: number, x: number, y: number): number;
@@ -17,6 +18,9 @@ export interface SidEngine {
   sid_out_ptr(): number;
   sid_run(cycles: number, entries: number): number;
   sid_read(index: number, register: number): number;
+  sid_state_ptr(): number;
+  sid_state_save(): number;
+  sid_state_load(bytes: number): number;
 }
 
 /** What the bus reads and writes of the SIDs: SID `index`'s register, 0 to SID_REGISTER_MASK. */

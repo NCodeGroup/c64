@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Clock, type EventHandler } from '../../packages/core/src/clock/clock.ts';
+import type { SidEngine } from '../../packages/core/src/sid/engine.ts';
 import { Sid } from '../../packages/core/src/sid/sid.ts';
 import { createBlock } from '../../packages/core/src/state/block.ts';
 import {
@@ -45,8 +46,8 @@ export function createClock(events: SidEvents = new SidEvents()): Clock {
   return new Clock(createBlock(CLK_FOURCC, CLK_VERSION, CLK_SIZE), events);
 }
 
-/** New SIDs on new blocks, on `clock` and `engine`. */
-export function createSid(clock: Clock, engine: StandInEngine, clockHz = PAL_PHI2_HZ, sampleRate = 48000): Sid {
+/** New SIDs on new blocks, on `clock` and `engine`, the stand-in or an instance of the module. */
+export function createSid(clock: Clock, engine: SidEngine, clockHz = PAL_PHI2_HZ, sampleRate = 48000): Sid {
   return new Sid(
     createBlock(SID_FOURCC, SID_VERSION, SID_SIZE),
     createBlock(SIDW_FOURCC, SIDW_VERSION, SIDW_SIZE),

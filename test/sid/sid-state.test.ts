@@ -18,6 +18,7 @@ import {
   SID_STATE_SID_BYTES,
   SID_TIMEOUT,
   type SidExports,
+  type SidWrite,
   sidInstance,
   sidReady,
   stateBytes,
@@ -27,6 +28,20 @@ const SECOND = 985248;
 /** The cycle the tests save the state at. */
 const SAVED_AT = 400000;
 const WRITES = knownSequence(SECOND);
+/** The cutoff's registers: FC LO holds its bits 2 to 0, FC HI its bits 10 to 3 (docs/references/sid-6581-8580.md). */
+const FC_LO = 0x15;
+const FC_HI = 0x16;
+/** The cycle after the known sequence's first writes, which make sound through the filter. */
+const OPENING_END = 7;
+/** The cycle the test of the cutoff saves the state at, and the cycle it plays to. */
+const CUTOFF_SAVED_AT = 20000;
+const CUTOFF_END = 40000;
+/** The known sequence's first writes, then the cutoff's high bits, and after the save its low bits alone. */
+const CUTOFF_WRITES: SidWrite[] = [
+  ...knownSequence(OPENING_END),
+  [OPENING_END, FC_HI, 0xff],
+  [CUTOFF_SAVED_AT + 100, FC_LO, 0x07],
+];
 const TWO_SIDS = SID_STATE_HEADER_BYTES + 2 * SID_STATE_SID_BYTES;
 /** Where the header keeps the sample rate. */
 const HEADER_RATE = 8;
@@ -54,6 +69,10 @@ const ENGINE_RELEASE = 393;
 const ENGINE_VOLUME = 434;
 const ENGINE_SAMPLE_INDEX = 588;
 const ENGINE_SAMPLE_OFFSET = 596;
+/** Where the State object keeps each filter's cutoff byte, and where the wrapper keeps the 6581's and 8580's whole. */
+const ENGINE_CUTOFF_BYTE = 432;
+const ENGINE_CUTOFF_6581 = 572;
+const ENGINE_CUTOFF_8580 = 576;
 /** The bytes of each element of the engine's 32-bit arrays, and the second and third element of its arrays. */
 const WORD = 4;
 const ELEMENT_2 = 1;
@@ -62,6 +81,10 @@ const ELEMENT_3 = 2;
 const PAST_24_BITS = 0x1000000;
 const PAST_12_BITS = 0x1000;
 const PAST_4_BITS = 0x10;
+/** The highest cutoff, 11 bits, its low byte, and the first value past it. */
+const CUTOFF_MAX = 0x7ff;
+const CUTOFF_MAX_BYTE = 0xff;
+const PAST_11_BITS = CUTOFF_MAX + 1;
 /** The samples in each resampler's ring, the first ring index past it. */
 const RESAMPLER_RING = 2048;
 /** Where a SID's pan follows its engine state and its two noise words. */
@@ -78,13 +101,13 @@ const PAN_MAX = 1;
 const PAST_HZ = 1;
 const PAST_PAN = 0.01;
 
-/** Two SIDs, a 6581 and an 8580 with pans of their own, played up to `end`. */
-function twoSids(end: number): { sid: SidExports; frames: Float32Array } {
+/** Two SIDs, a 6581 and an 8580 with pans of their own, given `writes` up to `end`. */
+function twoSids(end: number, writes: readonly SidWrite[] = WRITES): { sid: SidExports; frames: Float32Array } {
   const sid = sidReady(48000, 2);
   sid.sid_set_model(1, SID_MODEL_8580);
   sid.sid_set_pan(0, 1, 0.5);
   sid.sid_set_pan(1, 0.25, 1);
-  return { sid, frames: play(sid, WRITES, 0, end, BLOCK_CYCLES, [0, 1]) };
+  return { sid, frames: play(sid, writes, 0, end, BLOCK_CYCLES, [0, 1]) };
 }
 
 /** A new instance without `sid_init`, its state region holding `state`. */
@@ -111,6 +134,17 @@ function setWithEngines(state: DataView, header: number, engine: number, value: 
   for (let i = 0; i < state.getUint32(HEADER_COUNT, true); i++) {
     state.setFloat64(SID0 + i * SID_STATE_SID_BYTES + engine, value, true);
   }
+}
+
+/** The offsets at which `again` holds another byte than `saved`, over the length of `saved`. */
+function differences(saved: Uint8Array, again: Uint8Array): number[] {
+  const offsets: number[] = [];
+  for (let i = 0; i < saved.length; i++) {
+    if (again[i] !== saved[i]) {
+      offsets.push(i);
+    }
+  }
+  return offsets;
 }
 
 function joined(head: Float32Array, tail: Float32Array): Float32Array {
@@ -150,6 +184,19 @@ describe.skipIf(SID_MODULE === undefined && !REQUIRE_SID_MODULE)("the SID module
   );
 
   it(
+    'saves in a new instance the bytes it loaded',
+    () => {
+      const { sid } = twoSids(SAVED_AT);
+      const state = stateBytes(sid, sid.sid_state_save()).slice();
+      const loaded = holding(state);
+      expect(loaded.sid_state_load(state.length)).toBe(0);
+      const again = stateBytes(loaded, loaded.sid_state_save());
+      expect([again.length, differences(state, again)]).toEqual([state.length, []]);
+    },
+    SID_TIMEOUT,
+  );
+
+  it(
     'takes a new sample rate after a load',
     () => {
       const { sid } = twoSids(SAVED_AT);
@@ -159,6 +206,22 @@ describe.skipIf(SID_MODULE === undefined && !REQUIRE_SID_MODULE)("the SID module
       expect(loaded.sid_set_sample_rate(44100)).toBe(0);
       const saved = stateBytes(loaded, loaded.sid_state_save());
       expect(new DataView(saved.buffer, saved.byteOffset).getFloat64(HEADER_RATE, true)).toBe(44100);
+    },
+    SID_TIMEOUT,
+  );
+
+  it(
+    'keeps the high bits of each filter cutoff through a save and a load',
+    () => {
+      const whole = twoSids(CUTOFF_END, CUTOFF_WRITES).frames;
+      const { sid, frames } = twoSids(CUTOFF_SAVED_AT, CUTOFF_WRITES);
+      const state = stateBytes(sid, sid.sid_state_save()).slice();
+      const loaded = holding(state);
+      loaded.sid_state_load(state.length);
+      const tail = play(loaded, CUTOFF_WRITES, CUTOFF_SAVED_AT, CUTOFF_END, BLOCK_CYCLES, [0, 1]);
+      expect(hashFrames(joined(frames, tail)), 'the loaded SIDs set the cutoff from its saved high bits').toBe(
+        hashFrames(whole),
+      );
     },
     SID_TIMEOUT,
   );
@@ -179,6 +242,16 @@ describe.skipIf(SID_MODULE === undefined && !REQUIRE_SID_MODULE)("the SID module
         state.setFloat32(SID0 + TAIL_PAN_RIGHT, PAN_MAX, true);
         state.setFloat32(SID1 + TAIL_PAN_LEFT, PAN_MAX, true);
         state.setFloat32(SID1 + TAIL_PAN_RIGHT, PAN_MIN, true);
+      },
+    ],
+    [
+      'the highest cutoff',
+      PAL_CLOCK_HZ,
+      48000,
+      2,
+      (state: DataView) => {
+        state.setInt32(SID0 + ENGINE_CUTOFF_6581, CUTOFF_MAX, true);
+        state.setUint8(SID0 + ENGINE_CUTOFF_BYTE, CUTOFF_MAX_BYTE);
       },
     ],
   ])(
@@ -311,6 +384,29 @@ describe.skipIf(SID_MODULE === undefined && !REQUIRE_SID_MODULE)("the SID module
       'a negative resampler ring index',
       TWO_SIDS,
       (state: DataView) => state.setInt32(SID0 + ENGINE_SAMPLE_INDEX, -1, true),
+    ],
+    [
+      'a 6581 cutoff past 11 bits',
+      TWO_SIDS,
+      (state: DataView) => state.setInt32(SID0 + ENGINE_CUTOFF_6581, PAST_11_BITS, true),
+    ],
+    [
+      'a negative 6581 cutoff whose low byte is the byte of the engine',
+      TWO_SIDS,
+      (state: DataView) => {
+        state.setInt32(SID0 + ENGINE_CUTOFF_6581, -1, true);
+        state.setUint8(SID0 + ENGINE_CUTOFF_BYTE, CUTOFF_MAX_BYTE);
+      },
+    ],
+    [
+      'an 8580 cutoff past 11 bits whose low byte is the byte of the engine',
+      TWO_SIDS,
+      (state: DataView) => state.setInt32(SID1 + ENGINE_CUTOFF_8580, PAST_11_BITS, true),
+    ],
+    [
+      'an 8580 cutoff whose low byte is not the byte of the engine',
+      TWO_SIDS,
+      (state: DataView) => state.setInt32(SID1 + ENGINE_CUTOFF_8580, CUTOFF_MAX, true),
     ],
     [
       'a negative resampler sample offset',
