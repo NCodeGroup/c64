@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The state layout: the block header, the scheduler's slots, the offsets of the `CLK `, `CPU `, `VIC `, `MEM `, `CIA1`,
-// `CIA2` and `INP ` blocks and a sketched size for every other block.
+// `CIA2` and `INP ` blocks, the sizes of the `SID ` and `SIDW` blocks, which docs/designs/sid.md section 7 fixes, and
+// a sketched size for every other block.
 //
 // Sources: docs/designs/emulator-design.md section 4.5 (the block header, the FourCCs, the order of the blocks),
 // section 3 (the slots), docs/designs/cpu.md section 3 (the `CPU ` block) and section 8 (the `MEM ` block),
