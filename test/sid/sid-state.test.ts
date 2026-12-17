@@ -18,6 +18,7 @@ import {
   SID_STATE_SID_BYTES,
   SID_TIMEOUT,
   type SidExports,
+  type SidWrite,
   sidInstance,
   sidReady,
   stateBytes,
@@ -27,6 +28,20 @@ const SECOND = 985248;
 /** The cycle the tests save the state at. */
 const SAVED_AT = 400000;
 const WRITES = knownSequence(SECOND);
+/** The cutoff's registers: FC LO holds its bits 2 to 0, FC HI its bits 10 to 3 (docs/references/sid-6581-8580.md). */
+const FC_LO = 0x15;
+const FC_HI = 0x16;
+/** The cycle after the known sequence's first writes, which make sound through the filter. */
+const OPENING_END = 7;
+/** The cycle the test of the cutoff saves the state at, and the cycle it plays to. */
+const CUTOFF_SAVED_AT = 20000;
+const CUTOFF_END = 40000;
+/** The known sequence's first writes, then the cutoff's high bits, and after the save its low bits alone. */
+const CUTOFF_WRITES: SidWrite[] = [
+  ...knownSequence(OPENING_END),
+  [OPENING_END, FC_HI, 0xff],
+  [CUTOFF_SAVED_AT + 100, FC_LO, 0x07],
+];
 const TWO_SIDS = SID_STATE_HEADER_BYTES + 2 * SID_STATE_SID_BYTES;
 /** Where the header keeps the sample rate. */
 const HEADER_RATE = 8;
@@ -78,13 +93,13 @@ const PAN_MAX = 1;
 const PAST_HZ = 1;
 const PAST_PAN = 0.01;
 
-/** Two SIDs, a 6581 and an 8580 with pans of their own, played up to `end`. */
-function twoSids(end: number): { sid: SidExports; frames: Float32Array } {
+/** Two SIDs, a 6581 and an 8580 with pans of their own, given `writes` up to `end`. */
+function twoSids(end: number, writes: readonly SidWrite[] = WRITES): { sid: SidExports; frames: Float32Array } {
   const sid = sidReady(48000, 2);
   sid.sid_set_model(1, SID_MODEL_8580);
   sid.sid_set_pan(0, 1, 0.5);
   sid.sid_set_pan(1, 0.25, 1);
-  return { sid, frames: play(sid, WRITES, 0, end, BLOCK_CYCLES, [0, 1]) };
+  return { sid, frames: play(sid, writes, 0, end, BLOCK_CYCLES, [0, 1]) };
 }
 
 /** A new instance without `sid_init`, its state region holding `state`. */
@@ -159,6 +174,22 @@ describe.skipIf(SID_MODULE === undefined && !REQUIRE_SID_MODULE)("the SID module
       expect(loaded.sid_set_sample_rate(44100)).toBe(0);
       const saved = stateBytes(loaded, loaded.sid_state_save());
       expect(new DataView(saved.buffer, saved.byteOffset).getFloat64(HEADER_RATE, true)).toBe(44100);
+    },
+    SID_TIMEOUT,
+  );
+
+  it(
+    'keeps the high bits of each filter cutoff through a save and a load',
+    () => {
+      const whole = twoSids(CUTOFF_END, CUTOFF_WRITES).frames;
+      const { sid, frames } = twoSids(CUTOFF_SAVED_AT, CUTOFF_WRITES);
+      const state = stateBytes(sid, sid.sid_state_save()).slice();
+      const loaded = holding(state);
+      loaded.sid_state_load(state.length);
+      const tail = play(loaded, CUTOFF_WRITES, CUTOFF_SAVED_AT, CUTOFF_END, BLOCK_CYCLES, [0, 1]);
+      expect(hashFrames(joined(frames, tail)), 'the loaded SIDs set the cutoff from its saved high bits').toBe(
+        hashFrames(whole),
+      );
     },
     SID_TIMEOUT,
   );
