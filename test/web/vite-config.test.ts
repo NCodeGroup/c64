@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ConfigEnv, PluginOption, UserConfig } from 'vite';
+import { build, type ConfigEnv, type PluginOption, type UserConfig } from 'vite';
 import { describe, expect, it } from 'vitest';
 import config, {
   FONT_FOLDER,
@@ -21,10 +21,15 @@ import config, {
   licensesText,
   NOTICE_FILE,
   NOTICE_HEADING,
+  SID_BUILD_COMMAND,
+  SID_MODULE_FILE,
+  SID_MODULE_PLUGIN,
   SOURCE_COMMIT,
+  sidModule,
   sourceCommit,
   TRANSFER_MODE,
 } from '../../packages/web/vite.config.ts';
+import { SID_WASM } from '../sid/sid-module.ts';
 
 /** The prefix of the names of the plugins `@vitejs/plugin-react` adds. */
 const REACT_PLUGIN = 'vite:react';
@@ -37,6 +42,10 @@ const REPOSITORY = '../../';
  * run loads the machine. A conservative bound, not a measurement: see the test-timeout convention in AGENTS.md.
  */
 const GIT_TIMEOUT = 30_000;
+/** The page of a build that has nothing but the SID module's check. */
+const EMPTY_PAGE = '<!doctype html><title>page</title>';
+/** The page's `package.json`, from this folder. */
+const WEB_MANIFEST = '../../packages/web/package.json';
 
 function resolve(mode: string, command: ConfigEnv['command'] = 'serve'): UserConfig {
   return config({ mode, command, isSsrBuild: false, isPreview: false }) as UserConfig;
@@ -178,10 +187,44 @@ describe("the page's Vite config", { timeout: GIT_TIMEOUT }, () => {
     expect(resolve('production', 'build').define).toEqual({ [SOURCE_COMMIT]: JSON.stringify(sourceCommit()) });
   });
 
+  it('checks for the SID module in a build', () => {
+    expect(pluginNames(resolve('production', 'build').plugins ?? [])).toContain(SID_MODULE_PLUGIN);
+  });
+
+  it('checks for the module tools/build-sid.mjs writes', () => {
+    expect(SID_MODULE_FILE).toBe(SID_WASM);
+  });
+
+  it('fails a build without the SID module, naming the command that builds it', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'c64-no-sid-'));
+    try {
+      await writeFile(join(folder, 'index.html'), EMPTY_PAGE);
+      const built = build({
+        root: folder,
+        configFile: false,
+        logLevel: 'silent',
+        plugins: [sidModule(join(folder, 'sid.wasm'))],
+        build: { write: false },
+      });
+      await expect(built).rejects.toThrow(`run node tools/fetch-toolchains.mjs, then ${SID_BUILD_COMMAND}`);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
   it('compiles React', () => {
     expect(
       pluginNames(resolve('production', 'build').plugins ?? []).some((name) => name.startsWith(REACT_PLUGIN)),
     ).toBe(true);
+  });
+});
+
+describe("the page's package", () => {
+  it('depends on the package of the SID module, which pnpm builds before the page', async () => {
+    const manifest = JSON.parse(await readFile(new URL(WEB_MANIFEST, import.meta.url), 'utf8')) as {
+      dependencies?: Record<string, string>;
+    };
+    expect(manifest.dependencies?.['@ncode-c64/sid-wasm']).toBe('workspace:*');
   });
 });
 

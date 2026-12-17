@@ -13,9 +13,9 @@
 // Usage: node tools/build-sid.mjs [--toolchain <folder>] [--out <folder>] [--require-toolchain]
 // --toolchain is the wasi-sdk's folder, .cache/toolchains/wasi-sdk by default; --out is dist under the package.
 // Exit code: 0 when the module is built or up to date, or when the wasi-sdk is missing and --require-toolchain is not
-// given, which skips the build so that pnpm run build works without it; 1 when the output folder cannot be made, the
-// compiler cannot be started or fails; 2 on a usage error; 3 when the wasi-sdk is missing and --require-toolchain is
-// given, as CI passes it.
+// given, which skips the build, and the page's build, which carries the module, then fails, naming this script; 1 when
+// the output folder cannot be made, the compiler cannot be started or fails; 2 on a usage error; 3 when the wasi-sdk is
+// missing and --require-toolchain is given, as CI passes it.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
