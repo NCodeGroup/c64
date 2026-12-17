@@ -4,5 +4,8 @@
   "private": true,
   "description": "The SID: libresidfp compiled to WebAssembly, with the project's wrapper.",
   "license": "GPL-3.0-or-later",
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "build": "node ../../tools/build-sid.mjs"
+  }
 }
