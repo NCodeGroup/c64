@@ -355,8 +355,14 @@ the call into it throws a `RuntimeError`, which neither `Sid` nor `C64Machine` c
 the core, and the core makes no new instance. In the Worker, a trap while the machine runs stops the pacer, makes the
 run state 4 and posts an `error` of code `internal` with the trap's text, as any exception there does ([the whole
 design](emulator-design.md#5-the-worker-and-main-thread-protocol), section 5), and a trap in the `attachSid` of `init`
-leaves a silent machine and a `log` message (section 4). A new instance after a trap, with the SIDs powered on, is not
-built.
+leaves a silent machine and a `log` message (section 4). The Worker keeps the `sidModule` and the `sampleRate` of an
+`init` whose SID attached. Once it has answered an exception with an `error` of code `internal`, from a run or from a
+command, its next `power` with `on` first makes a new instance with its hook and attaches it on the machine's clock at
+that rate, then powers the machine on, so the SIDs power on in an instance that never trapped, and the old instance is
+dropped. The Worker cannot tell a trap from another exception, so it makes a new instance after any of them, whose first
+`sid_init` builds the tables again (section 6). Where the hook or `attachSid` fails, the `power` answers an `error` of
+code `internal` that names why and changes nothing, and the next `power` with `on` tries again. A Worker whose `init`
+attached no SID makes none.
 
 ## Security Analysis
 
@@ -372,7 +378,7 @@ built.
 | --- | --- | --- | --- |
 | The wasi-sdk is missing | No module, and no page | `tools/build-sid.mjs` says so; with `--require-toolchain` it exits 3 | CI fails; a local `pnpm run build` fails at the page's build, which names `node tools/build-sid.mjs`, and the tests in `test/sid/` and `test/web/page-browser.test.ts` skip, or fail where `CI` is `true` |
 | The page cannot fetch the module | No machine | The fetch fails or answers a status other than a success | The page shows the module's URL and why, and starts no machine |
-| The module traps | The instance ends | A `RuntimeError` | Neither `Sid` nor `C64Machine` catches it, and the core makes no new instance. In the Worker, a trap while the machine runs makes the run state 4 and posts an `error` of code `internal`; a new instance after a trap, with the SIDs powered on, is not built |
+| The module traps | The instance ends | A `RuntimeError` | Neither `Sid` nor `C64Machine` catches it, and the core makes no new instance. In the Worker, a trap while the machine runs makes the run state 4 and posts an `error` of code `internal`; its next power-on makes a new instance and attaches it first, or answers an `error` of code `internal` and changes nothing where it cannot (section 8) |
 | A host lacks a feature the module needs | No SID | The page's compile fails | The page shows why and starts no machine |
 | The Worker cannot attach the SID | No SID | A `log` message of level `warn` that names why: no `sidModule`, no hook, no `sampleRate`, not a module, a failed instance or a refused rate | The machine runs silent, and `init` still answers `ready` (section 4) |
 | A snapshot is of another build of the module | The load is refused | The snapshot header's hash differs | The load names the hash |
