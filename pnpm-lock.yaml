@@ -227,6 +227,9 @@ importers:
       '@ncode-c64/core':
         specifier: workspace:*
         version: link:../core
+      '@ncode-c64/sid-wasm':
+        specifier: workspace:*
+        version: link:../sid-wasm
       react:
         specifier: 19.3.1
         version: 19.3.1

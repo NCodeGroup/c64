@@ -19,6 +19,7 @@
     "@emotion/styled": "11.14.1",
     "@mui/material": "9.6.0",
     "@ncode-c64/core": "workspace:*",
+    "@ncode-c64/sid-wasm": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
