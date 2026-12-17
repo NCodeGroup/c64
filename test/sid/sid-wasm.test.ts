@@ -47,6 +47,9 @@ const FUNCTIONS = [
   'sid_out_ptr',
   'sid_run',
   'sid_read',
+  'sid_state_ptr',
+  'sid_state_save',
+  'sid_state_load',
 ];
 
 const OSC3_FREQUENCY_HIGH = 0x0f;

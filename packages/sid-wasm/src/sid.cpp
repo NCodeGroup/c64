@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "SID.h"
+#include "State.h"
 
 #define SID_EXPORT(name) extern "C" __attribute__((export_name(#name)))
 
@@ -182,4 +183,114 @@ SID_EXPORT(sid_read) int sid_read(int index, int reg) {
     if (g_count == 0) return SID_ERR_NOT_READY;
     if (index < 0 || index >= g_count) return SID_ERR_ARGUMENT;
     return g_sid[index]->read(reg & SID_REGISTER_MASK);
+}
+
+namespace {
+
+// What State::saveState writes for a SID that resamples: the 616-byte State object and the two resamplers' rings.
+constexpr int SID_ENGINE_STATE_BYTES = 33384;
+constexpr int SID_STATE_HEADER_BYTES = 24;
+constexpr int SID_STATE_SID_BYTES = SID_ENGINE_STATE_BYTES + 16;
+constexpr int SID_STATE_MAX_BYTES = SID_STATE_HEADER_BYTES + SID_MAX * SID_STATE_SID_BYTES;
+
+// The state region's header (docs/designs/sid.md, section 7).
+struct StateHeader {
+    double clockHz;
+    double sampleRate;
+    uint32_t count;
+    uint32_t engineBytes;
+};
+static_assert(sizeof(StateHeader) == SID_STATE_HEADER_BYTES);
+
+// What follows a SID's engine state: the noise generator's two words, which the engine leaves out, and the pan.
+struct StateTail {
+    uint32_t noiseWhite;
+    int32_t noiseHighPass;
+    float panLeft;
+    float panRight;
+};
+static_assert(sizeof(StateTail) == SID_STATE_SID_BYTES - SID_ENGINE_STATE_BYTES);
+
+// Reaches a private member with no change to the vendored headers: an explicit instantiation may name one, and
+// reach(Tag{}) returns the pointer to it.
+template <typename Tag, typename Tag::type Member>
+struct Expose {
+    friend typename Tag::type reach(Tag) { return Member; }
+};
+#define SID_REACH(Tag, Type, Member) \
+    struct Tag {                     \
+        using type = Type;           \
+        friend type reach(Tag);      \
+    };                               \
+    template struct Expose<Tag, Member>
+SID_REACH(SidNoise, reSIDfp::Noise SID::*, &SID::m_noise);
+SID_REACH(NoiseWhite, uint32_t reSIDfp::Noise::*, &reSIDfp::Noise::m_wnoise);
+SID_REACH(NoiseHighPass, int32_t reSIDfp::Noise::*, &reSIDfp::Noise::m_hpnoise);
+SID_REACH(StateModel, reSIDfp::ChipModel reSIDfp::State::*, &reSIDfp::State::model);
+SID_REACH(StateWaveforms, reSIDfp::CombinedWaveforms reSIDfp::State::*, &reSIDfp::State::cws);
+SID_REACH(StateClock, double reSIDfp::State::*, &reSIDfp::State::clockFrequency);
+SID_REACH(StateRate, double reSIDfp::State::*, &reSIDfp::State::samplingFrequency);
+SID_REACH(StateMethod, reSIDfp::SamplingMethod reSIDfp::State::*, &reSIDfp::State::method);
+
+alignas(8) uint8_t g_state[SID_STATE_MAX_BYTES];
+
+// Whether a SID's saved engine state names a model, combined waveforms, a clock, a rate and a resampler that the
+// wrapper sets up: State::restoreState passes them to setters that throw on any other value or build a resampler.
+bool engineStateFits(const uint8_t* at, const StateHeader& header) {
+    reSIDfp::State state;
+    std::memcpy(static_cast<void*>(&state), at, sizeof(state));
+    const int model = static_cast<int>(state.*reach(StateModel{}));
+    const int waveforms = static_cast<int>(state.*reach(StateWaveforms{}));
+    if (model != reSIDfp::MOS6581 && model != reSIDfp::CSG8580) return false;
+    if (waveforms != reSIDfp::AVERAGE && waveforms != reSIDfp::WEAK && waveforms != reSIDfp::STRONG) return false;
+    if (static_cast<int>(state.*reach(StateMethod{})) != reSIDfp::RESAMPLE) return false;
+    return state.*reach(StateClock{}) == header.clockHz && state.*reach(StateRate{}) == header.sampleRate;
+}
+
+}  // namespace
+
+SID_EXPORT(sid_state_ptr) uint8_t* sid_state_ptr(void) { return g_state; }
+
+SID_EXPORT(sid_state_save) int sid_state_save(void) {
+    if (g_count == 0) return SID_ERR_NOT_READY;
+    if (reSIDfp::State::size(*g_sid[0]) != SID_ENGINE_STATE_BYTES) __builtin_trap();
+    const StateHeader header = {g_clockHz, g_sampleRate, static_cast<uint32_t>(g_count), SID_ENGINE_STATE_BYTES};
+    std::memcpy(g_state, &header, sizeof(header));
+    for (int i = 0; i < g_count; i++) {
+        uint8_t* at = g_state + SID_STATE_HEADER_BYTES + i * SID_STATE_SID_BYTES;
+        reSIDfp::State::saveState(*g_sid[i], reinterpret_cast<char*>(at), SID_ENGINE_STATE_BYTES);
+        const reSIDfp::Noise& noise = g_sid[i]->*reach(SidNoise{});
+        const StateTail tail = {noise.*reach(NoiseWhite{}), noise.*reach(NoiseHighPass{}), g_pan[i][0], g_pan[i][1]};
+        std::memcpy(at + SID_ENGINE_STATE_BYTES, &tail, sizeof(tail));
+    }
+    return SID_STATE_HEADER_BYTES + g_count * SID_STATE_SID_BYTES;
+}
+
+SID_EXPORT(sid_state_load) int sid_state_load(int bytes) {
+    StateHeader header;
+    std::memcpy(&header, g_state, sizeof(header));
+    if (!within(header.clockHz, SID_CLOCK_MIN, SID_CLOCK_MAX)) return SID_ERR_ARGUMENT;
+    if (!within(header.sampleRate, SID_RATE_MIN, SID_RATE_MAX)) return SID_ERR_ARGUMENT;
+    if (header.count < 1 || header.count > static_cast<uint32_t>(SID_MAX)) return SID_ERR_ARGUMENT;
+    if (header.engineBytes != static_cast<uint32_t>(SID_ENGINE_STATE_BYTES)) return SID_ERR_ARGUMENT;
+    const int count = static_cast<int>(header.count);
+    if (bytes != SID_STATE_HEADER_BYTES + count * SID_STATE_SID_BYTES) return SID_ERR_ARGUMENT;
+    StateTail tails[SID_MAX];
+    for (int i = 0; i < count; i++) {
+        const uint8_t* at = g_state + SID_STATE_HEADER_BYTES + i * SID_STATE_SID_BYTES;
+        if (!engineStateFits(at, header)) return SID_ERR_ARGUMENT;
+        std::memcpy(&tails[i], at + SID_ENGINE_STATE_BYTES, sizeof(StateTail));
+        if (!within(tails[i].panLeft, 0.0, 1.0) || !within(tails[i].panRight, 0.0, 1.0)) return SID_ERR_ARGUMENT;
+    }
+    create(header.clockHz, header.sampleRate, count);
+    for (int i = 0; i < count; i++) {
+        uint8_t* at = g_state + SID_STATE_HEADER_BYTES + i * SID_STATE_SID_BYTES;
+        reSIDfp::State::restoreState(*g_sid[i], reinterpret_cast<char*>(at), SID_ENGINE_STATE_BYTES);
+        reSIDfp::Noise& noise = g_sid[i]->*reach(SidNoise{});
+        noise.*reach(NoiseWhite{}) = tails[i].noiseWhite;
+        noise.*reach(NoiseHighPass{}) = tails[i].noiseHighPass;
+        g_pan[i][0] = tails[i].panLeft;
+        g_pan[i][1] = tails[i].panRight;
+    }
+    return 0;
 }
