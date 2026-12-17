@@ -84,7 +84,7 @@ the core (phase 2)                    sid.wasm
   `wasm32-wasip1`: `--target=wasm32-wasi` compiles and fails to link, since the SDK's libraries are only under that
   target's folder (measured 2026-12-16, [resid-fp.md](../references/resid-fp.md)). The module is a WASI reactor, so it
   exports `_initialize`, which runs the static constructors once and traps when called a second time. The core calls it
-  once and instantiates the module with no import object. The module is 68,927 bytes, and a build, 20 compiles in turn
+  once and instantiates the module with no import object. The module is 69,104 bytes, and a build, 20 compiles in turn
   and a link, takes about 12 seconds (measured 2026-12-17).
 - **The exports.** The wrapper names each export with `__attribute__((export_name))` in `sid.cpp`, and `-Wl,--strip-all`
   strips the module, which is the same byte for byte from another source and output folder (measured 2026-12-16). The
