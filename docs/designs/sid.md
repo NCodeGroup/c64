@@ -16,7 +16,8 @@ two blocks with their `flush()` and `adopt()`, and the changes of model, pan and
 
 A fact about the engine or the build links [resid-fp.md](../references/resid-fp.md), where it has its source. A figure
 marked measured is the figure of the date it gives, on x86_64 Linux with wasi-sdk 35.0 and Node.js 26.15.0 on an Intel
-Xeon at 2.10 GHz; no CI job measures it. The registers are those of [sid-6581-8580.md](../references/sid-6581-8580.md).
+Xeon at 2.10 GHz, unless the text beside it names another machine or links the CI job that measured it. The registers
+are those of [sid-6581-8580.md](../references/sid-6581-8580.md).
 
 ## Summary
 
@@ -85,7 +86,9 @@ the core (phase 2)                    sid.wasm
   target's folder (measured 2026-12-16, [resid-fp.md](../references/resid-fp.md)). The module is a WASI reactor, so it
   exports `_initialize`, which runs the static constructors once and traps when called a second time. The core calls it
   once and instantiates the module with no import object. A build, 20 compiles in turn and a link, takes about 12
-  seconds (measured 2026-12-17), and on x86_64 Windows it links a module of 69,288 bytes (measured 2026-12-17, Q5).
+  seconds (measured 2026-12-17). It links a module of 69,288 bytes on x86_64 Windows (measured 2026-12-17) and of 69,272
+  bytes on CI's x86_64 Linux runner (measured 2026-12-17,
+  [job](https://github.com/NCodeGroup/c64/actions/runs/50138026285/job/154602717590)), so the two builds differ (Q5).
 - **The exports.** The wrapper names each export with `__attribute__((export_name))` in `sid.cpp`, and `-Wl,--strip-all`
   strips the module, which is the same byte for byte from another source and output folder (measured 2026-12-16). The
   module also exports `memory` and `_initialize`.
