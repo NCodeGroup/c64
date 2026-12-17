@@ -53,6 +53,21 @@ jobs:
         run: |
           node tools/fetch-assets.mjs
           if ($LASTEXITCODE) { exit 1 }
+      # The page's build carries the SID module, packages/sid-wasm/dist/sid.wasm, and fails without it, so the job
+      # builds it first with the wasi-sdk tools/toolchains.lock.json pins, cached as CI caches it (docs/designs/sid.md).
+      - name: Restore the toolchains
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/toolchains
+          key: toolchains-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/toolchains.lock.json') }}
+      - name: Fetch the toolchains
+        run: |
+          node tools/fetch-toolchains.mjs
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Build the SID module
+        run: |
+          node tools/build-sid.mjs --require-toolchain
+          if ($LASTEXITCODE) { exit 1 }
       - name: Build the page
         run: |
           pnpm --filter @ncode-c64/web run build
