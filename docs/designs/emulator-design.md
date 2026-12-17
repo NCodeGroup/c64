@@ -112,10 +112,12 @@ Packages, in a pnpm workspace:
 | `tools/` | Node `.mjs` scripts: fetches, the trace comparison, the benchmark gate; `tools/oracle/` holds the oracle's runner and patch set. | — |
 | `test/` | Harnesses that span packages: Harte, Dormann, Lorenz, VICE test programs, oracle comparisons. | `core` |
 
-`core` exports three entry points: `@ncode-c64/core` (the `Machine` API, for Node and tests),
-`@ncode-c64/core/protocol` (message types, shared-memory layouts and the pure functions that read and write them: the
-video triple buffer's publish and take, and the input block's sequence lock) and `@ncode-c64/core/worker` (the module
-a page starts as the Worker; it exports nothing). `web` imports the last two and never a chip.
+`core` exports three entry points: `@ncode-c64/core` (the `Machine` API, for Node and tests), `@ncode-c64/core/protocol`
+(message types, shared-memory layouts and the pure functions that read and write them: the video triple buffer's publish
+and take, and the input block's sequence lock) and `@ncode-c64/core/worker` (`startWorker`, which serves the protocol on
+the scope of the Worker it runs in, with the options its host gives, such as the hook that makes the SID module's
+instance, since the core never names WebAssembly; the page's Worker entry, `packages/web/src/worker.ts`, calls it).
+`web` imports the last two and never a chip.
 
 The `Machine` API, which the worker shell, the headless runner and the tests all use:
 
@@ -550,12 +552,15 @@ an exception while it runs). The set of codes is closed by the protocol version.
 The Worker starts off. `power` with `on` powers the machine on and leaves it paused, `run` and `pause` start and stop
 the timer pacer, and a CPU jam stops it, makes the run state 3 and posts `state` with `reason` `jam` and the program
 counter; `reset` clears it. An exception while it runs stops it, makes the run state 4 and posts `state` with `reason`
-`error` and an `error` of code `internal` with the exception's text. `loadProgram` writes the body of a `.prg` into RAM
-at its load address and, for $0801, sets BASIC's `VARTAB` to its end. With `run`, it types `RUN`, or `SYS` and the load
-address for another one, into the keyboard buffer once the first column of a screen row holds `READY.`, which it checks
-at the load and at each frame end after it. `name` only appears in the `log` message that reports the load. A program
-loaded before the KERNAL's cold start ends is wiped by it, so the page loads one after the first frames. `profile` of
-`roms` is for the page.
+`error` and an `error` of code `internal` with the exception's text; an exception in `reset` or in the machine's
+power-on, which reach the SID, does the same. Where `init` attached a SID, the next `power` with `on` after any `error`
+of code `internal` first gives the machine a new instance of the SID module, or answers an `error` of code `internal`
+and changes nothing where it cannot ([the SID's design](sid.md), section 8). `loadProgram` writes the body of a `.prg`
+into RAM at its load address and, for $0801, sets BASIC's `VARTAB` to its end. With `run`, it types `RUN`, or `SYS` and
+the load address for another one, into the keyboard buffer once the first column of a screen row holds `READY.`, which
+it checks at the load and at each frame end after it. `name` only appears in the `log` message that reports the load. A
+program loaded before the KERNAL's cold start ends is wiped by it, so the page loads one after the first frames.
+`profile` of `roms` is for the page.
 
 Main thread to Worker:
 

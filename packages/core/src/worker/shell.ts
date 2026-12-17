@@ -39,7 +39,9 @@ import {
 import { readInput } from '../protocol/input.ts';
 import type { ErrorCode, FromWorkerMessage, TransportMode } from '../protocol/messages.ts';
 import { PROTOCOL_VERSION } from '../protocol/messages.ts';
-import { STOP_DEBUG_CART, STOP_FRAME, STOP_JAM } from '../machine.ts';
+import { STOP_AUDIO, STOP_DEBUG_CART, STOP_FRAME, STOP_JAM } from '../machine.ts';
+import type { SidEngine } from '../sid/engine.ts';
+import { SID_HELD_FRAMES } from '../sid/sid.ts';
 import { type FrameSink, SharedFrameSink, TransferFrameSink } from './frame-sink.ts';
 import { createC64ShellMachine, type ShellMachine } from './machine.ts';
 import {
@@ -61,9 +63,17 @@ export interface WorkerPort {
   close?(): void;
 }
 
+/**
+ * Makes an instance of the SID module that `init` carries as `sidModule`, calls its `_initialize` and gives its
+ * exports; throws where it cannot. The page's Worker entry gives it, since the core never names WebAssembly
+ * (docs/designs/sid.md, section 4).
+ */
+export type SidFactory = (module: unknown) => SidEngine;
+
 export interface ShellOptions {
   timers?: Timers;
   createMachine?: () => ShellMachine;
+  createSid?: SidFactory;
 }
 
 /** The command types the shell serves. */
@@ -116,10 +126,21 @@ const US_PER_MS = 1000;
 const BYTE_BITS = 8;
 const BYTE_MASK = 0xff;
 
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export class WorkerShell {
   private readonly port: WorkerPort;
   private readonly timers: Timers;
   private readonly createMachine: () => ShellMachine;
+  private readonly createSid: SidFactory | undefined;
+  /** Where the frames of each audio block go until the audio ring of #352 takes them: room for all the SID holds. */
+  private readonly audioScratch = new Float32Array(SID_HELD_FRAMES * 2);
+  /** The `sidModule` and `sampleRate` of `init` once its SID attached, from which a power-on makes a new instance. */
+  private sidSource: { readonly module: unknown; readonly sampleRate: number } | undefined;
+  /** True once the shell answered an exception with `internal`, as a trap of the SID module makes it do. */
+  private sidSpent = false;
   private mode: TransportMode | undefined;
   private machine: ShellMachine | undefined;
   private status: StatusBlock | undefined;
@@ -145,6 +166,7 @@ export class WorkerShell {
     this.port = port;
     this.timers = options.timers ?? systemTimers();
     this.createMachine = options.createMachine ?? createC64ShellMachine;
+    this.createSid = options.createSid;
     port.onmessage = (event) => this.handle(event.data);
   }
 
@@ -176,7 +198,8 @@ export class WorkerShell {
       this.dispatch(message, requestId);
     } catch (error) {
       const code: ErrorCode = error instanceof ShellError ? error.code : 'internal';
-      const text = error instanceof Error ? error.message : String(error);
+      if (code === 'internal') this.sidSpent = true;
+      const text = errorText(error);
       this.post(
         requestId === undefined
           ? { type: 'error', code, message: text }
@@ -266,9 +289,17 @@ export class WorkerShell {
     if (typeof on !== 'boolean') {
       throw new ShellError('message', 'power needs on as a boolean');
     }
+    if (on) this.renewSid();
     this.stopTick();
     if (on) {
-      this.machine?.powerOn();
+      try {
+        this.machine?.powerOn();
+      } catch (error) {
+        // The power-on calls the SIDs, and an exception there may be a trap, which ends the SID module's instance: the
+        // tick is stopped already, so make the run state say so, as a failed run does, and let `handle` answer.
+        this.stopRunOnError();
+        throw error;
+      }
       this.frameNumber = 0;
       this.stats.clear();
       this.frameMs = 0;
@@ -285,7 +316,14 @@ export class WorkerShell {
     if (this.runState === RUN_OFF) {
       throw new ShellError('state', 'the machine is off');
     }
-    this.machine?.reset();
+    try {
+      this.machine?.reset();
+    } catch (error) {
+      // The reset calls the SIDs, and an exception there may be a trap, which ends the SID module's instance: stop the
+      // run, as a failed run does, so none goes on in it, and let `handle` answer the command.
+      this.stopRunOnError();
+      throw error;
+    }
     if (this.runState === RUN_JAMMED) {
       this.setRunState(RUN_PAUSED);
     }
@@ -350,6 +388,15 @@ export class WorkerShell {
     }
   }
 
+  /**
+   * Stops the run after an exception, which may be a trap that ended the SID module's instance: stops the tick, where
+   * it is not stopped already, and makes the run state 4 with `reason` `error`, so no run goes on in that instance.
+   */
+  private stopRunOnError(): void {
+    this.stopTick();
+    this.setRunState(RUN_ERROR, { reason: 'error' });
+  }
+
   private tick(): void {
     if (this.pacer === undefined) {
       return;
@@ -359,9 +406,9 @@ export class WorkerShell {
       this.runCycles(this.pacer.due(this.timers.now()));
       this.refreshStatus();
     } catch (error) {
-      this.stopTick();
-      this.setRunState(RUN_ERROR, { reason: 'error' });
-      this.post({ type: 'error', code: 'internal', message: error instanceof Error ? error.message : String(error) });
+      this.sidSpent = true;
+      this.stopRunOnError();
+      this.post({ type: 'error', code: 'internal', message: errorText(error) });
       return;
     }
     if (this.runState === RUN_RUNNING) {
@@ -473,6 +520,10 @@ export class WorkerShell {
       if (stop & STOP_DEBUG_CART) {
         this.post({ type: 'debugExit', code: machine.debugExit, cycle: machine.cycle });
       }
+      if (stop & STOP_AUDIO) {
+        // The audio ring of #352 is not built yet, so the frames of the block are taken and dropped.
+        machine.takeAudio(this.audioScratch);
+      }
       if (stop & STOP_JAM) {
         this.stopTick();
         this.setRunState(RUN_JAMMED, { reason: 'jam', pc: machine.pc });
@@ -562,6 +613,7 @@ export class WorkerShell {
     const machine = this.createMachine();
     this.machine = machine;
     this.pacer = new TimerPacer(machine.clockHz);
+    this.attachSid(machine, message);
     let status: StatusBlock;
     if (ctl !== undefined) {
       const words = new Int32Array(ctl);
@@ -588,6 +640,57 @@ export class WorkerShell {
         ? { type: 'ready', protocol: PROTOCOL_VERSION, coreVersion: CORE_VERSION, mode }
         : { type: 'ready', requestId, protocol: PROTOCOL_VERSION, coreVersion: CORE_VERSION, mode },
     );
+  }
+
+  /**
+   * Gives the machine its SID on an instance of `init`'s `sidModule`, on the machine's clock at `init`'s `sampleRate`,
+   * or leaves it silent and posts a `log` message of level `warn` that names why (docs/designs/sid.md, section 4).
+   */
+  private attachSid(machine: ShellMachine, message: Fields): void {
+    const reason = this.sidRefusal(machine, message);
+    if (reason !== undefined) {
+      this.post({ type: 'log', level: 'warn', message: `the machine has no SID: ${reason}` });
+    }
+  }
+
+  /** Attaches the SID and returns undefined, or returns why the machine stays silent. */
+  private sidRefusal(machine: ShellMachine, message: Fields): string | undefined {
+    const { sidModule, sampleRate } = message;
+    if (sidModule === undefined) return 'init carries no sidModule';
+    if (this.createSid === undefined) return 'this Worker cannot instantiate the SID module';
+    if (typeof sampleRate !== 'number') return 'init carries no sampleRate as a number';
+    let engine: SidEngine;
+    try {
+      engine = this.createSid(sidModule);
+    } catch (error) {
+      return `the SID module cannot be instantiated: ${errorText(error)}`;
+    }
+    try {
+      machine.attachSid(engine, machine.clockHz, sampleRate);
+    } catch (error) {
+      return errorText(error);
+    }
+    this.sidSource = { module: sidModule, sampleRate };
+    return undefined;
+  }
+
+  /**
+   * Before a power-on, once the shell has answered an exception with `internal`, as a trap of the SID module makes it
+   * do, gives the machine a new instance of `init`'s `sidModule` on its clock at `init`'s `sampleRate`, so the SIDs
+   * power on in an instance that never trapped (docs/designs/sid.md, section 8). Where the hook or `attachSid` fails,
+   * it throws an `internal` error and changes nothing, and the next power-on tries again. A shell whose `init` attached
+   * no SID makes none.
+   */
+  private renewSid(): void {
+    const source = this.sidSource;
+    if (!this.sidSpent || source === undefined) return;
+    const machine = this.machine as ShellMachine;
+    try {
+      machine.attachSid((this.createSid as SidFactory)(source.module), machine.clockHz, source.sampleRate);
+    } catch (error) {
+      throw new ShellError('internal', `a new instance of the SID module failed: ${errorText(error)}`);
+    }
+    this.sidSpent = false;
   }
 
   private armStatusTimer(): void {

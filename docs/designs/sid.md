@@ -212,6 +212,15 @@ in `packages/core/src/sid/sid.ts`, keeps E, the master cycles the engine has clo
 - **A machine has a SID** only once its host gives it the exports of an instance of the module, with `attachSid(engine,
   clockHz, sampleRate)`; the core never names `WebAssembly`. Until then `$D400-$D7FF` are open addresses, slot
   `SID_FLUSH` is never armed and `takeAudio` gives no frame, so a host that blocks WebAssembly runs a silent machine.
+- **The Worker** attaches the SID on `init`. The page's Worker entry, `packages/web/src/worker.ts`, gives the shell of
+  `packages/core/src/worker/shell.ts` the hook `instantiateSid` of `packages/web/src/machine/sid-instance.ts`, which
+  makes an instance of the `sidModule` that `init` carries, with no import object, and calls its `_initialize`; the
+  shell then calls `attachSid` with the instance's exports, the machine's clock and the `sampleRate` of `init`. At each
+  `STOP_AUDIO` the shell moves the block's frames out with `takeAudio` and drops them, until the audio ring of
+  [#352](https://github.com/NCodeGroup/c64/issues/352) takes them. An `init` without a `sidModule`, a shell without the
+  hook, a `sampleRate` that is not a number, a value that is not a module, an instance that fails and a rate the engine
+  refuses each leave a silent machine: `init` still answers `ready`, and the Worker posts a `log` message of level
+  `warn` that names why.
 - **One SID** answers at `$D400-$D7FF`, its 32 registers mirrored through the 1 KB
   ([c64-memory-map.md](../references/c64-memory-map.md)). A write to `$D7FF` reaches the debug cartridge and the SID's
   register 31.
@@ -343,9 +352,18 @@ configuration, then sets each model and pan. An instance's first call builds the
 `sid_reset` is the reset line: it calls `reset()` on each SID, after the core has run the engine to `clock.cycle`. The
 engine's `reset()` does not restart the noise generator, so a reset leaves the noise as it is. When the module traps,
 the call into it throws a `RuntimeError`, which neither `Sid` nor `C64Machine` catches: it reaches the host's call into
-the core, and the core makes no new instance. The Worker attaches no SID, since `packages/core/src/worker/shell.ts`
-reads no `sidModule` of `init`, so its machine runs silent and no trap reaches it. A new instance after a trap, with the
-SIDs powered on, belongs to the Worker's use of the module, which is not built.
+the core, and the core makes no new instance. In the Worker, a trap while the machine runs stops the pacer, makes the
+run state 4 and posts an `error` of code `internal` with the trap's text, as any exception there does ([the whole
+design](emulator-design.md#5-the-worker-and-main-thread-protocol), section 5), and so does a trap in a `reset` or in a
+power-on, so no run goes on in the instance that trapped. A trap in the `attachSid` of `init` leaves a silent machine
+and a `log` message (section 4). The Worker keeps the `sidModule` and the `sampleRate` of an `init` whose SID attached.
+Once it has answered an exception with an `error` of code `internal`, from a run or from a command, its next `power`
+with `on` first makes a new instance with its hook and attaches it on the machine's clock at that rate, then powers the
+machine on, so the SIDs power on in an instance that never trapped, and the old instance is dropped. The Worker cannot
+tell a trap from another exception, so it makes a new instance after any of them, whose first `sid_init` builds the
+tables again (section 6). Where the hook or `attachSid` fails, the `power` answers an `error` of code `internal` that
+names why and changes nothing, and the next `power` with `on` tries again. A Worker whose `init` attached no SID makes
+none.
 
 ## Security Analysis
 
@@ -361,8 +379,9 @@ SIDs powered on, belongs to the Worker's use of the module, which is not built.
 | --- | --- | --- | --- |
 | The wasi-sdk is missing | No module, and no page | `tools/build-sid.mjs` says so; with `--require-toolchain` it exits 3 | CI fails; a local `pnpm run build` fails at the page's build, which names `node tools/build-sid.mjs`, and the tests in `test/sid/` and `test/web/page-browser.test.ts` skip, or fail where `CI` is `true` |
 | The page cannot fetch the module | No machine | The fetch fails or answers a status other than a success | The page shows the module's URL and why, and starts no machine |
-| The module traps | The instance ends | A `RuntimeError` | Neither `Sid` nor `C64Machine` catches it, and the core makes no new instance. The Worker attaches no SID, so no trap reaches it; a new instance after a trap, with the SIDs powered on, is not built |
-| A host lacks a feature the module needs | No SID | Instantiation fails | The page says so |
+| The module traps | The instance ends | A `RuntimeError` | Neither `Sid` nor `C64Machine` catches it, and the core makes no new instance. In the Worker, a trap while the machine runs makes the run state 4 and posts an `error` of code `internal`; its next power-on makes a new instance and attaches it first, or answers an `error` of code `internal` and changes nothing where it cannot (section 8) |
+| A host lacks a feature the module needs | No SID | The page's compile fails | The page shows why and starts no machine |
+| The Worker cannot attach the SID | No SID | A `log` message of level `warn` that names why: no `sidModule`, no hook, no `sampleRate`, not a module, a failed instance or a refused rate | The machine runs silent, and `init` still answers `ready` (section 4) |
 | A snapshot is of another build of the module | The load is refused | The snapshot header's hash differs | The load names the hash |
 
 ## Decisions
@@ -436,7 +455,8 @@ value the engine never saves there gives a wrong sound or a trap. Any other fail
 - **Q2.** The cost on the reference devices: 122 ms for a second of PAL on a 6581 was measured on one Xeon only (section
   6). Settled by the first run of the module on those devices.
 - **Q3.** What the core does where no module is loaded, as when the host blocks WebAssembly. Settled: a machine has no
-  SID until its host attaches one, and runs silent without (section 4).
+  SID until its host attaches one, and runs silent without, and the Worker then posts a `log` message that names why
+  (section 4).
 - **Q4.** A state that survives a new build of the module, before 1.0.0. Today a snapshot is tied to one build, and the
   project is pre-release.
 - **Q5.** The build on macOS was not run. On x86_64 Windows, with the same wasi-sdk 35.0 and Node.js 26.15.0, it links a

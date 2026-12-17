@@ -67,7 +67,7 @@ describe.each(MODES)('%s path loadProgram', (mode) => {
   it('pokes the body at the load address', async () => {
     await powerOn();
     load(basicPrg(), false);
-    await host.waitFor<LogMessage>('log');
+    await host.waitFor<LogMessage>('log', (m) => m.level === 'info');
     const poke = machine.pokes.find((p) => p.address === BASIC_START);
     expect(Array.from(poke?.bytes ?? [])).toEqual([0xaa, 0xbb]);
   });
@@ -75,7 +75,7 @@ describe.each(MODES)('%s path loadProgram', (mode) => {
   it('sets VARTAB to the end of a BASIC program', async () => {
     await powerOn();
     load(basicPrg(), false);
-    await host.waitFor<LogMessage>('log');
+    await host.waitFor<LogMessage>('log', (m) => m.level === 'info');
     const poke = machine.pokes.find((p) => p.address === VARTAB);
     expect(Array.from(poke?.bytes ?? [])).toEqual([0x03, 0x08]);
   });
@@ -90,14 +90,14 @@ describe.each(MODES)('%s path loadProgram', (mode) => {
   it('logs the load', async () => {
     await powerOn();
     load(basicPrg(), false);
-    const log = await host.waitFor<LogMessage>('log');
+    const log = await host.waitFor<LogMessage>('log', (m) => m.level === 'info');
     expect(log.message).toBe('loaded game: 2 bytes at $0801');
   });
 
   it('sets no VARTAB for a program elsewhere', async () => {
     await powerOn();
     load(machinePrg(), false);
-    await host.waitFor<LogMessage>('log');
+    await host.waitFor<LogMessage>('log', (m) => m.level === 'info');
     expect(machine.pokes.some((p) => p.address === VARTAB)).toBe(false);
   });
 
@@ -105,7 +105,7 @@ describe.each(MODES)('%s path loadProgram', (mode) => {
     await powerOn();
     showReady();
     load(basicPrg(), true);
-    await host.waitFor<LogMessage>('log');
+    await host.waitFor<LogMessage>('log', (m) => m.level === 'info');
     expect(Array.from(machine.ram.subarray(KEYBOARD_BUFFER, KEYBOARD_BUFFER + ASCII_RUN.length))).toEqual(ASCII_RUN);
   });
 
@@ -113,14 +113,14 @@ describe.each(MODES)('%s path loadProgram', (mode) => {
     await powerOn();
     showReady();
     load(basicPrg(), true);
-    await host.waitFor<LogMessage>('log');
+    await host.waitFor<LogMessage>('log', (m) => m.level === 'info');
     expect(machine.ram[KEYBOARD_COUNT]).toBe(ASCII_RUN.length);
   });
 
   it('types nothing until the screen shows READY.', async () => {
     await powerOn();
     load(basicPrg(), true);
-    await host.waitFor<LogMessage>('log');
+    await host.waitFor<LogMessage>('log', (m) => m.level === 'info');
     await startRunning();
     timers.advance(ADVANCE_MS);
     expect(machine.ram[KEYBOARD_COUNT]).toBe(0);
@@ -129,7 +129,7 @@ describe.each(MODES)('%s path loadProgram', (mode) => {
   it('types once the screen shows READY.', async () => {
     await powerOn();
     load(basicPrg(), true);
-    await host.waitFor<LogMessage>('log');
+    await host.waitFor<LogMessage>('log', (m) => m.level === 'info');
     await startRunning();
     timers.advance(ADVANCE_MS);
     showReady();
@@ -141,7 +141,7 @@ describe.each(MODES)('%s path loadProgram', (mode) => {
     await powerOn();
     showReady();
     load(machinePrg(), true);
-    await host.waitFor<LogMessage>('log');
+    await host.waitFor<LogMessage>('log', (m) => m.level === 'info');
     expect(typed()).toEqual(ASCII_SYS_49152);
   });
 
@@ -149,7 +149,7 @@ describe.each(MODES)('%s path loadProgram', (mode) => {
     await powerOn();
     showReady();
     load(machinePrg(), true);
-    await host.waitFor<LogMessage>('log');
+    await host.waitFor<LogMessage>('log', (m) => m.level === 'info');
     expect(machine.ram[KEYBOARD_COUNT]).toBe(ASCII_SYS_49152.length);
   });
 
@@ -157,7 +157,7 @@ describe.each(MODES)('%s path loadProgram', (mode) => {
     await powerOn();
     showReady();
     load(basicPrg(), false);
-    await host.waitFor<LogMessage>('log');
+    await host.waitFor<LogMessage>('log', (m) => m.level === 'info');
     await startRunning();
     timers.advance(ADVANCE_MS);
     expect(machine.ram[KEYBOARD_COUNT]).toBe(0);
@@ -186,7 +186,7 @@ describe.each(MODES)('%s path loadProgram', (mode) => {
   it('drops pending keys at power on', async () => {
     await powerOn();
     load(basicPrg(), true);
-    await host.waitFor<LogMessage>('log');
+    await host.waitFor<LogMessage>('log', (m) => m.level === 'info');
     host.post({ type: 'power', on: true });
     await host.settle();
     showReady();

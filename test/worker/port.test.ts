@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
+import { startWorker } from '../../packages/core/src/worker/entry.ts';
 import { findWorkerPort } from '../../packages/core/src/worker/port.ts';
 import type { WorkerPort } from '../../packages/core/src/worker/shell.ts';
 
@@ -33,5 +34,11 @@ describe('findWorkerPort', () => {
 
   it('returns undefined for a WorkerGlobalScope without postMessage', () => {
     expect(findWorkerPort({ WorkerGlobalScope: class {} })).toBeUndefined();
+  });
+});
+
+describe('startWorker', () => {
+  it('serves nothing on the main thread', () => {
+    expect(startWorker()).toBeUndefined();
   });
 });

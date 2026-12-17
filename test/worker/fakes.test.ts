@@ -2,12 +2,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { STOP_BUDGET, STOP_DEBUG_CART, STOP_FRAME, STOP_JAM } from '../../packages/core/src/machine.ts';
+import { STOP_AUDIO, STOP_BUDGET, STOP_DEBUG_CART, STOP_FRAME, STOP_JAM } from '../../packages/core/src/machine.ts';
+import { PAL_PHI2_HZ } from '../../packages/core/src/worker/machine.ts';
+import { StandInEngine } from '../sid/stand-in-engine.ts';
 import { FakeMachine } from './fake-machine.ts';
 import { FakeTimers } from './fake-timers.ts';
 
 const FRAME_CYCLES = 19656;
 const BIG_BUDGET = 1_000_000;
+const ENGINE = new StandInEngine();
+const CLOCK_HZ = PAL_PHI2_HZ;
+const SAMPLE_RATE = 48_000;
+const AUDIO_BLOCK_CYCLES = 2627;
+const BLOCK_FRAMES = 128;
+
+/** A fake machine with a SID attached and audio blocks of AUDIO_BLOCK_CYCLES cycles. */
+function withAudio(): FakeMachine {
+  const machine = new FakeMachine();
+  machine.attachSid(ENGINE, CLOCK_HZ, SAMPLE_RATE);
+  machine.audioBlockCycles = AUDIO_BLOCK_CYCLES;
+  return machine;
+}
 
 describe('FakeTimers', () => {
   it('runs the timers due within the span in due order', () => {
@@ -119,5 +134,84 @@ describe('FakeMachine', () => {
     machine.run(BIG_BUDGET);
     machine.run(BIG_BUDGET);
     expect(machine.frame.every((pixel) => pixel === 2)).toBe(true);
+  });
+
+  it('records the engine, the clock and the rate of attachSid', () => {
+    const machine = new FakeMachine();
+    machine.attachSid(ENGINE, CLOCK_HZ, SAMPLE_RATE);
+    expect(machine.sids).toEqual([{ engine: ENGINE, clockHz: CLOCK_HZ, sampleRate: SAMPLE_RATE }]);
+  });
+
+  it('throws the refusal it holds from attachSid', () => {
+    const machine = new FakeMachine();
+    machine.refuseSid = new RangeError('refused');
+    expect(() => machine.attachSid(ENGINE, CLOCK_HZ, SAMPLE_RATE)).toThrow('refused');
+  });
+
+  it('stops with STOP_AUDIO at the first audio block once a SID is attached', () => {
+    const machine = withAudio();
+    machine.run(BIG_BUDGET);
+    expect(machine.run(BIG_BUDGET)).toBe(STOP_AUDIO);
+  });
+
+  it('ends the first audio block at its length in cycles', () => {
+    const machine = withAudio();
+    machine.run(BIG_BUDGET);
+    machine.run(BIG_BUDGET);
+    expect(machine.cycle).toBe(AUDIO_BLOCK_CYCLES);
+  });
+
+  it('holds the frames of an audio block', () => {
+    const machine = withAudio();
+    machine.run(BIG_BUDGET);
+    machine.run(BIG_BUDGET);
+    expect(machine.audioHeld).toBe(BLOCK_FRAMES);
+  });
+
+  it('stops with no STOP_AUDIO without a SID', () => {
+    const machine = new FakeMachine();
+    machine.audioBlockCycles = AUDIO_BLOCK_CYCLES;
+    machine.run(BIG_BUDGET);
+    expect(machine.run(BIG_BUDGET)).toBe(STOP_FRAME);
+  });
+
+  it('moves out as many held frames as fit through takeAudio', () => {
+    const machine = new FakeMachine();
+    machine.audioHeld = BLOCK_FRAMES;
+    expect(machine.takeAudio(new Float32Array(100))).toBe(50);
+  });
+
+  it('counts the frames takeAudio moved out', () => {
+    const machine = new FakeMachine();
+    machine.audioHeld = BLOCK_FRAMES;
+    machine.takeAudio(new Float32Array(100));
+    expect(machine.audioTaken).toBe(50);
+  });
+
+  it('adds STOP_AUDIO to a jam where audioWithNext is set', () => {
+    const machine = new FakeMachine();
+    machine.audioWithNext = true;
+    machine.jamNext = true;
+    expect(machine.run(100)).toBe(STOP_JAM | STOP_AUDIO);
+  });
+
+  it('adds STOP_AUDIO to a frame stop where audioWithNext is set', () => {
+    const machine = new FakeMachine();
+    machine.audioWithNext = true;
+    expect(machine.run(BIG_BUDGET)).toBe(STOP_FRAME | STOP_AUDIO);
+  });
+
+  it('holds the frames of the audio block that audioWithNext adds', () => {
+    const machine = new FakeMachine();
+    machine.audioWithNext = true;
+    machine.run(BIG_BUDGET);
+    expect(machine.audioHeld).toBe(BLOCK_FRAMES);
+  });
+
+  it('adds no STOP_AUDIO to the run after the one audioWithNext adds it to', () => {
+    const machine = new FakeMachine();
+    machine.audioWithNext = true;
+    machine.run(BIG_BUDGET);
+    expect(machine.run(9)).toBe(STOP_BUDGET);
   });
 });
