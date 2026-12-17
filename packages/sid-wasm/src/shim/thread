@@ -1,0 +1,32 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Stands in for libc++'s <thread> in the SID module, which has one thread: a std::thread or std::jthread runs its
+// function in its constructor, so libresidfp builds its filter tables one after another (docs/designs/sid.md).
+#ifndef NCODE_SID_SHIM_THREAD
+#define NCODE_SID_SHIM_THREAD
+
+#include <utility>
+
+namespace std {
+
+class thread {
+public:
+    thread() noexcept {}
+    template <class F, class... A>
+    explicit thread(F&& f, A&&... a) { std::forward<F>(f)(std::forward<A>(a)...); }
+    thread(const thread&) = delete;
+    thread& operator=(const thread&) = delete;
+    bool joinable() const noexcept { return false; }
+    void join() {}
+    void detach() {}
+};
+
+class jthread : public thread {
+public:
+    using thread::thread;
+};
+
+}  // namespace std
+
+#endif
