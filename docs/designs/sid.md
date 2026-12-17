@@ -84,7 +84,7 @@ the core (phase 2)                    sid.wasm
   `wasm32-wasip1`: `--target=wasm32-wasi` compiles and fails to link, since the SDK's libraries are only under that
   target's folder (measured 2026-12-16, [resid-fp.md](../references/resid-fp.md)). The module is a WASI reactor, so it
   exports `_initialize`, which runs the static constructors once and traps when called a second time. The core calls it
-  once and instantiates the module with no import object. The module is about 63 KB (measured 2026-12-16), and a build,
+  once and instantiates the module with no import object. The module is 63,285 bytes (measured 2026-12-16), and a build,
   20 compiles in turn and a link, takes about 11 seconds.
 - **The exports.** The wrapper names each export with `__attribute__((export_name))` in `sid.cpp`, and `-Wl,--strip-all`
   strips the module, which is the same byte for byte from another source and output folder (measured 2026-12-16). The
@@ -93,16 +93,16 @@ the core (phase 2)                    sid.wasm
   `std::call_once`, and `WaveformCalculator.cpp` locks a `std::mutex`. wasip1 has one thread, so the headers `thread`
   and `mutex` in `packages/sid-wasm/src/shim/`, first on the include path, run a thread's function in its constructor
   and make a lock do nothing.
-- **The stubs.** `-fno-rtti` builds every file. `-fno-exceptions` fails only on `SID.cpp`, at its three `throw
-  SIDError`, each reached only with an enum value out of range, so `SID.cpp` alone is built with exceptions and
+- **The stubs.** `-fno-rtti` builds every file. `-fno-exceptions` fails only on `SID.cpp`, at its three
+  `throw SIDError`, each reached only with an enum value out of range, so `SID.cpp` alone is built with exceptions and
   `stubs.cpp` defines `__cxa_allocate_exception` and `__cxa_throw` as traps. `stubs.cpp` also defines the symbols whose
   archive members would link WASI calls, such as `abort` and the C++ runtime's message handler, as traps. The linker
   reads the project's objects before the SDK's archives, so with the two headers and the stubs the module imports
   nothing (measured 2026-12-16).
 - **The host.** The module needs bulk memory, non-trapping float-to-int, sign extension and the reference-types encoding
   of `call_indirect`, which the SDK's libc uses (measured 2026-12-16). A host that lacks one fails to instantiate it.
-- **The build's exits.** Where the wasi-sdk is missing, `tools/build-sid.mjs` skips the build and exits 0, so `pnpm run
-  build` works without it; with `--require-toolchain`, which CI passes, it exits 3. An unchanged build prints
+- **The build's exits.** Where the wasi-sdk is missing, `tools/build-sid.mjs` skips the build and exits 0, so
+  `pnpm run build` works without it; with `--require-toolchain`, which CI passes, it exits 3. An unchanged build prints
   `build-sid: up to date`.
 
 ### 2. The wrapper's API
@@ -176,8 +176,8 @@ The engine is clocked through the cycle of an access before the access lands, to
   `clock.cycle - E` cycles. A CPU read of any SID register in cycle c runs c + 1 - E cycles, then calls `sid_read`:
   every read needs the engine's present state, since a read of a write-only register returns the bus value, which falls
   to 0 after `0x1d00` cycles on a 6581 and `0xa2000` on an 8580, and POTX, POTY, OSC3 and ENV3 are the read-only
-  registers ([resid-fp.md](../references/resid-fp.md), "What the engine does"). The write that fills the log runs c + 1
-  - E cycles.
+  registers ([resid-fp.md](../references/resid-fp.md), "What the engine does"). The write that fills the log runs
+  `c + 1 - E` cycles.
 - **A reset, a change of model, pan or rate, and a snapshot** first run the engine to `clock.cycle`, at a cycle
   boundary.
 - **No run exceeds 32,768 cycles.** `SID_FLUSH` fires at least every 128 frames, at most 17,600 cycles (a rate of 8,000

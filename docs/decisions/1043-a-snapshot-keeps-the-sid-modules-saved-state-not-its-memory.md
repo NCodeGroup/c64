@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-16
 - **Deciders:** Marcin Polewski
-- **Amends:** 1010
+- **Amends:** 1007, 1010
 
 ## Context
 

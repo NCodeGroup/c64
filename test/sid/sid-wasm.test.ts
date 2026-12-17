@@ -25,6 +25,7 @@ import {
   sidReady,
 } from './sid-module.ts';
 
+const SID_OK = 0;
 const SECOND = 985248;
 const WRITES = knownSequence(SECOND);
 
@@ -184,6 +185,43 @@ describe.skipIf(SID_MODULE === undefined && !REQUIRE_SID_MODULE)('the SID module
         SID_ERR_ARGUMENT,
         SID_ERR_ARGUMENT,
       ]);
+    },
+    SID_TIMEOUT,
+  );
+
+  it.each([
+    ['a clock of 900000 and a rate of 8000', 900000, 8000],
+    ['a clock of 1100000 and a rate of 192000', 1100000, 192000],
+  ])(
+    'accepts sid_init with %s',
+    (_name, clock, rate) => {
+      const sid = sidInstance();
+      sid._initialize();
+      expect(sid.sid_init(clock, rate, 1)).toBe(SID_OK);
+    },
+    SID_TIMEOUT,
+  );
+
+  it.each([8000, 192000])(
+    'accepts a sample rate of %i',
+    (rate) => {
+      expect(sidReady(48000).sid_set_sample_rate(rate)).toBe(SID_OK);
+    },
+    SID_TIMEOUT,
+  );
+
+  it.each([0, 1])(
+    'accepts a pan of %i on both sides',
+    (pan) => {
+      expect(sidReady(48000).sid_set_pan(0, pan, pan)).toBe(SID_OK);
+    },
+    SID_TIMEOUT,
+  );
+
+  it.each([0, 255])(
+    'accepts a paddle value of %i on both axes',
+    (value) => {
+      expect(sidReady(48000).sid_set_paddles(0, value, value)).toBe(SID_OK);
     },
     SID_TIMEOUT,
   );
