@@ -99,7 +99,7 @@ export class Host {
     this.transport = options.transport ?? 'loopback';
     this.buffers = this.mode === 'shared' ? createSharedBuffers(SAMPLE_RATE) : undefined;
     if (this.transport === 'thread') {
-      const worker = new Worker(new URL('../../packages/core/src/worker/entry.ts', import.meta.url));
+      const worker = new Worker(new URL('../../packages/web/src/worker.ts', import.meta.url));
       worker.on('message', (message: FromWorkerMessage) => {
         this.messages.push(message);
       });
