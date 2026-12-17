@@ -107,7 +107,7 @@ Packages, in a pnpm workspace:
 | --- | --- | --- |
 | `packages/core` (`@ncode-c64/core`) | The machine, the worker shell, the headless runner, the trace writer, the shared layouts and protocol types. No DOM: it runs in Node and in a Worker. | `sid-wasm`'s built module, loaded by its host |
 | `packages/sid-wasm` (`@ncode-c64/sid-wasm`) | The C++ wrapper in `src/`, libresidfp under `vendor/libresidfp/`, and the module `dist/sid.wasm`, which `tools/build-sid.mjs` builds. | nothing at run time |
-| `packages/web` (`@ncode-c64/web`) | The React app, the presenter, the AudioWorklet processor, the ROM manager, the library, the embed page. | `core`'s typed API and protocol only |
+| `packages/web` (`@ncode-c64/web`) | The React app, the presenter, the AudioWorklet processor, the ROM manager, the library, the embed page. | `core`'s typed API and protocol, and `sid-wasm`'s built module, which the page's build carries as an asset |
 | `packages/embed` (`@ncode-c64/embed`) | The host-side client of the embedding API: an ES module with no dependency, and the message types the embed page shares. | nothing |
 | `tools/` | Node `.mjs` scripts: fetches, the trace comparison, the benchmark gate; `tools/oracle/` holds the oracle's runner and patch set. | — |
 | `test/` | Harnesses that span packages: Harte, Dormann, Lorenz, VICE test programs, oracle comparisons. | `core` |
@@ -561,7 +561,7 @@ Main thread to Worker:
 
 | `type` | Fields | Effect |
 | --- | --- | --- |
-| `init` | `protocol`, `mode` (`"shared"` or `"transfer"`), `buffers?` (`ctl`, `audio`, `video`), `audioPort?`, `sidModule` (a compiled `WebAssembly.Module`), `sampleRate`, `config` | Builds the machine; answered by `ready` |
+| `init` | `protocol`, `mode` (`"shared"` or `"transfer"`), `buffers?` (`ctl`, `audio`, `video`), `audioPort?`, `sidModule` (a compiled `WebAssembly.Module`, which the page compiles from the asset its build carries: [the SID's design](sid.md), section 1), `sampleRate`, `config` | Builds the machine; answered by `ready` |
 | `configure` | `config`: VIC-II model, CIA model, SID models and addresses, drives, RAM pattern | Applies at the next `power` |
 | `roms` | `kernal`, `basic`, `chargen`, `dos1541?` (transferred `ArrayBuffer`s), `profile` | Installs the ROM set |
 | `power` | `on` | Power-on or power-off |

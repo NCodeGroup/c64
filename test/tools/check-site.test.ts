@@ -23,6 +23,30 @@ const SERVER_ERROR = 500;
 const PAGE = '/';
 const ABOUT = '/about/';
 const LICENSES = `/${LICENSES_FILE}`;
+const SID_MODULE = '/assets/sid.wasm';
+/** How long the check lets a page that never starts take, in milliseconds: short, since nothing will start it. */
+const NEVER_STARTS_TIMEOUT = 1_000;
+/** The bytes of the smallest WebAssembly module, its magic and its version, which compiles. */
+const MODULE_BYTES = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+/** A page without a script, as the About page is. */
+const PLAIN_PAGE = '<!doctype html><title>site</title>';
+/**
+ * A stand-in for the site's page that gives the two signs tools/check-site.mjs reads on the real one: it fetches and
+ * compiles the SID module, then adds the enabled `#rom-kernal` of the page's ROM panel, or shows why it cannot in
+ * `#error`, as packages/web/src/app/App.tsx does.
+ */
+const STAND_IN_PAGE = [
+  `${PLAIN_PAGE}<script type="module">`,
+  'try {',
+  `  const response = await fetch('${SID_MODULE}');`,
+  `  if (!response.ok) throw new Error('the SID module ${SID_MODULE} cannot be fetched: HTTP ' + response.status);`,
+  '  await WebAssembly.compile(await response.arrayBuffer());',
+  "  document.body.append(Object.assign(document.createElement('input'), { id: 'rom-kernal', type: 'file' }));",
+  '} catch (failure) {',
+  "  document.body.append(Object.assign(document.createElement('p'), { id: 'error', textContent: failure.message }));",
+  '}',
+  '</script>',
+].join('\n');
 /** A licenses.txt that starts as NOTICE.md does. */
 const NOTICES = `${NOTICE_HEADING}\n\nNCode C64 is licensed under GPL-3.0-or-later.\n`;
 /** A path where no Chromium is, for the test of a Chromium that does not start. */
@@ -41,6 +65,10 @@ interface Site {
   closed: string[];
   /** The text of licenses.txt. */
   licenses: string;
+  /** The bytes of the SID module. */
+  sidModule: Uint8Array;
+  /** The page's HTML. */
+  page: string;
 }
 
 function served(change: Partial<Site> = {}): Site {
@@ -51,6 +79,8 @@ function served(change: Partial<Site> = {}): Site {
     missing: [],
     closed: [],
     licenses: NOTICES,
+    sidModule: MODULE_BYTES,
+    page: STAND_IN_PAGE,
   };
   return { ...site, ...change };
 }
@@ -60,6 +90,17 @@ let url = '';
 /** Why Chromium does not start here, or empty where it does. */
 let noBrowser = '';
 
+/** The content type and the body of the file at `wanted`, one of the site's paths. */
+function content(wanted: string): [string, string | Uint8Array] {
+  if (wanted === LICENSES) {
+    return ['text/plain', site.licenses];
+  }
+  if (wanted === SID_MODULE) {
+    return ['application/wasm', site.sidModule];
+  }
+  return ['text/html', wanted === PAGE ? site.page : PLAIN_PAGE];
+}
+
 const server = createServer((request, response) => {
   const wanted = request.url ?? '';
   const fromChromium = (request.headers['user-agent'] ?? '').includes('Chrome');
@@ -67,15 +108,15 @@ const server = createServer((request, response) => {
     request.socket.destroy();
     return;
   }
-  if (site.missing.includes(wanted) || ![PAGE, ABOUT, LICENSES].includes(wanted)) {
+  if (site.missing.includes(wanted) || ![PAGE, ABOUT, LICENSES, SID_MODULE].includes(wanted)) {
     response.writeHead(NOT_FOUND);
     response.end();
     return;
   }
   const headers = fromChromium && site.chromium === 'none' ? {} : site.headers;
-  const type = wanted === LICENSES ? 'text/plain' : 'text/html';
+  const [type, body] = content(wanted);
   response.writeHead(wanted === PAGE ? site.status : OK, { 'Content-Type': type, ...headers });
-  response.end(wanted === LICENSES ? site.licenses : '<!doctype html><title>site</title>');
+  response.end(body);
 });
 
 beforeAll(async () => {
@@ -130,7 +171,7 @@ function needChromium(context: TestContext): void {
 }
 
 describe('tools/check-site.mjs', { timeout: NODE_TIMEOUT }, () => {
-  it('passes a site that sends the isolation headers and serves its About page and its licences', async (context) => {
+  it('passes a site whose page sends the isolation headers and starts with the SID module', async (context) => {
     needChromium(context);
     site = served();
     const result = await run([url]);
@@ -217,6 +258,40 @@ describe('tools/check-site.mjs', { timeout: NODE_TIMEOUT }, () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       expect.stringContaining(`${url} is not cross-origin isolated in Chromium`),
+    ]);
+  });
+
+  it('fails a site whose page cannot fetch the SID module', async (context) => {
+    needChromium(context);
+    site = served({ missing: [SID_MODULE] });
+    const result = await run([url]);
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      expect.stringContaining(
+        `${url} shows an error: the SID module ${SID_MODULE} cannot be fetched: HTTP ${NOT_FOUND}`,
+      ),
+    ]);
+  });
+
+  it('fails a site whose page cannot compile the SID module', async (context) => {
+    needChromium(context);
+    site = served({ sidModule: Buffer.from('not a module') });
+    const result = await run([url]);
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      expect.stringContaining(`${url} shows an error: WebAssembly.compile()`),
+    ]);
+  });
+
+  it('fails a site whose page neither starts its machine nor shows an error', async (context) => {
+    needChromium(context);
+    site = served({ page: PLAIN_PAGE });
+    const result = await run([url], { ...process.env, CHECK_SITE_START_TIMEOUT: String(NEVER_STARTS_TIMEOUT) });
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      expect.stringContaining(
+        `${url} does not start its machine: page.waitForSelector: Timeout ${NEVER_STARTS_TIMEOUT}ms exceeded.`,
+      ),
     ]);
   });
 

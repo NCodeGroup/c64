@@ -122,13 +122,14 @@ export class MachineClient {
     }
   }
 
-  /** Sends `init` with the shared buffers on the shared path; settles on `ready`. */
-  init(): Promise<void> {
+  /** Sends `init` with the compiled SID module, and the shared buffers on the shared path; settles on `ready`. */
+  init(sidModule: unknown): Promise<void> {
     return this.request({
       type: 'init',
       protocol: PROTOCOL_VERSION,
       mode: this.mode,
       ...(this.buffers === undefined ? {} : { buffers: this.buffers }),
+      sidModule,
       sampleRate: DEFAULT_SAMPLE_RATE,
       config: {},
     });

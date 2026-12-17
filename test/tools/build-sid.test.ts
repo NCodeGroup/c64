@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -20,6 +20,9 @@ const CHILD_TIMEOUT = 30_000;
 /** A compiler that writes the word fake to its last argument, the file it builds, and one that always fails. */
 const WRITES_OUTPUT = '#!/bin/sh\nfor last; do :; done\nprintf fake > "$last"\n';
 const FAILS = '#!/bin/sh\nexit 1\n';
+/** A compiler that writes the word fake to the file it builds and adds the file's path to outputs.log beside bin. */
+const LOGS_OUTPUT =
+  '#!/bin/sh\nfor last; do :; done\nprintf fake > "$last"\nprintf "%s\\n" "$last" >> "$(dirname "$0")/../outputs.log"\n';
 const NO_SCRIPTS = process.platform === 'win32';
 const FAKE = Buffer.from('fake');
 
@@ -108,6 +111,22 @@ describe('tools/build-sid.mjs', () => {
       result.stderr.startsWith(`build-sid: cannot start ${join(root, 'bin', 'clang')}: `),
     ]).toEqual([1, true]);
   });
+
+  it.skipIf(NO_SCRIPTS)(
+    'names the objects of SID.cpp and sid.cpp apart on a file system that ignores case',
+    { timeout: CHILD_TIMEOUT },
+    () => {
+      const root = toolchain(LOGS_OUTPUT);
+
+      build(['--toolchain', root, '--out', folder('out')]);
+
+      const outputs = readFileSync(join(root, 'outputs.log'), 'utf8')
+        .trim()
+        .split('\n')
+        .map((file) => basename(file));
+      expect(outputs.filter((name) => name.toLowerCase().endsWith('sid.o'))).toEqual(['12-SID.o', '18-sid.o']);
+    },
+  );
 
   it.skipIf(NO_SCRIPTS)('writes the module and a stamp of its inputs and its hash', { timeout: CHILD_TIMEOUT }, () => {
     const out = folder('out');

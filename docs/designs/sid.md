@@ -101,9 +101,22 @@ the core (phase 2)                    sid.wasm
   nothing (measured 2026-12-16).
 - **The host.** The module needs bulk memory, non-trapping float-to-int, sign extension and the reference-types encoding
   of `call_indirect`, which the SDK's libc uses (measured 2026-12-16). A host that lacks one fails to instantiate it.
-- **The build's exits.** Where the wasi-sdk is missing, `tools/build-sid.mjs` skips the build and exits 0, so
-  `pnpm run build` works without it; with `--require-toolchain`, which CI passes, it exits 3. An unchanged build prints
-  `build-sid: up to date`.
+- **The build's exits.** Where the wasi-sdk is missing, `tools/build-sid.mjs` skips the build and exits 0, and the
+  page's build then fails, naming the command that builds the module; with `--require-toolchain`, which CI passes, it
+  exits 3. An unchanged build prints `build-sid: up to date`. Each object takes its source's place in the list of
+  sources into its name, so the engine's `SID.cpp` and the wrapper's `sid.cpp` make two objects on a file system that
+  ignores case, as on Windows and macOS.
+- **The page.** The page's build carries the module as an asset of its own, served from the page's origin:
+  `packages/web/src/app/App.tsx` imports `@ncode-c64/sid-wasm/sid.wasm?url`, which the `exports` of
+  `packages/sid-wasm/package.json` map to `dist/sid.wasm`, and Vite copies the module byte for byte into the build's
+  `assets/` folder, under a name that holds its hash, as it does the page's other assets. `@ncode-c64/web` depends on
+  `@ncode-c64/sid-wasm`, so `pnpm run build` builds the module before the page, and the plugin `ncode-c64:sid-module`
+  of `packages/web/vite.config.ts` fails a build that cannot read the module, naming `node tools/build-sid.mjs`. The
+  page fetches the module from its URL, compiles it with `WebAssembly.compile` and sends it to the Worker in `init`, as
+  `sidModule` ([the whole design](emulator-design.md#5-the-worker-and-main-thread-protocol), section 5), so the core
+  reads no URL and calls no browser API; a page that cannot fetch the module shows why and starts no machine. The page
+  and its Worker both reach the asset under the isolation headers of
+  [ADR-1004](../decisions/1004-the-site-is-github-pages-behind-cloudflare-which-adds-the-isolation-headers.md).
 
 ### 2. The wrapper's API
 
@@ -305,7 +318,8 @@ the Worker makes a new instance and powers the SIDs on.
 
 | Failure | Impact | Detection | Response |
 | --- | --- | --- | --- |
-| The wasi-sdk is missing | No module | `tools/build-sid.mjs` says so; with `--require-toolchain` it exits 3 | CI fails; a local build skips and the tests in `test/sid/` skip, or fail where `CI` is `true` |
+| The wasi-sdk is missing | No module, and no page | `tools/build-sid.mjs` says so; with `--require-toolchain` it exits 3 | CI fails; a local `pnpm run build` fails at the page's build, which names `node tools/build-sid.mjs`, and the tests in `test/sid/` and `test/web/page-browser.test.ts` skip, or fail where `CI` is `true` |
+| The page cannot fetch the module | No machine | The fetch fails or answers a status other than a success | The page shows the module's URL and why, and starts no machine |
 | The module traps | The instance ends | A `RuntimeError` | The Worker makes a new instance and powers the SIDs on |
 | A host lacks a feature the module needs | No SID | Instantiation fails | The page says so |
 | A snapshot is of another build of the module | The load is refused | The snapshot header's hash differs | The load names the hash |
@@ -384,7 +398,11 @@ a wrong sound or a trap. Any other failure in the module is a trap.
   of phase 2.
 - **Q4.** A state that survives a new build of the module, before 1.0.0. Today a snapshot is tied to one build, and the
   project is pre-release.
-- **Q5.** The build on Windows and macOS was not run, and whether its bytes equal Linux's is unknown.
+- **Q5.** The build on macOS was not run. On x86_64 Windows, with the same wasi-sdk 35.0 and Node.js 26.15.0, it links
+  a module of 69,120 bytes (measured 2026-12-17), whose frames hash as Linux's do in `test/sid/`, against the 69,104
+  bytes that CI's Linux runner links
+  ([job](https://github.com/NCodeGroup/c64/actions/runs/49961725077/job/153998371348)): the two builds' bytes differ,
+  and with them the hash a snapshot header keeps, and why is unknown.
 - **Q6.** Only V8 ran the hash of the frames the tests compare, so whether another engine's float arithmetic gives the
   same bytes is unknown.
 - **Q7.** Which of the engine's tunables, such as the filter curves, the DAC leakage and the noise level, the page

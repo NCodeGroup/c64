@@ -9,8 +9,10 @@
 // where it cannot read its stored index; it keeps the machine running on a profile that lacks an image, runs it from
 // power-on again on one that holds the three and powers it on once as the three are chosen one after another; it
 // wears NCode's theme, in the brand's typeface from the page's own origin, with the licence of each font in the build;
-// and its About page links the source at the commit the build was made from and the licences, which the build writes
-// into licenses.txt.
+// its About page links the source at the commit the build was made from and the licences, which the build writes into
+// licenses.txt; and its build carries the SID module, byte for byte, as an asset that its Worker can fetch, and the
+// page says why where it cannot fetch or compile the module. Without the SID module the file skips, or fails where CI
+// is true.
 
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -42,6 +44,7 @@ import {
 import { readOpenRoms } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
 import { OPEN_ROMS_FETCHED } from '../roms.ts';
+import { REQUIRE_SID_MODULE, SID_MODULE } from '../sid/sid-module.ts';
 import { BROWSER_TIMEOUT, ORIGIN, ROOT, routeBuild, startChromium } from './browser.ts';
 
 const WEB = path.join(ROOT, 'packages', 'web');
@@ -166,6 +169,45 @@ const BODY_BACKGROUND = 'getComputedStyle(document.body).backgroundColor';
 /** The brand's page colour, `background.default` of `mui/instrument.json`, in the light and the dark scheme. */
 const LIGHT_PAGE = 'rgb(233, 233, 228)';
 const DARK_PAGE = 'rgb(10, 10, 8)';
+/** The page is built and run only where the SID module is, which its build carries, or where CI requires it. */
+const SID_MODULE_ABSENT = SID_MODULE === undefined && !REQUIRE_SID_MODULE;
+/** The name the build's output gives the SID module's asset. */
+const SID_MODULE_NAME = 'sid.wasm';
+const HTTP_NOT_FOUND = 404;
+
+/** The page's script that answers each fetch of a `.wasm` file the page makes with `response`, a `Response`. */
+function answerWasm(response: string): string {
+  return (
+    'const fetchFirst = globalThis.fetch; ' +
+    "globalThis.fetch = (input, ...rest) => String(input).endsWith('.wasm') " +
+    `? Promise.resolve(${response}) : fetchFirst(input, ...rest);`
+  );
+}
+
+/** Answers each fetch of a `.wasm` file the page makes with HTTP 404, as an origin that lacks the SID module does. */
+const NO_SID_MODULE = answerWasm(`new Response('not found', { status: ${HTTP_NOT_FOUND} })`);
+/** Answers each fetch of a `.wasm` file the page makes with text, which is no WebAssembly module and cannot compile. */
+const NOT_A_SID_MODULE = answerWasm("new Response('not a module')");
+/** How the compiler's error starts, which the page shows as it is: Chromium's words after it vary with its version. */
+const COMPILE_ERROR = /^WebAssembly\.compile\(\): \S/;
+
+/** The script that fetches `url` and says whether `WebAssembly.validate` accepts the bytes it answers. */
+function validateFetched(url: string): string {
+  return `fetch('${url}').then((response) => response.arrayBuffer()).then((bytes) => WebAssembly.validate(bytes))`;
+}
+
+/** The file the build's output names for the SID module, or `undefined` where the output holds none. */
+function builtSidModule(built: Awaited<ReturnType<typeof build>>): string | undefined {
+  for (const bundle of Array.isArray(built) ? built : [built]) {
+    if ('output' in bundle) {
+      const asset = bundle.output.find((file) => file.type === 'asset' && file.names.includes(SID_MODULE_NAME));
+      if (asset !== undefined) {
+        return asset.fileName;
+      }
+    }
+  }
+  return undefined;
+}
 
 interface OpenRoms {
   kernal: Uint8Array;
@@ -205,14 +247,25 @@ function readPixelUntil(x: number, y: number, want: number): string {
 describe('the page in Chromium', () => {
   let browser: Browser | string = 'the page was not built';
   let site = '';
+  let sidModuleFile: string | undefined;
 
   beforeAll(async () => {
+    if (SID_MODULE_ABSENT) {
+      browser = 'the SID module is not built: run node tools/fetch-toolchains.mjs, then node tools/build-sid.mjs';
+      return;
+    }
     site = await mkdtemp(path.join(tmpdir(), 'c64-page-'));
     // Vite takes NODE_ENV from vitest, which sets it to test, and would build React for development.
     const nodeEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = 'production';
     try {
-      await build({ root: WEB, mode: 'production', logLevel: 'silent', build: { outDir: site, emptyOutDir: true } });
+      const built = await build({
+        root: WEB,
+        mode: 'production',
+        logLevel: 'silent',
+        build: { outDir: site, emptyOutDir: true },
+      });
+      sidModuleFile = builtSidModule(built);
     } finally {
       if (nodeEnv === undefined) {
         Reflect.deleteProperty(process.env, 'NODE_ENV');
@@ -227,7 +280,9 @@ describe('the page in Chromium', () => {
     if (typeof browser !== 'string') {
       await browser.close();
     }
-    await rm(site, { recursive: true, force: true });
+    if (site !== '') {
+      await rm(site, { recursive: true, force: true });
+    }
   }, BROWSER_TIMEOUT);
 
   /**
@@ -493,13 +548,13 @@ describe('the page in Chromium', () => {
     await expect.poll(() => page.evaluate(BODY_BACKGROUND), { timeout: PAGE_TIMEOUT }).toBe(DARK_PAGE);
   });
 
-  it('ships the licence of each brand font beside the fonts', async () => {
+  it.skipIf(SID_MODULE_ABSENT)('ships the licence of each brand font beside the fonts', async () => {
     const read = (folder: string) =>
       Promise.all(FONT_LICENSES.map((name) => readFile(path.join(folder, name), 'utf8')));
     expect(await read(path.join(site, FONT_FOLDER))).toEqual(await read(path.join(WEB, 'vendor', 'brand', 'fonts')));
   });
 
-  it('writes licenses.txt into the build', async () => {
+  it.skipIf(SID_MODULE_ABSENT)('writes licenses.txt into the build', async () => {
     expect(await readFile(path.join(site, LICENSES_FILE), 'utf8')).toBe(await licensesText());
   });
 
@@ -712,5 +767,38 @@ describe('the page in Chromium', () => {
     const page = await open(context, ISOLATION_HEADERS);
     await page.waitForSelector('#rom-new-profile:enabled', { timeout: PAGE_TIMEOUT });
     expect(await page.locator('#rom-delete-profile').isDisabled()).toBe(true);
+  });
+
+  it.skipIf(SID_MODULE_ABSENT)('puts the SID module among the assets, under a name that holds its hash', () => {
+    expect(sidModuleFile).toMatch(new RegExp(`^${FONT_FOLDER}/sid-[\\w-]{8}\\.wasm$`));
+  });
+
+  it.skipIf(SID_MODULE_ABSENT)('holds the SID module as tools/build-sid.mjs wrote it', async () => {
+    expect(sidModuleFile, `the build's output names no asset ${SID_MODULE_NAME}`).toBeDefined();
+    expect(SID_MODULE, 'tools/build-sid.mjs wrote no SID module').toBeDefined();
+    const built = await readFile(path.join(site, sidModuleFile!));
+    const written = SID_MODULE!;
+    expect(createHash('sha256').update(built).digest('hex')).toBe(createHash('sha256').update(written).digest('hex'));
+  });
+
+  it('serves the SID module to the Worker under the isolation headers', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('#rom-kernal:enabled', { state: 'attached', timeout: PAGE_TIMEOUT });
+    const [worker] = page.workers();
+    expect(await worker?.evaluate(validateFetched(`/${sidModuleFile}`))).toBe(true);
+  });
+
+  it('shows the error where the SID module cannot be fetched', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, NO_SID_MODULE);
+    await page.waitForSelector('#error', { timeout: PAGE_TIMEOUT });
+    expect(await page.locator('#error').textContent()).toBe(
+      `the SID module /${sidModuleFile} cannot be fetched: HTTP ${HTTP_NOT_FOUND}`,
+    );
+  });
+
+  it('shows the error where the SID module does not compile', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, NOT_A_SID_MODULE);
+    await page.waitForSelector('#error', { timeout: PAGE_TIMEOUT });
+    expect(await page.locator('#error').textContent()).toMatch(COMPILE_ERROR);
   });
 });

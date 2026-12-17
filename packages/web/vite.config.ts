@@ -3,9 +3,10 @@
 
 // Vite's settings for the page (ADR-0095): the React plugin, module workers, a file of the bundled packages' licences,
 // the licences of the brand's fonts beside the fonts, `licenses.txt` with NOTICE.md and the licence texts it names,
-// the commit the build is made from, which the About page links (ADR-1000), and the isolation headers of ADR-1004 on
-// the dev and preview servers, which the mode `transfer` leaves out, so a preview there runs the page on the transfer
-// path.
+// the commit the build is made from, which the About page links (ADR-1000), a check that fails a build without the
+// SID's WebAssembly module, which the page imports as an asset and the build carries byte for byte in `assets/`
+// (docs/designs/sid.md), and the isolation headers of ADR-1004 on the dev and preview servers, which the mode
+// `transfer` leaves out, so a preview there runs the page on the transfer path.
 
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
@@ -147,10 +148,39 @@ function fontLicenses(): Plugin {
   };
 }
 
+/** The SID's WebAssembly module, which `tools/build-sid.mjs` builds and the page imports as an asset. */
+export const SID_MODULE_FILE = fileURLToPath(new URL('../sid-wasm/dist/sid.wasm', import.meta.url));
+
+/** The command that builds the SID module, which a build without the module names. */
+export const SID_BUILD_COMMAND = 'node tools/build-sid.mjs';
+
+/** The name of the plugin that fails a build without the SID module. */
+export const SID_MODULE_PLUGIN = 'ncode-c64:sid-module';
+
+/** Fails a build before it starts where the SID module at `file` cannot be read, naming the command that builds it. */
+export function sidModule(file = SID_MODULE_FILE): Plugin {
+  return {
+    name: SID_MODULE_PLUGIN,
+    apply: 'build',
+    async buildStart() {
+      try {
+        await readFile(file);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(
+          `the page's build needs the SID module ${file}, which cannot be read: ${message}; ` +
+            `run node tools/fetch-toolchains.mjs, then ${SID_BUILD_COMMAND}`,
+          { cause: error },
+        );
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const headers = mode === TRANSFER_MODE ? {} : { ...ISOLATION_HEADERS };
   return {
-    plugins: [react(), fontLicenses(), licenses()],
+    plugins: [react(), fontLicenses(), licenses(), sidModule()],
     define: { [SOURCE_COMMIT]: JSON.stringify(sourceCommit()) },
     worker: { format: 'es' },
     build: { assetsDir: FONT_FOLDER, license: { fileName: LICENSE_FILE }, rolldownOptions: { input: { ...PAGES } } },

@@ -33,6 +33,8 @@ const KERNAL_BYTES = 8192;
 const BASIC_BYTES = 8192;
 const CHARGEN_BYTES = 4096;
 const PROGRAM_BYTES = 17;
+/** A stand-in for the compiled SID module, which `init` carries as it is. */
+const SID_MODULE = { compiled: 'sid.wasm' };
 
 interface Posted {
   readonly message: ToWorkerMessage;
@@ -74,18 +76,19 @@ function frameMessage(buffer: ArrayBuffer): {
 describe('MachineClient init', () => {
   it('sends the shared buffers on the shared path', () => {
     const { client, posted } = setUp('shared');
-    void client.init();
+    void client.init(SID_MODULE);
     const message = posted[0]?.message as { buffers?: SharedBuffers };
     expect(message.buffers?.ctl).toBeInstanceOf(SharedArrayBuffer);
   });
 
-  it('sends the protocol version, the path, the sample rate and the first request id', () => {
+  it('sends the protocol version, the path, the SID module, the sample rate and the first request id', () => {
     const { client, posted } = setUp('transfer');
-    void client.init();
+    void client.init(SID_MODULE);
     expect(posted[0]?.message).toEqual({
       type: 'init',
       protocol: PROTOCOL_VERSION,
       mode: 'transfer',
+      sidModule: SID_MODULE,
       sampleRate: DEFAULT_SAMPLE_RATE,
       config: {},
       requestId: 1,
@@ -94,7 +97,7 @@ describe('MachineClient init', () => {
 
   it('settles on ready', async () => {
     const { client, posted } = setUp('transfer');
-    const ready = client.init();
+    const ready = client.init(SID_MODULE);
     client.receive({ type: 'ready', requestId: requestIdOf(posted[0] as Posted), protocol: 1, mode: 'transfer' });
     expect(await stateOf(ready)).toBe('resolved');
   });
@@ -245,7 +248,7 @@ describe('MachineClient status', () => {
 
   it('reads the status block of the shared control buffer on the shared path', () => {
     const { client, posted } = setUp('shared');
-    void client.init();
+    void client.init(SID_MODULE);
     const buffers = ((posted[0] as Posted).message as { buffers: SharedBuffers }).buffers;
     new Int32Array(buffers.ctl)[CTL_STATUS_FIRST + STATUS_WORD] = STATUS_VALUE;
     expect(client.status()[STATUS_WORD]).toBe(STATUS_VALUE);
