@@ -135,7 +135,7 @@ export class WorkerShell {
   private readonly timers: Timers;
   private readonly createMachine: () => ShellMachine;
   private readonly createSid: SidFactory | undefined;
-  /** Where the frames of each audio block go until the audio ring takes them: room for all the SID holds. */
+  /** Where the frames of each audio block go until the audio ring of #352 takes them: room for all the SID holds. */
   private readonly audioScratch = new Float32Array(SID_HELD_FRAMES * 2);
   /** The `sidModule` and `sampleRate` of `init` once its SID attached, from which a power-on makes a new instance. */
   private sidSource: { readonly module: unknown; readonly sampleRate: number } | undefined;
@@ -199,7 +199,7 @@ export class WorkerShell {
     } catch (error) {
       const code: ErrorCode = error instanceof ShellError ? error.code : 'internal';
       if (code === 'internal') this.sidSpent = true;
-      const text = error instanceof Error ? error.message : String(error);
+      const text = errorText(error);
       this.post(
         requestId === undefined
           ? { type: 'error', code, message: text }
@@ -297,7 +297,7 @@ export class WorkerShell {
       } catch (error) {
         // The power-on calls the SIDs, and an exception there may be a trap, which ends the SID module's instance: the
         // tick is stopped already, so make the run state say so, as a failed run does, and let `handle` answer.
-        this.setRunState(RUN_ERROR, { reason: 'error' });
+        this.stopRunOnError();
         throw error;
       }
       this.frameNumber = 0;
@@ -321,8 +321,7 @@ export class WorkerShell {
     } catch (error) {
       // The reset calls the SIDs, and an exception there may be a trap, which ends the SID module's instance: stop the
       // run, as a failed run does, so none goes on in it, and let `handle` answer the command.
-      this.stopTick();
-      this.setRunState(RUN_ERROR, { reason: 'error' });
+      this.stopRunOnError();
       throw error;
     }
     if (this.runState === RUN_JAMMED) {
@@ -389,6 +388,15 @@ export class WorkerShell {
     }
   }
 
+  /**
+   * Stops the run after an exception, which may be a trap that ended the SID module's instance: stops the tick, where
+   * it is not stopped already, and makes the run state 4 with `reason` `error`, so no run goes on in that instance.
+   */
+  private stopRunOnError(): void {
+    this.stopTick();
+    this.setRunState(RUN_ERROR, { reason: 'error' });
+  }
+
   private tick(): void {
     if (this.pacer === undefined) {
       return;
@@ -398,10 +406,9 @@ export class WorkerShell {
       this.runCycles(this.pacer.due(this.timers.now()));
       this.refreshStatus();
     } catch (error) {
-      this.stopTick();
       this.sidSpent = true;
-      this.setRunState(RUN_ERROR, { reason: 'error' });
-      this.post({ type: 'error', code: 'internal', message: error instanceof Error ? error.message : String(error) });
+      this.stopRunOnError();
+      this.post({ type: 'error', code: 'internal', message: errorText(error) });
       return;
     }
     if (this.runState === RUN_RUNNING) {
@@ -514,7 +521,7 @@ export class WorkerShell {
         this.post({ type: 'debugExit', code: machine.debugExit, cycle: machine.cycle });
       }
       if (stop & STOP_AUDIO) {
-        // The audio ring is not built yet, so the frames of the block are taken and dropped.
+        // The audio ring of #352 is not built yet, so the frames of the block are taken and dropped.
         machine.takeAudio(this.audioScratch);
       }
       if (stop & STOP_JAM) {
