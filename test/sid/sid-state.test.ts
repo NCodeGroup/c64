@@ -136,6 +136,17 @@ function setWithEngines(state: DataView, header: number, engine: number, value: 
   }
 }
 
+/** The offsets at which `again` holds another byte than `saved`, over the length of `saved`. */
+function differences(saved: Uint8Array, again: Uint8Array): number[] {
+  const offsets: number[] = [];
+  for (let i = 0; i < saved.length; i++) {
+    if (again[i] !== saved[i]) {
+      offsets.push(i);
+    }
+  }
+  return offsets;
+}
+
 function joined(head: Float32Array, tail: Float32Array): Float32Array {
   const all = new Float32Array(head.length + tail.length);
   all.set(head);
@@ -168,6 +179,19 @@ describe.skipIf(SID_MODULE === undefined && !REQUIRE_SID_MODULE)("the SID module
       expect(loaded.sid_state_load(state.length)).toBe(0);
       const tail = play(loaded, WRITES, SAVED_AT, SECOND, BLOCK_CYCLES, [0, 1]);
       expect(hashFrames(joined(frames, tail))).toBe(hashFrames(whole));
+    },
+    SID_TIMEOUT,
+  );
+
+  it(
+    'saves in a new instance the bytes it loaded',
+    () => {
+      const { sid } = twoSids(SAVED_AT);
+      const state = stateBytes(sid, sid.sid_state_save()).slice();
+      const loaded = holding(state);
+      expect(loaded.sid_state_load(state.length)).toBe(0);
+      const again = stateBytes(loaded, loaded.sid_state_save());
+      expect([again.length, differences(state, again)]).toEqual([state.length, []]);
     },
     SID_TIMEOUT,
   );
