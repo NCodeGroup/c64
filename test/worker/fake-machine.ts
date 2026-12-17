@@ -1,10 +1,20 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// A machine that stops at a frame boundary every frame's worth of cycles, for the shell's tests.
+// A machine that stops at a frame boundary every frame's worth of cycles, for the shell's tests. Once `attachSid` has
+// run and `audioBlockCycles` is set, it also stops with STOP_AUDIO at each multiple of `audioBlockCycles` and holds
+// `audioBlockFrames` more frames for `takeAudio`.
 
-import { type RomSet, STOP_BUDGET, STOP_DEBUG_CART, STOP_FRAME, STOP_JAM } from '../../packages/core/src/machine.ts';
+import {
+  type RomSet,
+  STOP_AUDIO,
+  STOP_BUDGET,
+  STOP_DEBUG_CART,
+  STOP_FRAME,
+  STOP_JAM,
+} from '../../packages/core/src/machine.ts';
 import { MODEL_6569 } from '../../packages/core/src/protocol/layout.ts';
+import type { SidEngine } from '../../packages/core/src/sid/engine.ts';
 import { PAL_PHI2_HZ, type ShellMachine } from '../../packages/core/src/worker/machine.ts';
 
 const ROM_BASIC_BYTES = 8192;
@@ -15,6 +25,14 @@ const FAKE_HEIGHT = 312;
 const FAKE_FRAME_CYCLES = 19656;
 const FAKE_JAM_PC = 0x1234;
 const FRAME_FILL_MASK = 15;
+const SID_BLOCK_FRAMES = 128;
+
+/** One `attachSid` call the fake saw. */
+export interface SidAttach {
+  readonly engine: SidEngine;
+  readonly clockHz: number;
+  readonly sampleRate: number;
+}
 
 export class FakeMachine implements ShellMachine {
   cycle = 0;
@@ -37,6 +55,18 @@ export class FakeMachine implements ShellMachine {
   jamNext = false;
   debugExitNext: number | undefined;
   throwNext: Error | undefined;
+  /** Each `attachSid` call, oldest first. */
+  sids: SidAttach[] = [];
+  /** What the next `attachSid` throws instead of attaching, as the engine's refusal of a rate does. */
+  refuseSid: Error | undefined;
+  /** The cycles of an audio block; 0 stops no run with STOP_AUDIO. */
+  audioBlockCycles = 0;
+  /** The frames each audio block adds to those held. */
+  audioBlockFrames = SID_BLOCK_FRAMES;
+  /** The frames held for `takeAudio`. */
+  audioHeld = 0;
+  /** The frames `takeAudio` has moved out. */
+  audioTaken = 0;
 
   setRoms(roms: RomSet): void {
     if (
@@ -68,12 +98,18 @@ export class FakeMachine implements ShellMachine {
     const start = this.cycle;
     let boundary = this.cycle - (this.cycle % this.frameCycles) + 1;
     if (boundary <= this.cycle) boundary += this.frameCycles;
+    const audio = this.nextAudioBlock();
     let stop: number;
     if (this.jamNext) {
       this.cycle++;
       this.jamNext = false;
       this.pc = FAKE_JAM_PC;
       stop = STOP_JAM;
+    } else if (audio < boundary && audio <= this.cycle + maxCycles) {
+      this.cycle = audio;
+      this.audioHeld += this.audioBlockFrames;
+      stop = STOP_AUDIO;
+      if (this.cycle - start === maxCycles) stop |= STOP_BUDGET;
     } else if (this.cycle + maxCycles < boundary) {
       this.cycle += maxCycles;
       stop = STOP_BUDGET;
@@ -100,5 +136,23 @@ export class FakeMachine implements ShellMachine {
   poke(address: number, bytes: Uint8Array): void {
     this.pokes.push({ address, bytes: bytes.slice() });
     this.ram.set(bytes, address);
+  }
+
+  attachSid(engine: SidEngine, clockHz: number, sampleRate: number): void {
+    if (this.refuseSid !== undefined) throw this.refuseSid;
+    this.sids.push({ engine, clockHz, sampleRate });
+  }
+
+  takeAudio(out: Float32Array): number {
+    const frames = Math.min(this.audioHeld, out.length >>> 1);
+    this.audioHeld -= frames;
+    this.audioTaken += frames;
+    return frames;
+  }
+
+  /** The cycle at which the next audio block ends, after the counter; never without a SID or a block's length. */
+  private nextAudioBlock(): number {
+    if (this.sids.length === 0 || this.audioBlockCycles === 0) return Number.POSITIVE_INFINITY;
+    return this.cycle - (this.cycle % this.audioBlockCycles) + this.audioBlockCycles;
   }
 }

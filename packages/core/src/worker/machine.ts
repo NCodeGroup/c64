@@ -7,6 +7,7 @@
 import { PIXELS_PER_CYCLE } from '../lookups/vic-cycles.ts';
 import { C64Machine, type RomSet } from '../machine.ts';
 import { MODEL_6569 } from '../protocol/layout.ts';
+import type { SidEngine } from '../sid/engine.ts';
 
 /** The nominal phi2 clock of the 6569, in hertz (docs/references/clocks-and-video-standards.md, "phi2"). */
 export const PAL_PHI2_HZ = 17_734_475 / 18;
@@ -30,6 +31,13 @@ export interface ShellMachine {
   run(maxCycles: number): number;
   setInput(words: Int32Array): void;
   poke(address: number, bytes: Uint8Array): void;
+  /**
+   * Gives the machine its SID on `engine` at `clockHz` and `sampleRate`, so a run stops with STOP_AUDIO at each audio
+   * block; throws a RangeError where the engine refuses the clock or the rate.
+   */
+  attachSid(engine: SidEngine, clockHz: number, sampleRate: number): void;
+  /** Moves the oldest stereo frames the SID made into `out`, as many as fit, and returns their count. */
+  takeAudio(out: Float32Array): number;
 }
 
 /** A `C64Machine` as the shell's machine. */
@@ -102,6 +110,14 @@ export class C64ShellMachine implements ShellMachine {
 
   poke(address: number, bytes: Uint8Array): void {
     this.machine.poke(address, bytes);
+  }
+
+  attachSid(engine: SidEngine, clockHz: number, sampleRate: number): void {
+    this.machine.attachSid(engine, clockHz, sampleRate);
+  }
+
+  takeAudio(out: Float32Array): number {
+    return this.machine.takeAudio(out);
   }
 }
 
