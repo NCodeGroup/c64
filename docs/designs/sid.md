@@ -248,15 +248,19 @@ and 94 ms for an 8580 at 44,100 Hz (measured 2026-12-16). Running out of memory 
 
 ### 7. State and snapshots
 
-Phase 2 builds this section: the wrapper's three functions are built, and the core's blocks are planned. The engine's
-figures were measured 2026-12-16 ([resid-fp.md](../references/resid-fp.md), "What the engine does"), and the blocks
-follow section 4.5 of [the whole design](emulator-design.md#45-chip-state-and-snapshots): a 16-byte header, then the
-fields from the widest element to the narrowest.
+Phase 2 builds this section. The engine's figures were measured 2026-12-16 ([resid-fp.md](../references/resid-fp.md),
+"What the engine does"), and the blocks follow section 4.5 of [the whole
+design](emulator-design.md#45-chip-state-and-snapshots): a 16-byte header, then the fields from the widest element to
+the narrowest, as the `SID ` block and the four header fields of `SIDW` lay them out. Each SID's part of `SIDW` is the
+module's own layout instead, its engine's bytes before its noise words and its pan, which the core copies whole and
+never reads.
 
 `State::saveState` writes 33,384 bytes for a SID that resamples, the 616-byte `State` object and two 16,384-byte rings,
-and leaves out the noise generator's two words. The wrapper's functions add the words, the pans and the clock and rate,
-and reach the words and the five private fields they need through explicit template instantiations, with no change to
-the vendored headers. `sid_state_ptr()` returns the state region, `sid_state_save()` writes it and returns its bytes,
+and leaves out the noise generator's two words, and the `State` object keeps each filter's 11-bit cutoff in a byte. The
+wrapper's functions add the words, the pans and the clock and rate, keep each filter's whole cutoff in the `State`
+object's two fields of the zero-order resampler, at offsets 572 and 576, which a SID that resamples never reads, and
+reach the words, the cutoffs and the private fields they need through explicit template instantiations, with no change
+to the vendored headers. `sid_state_ptr()` returns the state region, `sid_state_save()` writes it and returns its bytes,
 and `sid_state_load(bytes)` restores it.
 
 `SID `, version 1, 144 bytes, holds what the core keeps outside the engine:
@@ -287,25 +291,33 @@ The bytes after the last SID are zero. In the table, i is the SID's index, so SI
 SID takes 33,400 bytes. A `SIDW` whose `count` is 0 is the power-on image.
 
 Neither block holds the log or E. `flush()` runs the engine to `clock.cycle`, which empties the log, calls
-`sid_state_save` and copies the region; `adopt()` sets E to `clock.cycle`.
+`sid_state_save` and copies the region into `SIDW`, zero after the last SID, and throws where the module answers a size
+other than the header and one to three SIDs. The `SID ` block is the home of its fields and needs no flush. `adopt()`
+first checks both blocks' headers, the `SID ` block's count, 1 to 3, its models and its pans, 0 to 1, and that a `SIDW`
+that holds SIDs holds as many as the `SID ` block, on the machine's clock, and refuses a block that fails, changing
+nothing. It then loads the blocks as below, drops the log and sets E to `clock.cycle`, and the frames held stay.
 
 **Loading** a `SIDW` whose count is 0 means `sid_init` on the machine's clock and the host's rate, then the models, the
-pans and each shadow register as a write. Otherwise the core copies the image to `sid_state_ptr()` and calls
-`sid_state_load(24 + count * 33,400)`, which refuses, changing nothing, a state whose sizes, pans or engine fields do
-not fit (D7), and else recreates the SIDs at the saved clock and rate and restores them with their noise words. The
-engine's model sits at offset 12 of a SID's `State` object, the combined waveforms at 16, the clock at 552, the rate at
-560 and the resampling method at 568; the wrapper checks each against the values it accepts, which `State::restoreState`
-would pass to setters that throw or allocate. It also checks each field the engine uses as an index against the range
-the engine's own code keeps it in: each voice's accumulator and ring modulation mask, at offsets 156 and 72, within 24
-bits, its waveform output and its triangle and sawtooth pipeline, at 144 and 180, within 12 bits, its attack, decay and
-release, at 384, 387 and 393, and each filter's volume, at 434, within 4 bits, and each resampler's ring index, at 588,
-within 0 to 2,047, and its sample offset, at 596, not negative. The core then calls `sid_set_sample_rate` with the
-host's rate. A negative answer fails the load. The snapshot header's SHA-256 of the module guards the load first, since
-the engine's state is the build's: `residfp.h` says the state "is not portable across different builds".
+pans and each shadow register as a write, in a run of no cycles. Otherwise the core copies the image to
+`sid_state_ptr()` and calls `sid_state_load(24 + count * 33,400)`, which refuses, changing nothing, a state whose sizes,
+pans or engine fields do not fit (D7), and else recreates the SIDs at the saved clock and rate and restores them with
+their noise words and whole cutoffs. The engine's model sits at offset 12 of a SID's `State` object, the combined
+waveforms at 16, the clock at 552, the rate at 560 and the resampling method at 568; the wrapper checks each against the
+values it accepts, which `State::restoreState` would pass to setters that throw or allocate. It also checks each field
+the engine uses as an index against the range the engine's own code keeps it in: each voice's accumulator and ring
+modulation mask, at offsets 156 and 72, within 24 bits, its waveform output and its triangle and sawtooth pipeline, at
+144 and 180, within 12 bits, its attack, decay and release, at 384, 387 and 393, and each filter's volume, at 434,
+within 4 bits, each filter's whole cutoff, at 572 and 576, within 11 bits and with the low byte the engine keeps at 432,
+and each resampler's ring index, at 588, within 0 to 2,047, and its sample offset, at 596, not negative. The core then
+calls `sid_set_sample_rate` with the host's rate. A negative answer fails the load. The snapshot header's SHA-256 of the
+module guards the load first, since the engine's state is the build's: `residfp.h` says the state "is not portable
+across different builds".
 
 `test/sid/sid-state.test.ts` checks that a state saved after the known register sequence continues bit for bit in a new
-instance, for two SIDs of different models and pans, and that `sid_state_load` refuses each state this section names,
-changing nothing.
+instance, for two SIDs of different models and pans, also after a write to FC LO, and that `sid_state_load` refuses each
+state this section names, changing nothing. `test/sid/sid-core-snapshot.test.ts` checks that the core's SIDs, an 8580 at
+pan 0.5 and 0.25, continue bit for bit on a new instance after `flush()` and `adopt()`, and
+`test/sid/sid-core-state.test.ts` checks each refusal of the two on a stand-in for the module.
 
 ### 8. Power-on and reset
 
@@ -399,10 +411,10 @@ Options: trust the snapshot, since its header's hash guards the module; or check
 
 Chosen: the check. `sid_state_load` checks the sizes, the pans and the engine's model, combined waveforms, clock, rate
 and resampler before it changes a SID, since `State::restoreState` passes them to setters that throw or allocate, and
-each engine field that the engine uses as an index and keeps in a range its own code fixes, since a value outside that
-range would write outside a resampler's ring or read outside a table. The filter's analogue state, whose range follows
-from the circuit and not from a mask, and the engine's flags are not checked: a value the engine never saves there gives
-a wrong sound or a trap. Any other failure in the module is a trap.
+each engine field that the engine uses as an index and keeps in a range its own code fixes, the whole cutoffs among
+them, since a value outside that range would write outside a resampler's ring or read outside a table. The filter's
+analogue state, whose range follows from the circuit and not from a mask, and the engine's flags are not checked: a
+value the engine never saves there gives a wrong sound or a trap. Any other failure in the module is a trap.
 
 ## Open Questions
 
@@ -414,11 +426,10 @@ a wrong sound or a trap. Any other failure in the module is a trap.
   SID until its host attaches one, and runs silent without (section 4).
 - **Q4.** A state that survives a new build of the module, before 1.0.0. Today a snapshot is tied to one build, and the
   project is pre-release.
-- **Q5.** The build on macOS was not run. On x86_64 Windows, with the same wasi-sdk 35.0 and Node.js 26.15.0, it links
-  a module of 69,120 bytes (measured 2026-12-17), whose frames hash as Linux's do in `test/sid/`, against the 69,104
-  bytes that CI's Linux runner links
-  ([job](https://github.com/NCodeGroup/c64/actions/runs/49961725077/job/153998371348)): the two builds' bytes differ,
-  and with them the hash a snapshot header keeps, and why is unknown.
+- **Q5.** The build on macOS was not run. On x86_64 Windows, with the same wasi-sdk 35.0 and Node.js 26.15.0, it links a
+  module of 69,275 bytes (measured 2026-12-17), whose frames hash as Linux's do in `test/sid/`. Whether CI's Linux
+  runner links the same bytes, and so whether a snapshot's header keeps the same hash of the module on both, is unknown;
+  the step `Build the SID module` of CI's `build-and-test` job prints the size it links.
 - **Q6.** Only V8 ran the hash of the frames the tests compare, so whether another engine's float arithmetic gives the
   same bytes is unknown.
 - **Q7.** Which of the engine's tunables, such as the filter curves, the DAC leakage and the noise level, the page
@@ -429,11 +440,11 @@ a wrong sound or a trap. Any other failure in the module is a trap.
 | Phase | Epic | Builds from this document |
 | --- | --- | --- |
 | 1. This document and the module (built) | [#295](https://github.com/NCodeGroup/c64/issues/295) | Sections 1 to 3, 5, 6 and 8, the ten sound functions |
-| 2. The wrapper's state functions (built), and the core's log, catch-up and blocks | [#295](https://github.com/NCodeGroup/c64/issues/295) | Sections 4 and 7 |
+| 2. The wrapper's state functions, and the core's log, catch-up and blocks (built) | [#295](https://github.com/NCodeGroup/c64/issues/295) | Sections 4 and 7 |
 
-Both phases are stories of the epic #295, under E4, [#7](https://github.com/NCodeGroup/c64/issues/7). The three state
-functions and their tests are built, and `packages/core/src/state/layout.ts` holds the sizes of the two blocks, 144 and
-100,240, which the core's snapshot of the SID needs.
+Both phases are stories of the epic #295, under E4, [#7](https://github.com/NCodeGroup/c64/issues/7), and both are
+built: `packages/core/src/state/layout.ts` holds the layout of the two blocks, 144 and 100,240 bytes, and `Sid`'s
+`flush()` and `adopt()` write and read them.
 
 ## References
 
