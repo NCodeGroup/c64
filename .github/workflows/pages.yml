@@ -7,7 +7,9 @@ name: Pages
 # fetches them (ADR-1012, ADR-1013). The repository's Settings › Pages takes its source from GitHub Actions, and the
 # github-pages environment lets only the default branch deploy. Cloudflare's proxy in front of the site adds the three
 # isolation headers, which GitHub Pages can't set: the check job fails while the live page lacks one of them, isn't
-# cross-origin isolated in Chromium, or doesn't serve its About page and licenses.txt.
+# cross-origin isolated in Chromium, doesn't start its machine or shows its error, or doesn't serve its About page
+# and licenses.txt. The build job builds the SID module first, with the wasi-sdk, as CI does: the page's build
+# carries the module as an asset and fails without it, and the page cannot start without it (docs/designs/sid.md).
 on:
   push:
     branches: [main]
