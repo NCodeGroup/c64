@@ -1,6 +1,6 @@
 # 1010. The SID builds with wasi-sdk, and the oracle with CMake
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1043)
 - **Date:** 2026-12-06
 - **Deciders:** Marcin Polewski
 
