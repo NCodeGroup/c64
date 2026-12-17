@@ -133,6 +133,7 @@ const BUILD_TYPES: Record<string, string> = {
   '.md': 'text/markdown',
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm',
 };
 
 /** The file a request for a folder, such as the origin's root, is answered with. */
