@@ -303,20 +303,21 @@ that holds SIDs holds as many as the `SID ` block, on the machine's clock, and r
 nothing. It then loads the blocks as below, drops the log and sets E to `clock.cycle`, and the frames held stay.
 
 **Loading** a `SIDW` whose count is 0 means `sid_init` on the machine's clock and the host's rate, then the models, the
-pans and each shadow register as a write, in a run of no cycles. Otherwise the core copies the image to
-`sid_state_ptr()` and calls `sid_state_load(24 + count * 33,400)`, which refuses, changing nothing, a state whose sizes,
-pans or engine fields do not fit (D7), and else recreates the SIDs at the saved clock and rate and restores them with
-their noise words and whole cutoffs. The engine's model sits at offset 12 of a SID's `State` object, the combined
-waveforms at 16, the clock at 552, the rate at 560 and the resampling method at 568; the wrapper checks each against the
-values it accepts, which `State::restoreState` would pass to setters that throw or allocate. It also checks each field
-the engine uses as an index against the range the engine's own code keeps it in: each voice's accumulator and ring
-modulation mask, at offsets 156 and 72, within 24 bits, its waveform output and its triangle and sawtooth pipeline, at
-144 and 180, within 12 bits, its attack, decay and release, at 384, 387 and 393, and each filter's volume, at 434,
+pans and each shadow register as a write, in a run of no cycles. Otherwise the core first calls `sid_set_sample_rate`
+with the host's rate, so a rate the module refuses fails the adopt before the load replaces the SIDs. It then copies the
+image to `sid_state_ptr()` and calls `sid_state_load(24 + count * 33,400)`, which refuses, changing nothing, a state
+whose sizes, pans or engine fields do not fit (D7), and else recreates the SIDs at the saved clock and rate and restores
+them with their noise words and whole cutoffs. The engine's model sits at offset 12 of a SID's `State` object, the
+combined waveforms at 16, the clock at 552, the rate at 560 and the resampling method at 568; the wrapper checks each
+against the values it accepts, which `State::restoreState` would pass to setters that throw or allocate. It also checks
+each field the engine uses as an index against the range the engine's own code keeps it in: each voice's accumulator and
+ring modulation mask, at offsets 156 and 72, within 24 bits, its waveform output and its triangle and sawtooth pipeline,
+at 144 and 180, within 12 bits, its attack, decay and release, at 384, 387 and 393, and each filter's volume, at 434,
 within 4 bits, each filter's whole cutoff, at 572 and 576, within 11 bits and with the low byte the engine keeps at 432,
 and each resampler's ring index, at 588, within 0 to 2,047, and its sample offset, at 596, not negative. The core then
-calls `sid_set_sample_rate` with the host's rate. A negative answer fails the load. The snapshot header's SHA-256 of the
-module guards the load first, since the engine's state is the build's: `residfp.h` says the state "is not portable
-across different builds".
+calls `sid_set_sample_rate` with the host's rate again, which the module took before the load. The snapshot header's
+SHA-256 of the module guards the load first, since the engine's state is the build's: `residfp.h` says the state "is not
+portable across different builds".
 
 `test/sid/sid-state.test.ts` checks that a state saved after the known register sequence continues bit for bit in a new
 instance, for two SIDs of different models and pans, also after a write to FC LO, and that `sid_state_load` refuses each

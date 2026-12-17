@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { SID_MODEL_8580 } from '../../packages/core/src/sid/engine.ts';
-import type { Sid } from '../../packages/core/src/sid/sid.ts';
+import { PAN_MAX, REGION_HEADER, type Sid } from '../../packages/core/src/sid/sid.ts';
 import {
   BLOCK_VERSION,
   SID_COUNT,
@@ -15,7 +15,6 @@ import {
   SIDW_CLOCK,
   SIDW_COUNT,
   SIDW_SID_SIZE,
-  SIDW_SIDS,
   SIDW_SIZE,
   SIDW_VERSION,
 } from '../../packages/core/src/state/layout.ts';
@@ -23,8 +22,9 @@ import { PAL_PHI2_HZ } from '../../packages/core/src/worker/machine.ts';
 import { createSidRig } from './sid-rig.ts';
 import { STAND_IN_ONE_SID, STAND_IN_STATE, type StandInEngine } from './stand-in-engine.ts';
 
-/** The state region's header: the clock, the rate, the count and the engine's bytes for each SID. */
-const REGION_HEADER = SIDW_SIDS - SIDW_CLOCK;
+/** A gain under 0, and the least gain above PAN_MAX that a `Float32` holds. */
+const UNDER_PAN = -0.01;
+const PAST_PAN_MAX = PAN_MAX + 2 ** -23;
 
 /** The stand-in's state region, as long as the image a `SIDW` block holds. */
 function region(engine: StandInEngine): Uint8Array {
@@ -120,6 +120,26 @@ describe("the SIDs' adopt", () => {
     expect([sid.entries, sid.engineCycle, engine.runs.length]).toEqual([0, 500, 0]);
   });
 
+  it('takes SID_MAX SIDs from the SID block', () => {
+    const { sid, engine } = createSidRig();
+    new Uint8Array(sid.block)[SID_COUNT] = SID_MAX;
+    engine.calls.length = 0;
+    sid.adopt();
+    expect(engine.calls[0]).toEqual(['sid_init', PAL_PHI2_HZ, 48000, SID_MAX]);
+  });
+
+  it('takes gains of 0 and PAN_MAX from the SID block', () => {
+    const { sid, engine } = createSidRig();
+    new Uint8Array(sid.block)[SID_COUNT] = 2;
+    new Float32Array(sid.block, SID_PAN, 4).set([0, PAN_MAX, PAN_MAX, 0]);
+    engine.calls.length = 0;
+    sid.adopt();
+    expect(engine.calls.filter((call) => call[0] === 'sid_set_pan')).toEqual([
+      ['sid_set_pan', 0, 0, PAN_MAX],
+      ['sid_set_pan', 1, PAN_MAX, 0],
+    ]);
+  });
+
   it.each<[string, (sid: Sid) => void, string]>([
     [
       'another layout version',
@@ -164,6 +184,34 @@ describe("the SIDs' adopt", () => {
       "'SID ' block holds the pan NaN and 1 for SID 0",
     ],
     [
+      'a left gain under 0',
+      (sid) => {
+        new Float32Array(sid.block, SID_PAN, 1)[0] = UNDER_PAN;
+      },
+      `'SID ' block holds the pan ${Math.fround(UNDER_PAN)} and 1 for SID 0`,
+    ],
+    [
+      'a left gain just past PAN_MAX',
+      (sid) => {
+        new Float32Array(sid.block, SID_PAN, 1)[0] = PAST_PAN_MAX;
+      },
+      `'SID ' block holds the pan ${PAST_PAN_MAX} and 1 for SID 0`,
+    ],
+    [
+      'a right gain of 1.5',
+      (sid) => {
+        new Float32Array(sid.block, SID_PAN, 2)[1] = 1.5;
+      },
+      "'SID ' block holds the pan 1 and 1.5 for SID 0",
+    ],
+    [
+      'a right gain under 0',
+      (sid) => {
+        new Float32Array(sid.block, SID_PAN, 2)[1] = UNDER_PAN;
+      },
+      `'SID ' block holds the pan 1 and ${Math.fround(UNDER_PAN)} for SID 0`,
+    ],
+    [
       'two saved SIDs',
       (sid) => {
         holdOneSid(sid);
@@ -189,12 +237,13 @@ describe("the SIDs' adopt", () => {
 });
 
 describe("the SIDs' adopt of a saved state", () => {
-  it('loads the SIDW block and gives the engine the rate of the host where it holds SIDs', () => {
+  it('gives the engine the rate of the host before and after it loads the SIDW block where it holds SIDs', () => {
     const { sid, engine } = createSidRig();
     holdOneSid(sid);
     engine.calls.length = 0;
     sid.adopt();
     expect(engine.calls).toEqual([
+      ['sid_set_sample_rate', 48000],
       ['sid_state_load', STAND_IN_ONE_SID],
       ['sid_set_sample_rate', 48000],
     ]);
@@ -218,10 +267,14 @@ describe("the SIDs' adopt of a saved state", () => {
     expect([sid.entries, sid.engineCycle]).toEqual([1, 0]);
   });
 
-  it('throws where the engine refuses the rate of the host after a load', () => {
-    const { sid, engine } = createSidRig();
+  it('refuses a rate the engine refuses before it loads the SIDW block and keeps the log and E', () => {
+    const { sid, clock, engine } = createSidRig();
     holdOneSid(sid);
     engine.rateAnswer = -1;
+    sid.write(0, 0x18, 0x0f);
+    clock.cycle = 500;
+    engine.calls.length = 0;
     expect(() => sid.adopt()).toThrow('the SID module refused a sample rate of 48000 Hz');
+    expect([engine.calls, sid.entries, sid.engineCycle]).toEqual([[['sid_set_sample_rate', 48000]], 1, 0]);
   });
 });
