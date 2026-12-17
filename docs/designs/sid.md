@@ -1,6 +1,6 @@
 # Design: the SID
 
-- **Status:** In progress (phase 1 of 2)
+- **Status:** In progress (phase 2 of 2)
 - **Date:** 2026-12-16
 - **Issue:** [#298](https://github.com/NCodeGroup/c64/issues/298), the kickoff of the epic
   [#295](https://github.com/NCodeGroup/c64/issues/295) under E4, [#7](https://github.com/NCodeGroup/c64/issues/7), in
@@ -10,13 +10,13 @@
 This document is the design of the emulator's SID: the module that holds libresidfp behind the project's C wrapper, what
 the wrapper's calls do, the write log and when the core runs the engine, the resampler and the frames, the fixed memory,
 and the two blocks a snapshot keeps. It follows [the whole design](emulator-design.md), whose sections 4.5 and 6 it
-fixes. Phase 1, the module with ten of its thirteen functions and its tests, is built. Phase 2, the three functions that
-save and load a state and everything the core does, is planned: each section says which it describes.
+fixes. Phase 1, the module with ten of its thirteen functions and its tests, is built. Phase 2 builds the last three
+functions, which save and load a state, and everything the core does: the three functions are built with their tests,
+and the core's part is planned. Each section says which it describes.
 
 A fact about the engine or the build links [resid-fp.md](../references/resid-fp.md), where it has its source. A figure
-marked measured is the figure of 2026-12-16 on x86_64 Linux with wasi-sdk 35.0 and Node.js 26.15.0 on an Intel Xeon at
-2.10 GHz, taken when the module was first built; no CI job measures it. The registers are those of
-[sid-6581-8580.md](../references/sid-6581-8580.md).
+marked measured is the figure of the date it gives, on x86_64 Linux with wasi-sdk 35.0 and Node.js 26.15.0 on an Intel
+Xeon at 2.10 GHz; no CI job measures it. The registers are those of [sid-6581-8580.md](../references/sid-6581-8580.md).
 
 ## Summary
 
@@ -84,8 +84,8 @@ the core (phase 2)                    sid.wasm
   `wasm32-wasip1`: `--target=wasm32-wasi` compiles and fails to link, since the SDK's libraries are only under that
   target's folder (measured 2026-12-16, [resid-fp.md](../references/resid-fp.md)). The module is a WASI reactor, so it
   exports `_initialize`, which runs the static constructors once and traps when called a second time. The core calls it
-  once and instantiates the module with no import object. The module is 63,285 bytes (measured 2026-12-16), and a build,
-  20 compiles in turn and a link, takes about 11 seconds.
+  once and instantiates the module with no import object. The module is 69,104 bytes, and a build, 20 compiles in turn
+  and a link, takes about 12 seconds (measured 2026-12-17).
 - **The exports.** The wrapper names each export with `__attribute__((export_name))` in `sid.cpp`, and `-Wl,--strip-all`
   strips the module, which is the same byte for byte from another source and output folder (measured 2026-12-16). The
   module also exports `memory` and `_initialize`.
@@ -107,7 +107,7 @@ the core (phase 2)                    sid.wasm
 
 ### 2. The wrapper's API
 
-Phase 1 builds the ten functions that make sound. Phase 2 builds the last three.
+Phase 1 builds the ten functions that make sound, and phase 2 the last three, which save and load a state.
 
 ```c
 /* An int result is 0 or the value on success, -1 (SID_ERR_ARGUMENT) for an argument out of range and
@@ -134,7 +134,7 @@ int      sid_run(unsigned cycles, int entries);
 /* The register's byte, 0 to 255; reg is masked with 0x1f. */
 int      sid_read(int index, int reg);
 
-/* Planned (phase 2): section 7. */
+/* The state (phase 2): section 7. */
 uint8_t* sid_state_ptr(void);          /* the state region, 100,224 bytes */
 int      sid_state_save(void);         /* writes the region and returns its bytes */
 int      sid_state_load(int bytes);    /* restores the region's state, or refuses it */
@@ -207,20 +207,22 @@ Hz (measured 2026-12-16). That is about 0.02% above nominal; the worklet's drift
 The memory is 384 pages of 65,536 bytes, 25,165,824 bytes, initial and maximum alike, and the module never grows it
 (D5). The engine's first `new SID` in an instance builds 21,945,764 bytes of filter tables and 246,072 of pulldown
 tables, in about 0.47 seconds (measured 2026-12-16); later SIDs reuse them. The wrapper's own regions are the log,
-32,768 bytes, the output, 262,144 bytes, and a scratch buffer of mono samples, 65,536 bytes.
+32,768 bytes, the output, 262,144 bytes, a scratch buffer of mono samples, 65,536 bytes, and the state region, 100,224
+bytes.
 
-In a fixed memory the module needs 344 pages for one SID at 48,000 Hz, 347 for three, and 349 to pass forty rounds of
-re-initializing and changing the rate over eleven rates from 8,000 to 192,000 Hz; a prototype with the planned state
-region needs two pages more each, so 351 (measured 2026-12-16). The SDK's allocator, dlmalloc, stays, since it frees. A
-second of PAL, 985,248 cycles in runs of 2,627, takes 122 ms for a 6581 at 48,000 Hz and 94 ms for an 8580 at 44,100 Hz
-(measured 2026-12-16). Running out of memory is a trap, a `RuntimeError: unreachable`.
+In a fixed memory the module without its state region needs 344 pages for one SID at 48,000 Hz, 347 for three, and 349
+to pass forty rounds of re-initializing and changing the rate over eleven rates from 8,000 to 192,000 Hz; the state
+region adds two pages to each, so 351 (measured 2026-12-16, with a prototype of the region). The SDK's allocator,
+dlmalloc, stays, since it frees. A second of PAL, 985,248 cycles in runs of 2,627, takes 122 ms for a 6581 at 48,000 Hz
+and 94 ms for an 8580 at 44,100 Hz (measured 2026-12-16). Running out of memory is a trap, a
+`RuntimeError: unreachable`.
 
 ### 7. State and snapshots
 
-This section is planned: phase 2 builds the three functions and the blocks. Its figures are the prototype's, measured
-2026-12-16 ([resid-fp.md](../references/resid-fp.md), "What the engine does"), and the blocks follow section 4.5 of [the
-whole design](emulator-design.md#45-chip-state-and-snapshots): a 16-byte header, then the fields from the widest element
-to the narrowest.
+Phase 2 builds this section: the wrapper's three functions are built, and the core's blocks are planned. The engine's
+figures were measured 2026-12-16 ([resid-fp.md](../references/resid-fp.md), "What the engine does"), and the blocks
+follow section 4.5 of [the whole design](emulator-design.md#45-chip-state-and-snapshots): a 16-byte header, then the
+fields from the widest element to the narrowest.
 
 `State::saveState` writes 33,384 bytes for a SID that resamples, the 616-byte `State` object and two 16,384-byte rings,
 and leaves out the noise generator's two words. The wrapper's functions add the words, the pans and the clock and rate,
@@ -264,12 +266,17 @@ pans and each shadow register as a write. Otherwise the core copies the image to
 not fit (D7), and else recreates the SIDs at the saved clock and rate and restores them with their noise words. The
 engine's model sits at offset 12 of a SID's `State` object, the combined waveforms at 16, the clock at 552, the rate at
 560 and the resampling method at 568; the wrapper checks each against the values it accepts, which `State::restoreState`
-would pass to setters that throw or allocate. The core then calls `sid_set_sample_rate` with the host's rate. A negative
-answer fails the load. The snapshot header's SHA-256 of the module guards the load first, since the engine's state is
-the build's: `residfp.h` says the state "is not portable across different builds".
+would pass to setters that throw or allocate. It also checks each field the engine uses as an index against the range
+the engine's own code keeps it in: each voice's accumulator and ring modulation mask, at offsets 156 and 72, within 24
+bits, its waveform output and its triangle and sawtooth pipeline, at 144 and 180, within 12 bits, its attack, decay and
+release, at 384, 387 and 393, and each filter's volume, at 434, within 4 bits, and each resampler's ring index, at 588,
+within 0 to 2,047, and its sample offset, at 596, not negative. The core then calls `sid_set_sample_rate` with the
+host's rate. A negative answer fails the load. The snapshot header's SHA-256 of the module guards the load first, since
+the engine's state is the build's: `residfp.h` says the state "is not portable across different builds".
 
-A prototype of these functions continues bit for bit in a new instance, for two SIDs of different models and pans
-(measured 2026-12-16).
+`test/sid/sid-state.test.ts` checks that a state saved after the known register sequence continues bit for bit in a new
+instance, for two SIDs of different models and pans, and that `sid_state_load` refuses each state this section names,
+changing nothing.
 
 ### 8. Power-on and reset
 
@@ -343,9 +350,9 @@ each side's pan, summed over the SIDs and unclipped.
 
 Options: a memory that grows; a fixed memory of 384 pages.
 
-Chosen: the fixed memory. Three SIDs under re-initialization and rate changes need 351 pages with the planned state
-region (section 6), and 384 leaves room. The host allocates one size at instantiation, and the module has no path that
-grows it.
+Chosen: the fixed memory. Three SIDs under re-initialization and rate changes need 351 pages with the state region
+(section 6), and 384 leaves room. The host allocates one size at instantiation, and the module has no path that grows
+it.
 
 ### D6. A snapshot keeps the saved state, not the memory
 
@@ -361,8 +368,11 @@ the entry point and the import object).
 Options: trust the snapshot, since its header's hash guards the module; or check the state first.
 
 Chosen: the check. `sid_state_load` checks the sizes, the pans and the engine's model, combined waveforms, clock, rate
-and resampler before it changes a SID, since `State::restoreState` passes them to setters that throw or allocate. Any
-other failure in the module is a trap.
+and resampler before it changes a SID, since `State::restoreState` passes them to setters that throw or allocate, and
+each engine field that the engine uses as an index and keeps in a range its own code fixes, since a value outside that
+range would write outside a resampler's ring or read outside a table. The filter's analogue state, whose range follows
+from the circuit and not from a mask, and the engine's flags are not checked: a value the engine never saves there gives
+a wrong sound or a trap. Any other failure in the module is a trap.
 
 ## Open Questions
 
@@ -385,10 +395,11 @@ other failure in the module is a trap.
 | Phase | Epic | Builds from this document |
 | --- | --- | --- |
 | 1. This document and the module (built) | [#295](https://github.com/NCodeGroup/c64/issues/295) | Sections 1 to 3, 5, 6 and 8, the ten sound functions |
-| 2. The wrapper's state functions, and the core's log, catch-up and blocks | [#295](https://github.com/NCodeGroup/c64/issues/295) | Sections 4 and 7 |
+| 2. The wrapper's state functions (built), and the core's log, catch-up and blocks | [#295](https://github.com/NCodeGroup/c64/issues/295) | Sections 4 and 7 |
 
-Both phases are stories of the epic #295, under E4, [#7](https://github.com/NCodeGroup/c64/issues/7). Phase 2 builds the
-three state functions with their tests before the core's snapshot of the SID, which needs the sizes 144 and 100,240.
+Both phases are stories of the epic #295, under E4, [#7](https://github.com/NCodeGroup/c64/issues/7). The three state
+functions and their tests are built, and `packages/core/src/state/layout.ts` holds the sizes of the two blocks, 144 and
+100,240, which the core's snapshot of the SID needs.
 
 ## References
 

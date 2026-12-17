@@ -26,6 +26,12 @@ export const SID_ERR_ARGUMENT = -1;
 export const SID_ERR_NOT_READY = -2;
 export const SID_MODEL_8580 = 1;
 export const SID_MEMORY_BYTES = 384 * 65536;
+/** What the engine's State::saveState writes for a SID that resamples. */
+export const SID_ENGINE_STATE_BYTES = 33384;
+/** The state region's header: the clock, the sample rate, the count and the engine's bytes for each SID. */
+export const SID_STATE_HEADER_BYTES = 24;
+/** Each SID's part of the state region: its engine state, its two noise words and its pan. */
+export const SID_STATE_SID_BYTES = 33400;
 export const PAL_CLOCK_HZ = 17734475 / 18;
 export const BLOCK_CYCLES = 2627;
 
@@ -43,6 +49,9 @@ export interface SidExports {
   sid_out_ptr(): number;
   sid_run(cycles: number, entries: number): number;
   sid_read(index: number, register: number): number;
+  sid_state_ptr(): number;
+  sid_state_save(): number;
+  sid_state_load(bytes: number): number;
 }
 
 /** A register write: the cycle, the register and the value. */
@@ -106,6 +115,11 @@ export function sidReady(sampleRate: number, sidCount = 1): SidExports {
     throw new Error(`sid_init refused ${sampleRate} Hz and ${sidCount} SIDs`);
   }
   return sid;
+}
+
+/** The first `length` bytes of the state region at `sid_state_ptr()`, as a view of the instance's memory. */
+export function stateBytes(sid: SidExports, length: number): Uint8Array {
+  return new Uint8Array(sid.memory.buffer, sid.sid_state_ptr(), length);
 }
 
 /** The hex SHA-256 of the frames' bytes. */

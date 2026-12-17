@@ -629,7 +629,7 @@ The SID engine is a WebAssembly module in the Worker, holding up to three SIDs. 
   ([sid-6581-8580.md](../references/sid-6581-8580.md)), which the cycle stamps give.
 
 The wrapper's exports, a flat C API over libresidfp's `SID` class ([resid-fp.md](../references/resid-fp.md)); the last
-three are planned:
+three save and load a state:
 
 ```c
 /* An int result is 0 or the value on success, -1 (SID_ERR_ARGUMENT) for an argument out of range and
@@ -656,7 +656,7 @@ int      sid_run(unsigned cycles, int entries);
 /* The register's byte, 0 to 255; reg is masked with 0x1f. */
 int      sid_read(int index, int reg);
 
-/* Planned (phase 2): section 7. */
+/* The state (phase 2): section 7. */
 uint8_t* sid_state_ptr(void);          /* the state region, 100,224 bytes */
 int      sid_state_save(void);         /* writes the region and returns its bytes */
 int      sid_state_load(int bytes);    /* restores the region's state, or refuses it */
