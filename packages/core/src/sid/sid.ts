@@ -42,6 +42,11 @@ import {
 /** The most frames the SIDs hold for `takeAudio`: the most one run gives. */
 export const SID_HELD_FRAMES = SID_OUT_FRAMES;
 
+/** The cycles of an audio block on a clock of `clockHz` Hz at `sampleRate` Hz: SID_BLOCK_FRAMES frames' worth. */
+function cyclesPerBlock(clockHz: number, sampleRate: number): number {
+  return Math.floor((SID_BLOCK_FRAMES * clockHz) / sampleRate);
+}
+
 /** The SIDs of a machine: the write log, the lazy catch-up of the engine, the frames and the two state blocks. */
 export class Sid implements SidRegisters {
   /** The `SID ` block: the pans, the count, the models and the shadow registers, each a view's home. */
@@ -56,9 +61,10 @@ export class Sid implements SidRegisters {
   held = 0;
   /** The frames dropped, oldest first, because nobody took them. */
   dropped = 0;
-  readonly sampleRate: number;
-  /** The cycles of an audio block: SID_BLOCK_FRAMES frames' worth, rounded down. */
-  readonly blockCycles: number;
+  /** The rate in Hz of the frames, which setSampleRate changes. */
+  sampleRate: number;
+  /** The cycles of an audio block: SID_BLOCK_FRAMES frames' worth at the rate, rounded down. */
+  blockCycles: number;
 
   private readonly clock: Clock;
   private readonly engine: SidEngine;
@@ -91,7 +97,7 @@ export class Sid implements SidRegisters {
     this.engine = engine;
     this.clockHz = clockHz;
     this.sampleRate = sampleRate;
-    this.blockCycles = Math.floor((SID_BLOCK_FRAMES * clockHz) / sampleRate);
+    this.blockCycles = cyclesPerBlock(clockHz, sampleRate);
     this.pans = new Float32Array(block, SID_PAN, SID_PAN_COUNT);
     this.u8 = new Uint8Array(block);
     this.regs = new Uint8Array(block, SID_REGS, SID_REGS_SIZE);
@@ -156,6 +162,48 @@ export class Sid implements SidRegisters {
     this.runTo(this.clock.cycle);
     this.engine.sid_reset();
     this.regs.fill(0);
+  }
+
+  /**
+   * Makes SID `index` a 6581 or an 8580, SID_MODEL_6581 or SID_MODEL_8580, at a cycle boundary: the engine runs to the
+   * clock's cycle first, and the `SID ` block keeps the model. Throws a `RangeError` where the engine refuses the index
+   * or the model, and then leaves the block as it was.
+   */
+  setModel(index: number, model: number): void {
+    this.runTo(this.clock.cycle);
+    if (this.engine.sid_set_model(index, model) !== 0) {
+      throw new RangeError(`the SID module refused model ${model} for SID ${index}`);
+    }
+    this.u8[SID_MODEL + index] = model;
+  }
+
+  /**
+   * Gives SID `index` its left and right gain, each 0 to 1, at a cycle boundary: the engine runs to the clock's cycle
+   * first, and the `SID ` block keeps the pan. Throws a `RangeError` where the engine refuses the index or a gain, and
+   * then leaves the block as it was.
+   */
+  setPan(index: number, left: number, right: number): void {
+    this.runTo(this.clock.cycle);
+    if (this.engine.sid_set_pan(index, left, right) !== 0) {
+      throw new RangeError(`the SID module refused the pan ${left} and ${right} for SID ${index}`);
+    }
+    this.pans[index * 2] = left;
+    this.pans[index * 2 + 1] = right;
+  }
+
+  /**
+   * Resamples at `sampleRate` Hz from the clock's cycle, at a cycle boundary: the engine runs to the cycle and takes
+   * the rate, and the next audio block, of the new rate's length, is armed from the cycle. Throws a `RangeError` where
+   * the engine refuses the rate, and then keeps the rate, the block's length and the armed block.
+   */
+  setSampleRate(sampleRate: number): void {
+    this.runTo(this.clock.cycle);
+    if (this.engine.sid_set_sample_rate(sampleRate) !== 0) {
+      throw new RangeError(`the SID module refused a sample rate of ${sampleRate} Hz`);
+    }
+    this.sampleRate = sampleRate;
+    this.blockCycles = cyclesPerBlock(this.clockHz, sampleRate);
+    this.clock.schedule(SLOT_SID_FLUSH, this.clock.cycle + this.blockCycles);
   }
 
   /** New SIDs on the clock and the rate, with the block's count, models and pans. */
