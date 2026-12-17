@@ -1,6 +1,6 @@
 # Design: the SID
 
-- **Status:** In progress (phase 1 of 2)
+- **Status:** In progress (phase 2 of 2)
 - **Date:** 2026-12-16
 - **Issue:** [#298](https://github.com/NCodeGroup/c64/issues/298), the kickoff of the epic
   [#295](https://github.com/NCodeGroup/c64/issues/295) under E4, [#7](https://github.com/NCodeGroup/c64/issues/7), in
@@ -10,13 +10,13 @@
 This document is the design of the emulator's SID: the module that holds libresidfp behind the project's C wrapper, what
 the wrapper's calls do, the write log and when the core runs the engine, the resampler and the frames, the fixed memory,
 and the two blocks a snapshot keeps. It follows [the whole design](emulator-design.md), whose sections 4.5 and 6 it
-fixes. Phase 1, the module with ten of its thirteen functions and its tests, is built. Phase 2, the three functions that
-save and load a state and everything the core does, is planned: each section says which it describes.
+fixes. Phase 1, the module with ten of its thirteen functions and its tests, is built. Phase 2 builds the last three
+functions, which save and load a state, and everything the core does: the three functions are built with their tests,
+and the core's part is planned. Each section says which it describes.
 
 A fact about the engine or the build links [resid-fp.md](../references/resid-fp.md), where it has its source. A figure
-marked measured is the figure of 2026-12-16 on x86_64 Linux with wasi-sdk 35.0 and Node.js 26.15.0 on an Intel Xeon at
-2.10 GHz, taken when the module was first built; no CI job measures it. The registers are those of
-[sid-6581-8580.md](../references/sid-6581-8580.md).
+marked measured is the figure of the date it gives, on x86_64 Linux with wasi-sdk 35.0 and Node.js 26.15.0 on an Intel
+Xeon at 2.10 GHz; no CI job measures it. The registers are those of [sid-6581-8580.md](../references/sid-6581-8580.md).
 
 ## Summary
 
@@ -84,8 +84,8 @@ the core (phase 2)                    sid.wasm
   `wasm32-wasip1`: `--target=wasm32-wasi` compiles and fails to link, since the SDK's libraries are only under that
   target's folder (measured 2026-12-16, [resid-fp.md](../references/resid-fp.md)). The module is a WASI reactor, so it
   exports `_initialize`, which runs the static constructors once and traps when called a second time. The core calls it
-  once and instantiates the module with no import object. The module is 63,285 bytes (measured 2026-12-16), and a build,
-  20 compiles in turn and a link, takes about 11 seconds.
+  once and instantiates the module with no import object. The module is 68,927 bytes, and a build, 20 compiles in turn
+  and a link, takes about 12 seconds (measured 2026-12-17).
 - **The exports.** The wrapper names each export with `__attribute__((export_name))` in `sid.cpp`, and `-Wl,--strip-all`
   strips the module, which is the same byte for byte from another source and output folder (measured 2026-12-16). The
   module also exports `memory` and `_initialize`.
@@ -107,7 +107,7 @@ the core (phase 2)                    sid.wasm
 
 ### 2. The wrapper's API
 
-Phase 1 builds the ten functions that make sound. Phase 2 builds the last three.
+Phase 1 builds the ten functions that make sound, and phase 2 the last three, which save and load a state.
 
 ```c
 /* An int result is 0 or the value on success, -1 (SID_ERR_ARGUMENT) for an argument out of range and
@@ -134,7 +134,7 @@ int      sid_run(unsigned cycles, int entries);
 /* The register's byte, 0 to 255; reg is masked with 0x1f. */
 int      sid_read(int index, int reg);
 
-/* Planned (phase 2): section 7. */
+/* The state (phase 2): section 7. */
 uint8_t* sid_state_ptr(void);          /* the state region, 100,224 bytes */
 int      sid_state_save(void);         /* writes the region and returns its bytes */
 int      sid_state_load(int bytes);    /* restores the region's state, or refuses it */
