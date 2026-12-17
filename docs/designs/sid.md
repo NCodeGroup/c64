@@ -332,7 +332,10 @@ configuration, then sets each model and pan. An instance's first call builds the
 
 `sid_reset` is the reset line: it calls `reset()` on each SID, after the core has run the engine to `clock.cycle`. The
 engine's `reset()` does not restart the noise generator, so a reset leaves the noise as it is. When the module traps,
-the Worker makes a new instance and powers the SIDs on.
+the call into it throws a `RuntimeError`, which neither `Sid` nor `C64Machine` catches: it reaches the host's call into
+the core, and the core makes no new instance. The Worker attaches no SID, since `packages/core/src/worker/shell.ts`
+reads no `sidModule` of `init`, so its machine runs silent and no trap reaches it. A new instance after a trap, with the
+SIDs powered on, belongs to the Worker's use of the module, which is not built.
 
 ## Security Analysis
 
@@ -348,7 +351,7 @@ the Worker makes a new instance and powers the SIDs on.
 | --- | --- | --- | --- |
 | The wasi-sdk is missing | No module, and no page | `tools/build-sid.mjs` says so; with `--require-toolchain` it exits 3 | CI fails; a local `pnpm run build` fails at the page's build, which names `node tools/build-sid.mjs`, and the tests in `test/sid/` and `test/web/page-browser.test.ts` skip, or fail where `CI` is `true` |
 | The page cannot fetch the module | No machine | The fetch fails or answers a status other than a success | The page shows the module's URL and why, and starts no machine |
-| The module traps | The instance ends | A `RuntimeError` | The Worker makes a new instance and powers the SIDs on |
+| The module traps | The instance ends | A `RuntimeError` | Neither `Sid` nor `C64Machine` catches it, and the core makes no new instance. The Worker attaches no SID, so no trap reaches it; a new instance after a trap, with the SIDs powered on, is not built |
 | A host lacks a feature the module needs | No SID | Instantiation fails | The page says so |
 | A snapshot is of another build of the module | The load is refused | The snapshot header's hash differs | The load names the hash |
 
