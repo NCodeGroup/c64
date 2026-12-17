@@ -10,6 +10,7 @@ import { checkBlock } from '../state/block.ts';
 import {
   SID_COUNT,
   SID_FOURCC,
+  SID_MAX,
   SID_MODEL,
   SID_PAN,
   SID_PAN_COUNT,
@@ -20,6 +21,8 @@ import {
   SID_VERSION,
   SIDW_CLOCK,
   SIDW_FOURCC,
+  SIDW_SID_SIZE,
+  SIDW_SIDS,
   SIDW_SIZE,
   SIDW_VERSION,
   SLOT_SID_FLUSH,
@@ -42,6 +45,9 @@ import {
 /** The most frames the SIDs hold for `takeAudio`: the most one run gives. */
 export const SID_HELD_FRAMES = SID_OUT_FRAMES;
 
+/** The state region's header: the clock, the rate, the count and the engine's bytes for each SID. */
+const REGION_HEADER = SIDW_SIDS - SIDW_CLOCK;
+
 /** The cycles of an audio block on a clock of `clockHz` Hz at `sampleRate` Hz: SID_BLOCK_FRAMES frames' worth. */
 function cyclesPerBlock(clockHz: number, sampleRate: number): number {
   return Math.floor((SID_BLOCK_FRAMES * clockHz) / sampleRate);
@@ -51,7 +57,7 @@ function cyclesPerBlock(clockHz: number, sampleRate: number): number {
 export class Sid implements SidRegisters {
   /** The `SID ` block: the pans, the count, the models and the shadow registers, each a view's home. */
   readonly block: ArrayBuffer;
-  /** The `SIDW` block: the image of the module's state region, all zero, which is the power-on image. */
+  /** The `SIDW` block: the image of the module's state region that flush writes, all zero at a power-on. */
   readonly stateBlock: ArrayBuffer;
   /** E: the master cycles the engine has clocked. */
   engineCycle = 0;
@@ -75,6 +81,10 @@ export class Sid implements SidRegisters {
   private readonly log32: Uint32Array;
   private readonly log8: Uint8Array;
   private readonly out: Float32Array;
+  /** The image of the module's state region that the `SIDW` block holds after its header. */
+  private readonly image: Uint8Array;
+  /** The module's state region, as long as the image. */
+  private readonly region: Uint8Array;
   private readonly store = new Float32Array(SID_HELD_FRAMES * 2);
 
   /**
@@ -105,6 +115,8 @@ export class Sid implements SidRegisters {
     this.log32 = new Uint32Array(memory, engine.sid_log_ptr(), (SID_LOG_ENTRIES * SID_LOG_ENTRY_BYTES) / 4);
     this.log8 = new Uint8Array(memory, engine.sid_log_ptr(), SID_LOG_ENTRIES * SID_LOG_ENTRY_BYTES);
     this.out = new Float32Array(memory, engine.sid_out_ptr(), SID_OUT_FRAMES * 2);
+    this.image = new Uint8Array(stateBlock, SIDW_CLOCK);
+    this.region = new Uint8Array(memory, engine.sid_state_ptr(), this.image.length);
     this.pans.fill(1);
     this.u8[SID_COUNT] = 1;
     this.powerOn();
@@ -117,7 +129,7 @@ export class Sid implements SidRegisters {
   powerOn(): void {
     this.start();
     this.regs.fill(0);
-    new Uint8Array(this.stateBlock, SIDW_CLOCK).fill(0);
+    this.image.fill(0);
     this.engineCycle = this.clock.cycle;
     this.entries = 0;
     this.clock.schedule(SLOT_SID_FLUSH, this.clock.cycle + this.blockCycles);
@@ -204,6 +216,23 @@ export class Sid implements SidRegisters {
     this.sampleRate = sampleRate;
     this.blockCycles = cyclesPerBlock(this.clockHz, sampleRate);
     this.clock.schedule(SLOT_SID_FLUSH, this.clock.cycle + this.blockCycles);
+  }
+
+  /**
+   * Writes the `SIDW` block, at a cycle boundary: the engine runs to the clock's cycle, which empties the log, and
+   * saves its state, and the block takes the image of the state region, zero after the last SID. Throws an `Error`
+   * where the engine answers a size other than the region's header and one to SID_MAX SIDs, and then leaves the block
+   * as it was. The `SID ` block is the home of its fields and needs no flush.
+   */
+  flush(): void {
+    this.runTo(this.clock.cycle);
+    const bytes = this.engine.sid_state_save();
+    const sids = (bytes - REGION_HEADER) / SIDW_SID_SIZE;
+    if (!Number.isInteger(sids) || sids < 1 || sids > SID_MAX) {
+      throw new Error(`the SID module saved ${bytes} bytes of state`);
+    }
+    this.image.set(this.region.subarray(0, bytes));
+    this.image.fill(0, bytes);
   }
 
   /** New SIDs on the clock and the rate, with the block's count, models and pans. */
