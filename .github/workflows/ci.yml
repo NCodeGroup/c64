@@ -60,6 +60,25 @@ jobs:
       - name: Lint
         if: hashFiles('package.json') != ''
         run: pnpm run lint
+      # The toolchains tools/toolchains.lock.json pins, wasi-sdk for the SID module, cached by the runner's system and
+      # processor and the lock's hash, each the archive of this runner's platform, checked against its size and SHA-256
+      # hash before it is unpacked and never committed (ADR-1010).
+      - name: Restore the toolchains
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/toolchains
+          key: toolchains-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/toolchains.lock.json') }}
+      - name: Fetch the toolchains
+        run: |
+          node tools/fetch-toolchains.mjs
+          if ($LASTEXITCODE) { exit 1 }
+      # The SID module, packages/sid-wasm/dist/sid.wasm: libresidfp and the project's wrapper, compiled with the
+      # wasi-sdk above. It fails where the toolchain is missing; the Build step finds the module up to date, and the
+      # tests in test/sid/ fail without it where CI is true.
+      - name: Build the SID module
+        run: |
+          node tools/build-sid.mjs --require-toolchain
+          if ($LASTEXITCODE) { exit 1 }
       - name: Build
         if: hashFiles('package.json') != ''
         run: |
@@ -94,18 +113,6 @@ jobs:
       - name: Fetch the assets
         run: |
           node tools/fetch-assets.mjs
-          if ($LASTEXITCODE) { exit 1 }
-      # The toolchains tools/toolchains.lock.json pins, wasi-sdk for the SID module, cached by the runner's system and
-      # processor and the lock's hash, each the archive of this runner's platform, checked against its size and SHA-256
-      # hash before it is unpacked and never committed (ADR-1010).
-      - name: Restore the toolchains
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/toolchains
-          key: toolchains-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/toolchains.lock.json') }}
-      - name: Fetch the toolchains
-        run: |
-          node tools/fetch-toolchains.mjs
           if ($LASTEXITCODE) { exit 1 }
       # The Chromium headless shell of the playwright-core version pnpm-lock.yaml pins, with the system libraries it
       # needs: the browser tests in test/web/ drive it, and where CI is true they fail when it doesn't start (ADR-1035).

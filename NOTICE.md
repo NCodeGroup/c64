@@ -203,6 +203,34 @@ The copyright notice in `vice/README` at that tag, in full:
   from its `src/siddefs-fp.h.in` and `src/residfp/sidversion.h.in` with the values its `configure.ac` gives a release
   build.
 
+### The wasi-sdk's libraries in the SID module
+
+- **What:** the parts of wasi-libc (<https://github.com/WebAssembly/wasi-libc>), libc++ and libc++abi
+  (<https://github.com/llvm/llvm-project>) that wasi-sdk 35 links into `packages/sid-wasm/dist/sid.wasm`: 21 members
+  of `libc.a`, 2 of `libc++.a`, 6 of `libc++abi.a` and `crt1-reactor.o`, and no member of compiler-rt's builtins, by
+  the link map of the module's first build, measured 2026-12-16 with wasi-sdk 35.0; no CI job measures it.
+- **Version:** the release `wasi-sdk-35`, commit `cd0673eeb91c404ee808e4215dbc157ee9a5cca4`, which builds wasi-libc at
+  commit `1b72a152edb329d7b8400d03d5db85ede3dd13ac` and LLVM at commit `5b10d2d74929eae78912771222c9855af97496f4`. The
+  SDK's archive holds no licence file, so each text is read at those commits.
+- **Licence:** by component, as each licence text says at those commits:
+  - musl (`strcmp`, `tanh`, `scalbn` and the `__math_*` helpers): MIT, "Copyright © 2005-2020 Rich Felker, et al.", in
+    `libc-top-half/musl/COPYRIGHT` of wasi-libc.
+  - FreeBSD's msun math in musl (`sin`, `__sin`, `__cos`, `__rem_pio2`, `__rem_pio2_large`, `expm1` and `log1p`):
+    "Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved." and "Permission to use, copy, modify, and
+    distribute this software is freely granted, provided that this notice is preserved.", in each file's header.
+  - Arm's optimized routines in musl (`exp`, `exp_data`, `pow` and `pow_data`): MIT, "Copyright (c) 2018, Arm
+    Limited.", in each file's header.
+  - dlmalloc (`malloc` and `free`): CC0-1.0, by Doug Lea, in `dlmalloc/src/malloc.c` of wasi-libc.
+  - wasi-libc's own code (`sbrk` and `crt1-reactor.o`): Apache-2.0 WITH LLVM-exception, Apache-2.0 or MIT, at the
+    licensee's choice, in `LICENSE` at the root of wasi-libc.
+  - cloudlibc (`errno`): BSD-2-Clause, "Copyright (c) 2015-2017 Nuxi (https://nuxi.nl/) and contributors.", in
+    `libc-bottom-half/cloudlibc/LICENSE` of wasi-libc.
+  - libc++ (`memory.cpp`, `functional.cpp` and the templates of its headers) and libc++abi (its handlers, its type
+    information, and `new` and `delete`): Apache-2.0 WITH LLVM-exception, in `libcxx/LICENSE.TXT` and
+    `libcxxabi/LICENSE.TXT` of LLVM; the exception lets code embedded by compiling be redistributed without the
+    licence's attribution conditions.
+- **Use:** linked into the module by `node tools/build-sid.mjs`; nothing of them is committed.
+
 ### reSID
 
 - **What:** the SID engine by Dag Lem. <https://github.com/libsidplayfp/resid>
@@ -326,8 +354,7 @@ re-expressed. [docs/references.md](docs/references.md) lists each with its versi
 - **wasi-sdk** 35, Apache-2.0: the toolchain that compiles the SID module
   ([ADR-1010](docs/decisions/1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md)), fetched by
   `node tools/fetch-toolchains.mjs` from the release archive for the machine that `tools/toolchains.lock.json` pins,
-  and never committed. The licences of the libraries it links into the module are listed here by the story that first
-  ships the module.
+  and never committed. The libraries it links into the module are under Code the Project Compiles In.
 
 ## Not Used
 

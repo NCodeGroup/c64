@@ -1,6 +1,6 @@
 # 1007. Each chip keeps its state in one block, at offsets from one layout file
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1043)
 - **Date:** 2026-12-06
 - **Deciders:** Marcin Polewski
 

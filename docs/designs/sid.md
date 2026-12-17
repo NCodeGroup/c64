@@ -1,0 +1,400 @@
+# Design: the SID
+
+- **Status:** In progress (phase 1 of 2)
+- **Date:** 2026-12-16
+- **Issue:** [#298](https://github.com/NCodeGroup/c64/issues/298), the kickoff of the epic
+  [#295](https://github.com/NCodeGroup/c64/issues/295) under E4, [#7](https://github.com/NCodeGroup/c64/issues/7), in
+  [ROADMAP.md](../../ROADMAP.md)
+- **Authors:** Marcin Polewski
+
+This document is the design of the emulator's SID: the module that holds libresidfp behind the project's C wrapper, what
+the wrapper's calls do, the write log and when the core runs the engine, the resampler and the frames, the fixed memory,
+and the two blocks a snapshot keeps. It follows [the whole design](emulator-design.md), whose sections 4.5 and 6 it
+fixes. Phase 1, the module with ten of its thirteen functions and its tests, is built. Phase 2, the three functions that
+save and load a state and everything the core does, is planned: each section says which it describes.
+
+A fact about the engine or the build links [resid-fp.md](../references/resid-fp.md), where it has its source. A figure
+marked measured is the figure of 2026-12-16 on x86_64 Linux with wasi-sdk 35.0 and Node.js 26.15.0 on an Intel Xeon at
+2.10 GHz, taken when the module was first built; no CI job measures it. The registers are those of
+[sid-6581-8580.md](../references/sid-6581-8580.md).
+
+## Summary
+
+The SID is one WebAssembly module, `packages/sid-wasm/dist/sid.wasm`: libresidfp, unmodified, behind a C wrapper of
+thirteen functions. It imports nothing, has a fixed memory of 384 pages and holds up to three SIDs clocked together. The
+core never calls it per cycle: it appends each CPU write to a log, stamped with the cycle, and calls the module to run
+the engine over a stretch of cycles, which applies each write at its stamp and returns stereo `Float32` frames at the
+host's sample rate. A snapshot keeps the state the wrapper saves, not the module's memory.
+
+The central decisions:
+
+1. [D1](#d1-an-access-clocks-the-engine-through-its-own-cycle): an access clocks the engine through its own cycle, to
+   `clock.cycle + 1`, before it lands.
+2. [D2](#d2-a-stamp-counts-cycles-of-the-run-and-one-call-does-a-catch-up): a log entry's stamp counts the run's cycles
+   before the write lands, and one call does a catch-up.
+3. [D3](#d3-the-wrapper-holds-three-sids): the wrapper holds up to three SIDs, each with a pan.
+4. [D4](#d4-the-resampler-is-the-two-pass-sinc-of-the-engine): the resampler is the engine's two-pass sinc, at the
+   AudioContext's rate.
+5. [D5](#d5-the-memory-is-fixed-at-384-pages): the memory is fixed at 384 pages.
+6. [D6](#d6-a-snapshot-keeps-the-saved-state-not-the-memory): a snapshot keeps the saved state, not the memory
+   ([ADR-1043](../decisions/1043-a-snapshot-keeps-the-sid-modules-saved-state-not-its-memory.md)).
+7. [D7](#d7-a-load-checks-the-state-before-it-changes-anything): a load checks the state before it changes anything.
+
+## Goals and Non-Goals
+
+- **G1.** One module holds the engine, with no import and a fixed memory.
+- **G2.** A write lands at its cycle, and one call does each catch-up.
+- **G3.** A snapshot restores the SIDs bit for bit in 100,240 bytes.
+- **G4.** The same cycles and writes give the same frames, however they are cut into runs.
+
+Non-goals: the core's log and catch-up (phase 2); the ring, the pacing and the AudioWorklet, which are other stories of
+E4; SIDs at other addresses; VICE's SID test programs. No trace comparison covers the SID: the oracle's SID is reSID 1.0
+and its trace has no SID column ([the whole design](emulator-design.md), section 11.2).
+
+## Context
+
+[ADR-1003](../decisions/1003-one-master-clock-steps-every-chip-each-cycle.md) fixes the loop: a register the CPU writes
+in cycle c is first seen by a chip's step of c + 1 ([the whole
+design](emulator-design.md#2-order-of-events-within-a-cycle), section 2).
+[ADR-1007](../decisions/1007-each-chip-keeps-its-state-in-one-block-at-offsets-from-one-layout-file.md) fixes the state
+blocks, [ADR-1010](../decisions/1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md) the build with wasi-sdk,
+and [ADR-1043](../decisions/1043-a-snapshot-keeps-the-sid-modules-saved-state-not-its-memory.md) amends it where the
+build shows otherwise: the module's memory is never in a snapshot, and the module is a WASI reactor for `wasm32-wasip1`
+that imports nothing.
+
+The engine is libresidfp v1.3.0, vendored unmodified under `packages/sid-wasm/vendor/libresidfp/`
+([resid-fp.md](../references/resid-fp.md), "Pinned versions"). Its host, libsidplayfp, and the oracle, VirtualC64, clock
+it as D1 says. The oracle's own SID is reSID 1.0, so the module's sound is not compared with the oracle's, and the tests
+play a known register sequence through the wrapper and compare the SHA-256 of the frames.
+
+## Design
+
+### 1. Shape
+
+```text
+the core (phase 2)                    sid.wasm
+  write log  --- sid_log_ptr() --->   4,096 entries of 8 bytes
+  sid_run(cycles, entries) ------->   the wrapper, packages/sid-wasm/src/sid.cpp
+  frames     <-- sid_out_ptr() ----   one to three libresidfp SIDs, clocked together
+```
+
+- **The module.** `node tools/build-sid.mjs` compiles the engine's `.cpp` files, all but the facade
+  `residfp/residfp.cpp`, `resample/test.cpp` and `version.cc`, and the wrapper's `sid.cpp` and `stubs.cpp`, with the
+  wasi-sdk that `tools/toolchains.lock.json` pins, and links them into `packages/sid-wasm/dist/sid.wasm`. The target is
+  `wasm32-wasip1`: `--target=wasm32-wasi` compiles and fails to link, since the SDK's libraries are only under that
+  target's folder (measured 2026-12-16, [resid-fp.md](../references/resid-fp.md)). The module is a WASI reactor, so it
+  exports `_initialize`, which runs the static constructors once and traps when called a second time. The core calls it
+  once and instantiates the module with no import object. The module is 63,285 bytes (measured 2026-12-16), and a build,
+  20 compiles in turn and a link, takes about 11 seconds.
+- **The exports.** The wrapper names each export with `__attribute__((export_name))` in `sid.cpp`, and `-Wl,--strip-all`
+  strips the module, which is the same byte for byte from another source and output folder (measured 2026-12-16). The
+  module also exports `memory` and `_initialize`.
+- **The stand-ins.** The first `new SID` builds the filter tables on `std::thread` or `std::jthread` under
+  `std::call_once`, and `WaveformCalculator.cpp` locks a `std::mutex`. wasip1 has one thread, so the headers `thread`
+  and `mutex` in `packages/sid-wasm/src/shim/`, first on the include path, run a thread's function in its constructor
+  and make a lock do nothing.
+- **The stubs.** `-fno-rtti` builds every file. `-fno-exceptions` fails only on `SID.cpp`, at its three
+  `throw SIDError`, each reached only with an enum value out of range, so `SID.cpp` alone is built with exceptions and
+  `stubs.cpp` defines `__cxa_allocate_exception` and `__cxa_throw` as traps. `stubs.cpp` also defines the symbols whose
+  archive members would link WASI calls, such as `abort` and the C++ runtime's message handler, as traps. The linker
+  reads the project's objects before the SDK's archives, so with the two headers and the stubs the module imports
+  nothing (measured 2026-12-16).
+- **The host.** The module needs bulk memory, non-trapping float-to-int, sign extension and the reference-types encoding
+  of `call_indirect`, which the SDK's libc uses (measured 2026-12-16). A host that lacks one fails to instantiate it.
+- **The build's exits.** Where the wasi-sdk is missing, `tools/build-sid.mjs` skips the build and exits 0, so
+  `pnpm run build` works without it; with `--require-toolchain`, which CI passes, it exits 3. An unchanged build prints
+  `build-sid: up to date`.
+
+### 2. The wrapper's API
+
+Phase 1 builds the ten functions that make sound. Phase 2 builds the last three.
+
+```c
+/* An int result is 0 or the value on success, -1 (SID_ERR_ARGUMENT) for an argument out of range and
+   -2 (SID_ERR_NOT_READY) before the first sid_init. A refusal changes nothing. */
+
+/* Makes sid_count SIDs, 1 to 3, on a clock of 900,000 to 1,100,000 Hz and a sample rate of 8,000 to 192,000 Hz. */
+int      sid_init(double clock_hz, double sample_rate, int sid_count);
+/* Rebuilds each SID's resampler for a rate of 8,000 to 192,000 Hz; the same rate changes nothing. */
+int      sid_set_sample_rate(double sample_rate);
+/* index 0 to sid_count - 1; model 0 is a 6581, 1 an 8580. */
+int      sid_set_model(int index, int model);
+/* Each side's gain, 0.0 to 1.0. */
+int      sid_set_pan(int index, float left, float right);
+/* The paddles that POTX and POTY read, 0 to 255 each. */
+int      sid_set_paddles(int index, int x, int y);
+/* The reset line: reset() on each SID. */
+int      sid_reset(void);
+/* The write log, 4,096 entries of 8 bytes (section 3). */
+uint8_t* sid_log_ptr(void);
+/* The frames sid_run writes, 32,768 frames of two Float32 (section 5). */
+float*   sid_out_ptr(void);
+/* Runs the first `entries` entries of the log over `cycles` cycles, 0 to 32,768, and returns the frames written. */
+int      sid_run(unsigned cycles, int entries);
+/* The register's byte, 0 to 255; reg is masked with 0x1f. */
+int      sid_read(int index, int reg);
+
+/* Planned (phase 2): section 7. */
+uint8_t* sid_state_ptr(void);          /* the state region, 100,224 bytes */
+int      sid_state_save(void);         /* writes the region and returns its bytes */
+int      sid_state_load(int bytes);    /* restores the region's state, or refuses it */
+```
+
+The ranges are the constants at the top of `packages/sid-wasm/src/sid.cpp`. `sid_init` and `sid_set_sample_rate` are the
+only calls that take a clock or a rate; a call with an argument out of range returns -1 and leaves every SID as it was.
+`sid_set_paddles` gives the engine's `setPaddle`, which POTX and POTY (`$D419` and `$D41A`) read.
+
+### 3. The write log and a run
+
+The log is 4,096 entries of 8 bytes at `sid_log_ptr()`, little-endian, which the core writes through typed-array views:
+
+| Offset | Type | Field | Meaning |
+| --- | --- | --- | --- |
+| 0 | `Uint32` | `cycles` | The stamp: the number of the run's cycles after which the write lands. |
+| 4 | `Uint8` | `sid` | The SID's index. |
+| 5 | `Uint8` | `reg` | The register; the wrapper masks it with `0x1f`. |
+| 6 | `Uint8` | `value` | The byte written. |
+| 7 | `Uint8` | reserved | 0 |
+
+`sid_run(cycles, entries)` reads the first `entries` entries in order. For each, it clocks every SID to the entry's
+stamp, limited to the run's length and never backwards, then applies the write to the entry's SID; it skips an entry for
+a SID that is not there. It then clocks the rest of the run and returns the number of frames it wrote, from frame 0 of
+the region at `sid_out_ptr()`. A run of more than 32,768 cycles or a count outside 0 to 4,096 is refused.
+
+A catch-up is one call because the stamps count from the run's start, so the core needs no second call to tell the
+module how many entries it wrote (D2). The log's counts, the register and the index are checked in the wrapper, so a bad
+log gives a wrong sound and never a write outside the module's memory.
+
+### 4. When the engine runs
+
+The engine is clocked through the cycle of an access before the access lands, to `clock.cycle + 1` (D1). The core (phase
+2) keeps E, the master cycles the engine has clocked, and:
+
+- **A write** in cycle c appends an entry stamped c + 1 - E and keeps the value in a shadow register. A
+  read-modify-write instruction's two writes are two entries.
+- **Three cases run the engine.** Slot `SID_FLUSH`, which fires in `runDue(c)` before the chips of cycle c step, runs
+  `clock.cycle - E` cycles. A CPU read of any SID register in cycle c runs c + 1 - E cycles, then calls `sid_read`:
+  every read needs the engine's present state, since a read of a write-only register returns the bus value, which falls
+  to 0 after `0x1d00` cycles on a 6581 and `0xa2000` on an 8580, and POTX, POTY, OSC3 and ENV3 are the read-only
+  registers ([resid-fp.md](../references/resid-fp.md), "What the engine does"). The write that fills the log runs
+  `c + 1 - E` cycles.
+- **A reset, a change of model, pan or rate, and a snapshot** first run the engine to `clock.cycle`, at a cycle
+  boundary.
+- **No run exceeds 32,768 cycles.** `SID_FLUSH` fires at least every 128 frames, at most 17,600 cycles (a rate of 8,000
+  Hz and a clock of 1,100,000 Hz), and the engine gives at most one sample for each cycle it clocks, so a run's frames
+  fit the output region.
+
+### 5. The resampler and the frames
+
+The resampler is the engine's two-pass sinc (`RESAMPLE`) at the AudioContext's rate, on the machine's exact phi2 (D4).
+`setSamplingParameters` makes it: the first pass passes 20 kHz above a rate of 44,000 Hz and 0.45 of the rate below it,
+through an intermediate rate of `2 * pass + sqrt(2 * pass * clock * (rate - 2 * pass) / rate)`, about 121 kHz at 48,000
+Hz on PAL. Above about 219 kHz on PAL the intermediate rate is below the output rate (computed), so the wrapper takes at
+most 192,000 Hz, and at least 8,000 Hz.
+
+The engine's `clock(cycles, buf)` writes at most one mono `int16_t` sample for each cycle and allocates nothing; it adds
+its own noise and clips softly. The wrapper turns each sample into a frame of two `Float32` values: the sample over
+32,768, times each side's pan, summed over the SIDs and not clipped. The SIDs share the clock and the resampler's setup,
+so each gives the same number of samples in a run. Runs of 1, 97, 2,627 and 32,768 cycles over the same cycles and
+writes give the same samples (measured 2026-12-16), which is G4.
+
+Each pass steps by `cyclesPerSample`, its rates' ratio in 1024ths of a cycle, truncated, so the output rate is a little
+above nominal: 48,011 frames in 985,248 cycles at 48,000 Hz and 44,110 at 44,100 Hz, on the PAL clock of 17,734,475 / 18
+Hz (measured 2026-12-16). That is about 0.02% above nominal; the worklet's drift control absorbs it (Q1).
+
+### 6. Memory
+
+The memory is 384 pages of 65,536 bytes, 25,165,824 bytes, initial and maximum alike, and the module never grows it
+(D5). The engine's first `new SID` in an instance builds 21,945,764 bytes of filter tables and 246,072 of pulldown
+tables, in about 0.47 seconds (measured 2026-12-16); later SIDs reuse them. The wrapper's own regions are the log,
+32,768 bytes, the output, 262,144 bytes, and a scratch buffer of mono samples, 65,536 bytes.
+
+In a fixed memory the module needs 344 pages for one SID at 48,000 Hz, 347 for three, and 349 to pass forty rounds of
+re-initializing and changing the rate over eleven rates from 8,000 to 192,000 Hz; a prototype with the planned state
+region needs two pages more each, so 351 (measured 2026-12-16). The SDK's allocator, dlmalloc, stays, since it frees. A
+second of PAL, 985,248 cycles in runs of 2,627, takes 122 ms for a 6581 at 48,000 Hz and 94 ms for an 8580 at 44,100 Hz
+(measured 2026-12-16). Running out of memory is a trap, a `RuntimeError: unreachable`.
+
+### 7. State and snapshots
+
+This section is planned: phase 2 builds the three functions and the blocks. Its figures are the prototype's, measured
+2026-12-16 ([resid-fp.md](../references/resid-fp.md), "What the engine does"), and the blocks follow section 4.5 of [the
+whole design](emulator-design.md#45-chip-state-and-snapshots): a 16-byte header, then the fields from the widest element
+to the narrowest.
+
+`State::saveState` writes 33,384 bytes for a SID that resamples, the 616-byte `State` object and two 16,384-byte rings,
+and leaves out the noise generator's two words. The wrapper's functions add the words, the pans and the clock and rate,
+and reach the words and the five private fields they need through explicit template instantiations, with no change to
+the vendored headers. `sid_state_ptr()` returns the state region, `sid_state_save()` writes it and returns its bytes,
+and `sid_state_load(bytes)` restores it.
+
+`SID `, version 1, 144 bytes, holds what the core keeps outside the engine:
+
+| Offset | Type | Field | Meaning |
+| --- | --- | --- | --- |
+| 0 | header (16 bytes) | | FourCC `SID `, version 1, length 144 |
+| 16 | `Float32` x 6 | `pan` | Left, then right, for each SID. |
+| 40 | `Uint8` | `count` | The number of SIDs, 1 to 3. |
+| 41 | `Uint8` x 3 | `model` | Each SID's model, 0 for a 6581, 1 for an 8580. |
+| 44 | `Uint8` x 96 | `regs` | The last value written to each register, 32 for each SID. |
+| 140 | `Uint8` x 4 | reserved | 0 |
+
+`SIDW`, version 1, 100,240 bytes, holds the state region's image, 100,224 bytes, after its header:
+
+| Offset | Type | Field | Meaning |
+| --- | --- | --- | --- |
+| 0 | header (16 bytes) | | FourCC `SIDW`, version 1, length 100,240 |
+| 16 | `Float64` | `clock` | The clock in Hz the SIDs run on. |
+| 24 | `Float64` | `sampleRate` | The sample rate in Hz of the resamplers. |
+| 32 | `Uint32` | `count` | The number of SIDs, 0 to 3. |
+| 36 | `Uint32` | `engineBytes` | 33,384, the engine's bytes for each SID. |
+| 40 + 33,400 i | 33,384 bytes | `engine` | SID i's `State::saveState`. |
+| 33,424 + 33,400 i | `Uint32` and `Int32` | `noise` | The noise generator's two words, which the engine leaves out. |
+| 33,432 + 33,400 i | `Float32` x 2 | `pan` | SID i's left and right pan. |
+
+The bytes after the last SID are zero. In the table, i is the SID's index, so SID 0's engine bytes start at 40, and each
+SID takes 33,400 bytes. A `SIDW` whose `count` is 0 is the power-on image.
+
+Neither block holds the log or E. `flush()` runs the engine to `clock.cycle`, which empties the log, calls
+`sid_state_save` and copies the region; `adopt()` sets E to `clock.cycle`.
+
+**Loading** a `SIDW` whose count is 0 means `sid_init` on the machine's clock and the host's rate, then the models, the
+pans and each shadow register as a write. Otherwise the core copies the image to `sid_state_ptr()` and calls
+`sid_state_load(24 + count * 33,400)`, which refuses, changing nothing, a state whose sizes, pans or engine fields do
+not fit (D7), and else recreates the SIDs at the saved clock and rate and restores them with their noise words. The
+engine's model sits at offset 12 of a SID's `State` object, the combined waveforms at 16, the clock at 552, the rate at
+560 and the resampling method at 568; the wrapper checks each against the values it accepts, which `State::restoreState`
+would pass to setters that throw or allocate. The core then calls `sid_set_sample_rate` with the host's rate. A negative
+answer fails the load. The snapshot header's SHA-256 of the module guards the load first, since the engine's state is
+the build's: `residfp.h` says the state "is not portable across different builds".
+
+A prototype of these functions continues bit for bit in a new instance, for two SIDs of different models and pans
+(measured 2026-12-16).
+
+### 8. Power-on and reset
+
+A new libresidfp `SID` is an 8580 with its filter on, and its accumulators start at `$555555`. `sid_init` makes each SID
+a 6581 with its filter on, combined waveforms `AVERAGE`, resampling at the host's rate and pan 1 and 1, and calls the
+four filter setters the engine's `State::saveState` needs, `setFilter6581Curve(0.5)`, `setFilter6581Range(19.0 / 39.0)`,
+`setFilter8580Curve(0.5)` and `set6581caps(CAPS470)`, since the engine leaves those fields unset until they run. The
+values are the constructor's own, and a second of samples hashes the same with and without the calls (measured
+2026-12-16). The 6581's range and capacitors belong to one object that all SIDs share. `sid_init` discards every SID and
+makes new ones, so the core calls it for a power-on, with the machine's clock, the host's rate and the SID count of the
+configuration, then sets each model and pan. An instance's first call builds the tables (section 6).
+
+`sid_reset` is the reset line: it calls `reset()` on each SID, after the core has run the engine to `clock.cycle`. The
+engine's `reset()` does not restart the noise generator, so a reset leaves the noise as it is. When the module traps,
+the Worker makes a new instance and powers the SIDs on.
+
+## Security Analysis
+
+| Threat | Mitigation | What remains |
+| --- | --- | --- |
+| A damaged or hostile SID state in a snapshot | The module's hash is checked first, and the wrapper checks the state before it changes anything (D7) | A wrong sound, or a trap inside the module's own memory, which ends that instance |
+| A bad log | The counts are bounded, the register is masked and the index is checked | A wrong sound |
+| A wrong answer from the module | The core limits the frames to 32,768 and a read to 8 bits | A wrong sound |
+
+## Failure Modes
+
+| Failure | Impact | Detection | Response |
+| --- | --- | --- | --- |
+| The wasi-sdk is missing | No module | `tools/build-sid.mjs` says so; with `--require-toolchain` it exits 3 | CI fails; a local build skips and the tests in `test/sid/` skip, or fail where `CI` is `true` |
+| The module traps | The instance ends | A `RuntimeError` | The Worker makes a new instance and powers the SIDs on |
+| A host lacks a feature the module needs | No SID | Instantiation fails | The page says so |
+| A snapshot is of another build of the module | The load is refused | The snapshot header's hash differs | The load names the hash |
+
+## Decisions
+
+### D1. An access clocks the engine through its own cycle
+
+Options: clock the engine through the access's own cycle, to `clock.cycle + 1`, before the access lands, as libsidplayfp
+and VirtualC64 do; or clock one cycle less, as VICE does.
+
+Chosen: the first. For a CPU access in the cycle numbered N from 1, libsidplayfp v3.2.0 clocks the engine N cycles, the
+access cycle included, then applies the access; VirtualC64 v6.2 does the same with its reSID 1.0; VICE 3.10.0's x64sc
+clocks N - 1 ([resid-fp.md](../references/resid-fp.md), "When a host clocks the engine", read 2026-12-16). The engine's
+own host and the oracle agree, and the whole design already has a write of cycle c first seen in c + 1. The core's cycle
+c is the (c + 1)th, so the engine is clocked to `clock.cycle + 1`.
+
+### D2. A stamp counts cycles of the run, and one call does a catch-up
+
+Options: a stamp that counts the run's cycles before the write lands, with the entry count in `sid_run`; or a separate
+call that sets the entry count before the run.
+
+Chosen: the first. The stamp is the number of the run's cycles after which the write lands, so a catch-up is one call
+and the module never reads an absolute cycle.
+
+### D3. The wrapper holds three SIDs
+
+Options: one SID; up to three, clocked together, each with a pan.
+
+Chosen: up to three. The log, the state and the blocks' sizes depend on it, so the wrapper fixes it; SIDs at other
+addresses stay with their own story.
+
+### D4. The resampler is the two-pass sinc of the engine
+
+Options: `DECIMATE`, a cheaper method that aliases; `RESAMPLE`, the engine's two-pass sinc.
+
+Chosen: `RESAMPLE`, at the AudioContext's rate, 8,000 to 192,000 Hz, on the machine's exact phi2, so the engine's output
+rate is nominal to within about 0.02% (section 5). Frames are interleaved stereo `Float32`: a sample over 32,768 times
+each side's pan, summed over the SIDs and unclipped.
+
+### D5. The memory is fixed at 384 pages
+
+Options: a memory that grows; a fixed memory of 384 pages.
+
+Chosen: the fixed memory. Three SIDs under re-initialization and rate changes need 351 pages with the planned state
+region (section 6), and 384 leaves room. The host allocates one size at instantiation, and the module has no path that
+grows it.
+
+### D6. A snapshot keeps the saved state, not the memory
+
+Options: copy the memory whole, 25 MB for each snapshot of a rewind ring; keep the wrapper's saved state.
+
+Chosen: the saved state. `SIDW` is 100,240 bytes and `SID ` 144, and a load recreates the SIDs
+([ADR-1043](../decisions/1043-a-snapshot-keeps-the-sid-modules-saved-state-not-its-memory.md), which amends
+[ADR-1010](../decisions/1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md) in that, in the target's name,
+the entry point and the import object).
+
+### D7. A load checks the state before it changes anything
+
+Options: trust the snapshot, since its header's hash guards the module; or check the state first.
+
+Chosen: the check. `sid_state_load` checks the sizes, the pans and the engine's model, combined waveforms, clock, rate
+and resampler before it changes a SID, since `State::restoreState` passes them to setters that throw or allocate. Any
+other failure in the module is a trap.
+
+## Open Questions
+
+- **Q1.** How the pacing's drift control absorbs an output rate about 0.02% above nominal (section 5). Settled by the
+  pacing story of E4 ([the whole design](emulator-design.md), section 7).
+- **Q2.** The cost on the reference devices: 122 ms for a second of PAL on a 6581 was measured on one Xeon only (section
+  6). Settled by the first run of the module on those devices.
+- **Q3.** What the core does where no module is loaded, as when the host blocks WebAssembly. Settled by the core's story
+  of phase 2.
+- **Q4.** A state that survives a new build of the module, before 1.0.0. Today a snapshot is tied to one build, and the
+  project is pre-release.
+- **Q5.** The build on Windows and macOS was not run, and whether its bytes equal Linux's is unknown.
+- **Q6.** Only V8 ran the hash of the frames the tests compare, so whether another engine's float arithmetic gives the
+  same bytes is unknown.
+- **Q7.** Which of the engine's tunables, such as the filter curves, the DAC leakage and the noise level, the page
+  offers.
+
+## Rollout and Phases
+
+| Phase | Epic | Builds from this document |
+| --- | --- | --- |
+| 1. This document and the module (built) | [#295](https://github.com/NCodeGroup/c64/issues/295) | Sections 1 to 3, 5, 6 and 8, the ten sound functions |
+| 2. The wrapper's state functions, and the core's log, catch-up and blocks | [#295](https://github.com/NCodeGroup/c64/issues/295) | Sections 4 and 7 |
+
+Both phases are stories of the epic #295, under E4, [#7](https://github.com/NCodeGroup/c64/issues/7). Phase 2 builds the
+three state functions with their tests before the core's snapshot of the SID, which needs the sizes 144 and 100,240.
+
+## References
+
+- [The whole design](emulator-design.md), sections 2, 4.5 and 6.
+- [ADR-1003](../decisions/1003-one-master-clock-steps-every-chip-each-cycle.md),
+  [ADR-1007](../decisions/1007-each-chip-keeps-its-state-in-one-block-at-offsets-from-one-layout-file.md),
+  [ADR-1010](../decisions/1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md) and
+  [ADR-1043](../decisions/1043-a-snapshot-keeps-the-sid-modules-saved-state-not-its-memory.md).
+- [resid-fp.md](../references/resid-fp.md) and [sid-6581-8580.md](../references/sid-6581-8580.md).
