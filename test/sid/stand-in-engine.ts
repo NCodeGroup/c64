@@ -52,6 +52,11 @@ export class StandInEngine implements SidEngine {
     return this.panAnswer;
   }
 
+  sid_set_paddles(index: number, x: number, y: number): number {
+    this.calls.push(['sid_set_paddles', index, x, y]);
+    return 0;
+  }
+
   sid_reset(): number {
     this.calls.push(['sid_reset']);
     return 0;
