@@ -5,9 +5,11 @@
 // the project's C wrapper in packages/sid-wasm/src/, compiled with the wasi-sdk that tools/toolchains.lock.json pins
 // (fetched by tools/fetch-toolchains.mjs) into one WASI reactor module for wasm32-wasip1 that imports nothing and has a
 // fixed memory (docs/designs/sid.md). Each source is compiled to an object in a temporary folder, which is removed
-// afterwards, and the objects are linked into <out>/sid.wasm.part, which replaces <out>/sid.wasm only once the link
-// succeeds. <out>/sid.build.json holds the SHA-256 of every input, this script, the toolchain's stamp, the wrapper and
-// the vendored engine, and of the module: a build whose inputs and module match it starts no compiler.
+// afterwards, named by the source's place in the list of sources, so that the engine's SID.cpp and the wrapper's
+// sid.cpp make two objects on a file system that ignores case, as on Windows and macOS. The objects are linked into
+// <out>/sid.wasm.part, which replaces <out>/sid.wasm only once the link succeeds. <out>/sid.build.json holds the
+// SHA-256 of every input, this script, the toolchain's stamp, the wrapper and the vendored engine, and of the module:
+// a build whose inputs and module match it starts no compiler.
 // Usage: node tools/build-sid.mjs [--toolchain <folder>] [--out <folder>] [--require-toolchain]
 // --toolchain is the wasi-sdk's folder, .cache/toolchains/wasi-sdk by default; --out is dist under the package.
 // Exit code: 0 when the module is built or up to date, or when the wasi-sdk is missing and --require-toolchain is not
@@ -192,8 +194,9 @@ function main(args) {
       ...ENGINE_SOURCES.map((name) => join(ENGINE, name)),
       ...WRAPPER_SOURCES.map((name) => join(SOURCES, name)),
     ];
-    const steps = sources.map((source) => {
-      const object = join(objects, `${basename(source, '.cpp')}.o`);
+    // The place in the list keeps the objects of SID.cpp and sid.cpp apart where the file system ignores case.
+    const steps = sources.map((source, index) => {
+      const object = join(objects, `${index}-${basename(source, '.cpp')}.o`);
       built.push(object);
       const exceptions = basename(source) === EXCEPTIONS_SOURCE ? '-fexceptions' : '-fno-exceptions';
       return { args: [...COMPILE_FLAGS, exceptions, '-c', source, '-o', object], target: source };
