@@ -440,10 +440,12 @@ value the engine never saves there gives a wrong sound or a trap. Any other fail
 - **Q4.** A state that survives a new build of the module, before 1.0.0. Today a snapshot is tied to one build, and the
   project is pre-release.
 - **Q5.** The build on macOS was not run. On x86_64 Windows, with the same wasi-sdk 35.0 and Node.js 26.15.0, it links a
-  module of 69,288 bytes (measured 2026-12-17), whose frames hash as Linux's do in `test/sid/`. Whether CI's Linux
-  runner links the same bytes, and so whether a snapshot's header keeps the same hash of the module on both, is unknown;
-  the step `Build the SID module` of CI's `build-and-test` job prints the size it links, and
-  [#337](https://github.com/NCodeGroup/c64/issues/337) measures it there.
+  module of 69,288 bytes (measured 2026-12-17), whose frames hash as Linux's do in `test/sid/`. On CI's x86_64 Linux
+  runner, `ubuntu-latest` on image ubuntu-26.04 version 20261214.36.1, with the same wasi-sdk and Node.js, it links a
+  module of 69,272 bytes, which the step `Build the SID module` of the `build-and-test` job prints (measured 2026-12-17,
+  [job](https://github.com/NCodeGroup/c64/actions/runs/50138026285/job/154602717590)), and its frames hash as the tests
+  in `test/sid/` expect. The two builds' bytes differ, and with them the hash of the module that a snapshot's header
+  keeps, so a load refuses a snapshot that the other build saved; why their bytes differ is unknown.
 - **Q6.** Only V8 ran the hash of the frames the tests compare, so whether another engine's float arithmetic gives the
   same bytes is unknown.
 - **Q7.** Which of the engine's tunables, such as the filter curves, the DAC leakage and the noise level, the page
