@@ -20,6 +20,7 @@ import {
   SID_SIZE,
   SID_VERSION,
   SIDW_CLOCK,
+  SIDW_COUNT,
   SIDW_FOURCC,
   SIDW_SID_SIZE,
   SIDW_SIDS,
@@ -36,6 +37,7 @@ import {
   SID_LOG_SID,
   SID_LOG_STAMP,
   SID_LOG_VALUE,
+  SID_MODEL_8580,
   SID_OUT_FRAMES,
   SID_RUN_MAX_CYCLES,
   type SidEngine,
@@ -47,6 +49,8 @@ export const SID_HELD_FRAMES = SID_OUT_FRAMES;
 
 /** The state region's header: the clock, the rate, the count and the engine's bytes for each SID. */
 const REGION_HEADER = SIDW_SIDS - SIDW_CLOCK;
+/** The most gain a side of a SID's pan takes. */
+const PAN_MAX = 1;
 
 /** The cycles of an audio block on a clock of `clockHz` Hz at `sampleRate` Hz: SID_BLOCK_FRAMES frames' worth. */
 function cyclesPerBlock(clockHz: number, sampleRate: number): number {
@@ -85,6 +89,8 @@ export class Sid implements SidRegisters {
   private readonly image: Uint8Array;
   /** The module's state region, as long as the image. */
   private readonly region: Uint8Array;
+  private readonly stateU32: Uint32Array;
+  private readonly stateF64: Float64Array;
   private readonly store = new Float32Array(SID_HELD_FRAMES * 2);
 
   /**
@@ -117,6 +123,8 @@ export class Sid implements SidRegisters {
     this.out = new Float32Array(memory, engine.sid_out_ptr(), SID_OUT_FRAMES * 2);
     this.image = new Uint8Array(stateBlock, SIDW_CLOCK);
     this.region = new Uint8Array(memory, engine.sid_state_ptr(), this.image.length);
+    this.stateU32 = new Uint32Array(stateBlock);
+    this.stateF64 = new Float64Array(stateBlock);
     this.pans.fill(1);
     this.u8[SID_COUNT] = 1;
     this.powerOn();
@@ -235,6 +243,35 @@ export class Sid implements SidRegisters {
     this.image.fill(0, bytes);
   }
 
+  /**
+   * Reads the blocks back, at a cycle boundary, as section 7 of docs/designs/sid.md says. A `SIDW` block that holds no
+   * SID starts new SIDs with the `SID ` block's count, models and pans and replays each shadow register as a write;
+   * one that holds SIDs goes to the module's state region, which the engine loads before it takes the host's rate.
+   * The log is dropped, E becomes the clock's cycle, and the frames held stay. Refuses a bad block, and then changes
+   * no field.
+   */
+  adopt(): void {
+    checkBlock(this.block, SID_FOURCC, SID_VERSION, SID_SIZE);
+    checkBlock(this.stateBlock, SIDW_FOURCC, SIDW_VERSION, SIDW_SIZE);
+    const count = this.u8[SID_COUNT]!;
+    this.checkConfig(count);
+    const saved = this.stateU32[SIDW_COUNT / 4]!;
+    if (saved === 0) {
+      this.start();
+      this.entries = 0;
+      for (let index = 0; index < count; index++) {
+        for (let register = 0; register < SID_REGS_PER_SID; register++) {
+          this.append(0, index, register, this.regs[index * SID_REGS_PER_SID + register]!);
+        }
+      }
+    } else {
+      this.load(saved, count);
+      this.entries = 0;
+    }
+    this.engineCycle = this.clock.cycle;
+    this.runTo(this.clock.cycle);
+  }
+
   /** New SIDs on the clock and the rate, with the block's count, models and pans. */
   private start(): void {
     const engine = this.engine;
@@ -249,6 +286,39 @@ export class Sid implements SidRegisters {
       throw new RangeError(
         `the SID module refused ${count} SIDs on a clock of ${this.clockHz} Hz at ${this.sampleRate} Hz`,
       );
+    }
+  }
+
+  /** Throws an `Error` naming the field where the `SID ` block holds a count, a model or a pan the engine refuses. */
+  private checkConfig(count: number): void {
+    if (count < 1 || count > SID_MAX) throw new Error(`'SID ' block holds count ${count}`);
+    for (let index = 0; index < count; index++) {
+      const model = this.u8[SID_MODEL + index]!;
+      if (model > SID_MODEL_8580) throw new Error(`'SID ' block holds model ${model} for SID ${index}`);
+      const left = this.pans[index * 2]!;
+      const right = this.pans[index * 2 + 1]!;
+      if (!(left >= 0 && left <= PAN_MAX && right >= 0 && right <= PAN_MAX)) {
+        throw new Error(`'SID ' block holds the pan ${left} and ${right} for SID ${index}`);
+      }
+    }
+  }
+
+  /**
+   * Copies the image of `saved` SIDs to the module's state region and loads it, then gives the engine the host's rate.
+   * Throws an `Error` where the image holds another count than the `SID ` block's `count` or another clock than the
+   * SIDs', or where the engine refuses it, and then the SIDs are as they were.
+   */
+  private load(saved: number, count: number): void {
+    if (saved !== count) throw new Error(`'SIDW' block holds ${saved} SIDs, the 'SID ' block ${count}`);
+    const clockHz = this.stateF64[SIDW_CLOCK / 8]!;
+    if (clockHz !== this.clockHz) {
+      throw new Error(`'SIDW' block holds a clock of ${clockHz} Hz, the SIDs run on ${this.clockHz} Hz`);
+    }
+    const bytes = REGION_HEADER + saved * SIDW_SID_SIZE;
+    this.region.set(this.image.subarray(0, bytes));
+    if (this.engine.sid_state_load(bytes) < 0) throw new Error("the SID module refused the 'SIDW' block's state");
+    if (this.engine.sid_set_sample_rate(this.sampleRate) < 0) {
+      throw new RangeError(`the SID module refused a sample rate of ${this.sampleRate} Hz`);
     }
   }
 
