@@ -5,7 +5,8 @@
 // that Cloudflare's proxy adds (ADR-1004, docs/decisions/1004-the-site-is-github-pages-behind-cloudflare-which-adds-
 // the-isolation-headers.md, item 7), and it serves its About page and licenses.txt, which starts with NOTICE.md
 // (ADR-1000, docs/decisions/1000-the-project-is-licensed-under-gpl-3-0-or-later.md), and Chromium finds the page
-// cross-origin isolated.
+// cross-origin isolated and sees it start its machine, which needs the SID module the page fetches and compiles
+// (docs/designs/sid.md), rather than show its error.
 // Usage: node tools/check-site.mjs <site URL>, such as node tools/check-site.mjs https://c64.ncode.io/
 // C64_CHROMIUM names a Chromium or headless shell to start instead of the one playwright-core installs.
 // Exit code: 0 when every check passes; 1 when a check fails or a request fails, each failure printed on stderr; 2
@@ -21,6 +22,15 @@ const OK = 200;
 const REQUEST_TIMEOUT = 30_000;
 /** How long Chromium may take to start: a conservative bound for a loaded runner, as test/web/browser.ts allows. */
 const BROWSER_TIMEOUT = 60_000;
+/**
+ * The page's KERNAL ROM input, which the page enables once its Worker is ready, and the Worker starts only with the SID
+ * module that the page fetches and compiles (packages/web/src/app/App.tsx).
+ */
+const STARTED = '#rom-kernal:enabled';
+/** The page's error, which it shows where it cannot start, such as where it cannot fetch or compile the SID module. */
+const PAGE_ERROR = '#error';
+/** How long the page may take to start its machine once loaded: a conservative bound, as for one request. */
+const START_TIMEOUT = 30_000;
 const USAGE = 'usage: node tools/check-site.mjs <site URL>, such as https://c64.ncode.io/';
 
 /** The error's message and, for a failed fetch, its cause's, on one line. */
@@ -76,8 +86,22 @@ async function checkFiles(site) {
   return failures;
 }
 
-/** The failure of a site whose page Chromium does not find cross-origin isolated, or of a Chromium that fails. */
-async function checkIsolated(site) {
+/** The failure of a page that shows its error or does not start its machine, which waits for the SID module. */
+async function checkStarted(site, page) {
+  try {
+    await page.waitForSelector(`${STARTED}, ${PAGE_ERROR}`, { state: 'attached', timeout: START_TIMEOUT });
+  } catch (error) {
+    return [`${site} does not start its machine: ${describe(error)}`];
+  }
+  const shown = page.locator(PAGE_ERROR);
+  return (await shown.count()) === 0 ? [] : [`${site} shows an error: ${await shown.first().textContent()}`];
+}
+
+/**
+ * The failures of a site whose page Chromium does not find cross-origin isolated or that does not start its machine,
+ * or of a Chromium that fails.
+ */
+async function checkInChromium(site) {
   const executablePath = process.env.C64_CHROMIUM ?? '';
   let browser;
   try {
@@ -89,7 +113,8 @@ async function checkIsolated(site) {
     const page = await browser.newPage();
     await page.goto(site.href, { timeout: REQUEST_TIMEOUT });
     const isolated = await page.evaluate('crossOriginIsolated');
-    return isolated === true ? [] : [`${site} is not cross-origin isolated in Chromium`];
+    const failures = isolated === true ? [] : [`${site} is not cross-origin isolated in Chromium`];
+    return [...failures, ...(await checkStarted(site, page))];
   } catch (error) {
     return [`Chromium cannot open ${site}: ${describe(error)}`];
   } finally {
@@ -103,7 +128,7 @@ async function main() {
     console.error(`check-site: ${USAGE}`);
     return 2;
   }
-  const failures = [...(await checkFiles(site)), ...(await checkIsolated(site))];
+  const failures = [...(await checkFiles(site)), ...(await checkInChromium(site))];
   for (const failure of failures) console.error(`check-site: ${failure}`);
   if (failures.length > 0) return 1;
   console.log(`check-site: ${site} passes every check`);
