@@ -282,17 +282,23 @@ bool engineIndicesFit(const reSIDfp::State& state) {
     return true;
 }
 
+// A State field of an enumeration type, as the int that the checks below compare.
+template <typename Tag>
+int engineEnum(const reSIDfp::State& state) {
+    return static_cast<int>(state.*reach(Tag{}));
+}
+
 // Whether a SID's saved engine state names a model, combined waveforms, a clock, a rate and a resampler that the
 // wrapper sets up, which State::restoreState passes to setters that throw on any other value or build a resampler,
 // and keeps its indices in range.
 bool engineStateFits(const uint8_t* at, const StateHeader& header) {
     reSIDfp::State state{};
     std::memcpy(static_cast<void*>(&state), at, sizeof(state));
-    const int model = static_cast<int>(state.*reach(StateModel{}));
-    const int waveforms = static_cast<int>(state.*reach(StateWaveforms{}));
+    const int model = engineEnum<StateModel>(state);
+    const int waveforms = engineEnum<StateWaveforms>(state);
     if (model != reSIDfp::MOS6581 && model != reSIDfp::CSG8580) return false;
     if (waveforms != reSIDfp::AVERAGE && waveforms != reSIDfp::WEAK && waveforms != reSIDfp::STRONG) return false;
-    if (static_cast<int>(state.*reach(StateMethod{})) != reSIDfp::RESAMPLE) return false;
+    if (engineEnum<StateMethod>(state) != reSIDfp::RESAMPLE) return false;
     if (state.*reach(StateClock{}) != header.clockHz || state.*reach(StateRate{}) != header.sampleRate) return false;
     return engineIndicesFit(state);
 }
