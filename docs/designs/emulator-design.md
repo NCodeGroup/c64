@@ -112,10 +112,12 @@ Packages, in a pnpm workspace:
 | `tools/` | Node `.mjs` scripts: fetches, the trace comparison, the benchmark gate; `tools/oracle/` holds the oracle's runner and patch set. | — |
 | `test/` | Harnesses that span packages: Harte, Dormann, Lorenz, VICE test programs, oracle comparisons. | `core` |
 
-`core` exports three entry points: `@ncode-c64/core` (the `Machine` API, for Node and tests),
-`@ncode-c64/core/protocol` (message types, shared-memory layouts and the pure functions that read and write them: the
-video triple buffer's publish and take, and the input block's sequence lock) and `@ncode-c64/core/worker` (the module
-a page starts as the Worker; it exports nothing). `web` imports the last two and never a chip.
+`core` exports three entry points: `@ncode-c64/core` (the `Machine` API, for Node and tests), `@ncode-c64/core/protocol`
+(message types, shared-memory layouts and the pure functions that read and write them: the video triple buffer's publish
+and take, and the input block's sequence lock) and `@ncode-c64/core/worker` (`startWorker`, which serves the protocol on
+the scope of the Worker it runs in, with the options its host gives, such as the hook that makes the SID module's
+instance, since the core never names WebAssembly; the page's Worker entry, `packages/web/src/worker.ts`, calls it).
+`web` imports the last two and never a chip.
 
 The `Machine` API, which the worker shell, the headless runner and the tests all use:
 
