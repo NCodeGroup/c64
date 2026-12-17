@@ -29,6 +29,23 @@ export const PEN_Y_SHIFT = 16; // bits 16 to 30: the frame line
 export const PEN_Y = 0x7fff;
 export const PEN_ACTIVE = 1 << 31; // bit 31: the pen sees the screen
 
+// I_POT1 and I_POT2 (docs/designs/emulator-design.md, section 4.3): a control port's paddles or mouse, the counts its
+// two lines give SID 0's POTX and POTY.
+export const POT_X = 0xff; // bits 0 to 7: POTX's count
+export const POT_Y_SHIFT = 8; // bits 8 to 15: POTY's count
+export const POT_Y = 0xff;
+export const POT_PLUGGED = 1 << 16; // bit 16: a paddle pair or a mouse is plugged in
+/** The count of a line with nothing plugged in (docs/references/resid-fp.md, "What POTX and POTY read"). */
+export const POT_OPEN = 0xff;
+/** CIA 1's PA7: at 0, it puts control port 1's lines on SID 0's POTX and POTY. */
+export const POT_SELECT_PORT1 = 0x80;
+/** CIA 1's PA6: at 0, it puts control port 2's lines on them. */
+export const POT_SELECT_PORT2 = 0x40;
+/** Both counts of potLines at POT_OPEN. */
+const POT_LINES_OPEN = POT_OPEN | (POT_OPEN << POT_Y_SHIFT);
+/** Both counts of an I_POT word. */
+const POT_COUNTS = POT_X | (POT_Y << POT_Y_SHIFT);
+
 export const SPECIAL_RESTORE = 1; // I_SPECIAL bit 0
 export const SPECIAL_SHIFT_LOCK = 2; // I_SPECIAL bit 1
 
@@ -74,4 +91,22 @@ export class Input {
     if (this.words[INPUT_SPECIAL]! & SPECIAL_RESTORE) lines.nmiLine |= NMI_RESTORE;
     else lines.nmiLine &= ~NMI_RESTORE;
   }
+}
+
+/**
+ * The counts SID 0's POTX and POTY read, POTX in bits 0 to 7 and POTY in bits 8 to 15: POT_OPEN, ANDed with the
+ * counts of `pot1`, control port 1's I_POT word, while `pa`, CIA 1's port A, has PA7 at 0, and with those of `pot2`
+ * while it has PA6 at 0, as SIDBridge::readPotX and readPotY of VirtualC64 v6.2 select them
+ * (docs/references/resid-fp.md, "What POTX and POTY read"). A word without POT_PLUGGED gives POT_OPEN on both lines.
+ */
+export function potLines(pa: number, pot1: number, pot2: number): number {
+  let lines = POT_LINES_OPEN;
+  if ((pa & POT_SELECT_PORT1) === 0) lines &= portLines(pot1);
+  if ((pa & POT_SELECT_PORT2) === 0) lines &= portLines(pot2);
+  return lines;
+}
+
+/** A control port's I_POT word as the counts of its two lines. */
+function portLines(word: number): number {
+  return (word & POT_PLUGGED) === 0 ? POT_LINES_OPEN : word & POT_COUNTS;
 }

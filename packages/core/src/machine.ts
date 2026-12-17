@@ -130,9 +130,9 @@ export class C64Machine implements Machine, EventHandler {
 
   /**
    * Gives the machine its SIDs on `engine`, the exports of an instance of the SID module whose `_initialize` the host
-   * has called: one 6581 at `$D400`, on a clock of `clockHz` Hz at `sampleRate` Hz. A run then stops with STOP_AUDIO
-   * at each audio block. Throws a RangeError, and leaves the machine as it was, where the engine refuses the clock or
-   * the rate. A second call replaces the SIDs.
+   * has called: one 6581 at `$D400`, on a clock of `clockHz` Hz at `sampleRate` Hz, whose POTX and POTY read the
+   * control ports CIA 1 selects. A run then stops with STOP_AUDIO at each audio block. Throws a RangeError, and leaves
+   * the machine as it was, where the engine refuses the clock or the rate. A second call replaces the SIDs.
    */
   attachSid(engine: SidEngine, clockHz: number, sampleRate: number): void {
     const sid = new Sid(
@@ -143,6 +143,7 @@ export class C64Machine implements Machine, EventHandler {
       clockHz,
       sampleRate,
     );
+    sid.attachPots(this.cia1, this.input);
     this.sid = sid;
     this.bus.attachSid(sid);
   }

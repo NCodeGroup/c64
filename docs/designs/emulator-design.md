@@ -405,7 +405,7 @@ fallback's `input` message.
 | 19 | `I_SPECIAL` | Bit 0 RESTORE, bit 1 SHIFT LOCK |
 | 20 | `I_JOY1` | Control port 1: bit 0 up, 1 down, 2 left, 3 right, 4 fire; 1 = pressed |
 | 21 | `I_JOY2` | Control port 2, the same bits |
-| 22 | `I_POT1` | Port 1 paddles or mouse: X in bits 0–7, Y in bits 8–15 |
+| 22 | `I_POT1` | Port 1 paddles or mouse: X in bits 0–7, Y in bits 8–15, bit 16 set while one is plugged in; with bit 16 clear, both read `$FF` |
 | 23 | `I_POT2` | Port 2, the same |
 | 24 | `I_PEN` | Light pen: X in bits 0–15, the frame's column; Y in bits 16–30, the frame's line; bit 31 active, the pen sees the screen |
 | 25–31 | reserved | |
@@ -624,7 +624,11 @@ The SID engine is a WebAssembly module in the Worker, holding up to three SIDs. 
   3. when the log is full.
 
   The engine is clocked through the cycle of an access, to `clock.cycle + 1`, before the access lands.
-- **Reads:** after the catch-up, `sid_read(index, register)` returns the value.
+- **Reads:** after the catch-up, `sid_read(index, register)` returns the value. A read of SID 0's POTX or POTY first
+  gives it `sid_set_paddles(0, x, y)`: the counts of control port 1, `I_POT1`, while CIA 1's PA7 is 0, those of port
+  2, `I_POT2`, while its PA6 is 0, the two ANDed while both are 0, and `$FF` while neither is, as VirtualC64 selects
+  them ([resid-fp.md](../references/resid-fp.md), "What POTX and POTY read"). The engine's `read` then makes the count
+  the bus value.
 - **Digis:** `$D418` sample playback needs each write at its own cycle
   ([sid-6581-8580.md](../references/sid-6581-8580.md)), which the cycle stamps give.
 
