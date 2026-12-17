@@ -2,9 +2,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { NO_DEBUG_EXIT, STOP_FRAME } from '../../packages/core/src/machine.ts';
+import { NO_DEBUG_EXIT, STOP_AUDIO, STOP_FRAME } from '../../packages/core/src/machine.ts';
 import { MODEL_6569 } from '../../packages/core/src/protocol/layout.ts';
 import { C64ShellMachine, PAL_PHI2_HZ } from '../../packages/core/src/worker/machine.ts';
+import { StandInEngine } from '../sid/stand-in-engine.ts';
+
+const SAMPLE_RATE = 48_000;
+/** The frames the stand-in engine gives for the first audio block, 2,627 cycles at 48,000 Hz on the PAL clock. */
+const FIRST_BLOCK_FRAMES = 164;
+
+/** A shell machine with a SID on a stand-in engine at 48,000 Hz. */
+function withSid(): C64ShellMachine {
+  const machine = new C64ShellMachine();
+  machine.attachSid(new StandInEngine(), PAL_PHI2_HZ, SAMPLE_RATE);
+  return machine;
+}
 
 describe('the C64 shell machine', () => {
   it('has a frame of 504 by 312 pixels', () => {
@@ -54,5 +66,22 @@ describe('the C64 shell machine', () => {
 
   it('has a program counter that is a number', () => {
     expect(typeof new C64ShellMachine().pc).toBe('number');
+  });
+
+  it('gives the machine a SID at the rate it attaches', () => {
+    expect(withSid().machine.sid?.sampleRate).toBe(SAMPLE_RATE);
+  });
+
+  it('stops at the first audio block once a SID is attached', () => {
+    const machine = withSid();
+    machine.run(100_000);
+    expect(machine.run(100_000)).toBe(STOP_AUDIO);
+  });
+
+  it('moves the frames of the audio block out through takeAudio', () => {
+    const machine = withSid();
+    machine.run(100_000);
+    machine.run(100_000);
+    expect(machine.takeAudio(new Float32Array(1024))).toBe(FIRST_BLOCK_FRAMES);
   });
 });
