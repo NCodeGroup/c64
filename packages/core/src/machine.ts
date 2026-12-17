@@ -15,6 +15,8 @@ import type { C64TraceWriter } from './headless/c64-trace-writer.ts';
 import { INPUT_PEN, Input, PEN_ACTIVE, PEN_X, PEN_Y, PEN_Y_SHIFT } from './input/input.ts';
 import { PIXELS_PER_CYCLE } from './lookups/vic-cycles.ts';
 import { C64Bus } from './memory/c64-bus.ts';
+import type { SidEngine } from './sid/engine.ts';
+import { Sid } from './sid/sid.ts';
 import { createBlock } from './state/block.ts';
 import {
   CIA1_FOURCC,
@@ -34,10 +36,17 @@ import {
   MEM_RAM_SIZE,
   MEM_SIZE,
   MEM_VERSION,
+  SID_FOURCC,
+  SID_SIZE,
+  SID_VERSION,
+  SIDW_FOURCC,
+  SIDW_SIZE,
+  SIDW_VERSION,
   SLOT_INPUT_LATCH,
   SLOT_LIGHT_PEN,
   SLOT_PORT_FADE6,
   SLOT_PORT_FADE7,
+  SLOT_SID_FLUSH,
   SLOT_TOD1,
   SLOT_TOD2,
   VIC_FOURCC,
@@ -75,6 +84,7 @@ export interface Machine {
   run(maxCycles: number): number; // runs until a stop condition; returns a bitmask of STOP_* bits
   setInput(words: Int32Array): void; // the input block of the design's section 4.3, latched at the next cycle boundary
   poke(address: number, bytes: Uint8Array): void; // writes RAM directly, bypassing the bus
+  takeAudio(out: Float32Array): number; // moves produced stereo frames out; returns the frame count
 }
 
 function checkBudget(maxCycles: number, name: string): void {
@@ -92,6 +102,8 @@ export class C64Machine implements Machine, EventHandler {
   readonly cia1: Cia1;
   readonly cia2: Cia2;
   readonly cpu: Cpu6510;
+  /** The SIDs, or null until attachSid gives the machine the SID module: the machine then has no SID. */
+  sid: Sid | null = null;
   /** The last byte a program wrote to the debug cartridge's register since power-on, or NO_DEBUG_EXIT. */
   debugExit = NO_DEBUG_EXIT;
   protected stop = 0; // STOP_* bits a handler or a chip sets to end the run after this cycle
@@ -114,6 +126,29 @@ export class C64Machine implements Machine, EventHandler {
 
   get cycle(): number {
     return this.clock.cycle;
+  }
+
+  /**
+   * Gives the machine its SIDs on `engine`, the exports of an instance of the SID module whose `_initialize` the host
+   * has called: one 6581 at `$D400`, on a clock of `clockHz` Hz at `sampleRate` Hz. A run then stops with STOP_AUDIO
+   * at each audio block. Throws a RangeError, and leaves the machine as it was, where the engine refuses the clock or
+   * the rate. A second call replaces the SIDs.
+   */
+  attachSid(engine: SidEngine, clockHz: number, sampleRate: number): void {
+    const sid = new Sid(
+      createBlock(SID_FOURCC, SID_VERSION, SID_SIZE),
+      createBlock(SIDW_FOURCC, SIDW_VERSION, SIDW_SIZE),
+      this.clock,
+      engine,
+      clockHz,
+      sampleRate,
+    );
+    this.sid = sid;
+    this.bus.attachSid(sid);
+  }
+
+  takeAudio(out: Float32Array): number {
+    return this.sid === null ? 0 : this.sid.takeAudio(out);
   }
 
   /** Copies the images into the bus; throws a `RangeError` naming an image of the wrong size. */
@@ -147,6 +182,7 @@ export class C64Machine implements Machine, EventHandler {
     this.vic.powerOn();
     this.cia1.powerOn();
     this.cia2.powerOn();
+    this.sid?.powerOn();
     this.cpu.powerOn();
     this.debugExit = NO_DEBUG_EXIT;
     this.resetChips();
@@ -154,13 +190,14 @@ export class C64Machine implements Machine, EventHandler {
   }
 
   /**
-   * The reset line: the processor port, both CIAs and the CPU's reset sequence. The VIC-II takes nothing from it
-   * (docs/designs/vic-ii.md section 12), and the counter and the scheduled events run through it.
+   * The reset line: the processor port, the SIDs, both CIAs and the CPU's reset sequence. The VIC-II takes nothing
+   * from it (docs/designs/vic-ii.md section 12), and the counter and the scheduled events run through it.
    */
   reset(): void {
     // The reset line zeroes the processor port's data register; powerOn() skips this call and keeps the $FF of the
     // port's power-on, as the oracle does (docs/references/virtualc64-memory.md).
     this.bus.reset();
+    this.sid?.reset();
     this.resetChips();
   }
 
@@ -251,6 +288,11 @@ export class C64Machine implements Machine, EventHandler {
 
   /** The `switch (slot)` of the design's section 3. */
   dispatch(slot: number, cycle: number): void {
+    if (slot === SLOT_SID_FLUSH && this.sid !== null) {
+      this.sid.catchUpEvent(cycle);
+      this.stop |= STOP_AUDIO;
+      return;
+    }
     switch (slot) {
       case SLOT_INPUT_LATCH:
         this.input.latch();
