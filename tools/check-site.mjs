@@ -23,6 +23,11 @@ const REQUEST_TIMEOUT = 30_000;
 /** How long Chromium may take to start: a conservative bound for a loaded runner, as test/web/browser.ts allows. */
 const BROWSER_TIMEOUT = 60_000;
 /**
+ * Chromium's arguments for a runner without a GPU, which draws WebGL2 in software, as the browser tests' do
+ * (ADR-1035, item 2): without them the page cannot create its WebGL2 context, shows its error and never starts.
+ */
+const CHROMIUM_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+/**
  * The page's KERNAL ROM input, which the page enables once its Worker is ready, and the Worker starts only with the SID
  * module that the page fetches and compiles (packages/web/src/app/App.tsx).
  */
@@ -105,7 +110,11 @@ async function checkInChromium(site) {
   const executablePath = process.env.C64_CHROMIUM ?? '';
   let browser;
   try {
-    browser = await chromium.launch({ timeout: BROWSER_TIMEOUT, ...(executablePath === '' ? {} : { executablePath }) });
+    browser = await chromium.launch({
+      args: CHROMIUM_ARGS,
+      timeout: BROWSER_TIMEOUT,
+      ...(executablePath === '' ? {} : { executablePath }),
+    });
   } catch (error) {
     return [`Chromium does not start: ${describe(error)}`];
   }
