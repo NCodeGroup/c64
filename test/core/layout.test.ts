@@ -277,8 +277,8 @@ describe('the state layout', () => {
 
   it('sketches the sizes of the other blocks in multiples of 8', () => {
     const sizes: ReadonlyArray<readonly [number, number]> = [
-      [L.SID_SIZE_SKETCH, 32928],
-      [L.SIDW_SIZE_SKETCH, 1048576],
+      [L.SID_SIZE_SKETCH, 144],
+      [L.SIDW_SIZE_SKETCH, 100240],
       [L.DRV_SIZE_SKETCH, 2304],
       [L.DSK_SIZE_SKETCH, 666320],
       [L.TAPE_SIZE_SKETCH, 64],

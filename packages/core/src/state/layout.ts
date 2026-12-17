@@ -204,15 +204,16 @@ export const INP_SIZE = 80;
 export const INP_WORDS = 16; // Int32 x INP_WORD_COUNT
 export const INP_WORD_COUNT = 16;
 
-// Sketched blocks: each size is an estimate that its chip's design document replaces (ADR-1007, consequences).
+// Sketched blocks: each size is an estimate that its chip's design document replaces (ADR-1007, consequences). The
+// SID's design, docs/designs/sid.md, section 7, fixes the sizes of `SID ` and `SIDW`.
 
-// `SID ` sketch: 16 header + 3 SIDs x 32 + a write log of 4,096 entries x 8 bytes + 48 (design section 6).
+// `SID `: 16 header + 6 pans x 4 + a count + 3 models + 3 SIDs x 32 shadow registers + 4 reserved.
 export const SID_FOURCC = 0x53494420;
-export const SID_SIZE_SKETCH = 32928;
+export const SID_SIZE_SKETCH = 144;
 
-// `SIDW` sketch: 1,048,576 bytes, an estimate of 16 WebAssembly pages; E4's build fixes it.
+// `SIDW`: 16 header + the SID module's state region, 24 + 3 SIDs x 33,400 bytes (ADR-1043).
 export const SIDW_FOURCC = 0x53494457;
-export const SIDW_SIZE_SKETCH = 1048576;
+export const SIDW_SIZE_SKETCH = 100240;
 
 // `DRV8`, `DRV9` sketch: 16 header + 48 for the 6502 + 2,048 RAM + 2 x 64 for the VIAs + 64 (design section 4.5).
 export const DRV8_FOURCC = 0x44525638;
