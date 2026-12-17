@@ -7,8 +7,9 @@
 
 This document describes the design every epic builds to. A part of it is built once its epic under
 [Rollout and Phases](#rollout-and-phases) is closed. Each chip has a design document of its own, written by its epic's
-kickoff story; the CPU's is `docs/designs/cpu.md` and the VIC-II's `docs/designs/vic-ii.md`. Where this document and
-[the original brief](emulator-prompt.md) differ, this document and the decision records win.
+kickoff story; the CPU's is `docs/designs/cpu.md`, the VIC-II's `docs/designs/vic-ii.md` and the SID's
+`docs/designs/sid.md`. Where this document and [the original brief](emulator-prompt.md) differ, this document and the
+decision records win.
 
 Every claim about hardware names its source summary in [docs/references/](../references/). A fact a summary marks
 UNCONFIRMED is treated as unknown: the design works for either answer and says which story settles it.
@@ -105,7 +106,7 @@ Packages, in a pnpm workspace:
 | Package | Holds | Depends on |
 | --- | --- | --- |
 | `packages/core` (`@ncode-c64/core`) | The machine, the worker shell, the headless runner, the trace writer, the shared layouts and protocol types. No DOM: it runs in Node and in a Worker. | `sid-wasm`'s built module, loaded by its host |
-| `packages/sid-wasm` (`@ncode-c64/sid-wasm`) | The C++ wrapper, the build, and libresidfp under `vendor/libresidfp/`. | nothing at run time |
+| `packages/sid-wasm` (`@ncode-c64/sid-wasm`) | The C++ wrapper in `src/`, libresidfp under `vendor/libresidfp/`, and the module `dist/sid.wasm`, which `tools/build-sid.mjs` builds. | nothing at run time |
 | `packages/web` (`@ncode-c64/web`) | The React app, the presenter, the AudioWorklet processor, the ROM manager, the library, the embed page. | `core`'s typed API and protocol only |
 | `packages/embed` (`@ncode-c64/embed`) | The host-side client of the embedding API: an ES module with no dependency, and the message types the embed page shares. | nothing |
 | `tools/` | Node `.mjs` scripts: fetches, the trace comparison, the benchmark gate; `tools/oracle/` holds the oracle's runner and patch set. | — |
@@ -468,7 +469,7 @@ field's test.
 | `MEM ` | RAM (65,536 bytes), colour RAM (1,024), the processor port and its fade state, the banking configuration | E2 |
 | `CIA1`, `CIA2` | Timers, latches, pipelines, time of day, serial register, ports | E2 |
 | `VIC ` | Registers, raster and sprite state, pipelines; fields in `docs/designs/vic-ii.md`; the frame buffers are not state | E2, E3 |
-| `SID ` | Shadow registers for each SID, the write log, the engine's configuration; `SIDW` is the engine's memory | E4 |
+| `SID ` | Shadow registers, models and pans for each SID; `SIDW` is the state the SID module saves; fields in `docs/designs/sid.md` | E4 |
 | `INP ` | The latched input block: layout version 1, its sixteen `Int32` words of section 4.3 from offset 16 | E2 |
 | `DRV8`, `DRV9` | The drive's 6502, 2 KB RAM, both VIAs, head and motor | E6 |
 | `DSK8`, `DSK9` | The mounted disk's GCR data and its dirty tracks | E6 |
@@ -477,8 +478,9 @@ field's test.
 E1 sketches every block's size and implements `CLK ` and `CPU `. A chip may keep its hottest scalars, such as the
 CPU's registers, in numeric fields, as the performance rules allow; it then implements `flush()`, which writes the
 fields into its block, and `adopt()`, which reads them back. `save`, `load`, rewind and reset call them at a cycle
-boundary, so a snapshot is still a copy of whole blocks. `SIDW` is a copy of the SID module's linear memory, which
-never grows.
+boundary, so a snapshot is still a copy of whole blocks. `SIDW` holds the state the SID module saves for its SIDs,
+100,240 bytes, never the module's memory, which is fixed at 384 pages ([the SID's design](sid.md), section 7;
+[ADR-1043](../decisions/1043-a-snapshot-keeps-the-sid-modules-saved-state-not-its-memory.md)).
 
 A chip's constructor can power the chip on: `Cia`'s, in `packages/core/src/cia/cia.ts`, calls `powerOn()`, which runs
 the port hooks `updatePA()` and `updatePB()`. A subclass's own fields, those with an initializer too, are set only once
@@ -608,42 +610,61 @@ therefore takes effect within about 4 ms.
 The SID engine is a WebAssembly module in the Worker, holding up to three SIDs. The core never calls it per cycle.
 
 - **Writes:** a CPU write to a SID register appends an 8-byte entry to the write log, a region of the module's linear
-  memory the core writes through typed-array views: `Uint32` cycles since the engine's own cycle,
-  `Uint8` SID index, `Uint8` register, `Uint8` value, `Uint8` reserved. The log holds 4,096 entries. The core also
-  keeps the value in a shadow register.
-- **Catch-up:** `sid_run(cycles)` clocks every SID forward by that many cycles, applying each logged write at its
-  cycle, mixes the SIDs to stereo `Float32` at the output sample rate, and returns the number of frames it appended to
-  its output region. The core calls it in three cases only:
+  memory the core writes through typed-array views: `Uint32` stamp, the number of the run's cycles after which the
+  write lands, `Uint8` SID index, `Uint8` register, `Uint8` value, `Uint8` reserved. For a write in cycle c the stamp is
+  c + 1 less the engine's cycle. The log holds 4,096 entries. The core also keeps the value in a shadow register.
+- **Catch-up:** `sid_run(cycles, entries)` clocks every SID forward by that many cycles, applying the first `entries`
+  logged writes at their stamps, mixes the SIDs to stereo `Float32` at the output sample rate, and returns the number of
+  frames it wrote to its output region, from frame 0. The core calls it in three cases only:
   1. scheduler slot `SID_FLUSH`, once per audio block: every 128 output frames' worth of cycles, about 2,627 on PAL at
      48 kHz;
   2. before any CPU read of a SID register. `$D419` to `$D41C` (POTX, POTY, OSC3, ENV3) are the read-only registers,
      and a read of a write-only register returns the engine's decaying bus value
      ([sid-6581-8580.md](../references/sid-6581-8580.md)), so every read needs the engine's present state;
   3. when the log is full.
+
+  The engine is clocked through the cycle of an access, to `clock.cycle + 1`, before the access lands.
 - **Reads:** after the catch-up, `sid_read(index, register)` returns the value.
 - **Digis:** `$D418` sample playback needs each write at its own cycle
   ([sid-6581-8580.md](../references/sid-6581-8580.md)), which the cycle stamps give.
 
-The wrapper's exports, a flat C API over libresidfp's `SID` class ([resid-fp.md](../references/resid-fp.md)):
+The wrapper's exports, a flat C API over libresidfp's `SID` class ([resid-fp.md](../references/resid-fp.md)); the last
+three are planned:
 
 ```c
-void     sid_init(double clock_hz, double sample_rate, int sid_count);
-void     sid_set_model(int index, int model);            /* 0 = 6581, 1 = 8580 */
-void     sid_set_pan(int index, float left, float right);
-void     sid_set_paddles(int index, int x, int y);
-void     sid_reset(void);
-uint8_t* sid_log_ptr(void);                              /* 4096 entries of 8 bytes */
-void     sid_log_count(int entries);
-int      sid_run(unsigned cycles);                       /* returns frames appended */
-float*   sid_out_ptr(void);                              /* interleaved stereo */
+/* An int result is 0 or the value on success, -1 (SID_ERR_ARGUMENT) for an argument out of range and
+   -2 (SID_ERR_NOT_READY) before the first sid_init. A refusal changes nothing. */
+
+/* Makes sid_count SIDs, 1 to 3, on a clock of 900,000 to 1,100,000 Hz and a sample rate of 8,000 to 192,000 Hz. */
+int      sid_init(double clock_hz, double sample_rate, int sid_count);
+/* Rebuilds each SID's resampler for a rate of 8,000 to 192,000 Hz; the same rate changes nothing. */
+int      sid_set_sample_rate(double sample_rate);
+/* index 0 to sid_count - 1; model 0 is a 6581, 1 an 8580. */
+int      sid_set_model(int index, int model);
+/* Each side's gain, 0.0 to 1.0. */
+int      sid_set_pan(int index, float left, float right);
+/* The paddles that POTX and POTY read, 0 to 255 each. */
+int      sid_set_paddles(int index, int x, int y);
+/* The reset line: reset() on each SID. */
+int      sid_reset(void);
+/* The write log, 4,096 entries of 8 bytes (section 3). */
+uint8_t* sid_log_ptr(void);
+/* The frames sid_run writes, 32,768 frames of two Float32 (section 5). */
+float*   sid_out_ptr(void);
+/* Runs the first `entries` entries of the log over `cycles` cycles, 0 to 32,768, and returns the frames written. */
+int      sid_run(unsigned cycles, int entries);
+/* The register's byte, 0 to 255; reg is masked with 0x1f. */
 int      sid_read(int index, int reg);
+
+/* Planned (phase 2): section 7. */
+uint8_t* sid_state_ptr(void);          /* the state region, 100,224 bytes */
+int      sid_state_save(void);         /* writes the region and returns its bytes */
+int      sid_state_load(int bytes);    /* restores the region's state, or refuses it */
 ```
 
 `clock_hz` is the machine's exact phi2 frequency and `sample_rate` the AudioContext's, so the engine's own resampler
-produces the nominal output rate; the small correction for drift happens in the worklet (section 7). How libresidfp's
-resampler is set up, and whether its sources build without exceptions and RTTI, are UNCONFIRMED in
-[resid-fp.md](../references/resid-fp.md): E4's kickoff story settles both with a build, and its design document fixes
-the wrapper's final signatures.
+gives the output rate to within 0.03% of nominal; the worklet corrects the rest (section 7). [The SID's design](sid.md)
+fixes the signatures, the log and the blocks.
 
 ### 7. Pacing and drift control
 
