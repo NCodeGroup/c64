@@ -4,7 +4,14 @@
 import { describe, expect, it } from 'vitest';
 import { Clock, type EventHandler } from '../../packages/core/src/clock/clock.ts';
 import { NMI_CIA2, NMI_RESTORE } from '../../packages/core/src/clock/lines.ts';
-import { INPUT_KEYS_LO, INPUT_SPECIAL, Input, SPECIAL_RESTORE } from '../../packages/core/src/input/input.ts';
+import {
+  INPUT_KEYS_LO,
+  INPUT_SPECIAL,
+  Input,
+  POT_PLUGGED,
+  potLines,
+  SPECIAL_RESTORE,
+} from '../../packages/core/src/input/input.ts';
 import { createBlock } from '../../packages/core/src/state/block.ts';
 import {
   CIA1_FOURCC,
@@ -91,5 +98,31 @@ describe('Input', () => {
     input.powerOn();
     expect([...input.words]).toEqual(new Array(INP_WORD_COUNT).fill(0));
     expect(clock.lines.nmiLine).toBe(NMI_CIA2);
+  });
+});
+
+// Two I_POT words with something plugged in: port 1's POTX $12 and POTY $34, port 2's POTX $56 and POTY $78.
+const PORT1 = POT_PLUGGED | 0x3412;
+const PORT2 = POT_PLUGGED | 0x7856;
+
+describe('potLines', () => {
+  it("gives control port 1's counts while PA7 is 0 and PA6 is 1", () => {
+    expect(potLines(0x7f, PORT1, PORT2)).toBe(0x3412);
+  });
+
+  it("gives control port 2's counts while PA6 is 0 and PA7 is 1", () => {
+    expect(potLines(0xbf, PORT1, PORT2)).toBe(0x7856);
+  });
+
+  it("ANDs both ports' counts while PA7 and PA6 are both 0", () => {
+    expect(potLines(0x3f, PORT1, PORT2)).toBe(0x3012);
+  });
+
+  it('gives $FF on both lines while PA7 and PA6 are both 1', () => {
+    expect(potLines(0xff, PORT1, PORT2)).toBe(0xffff);
+  });
+
+  it('gives $FF on both lines of a selected port with nothing plugged in', () => {
+    expect(potLines(0x7f, 0x3412, PORT2)).toBe(0xffff);
   });
 });
