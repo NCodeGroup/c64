@@ -69,6 +69,10 @@ const ENGINE_RELEASE = 393;
 const ENGINE_VOLUME = 434;
 const ENGINE_SAMPLE_INDEX = 588;
 const ENGINE_SAMPLE_OFFSET = 596;
+/** Where the State object keeps each filter's cutoff byte, and where the wrapper keeps the 6581's and 8580's whole. */
+const ENGINE_CUTOFF_BYTE = 432;
+const ENGINE_CUTOFF_6581 = 572;
+const ENGINE_CUTOFF_8580 = 576;
 /** The bytes of each element of the engine's 32-bit arrays, and the second and third element of its arrays. */
 const WORD = 4;
 const ELEMENT_2 = 1;
@@ -77,6 +81,10 @@ const ELEMENT_3 = 2;
 const PAST_24_BITS = 0x1000000;
 const PAST_12_BITS = 0x1000;
 const PAST_4_BITS = 0x10;
+/** The highest cutoff, 11 bits, its low byte, and the first value past it. */
+const CUTOFF_MAX = 0x7ff;
+const CUTOFF_MAX_BYTE = 0xff;
+const PAST_11_BITS = CUTOFF_MAX + 1;
 /** The samples in each resampler's ring, the first ring index past it. */
 const RESAMPLER_RING = 2048;
 /** Where a SID's pan follows its engine state and its two noise words. */
@@ -212,6 +220,16 @@ describe.skipIf(SID_MODULE === undefined && !REQUIRE_SID_MODULE)("the SID module
         state.setFloat32(SID1 + TAIL_PAN_RIGHT, PAN_MIN, true);
       },
     ],
+    [
+      'the highest cutoff',
+      PAL_CLOCK_HZ,
+      48000,
+      2,
+      (state: DataView) => {
+        state.setInt32(SID0 + ENGINE_CUTOFF_6581, CUTOFF_MAX, true);
+        state.setUint8(SID0 + ENGINE_CUTOFF_BYTE, CUTOFF_MAX_BYTE);
+      },
+    ],
   ])(
     'loads a state with %s',
     (_name, clockHz, sampleRate, count, change) => {
@@ -342,6 +360,16 @@ describe.skipIf(SID_MODULE === undefined && !REQUIRE_SID_MODULE)("the SID module
       'a negative resampler ring index',
       TWO_SIDS,
       (state: DataView) => state.setInt32(SID0 + ENGINE_SAMPLE_INDEX, -1, true),
+    ],
+    [
+      'a 6581 cutoff past 11 bits',
+      TWO_SIDS,
+      (state: DataView) => state.setInt32(SID0 + ENGINE_CUTOFF_6581, PAST_11_BITS, true),
+    ],
+    [
+      'an 8580 cutoff whose low byte is not the byte of the engine',
+      TWO_SIDS,
+      (state: DataView) => state.setInt32(SID1 + ENGINE_CUTOFF_8580, CUTOFF_MAX, true),
     ],
     [
       'a negative resampler sample offset',

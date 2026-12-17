@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <cstring>
 
+#include "Filter6581.h"
+#include "Filter8580.h"
 #include "SID.h"
 #include "State.h"
 
@@ -200,6 +202,11 @@ constexpr uint32_t SID_ACCUMULATOR_MASK = 0xffffff;
 constexpr uint32_t SID_WAVE_MASK = 0xfff;
 constexpr uint8_t SID_NIBBLE_MASK = 0x0f;
 constexpr int SID_RESAMPLER_RING = 2048;
+// A filter's cutoff takes 11 bits, and the 6581's filter reads a table of 2,048 entries at it (Filter6581.cpp); the
+// engine's State object keeps only its low byte. Each SID has the two filters, the 6581's and the 8580's.
+constexpr int32_t SID_CUTOFF_MASK = 0x7ff;
+constexpr int32_t SID_CUTOFF_BYTE = 0xff;
+constexpr int SID_FILTERS = 2;
 static_assert(SID_ENGINE_STATE_BYTES == sizeof(reSIDfp::State) + 2 * 2 * SID_RESAMPLER_RING * sizeof(int32_t));
 
 // The state region's header (docs/designs/sid.md, section 7).
@@ -250,6 +257,12 @@ SID_REACH(StateRelease, uint8_t (reSIDfp::State::*)[3], &reSIDfp::State::release
 SID_REACH(StateVolume, uint8_t (reSIDfp::State::*)[2], &reSIDfp::State::vol);
 SID_REACH(StateSampleIndex, int (reSIDfp::State::*)[2], &reSIDfp::State::tp_sampleIndex);
 SID_REACH(StateSampleOffset, int (reSIDfp::State::*)[2], &reSIDfp::State::tp_sampleOffset);
+SID_REACH(SidFilter6581, reSIDfp::Filter6581* const SID::*, &SID::filter6581);
+SID_REACH(SidFilter8580, reSIDfp::Filter8580* const SID::*, &SID::filter8580);
+SID_REACH(FilterCutoff, uint16_t reSIDfp::Filter::*, &reSIDfp::Filter::fc);
+SID_REACH(StateCutoffByte, uint8_t (reSIDfp::State::*)[2], &reSIDfp::State::fc);
+SID_REACH(StateCutoff6581, int32_t reSIDfp::State::*, &reSIDfp::State::zor_cachedSample);
+SID_REACH(StateCutoff8580, int32_t reSIDfp::State::*, &reSIDfp::State::zor_outputValue);
 
 alignas(8) uint8_t g_state[SID_STATE_MAX_BYTES];
 
@@ -282,6 +295,35 @@ bool engineIndicesFit(const reSIDfp::State& state) {
     return true;
 }
 
+// The engine's State object keeps each filter's cutoff in a byte (State.h), so the wrapper keeps it whole in the
+// State's two fields of the zero-order resampler, which a SID that resamples never reads: the 6581's filter's in
+// zor_cachedSample and the 8580's in zor_outputValue. Writes them into the saved State object at `at`.
+void keepCutoffs(const SID& sid, uint8_t* at) {
+    reSIDfp::State state{};
+    std::memcpy(static_cast<void*>(&state), at, sizeof(state));
+    state.*reach(StateCutoff6581{}) = (sid.*reach(SidFilter6581{}))->*reach(FilterCutoff{});
+    state.*reach(StateCutoff8580{}) = (sid.*reach(SidFilter8580{}))->*reach(FilterCutoff{});
+    std::memcpy(at, static_cast<const void*>(&state), sizeof(state));
+}
+
+// Gives each filter of `sid` the whole cutoff that keepCutoffs wrote into the State object at `at`.
+void restoreCutoffs(SID& sid, const uint8_t* at) {
+    reSIDfp::State state{};
+    std::memcpy(static_cast<void*>(&state), at, sizeof(state));
+    (sid.*reach(SidFilter6581{}))->*reach(FilterCutoff{}) = static_cast<uint16_t>(state.*reach(StateCutoff6581{}));
+    (sid.*reach(SidFilter8580{}))->*reach(FilterCutoff{}) = static_cast<uint16_t>(state.*reach(StateCutoff8580{}));
+}
+
+// Whether each whole cutoff the wrapper keeps takes 11 bits and has the low byte the engine keeps.
+bool cutoffsFit(const reSIDfp::State& state) {
+    const int32_t whole[SID_FILTERS] = {state.*reach(StateCutoff6581{}), state.*reach(StateCutoff8580{})};
+    for (int i = 0; i < SID_FILTERS; i++) {
+        if (whole[i] < 0 || whole[i] > SID_CUTOFF_MASK) return false;
+        if ((whole[i] & SID_CUTOFF_BYTE) != (state.*reach(StateCutoffByte{}))[i]) return false;
+    }
+    return true;
+}
+
 // A State field of an enumeration type, as the int that the checks below compare.
 template <typename Tag>
 int engineEnum(const reSIDfp::State& state) {
@@ -300,7 +342,7 @@ bool engineStateFits(const uint8_t* at, const StateHeader& header) {
     if (waveforms != reSIDfp::AVERAGE && waveforms != reSIDfp::WEAK && waveforms != reSIDfp::STRONG) return false;
     if (engineEnum<StateMethod>(state) != reSIDfp::RESAMPLE) return false;
     if (state.*reach(StateClock{}) != header.clockHz || state.*reach(StateRate{}) != header.sampleRate) return false;
-    return engineIndicesFit(state);
+    return engineIndicesFit(state) && cutoffsFit(state);
 }
 
 }  // namespace
@@ -315,6 +357,7 @@ SID_EXPORT(sid_state_save) int sid_state_save(void) {
     for (int i = 0; i < g_count; i++) {
         uint8_t* at = g_state + SID_STATE_HEADER_BYTES + i * SID_STATE_SID_BYTES;
         reSIDfp::State::saveState(*g_sid[i], reinterpret_cast<char*>(at), SID_ENGINE_STATE_BYTES);
+        keepCutoffs(*g_sid[i], at);
         const reSIDfp::Noise& noise = g_sid[i]->*reach(SidNoise{});
         const StateTail tail = {noise.*reach(NoiseWhite{}), noise.*reach(NoiseHighPass{}), g_pan[i][0], g_pan[i][1]};
         std::memcpy(at + SID_ENGINE_STATE_BYTES, &tail, sizeof(tail));
@@ -342,6 +385,7 @@ SID_EXPORT(sid_state_load) int sid_state_load(int bytes) {
     for (int i = 0; i < count; i++) {
         uint8_t* at = g_state + SID_STATE_HEADER_BYTES + i * SID_STATE_SID_BYTES;
         reSIDfp::State::restoreState(*g_sid[i], reinterpret_cast<char*>(at), SID_ENGINE_STATE_BYTES);
+        restoreCutoffs(*g_sid[i], at);
         reSIDfp::Noise& noise = g_sid[i]->*reach(SidNoise{});
         noise.*reach(NoiseWhite{}) = tails[i].noiseWhite;
         noise.*reach(NoiseHighPass{}) = tails[i].noiseHighPass;
