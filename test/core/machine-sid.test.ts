@@ -15,6 +15,9 @@ import {
   STOP_BUDGET,
   STOP_FRAME,
 } from '../../packages/core/src/index.ts';
+import { REG_DDRA, REG_PRA } from '../../packages/core/src/cia/cia.ts';
+import { INPUT_POT1, POT_PLUGGED } from '../../packages/core/src/input/input.ts';
+import { SID_POTX } from '../../packages/core/src/sid/engine.ts';
 import { PAL_PHI2_HZ } from '../../packages/core/src/worker/machine.ts';
 import { StandInEngine } from '../sid/stand-in-engine.ts';
 
@@ -134,6 +137,16 @@ describe('C64Machine with SIDs', () => {
     m.reset();
     expect(engine.runs).toEqual([{ cycles: 9, writes: [[WRITE_CYCLE + 1, 0, 0x18, 0x0f]] }]);
     expect(engine.calls).toEqual([['sid_reset']]);
+  });
+
+  it('gives SID 0 the paddles of the control port CIA 1 selects', () => {
+    const { m, engine } = sidMachine();
+    m.cia1.write(REG_DDRA, 0xff);
+    m.cia1.write(REG_PRA, 0x7f);
+    m.input.words[INPUT_POT1] = POT_PLUGGED | 0x3412;
+    engine.calls.length = 0;
+    m.sid!.read(0, SID_POTX);
+    expect(engine.calls).toEqual([['sid_set_paddles', 0, 0x12, 0x34]]);
   });
 
   it('replaces the SIDs at a second attach', () => {
