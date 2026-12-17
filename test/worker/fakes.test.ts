@@ -187,4 +187,31 @@ describe('FakeMachine', () => {
     machine.takeAudio(new Float32Array(100));
     expect(machine.audioTaken).toBe(50);
   });
+
+  it('adds STOP_AUDIO to a jam where audioWithNext is set', () => {
+    const machine = new FakeMachine();
+    machine.audioWithNext = true;
+    machine.jamNext = true;
+    expect(machine.run(100)).toBe(STOP_JAM | STOP_AUDIO);
+  });
+
+  it('adds STOP_AUDIO to a frame stop where audioWithNext is set', () => {
+    const machine = new FakeMachine();
+    machine.audioWithNext = true;
+    expect(machine.run(BIG_BUDGET)).toBe(STOP_FRAME | STOP_AUDIO);
+  });
+
+  it('holds the frames of the audio block that audioWithNext adds', () => {
+    const machine = new FakeMachine();
+    machine.audioWithNext = true;
+    machine.run(BIG_BUDGET);
+    expect(machine.audioHeld).toBe(BLOCK_FRAMES);
+  });
+
+  it('adds no STOP_AUDIO to the run after the one audioWithNext adds it to', () => {
+    const machine = new FakeMachine();
+    machine.audioWithNext = true;
+    machine.run(BIG_BUDGET);
+    expect(machine.run(9)).toBe(STOP_BUDGET);
+  });
 });

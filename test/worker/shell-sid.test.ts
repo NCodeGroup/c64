@@ -6,7 +6,7 @@
 // section 4).
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { RUN_ERROR, RUN_PAUSED, RUN_RUNNING } from '../../packages/core/src/protocol/layout.ts';
+import { RUN_ERROR, RUN_JAMMED, RUN_PAUSED, RUN_RUNNING } from '../../packages/core/src/protocol/layout.ts';
 import type {
   ErrorMessage,
   LogMessage,
@@ -424,5 +424,34 @@ describe.each(MODES)('%s path', (mode) => {
     await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_ERROR);
     await powerOn();
     expect(made.length).toBe(2);
+  });
+
+  /** Starts a powered shell with a SID and runs it, its next run ending an audio block in the cycle it stops in. */
+  const startWithBlockInStop = async () => {
+    await startPowered();
+    machine.audioWithNext = true;
+    host.post({ type: 'run' });
+    await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_RUNNING);
+  };
+
+  it('takes the frames of an audio block that ends in the cycle of a jam', async () => {
+    await startWithBlockInStop();
+    machine.jamNext = true;
+    timers.advance(4);
+    await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_JAMMED);
+    expect(machine.audioTaken).toBe(BLOCK_FRAMES);
+  });
+
+  it('takes the frames of an audio block that ends in the cycle of a frame', async () => {
+    await startWithBlockInStop();
+    timers.advance(100);
+    expect(machine.audioTaken).toBe(BLOCK_FRAMES);
+  });
+
+  it('takes the frames of an audio block that ends in the cycle of a debug-cartridge write', async () => {
+    await startWithBlockInStop();
+    machine.debugExitNext = 0;
+    timers.advance(100);
+    expect(machine.audioTaken).toBe(BLOCK_FRAMES);
   });
 });

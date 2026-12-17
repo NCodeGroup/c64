@@ -63,6 +63,8 @@ export class FakeMachine implements ShellMachine {
   audioBlockCycles = 0;
   /** The frames each audio block adds to those held. */
   audioBlockFrames = SID_BLOCK_FRAMES;
+  /** While set, the next run's stop also holds STOP_AUDIO and the frames of one more audio block, then it clears. */
+  audioWithNext = false;
   /** The frames held for `takeAudio`. */
   audioHeld = 0;
   /** The frames `takeAudio` has moved out. */
@@ -124,6 +126,11 @@ export class FakeMachine implements ShellMachine {
         this.debugExitNext = undefined;
       }
       if (this.cycle - start === maxCycles) stop |= STOP_BUDGET;
+    }
+    if (this.audioWithNext) {
+      this.audioWithNext = false;
+      this.audioHeld += this.audioBlockFrames;
+      stop |= STOP_AUDIO;
     }
     this.onRun?.(this.cycle - start);
     return stop;
