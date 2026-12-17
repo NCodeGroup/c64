@@ -6,6 +6,7 @@
 // once per audio block, before a read and when the log is full, and never per cycle (ADR-1001).
 
 import type { Clock } from '../clock/clock.ts';
+import { INPUT_POT1, INPUT_POT2, type Input, POT_X, POT_Y, POT_Y_SHIFT, potLines } from '../input/input.ts';
 import { checkBlock } from '../state/block.ts';
 import {
   SID_COUNT,
@@ -34,6 +35,8 @@ import {
   SID_LOG_STAMP,
   SID_LOG_VALUE,
   SID_OUT_FRAMES,
+  SID_POTX,
+  SID_POTY,
   SID_RUN_MAX_CYCLES,
   type SidEngine,
   type SidRegisters,
@@ -41,6 +44,11 @@ import {
 
 /** The most frames the SIDs hold for `takeAudio`: the most one run gives. */
 export const SID_HELD_FRAMES = SID_OUT_FRAMES;
+
+/** CIA 1's port A as its pins read, whose PA7 and PA6 put a control port's paddle lines on SID 0. */
+export interface PotSelect {
+  readonly pa: number;
+}
 
 /** The SIDs of a machine: the write log, the lazy catch-up of the engine, the frames and the two state blocks. */
 export class Sid implements SidRegisters {
@@ -70,6 +78,8 @@ export class Sid implements SidRegisters {
   private readonly log8: Uint8Array;
   private readonly out: Float32Array;
   private readonly store = new Float32Array(SID_HELD_FRAMES * 2);
+  /** The counts of SID 0's POTX and POTY, POTX in bits 0 to 7 and POTY in 8 to 15, or null: attachPots wired none. */
+  private pots: (() => number) | null = null;
 
   /**
    * Starts the SIDs on `engine`, an instance of the module whose `_initialize` has run, at the clock's cycle; throws a
@@ -127,9 +137,27 @@ export class Sid implements SidRegisters {
     if (this.entries === SID_LOG_ENTRIES) this.runTo(this.clock.cycle + 1);
   }
 
-  /** A CPU read in the clock's cycle c: the engine runs through c, then answers; the answer is limited to 8 bits. */
+  /**
+   * Wires SID 0's POTX and POTY to the control ports: before each read of either, the engine takes the counts that
+   * `potLines` makes of `cia1`'s port A and of `input`'s latched I_POT1 and I_POT2 words. Without this call the
+   * engine keeps its own counts. Configuration, not state: a power-on keeps it.
+   */
+  attachPots(cia1: PotSelect, input: Input): void {
+    this.pots = () => potLines(cia1.pa, input.words[INPUT_POT1]!, input.words[INPUT_POT2]!);
+  }
+
+  /**
+   * A CPU read in the clock's cycle c: the engine runs through c, then answers; the answer is limited to 8 bits. A read
+   * of SID 0's POTX or POTY first gives the engine the counts attachPots wired, and the engine's read makes the count
+   * the bus value.
+   */
   read(index: number, register: number): number {
     this.runTo(this.clock.cycle + 1);
+    if (this.pots !== null && index === 0 && (register === SID_POTX || register === SID_POTY)) {
+      const lines = this.pots();
+      // The counts are 0 to 255 and SID 0 exists after any sid_init, so the engine cannot refuse them.
+      this.engine.sid_set_paddles(0, lines & POT_X, (lines >>> POT_Y_SHIFT) & POT_Y);
+    }
     return this.engine.sid_read(index, register) & 0xff;
   }
 
