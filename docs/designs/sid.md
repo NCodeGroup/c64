@@ -217,10 +217,14 @@ in `packages/core/src/sid/sid.ts`, keeps E, the master cycles the engine has clo
   makes an instance of the `sidModule` that `init` carries, with no import object, and calls its `_initialize`; the
   shell then calls `attachSid` with the instance's exports, the machine's clock and the `sampleRate` of `init`. At each
   `STOP_AUDIO` the shell moves the block's frames out with `takeAudio` and drops them, until the audio ring of
-  [#352](https://github.com/NCodeGroup/c64/issues/352) takes them. An `init` without a `sidModule`, a shell without the
-  hook, a `sampleRate` that is not a number, a value that is not a module, an instance that fails and a rate the engine
-  refuses each leave a silent machine: `init` still answers `ready`, and the Worker posts a `log` message of level
-  `warn` that names why.
+  [#360](https://github.com/NCodeGroup/c64/issues/360) takes them. An `audioClock` whose AudioContext runs at another
+  rate than the SID's makes the shell call `setSampleRate` at the cycle boundary the machine is at and drop the frames
+  the SID held at the old rate; a rate the engine refuses answers an `error` of code `message` and leaves the SID's rate
+  as it is ([the whole design](emulator-design.md#5-the-worker-and-main-thread-protocol), section 5), once
+  [#359](https://github.com/NCodeGroup/c64/issues/359) serves the command. An `init` without a `sidModule`, a shell
+  without the hook, a `sampleRate` that is not a number, a value that is not a module, an instance that fails and a rate
+  the engine refuses each leave a silent machine: `init` still answers `ready`, and the Worker posts a `log` message of
+  level `warn` that names why.
 - **One SID** answers at `$D400-$D7FF`, its 32 registers mirrored through the 1 KB
   ([c64-memory-map.md](../references/c64-memory-map.md)). A write to `$D7FF` reaches the debug cartridge and the SID's
   register 31.
@@ -356,14 +360,16 @@ the core, and the core makes no new instance. In the Worker, a trap while the ma
 run state 4 and posts an `error` of code `internal` with the trap's text, as any exception there does ([the whole
 design](emulator-design.md#5-the-worker-and-main-thread-protocol), section 5), and so does a trap in a `reset` or in a
 power-on, so no run goes on in the instance that trapped. A trap in the `attachSid` of `init` leaves a silent machine
-and a `log` message (section 4). The Worker keeps the `sidModule` and the `sampleRate` of an `init` whose SID attached.
-Once it has answered an exception with an `error` of code `internal`, from a run or from a command, its next `power`
-with `on` first makes a new instance with its hook and attaches it on the machine's clock at that rate, then powers the
-machine on, so the SIDs power on in an instance that never trapped, and the old instance is dropped. The Worker cannot
-tell a trap from another exception, so it makes a new instance after any of them, whose first `sid_init` builds the
-tables again (section 6). Where the hook or `attachSid` fails, the `power` answers an `error` of code `internal` that
-names why and changes nothing, and the next `power` with `on` tries again. A Worker whose `init` attached no SID makes
-none.
+and a `log` message (section 4). The Worker keeps the `sidModule` of an `init` whose SID attached and the rate the SID
+has, which is the `sampleRate` of `init` until an `audioClock` gives the SID another
+([#359](https://github.com/NCodeGroup/c64/issues/359)); while the instance is spent, an `audioClock` changes that rate
+alone. Once it has answered an exception with an `error` of code `internal`, from a run or from a command, its next
+`power` with `on` first makes a new instance with its hook and attaches it on the machine's clock at that rate, then
+powers the machine on, so the SIDs power on in an instance that never trapped, and the old instance is dropped. The
+Worker cannot tell a trap from another exception, so it makes a new instance after any of them, whose first `sid_init`
+builds the tables again (section 6). Where the hook or `attachSid` fails, the `power` answers an `error` of code
+`internal` that names why and changes nothing, and the next `power` with `on` tries again. A Worker whose `init`
+attached no SID makes none.
 
 ## Security Analysis
 

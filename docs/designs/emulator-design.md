@@ -32,7 +32,10 @@ The central decisions, each a decision record:
    [ADR-1022](../decisions/1022-the-loop-steps-the-chips-in-the-oracles-order.md): the timing model.
 5. [ADR-1004](../decisions/1004-the-site-is-github-pages-behind-cloudflare-which-adds-the-isolation-headers.md):
    hosting and headers.
-6. [ADR-1005](../decisions/1005-the-audio-clock-paces-the-machine.md): pacing by audio.
+6. [ADR-1005](../decisions/1005-the-audio-clock-paces-the-machine.md),
+   [ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md) and
+   [ADR-1045](../decisions/1045-the-audio-loop-runs-slices-for-at-most-4-ms-and-yields-through-a-macrotask.md): pacing
+   by audio, the ring's clear and the audio loop.
 7. [ADR-1006](../decisions/1006-the-core-outputs-palette-indexes-and-webgl2-draws-them.md): video.
 8. [ADR-1007](../decisions/1007-each-chip-keeps-its-state-in-one-block-at-offsets-from-one-layout-file.md): the
    state layout.
@@ -348,6 +351,18 @@ Samples start at byte 64: `Float32` index `2 * (frame & (A_CAPACITY - 1))` is th
 Fill is `(A_WRITE - A_READ) >>> 0`. The Worker writes samples, then stores `A_WRITE`; the worklet reads samples, then
 stores `A_READ`.
 
+The Worker writes only `A_WRITE` and the samples, and reads only `A_READ` and `A_WAKE`. It takes the AudioContext's
+state, its rate and the latency setting from the `audioClock` and `audioTarget` commands (section 5), never from
+`A_SAMPLE_RATE`, `A_TARGET` or `A_STATE`, which the main thread writes for the worklet. The target fill of a setting is
+`ms × sampleRate / 1000` frames, rounded to a whole frame, and at most 12,288 frames, `A_CAPACITY` less a headroom of
+4,096, so a block always has room. The page writes that number to `A_TARGET`. Only the worklet moves `A_READ`, so the
+Worker cannot empty the ring: to clear it, the Worker writes 0 to every sample and leaves `A_WRITE` as it is, so the
+frames the ring holds play as silence and its fill stays
+([ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md)). The ring's
+functions, which give the view of the buffer, the fill, the write of a block, the silence and the target of a setting,
+are built in `packages/core/src/protocol/` and exported through `@ncode-c64/core/protocol` by
+[#358](https://github.com/NCodeGroup/c64/issues/358).
+
 #### 4.2 Video triple buffer: `video`, 256 + 3 × 163,840 bytes
 
 The VIC-II writes one palette index per pixel, borders and blanking included. A cycle is 8 pixels wide
@@ -562,6 +577,19 @@ it checks at the load and at each frame end after it. `name` only appears in the
 program loaded before the KERNAL's cold start ends is wiped by it, so the page loads one after the first frames.
 `profile` of `roms` is for the page.
 
+`audioClock` carries `running`, a boolean, and `sampleRate`, the AudioContext's rate in hertz, a positive whole number,
+in both states; the page sends it at each change of the AudioContext's state. With `running` true, where the SID has
+another rate, the Worker gives the SID that rate at the cycle boundary the machine is at and drops the frames the SID
+held at the old rate, and a new instance of the SID module attaches at the rate the SID last took. A rate the engine
+refuses answers an `error` of code `message` and changes nothing. Where the command starts the audio clock or names
+another rate than the last one, the Worker clears the ring (section 4.1), so the page lets the worklet read only once
+the command is answered. `audioTarget` carries `ms`, the latency setting, a number from 20 to 200: the Worker answers
+another value with an `error` of code `message`, and fills to 50 ms until the first one.
+[ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md) records both
+shapes. On the transfer path both commands answer `unsupported` until its audio is built
+([#353](https://github.com/NCodeGroup/c64/issues/353)), and on the shared path until
+[#359](https://github.com/NCodeGroup/c64/issues/359) serves them.
+
 Main thread to Worker:
 
 | `type` | Fields | Effect |
@@ -572,8 +600,8 @@ Main thread to Worker:
 | `power` | `on` | Power-on or power-off |
 | `reset` | — | The reset line |
 | `run`, `pause` | — | Starts or stops the pacer |
-| `audioClock` | `running`, `sampleRate` | The AudioContext's state changed; selects the pacer (section 7) |
-| `audioTarget` | `ms` | The latency setting |
+| `audioClock` | `running`, `sampleRate` | The AudioContext's state and rate, at each change of the state; selects the pacer (section 7) |
+| `audioTarget` | `ms` | The latency setting, from 20 to 200 ms |
 | `attach` | `slot` (`drive8`, `drive9`, `tape`, `cartridge`, `reu`), `format`, `name`, `data`, `readOnly` | Mounts an image |
 | `detach` | `slot` | |
 | `loadProgram` | `data`, `name`, `run` | Writes a `.prg` into RAM at its load address, and starts it when `run` |
@@ -604,11 +632,20 @@ Worker and AudioWorklet, over the `MessagePort`, transfer path only: `audio` (`b
 `audioStatus` (`consumed`, `fill`, `underruns`, `buffers`) the other. The page creates the worklet node with
 `processorOptions` holding the mode, the target fill and, on the shared path, the `audio` buffer.
 
-The Worker's loop serves both transports. One iteration: latch input, run slices until the audio fill reaches its
-target (section 7), publish what completed, then wait. On the shared path the wait is
-`Atomics.wait(hdr, A_WAKE, seen, 4)`, at most 4 ms, followed by a macrotask yield so queued messages are delivered
-between iterations. On the transfer path the loop is driven by `audioStatus` messages and a 4 ms timer. A command
-therefore takes effect within about 4 ms.
+The Worker's loop serves both transports. One iteration while the audio clock paces: read `A_WAKE`, run slices, each
+after a latch of the input, while the audio fill is below its target plus a slice (section 7) and the iteration's slices
+have taken less than 4 ms of real time, publish what completed, then wait where the ring is that full. On the shared
+path the wait is `Atomics.wait(hdr, A_WAKE, seen, 4)`, at most 4 ms, with `hdr` the ring's header and `seen` the value
+read before the slices, so a render quantum during the slices ends the wait at once. An iteration that ends below the
+target plus a slice, as on a device too slow to fill the ring, does not wait. A macrotask yield follows each iteration,
+so queued messages are delivered between iterations: `setImmediate` where the scope has it, as in Node.js, and elsewhere
+a message the Worker posts to itself over a `MessageChannel`, because a browser holds a nested `setTimeout` of 0 ms back
+by 4 ms ([ADR-1045](../decisions/1045-the-audio-loop-runs-slices-for-at-most-4-ms-and-yields-through-a-macrotask.md),
+which holds the measurement). The shell takes the wait and the yield from its `Timers`, so a test replaces them. On the
+transfer path the loop is driven by `audioStatus` messages and a 4 ms timer. A command therefore waits for one iteration
+at most: the 4 ms of the slices, the slice they end in and the 4 ms of the wait, and about the 4 ms of the wait alone
+while the ring rests at its target. [#358](https://github.com/NCodeGroup/c64/issues/358) builds the wait and the yield,
+and [#360](https://github.com/NCodeGroup/c64/issues/360) the loop.
 
 ### 6. The SID catch-up
 
@@ -680,22 +717,31 @@ fixes the signatures, the log and the blocks.
 The AudioWorklet's clock is the master: the Worker emulates only as much as the sound device consumes, so the machine
 runs at its own speed to within the sound card's clock error, and can never run ahead.
 
-- **Producing:** one loop iteration runs slices of at most 2 ms of machine time while
-  `fill < target + one slice`. A slice ends early at a frame end, which publishes the frame, and at an audio block,
-  which moves the SID's frames into the ring. The target is 50 ms by default and a setting from 20 to 200 ms.
-- **Never ahead, never catching up:** the loop stops at the target, so emulation cannot outrun real time. When the
-  device is too slow, or the tab was stalled, the ring underruns: the worklet plays silence for the missing frames,
-  counts the underrun and sets `S_WARNINGS`; the machine continues from where it is. No frame of emulation is dropped
-  or doubled.
+- **Producing:** one loop iteration runs slices of 2 ms of machine time while `fill < target + one slice` and its slices
+  have taken less than 4 ms of real time. A slice ends early at a frame end, which publishes the frame, and at an audio
+  block, which moves the SID's frames into the ring. The target is 50 ms by default and a setting from 20 to 200 ms. At
+  a wait the fill is therefore at least the target and a slice.
+- **Never ahead, never catching up:** the loop stops at the target plus a slice, so emulation cannot outrun real time:
+  the machine is ahead of the sound that plays by less than the target, two slices and an audio block, which are the
+  slice of the gate, the slice that runs from just below the gate, and the block the SID holds until it is whole
+  ([ADR-1045](../decisions/1045-the-audio-loop-runs-slices-for-at-most-4-ms-and-yields-through-a-macrotask.md)). When
+  the device is too slow, or the tab was stalled, the ring underruns: the worklet plays silence for the missing frames,
+  counts the underrun and sets `S_WARNINGS`; the machine continues from where it is, and the loop fills the ring to the
+  target again and makes up none of the stalled time. No frame of emulation is dropped or doubled.
 - **Drift:** the worklet reads the ring through a 4-point Hermite resampler whose step is the ratio
   `1 + clamp(0.01 × f, -0.005, +0.005)`, where `f` is the error `(fill - target) / target`, smoothed by
   `f += (e - f) / 64` once per render quantum. The ratio therefore moves at most ±0.5%. It absorbs the residue the
   producer's coarse wake-ups leave and lets the fill glide back to the target after an underrun. The constants are
   E4's to tune by measurement.
 - **Without audio:** while the AudioContext is not running, which the page reports with `audioClock`, a timer paces the
-  machine: every 4 ms the Worker runs the cycles that `performance.now()` says are due at the nominal clock, at most
-  100 ms' worth after a stall, and discards the SID's frames. When the context starts, the Worker clears the ring and
-  switches to the audio clock; `S_PACER` shows which is in charge.
+  machine: every 4 ms the Worker runs the cycles that `performance.now()` says are due at the nominal clock, at most 100
+  ms' worth after a stall, and discards the SID's frames. When the page reports that the context runs, the Worker clears
+  the ring, which silences the frames it holds (section 4.1), and the audio clock takes over; when the context stops,
+  the timer counts from that moment and makes up nothing. The audio clock paces only a machine with a SID, since only a
+  SID fills the ring
+  ([ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md)), and on the
+  shared path until the transfer path's audio is built ([#353](https://github.com/NCodeGroup/c64/issues/353)); `S_PACER`
+  shows which is in charge, and `S_AUDIO_FILL` is the fill the audio clock's loop last saw, and 0 while the timer paces.
 - **Video:** the presenter never paces anything. Each `requestAnimationFrame` it takes the newest complete frame, on a
   display of any refresh rate.
 
