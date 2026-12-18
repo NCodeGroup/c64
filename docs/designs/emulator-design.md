@@ -478,11 +478,12 @@ Written by the Worker, read by the performance panel and the page.
 `ctl` words 0–15 are its header: word 0 `C_MAGIC` `0x43433634` ("CC64"), word 1 `C_VERSION` 1, the rest reserved.
 `ctl` is 1,024 bytes.
 
-The Worker writes `S_AUDIO_FILL` as section 7 says, `S_AUDIO_UNDERRUNS` and `S_AUDIO_RATIO_PPM` as 0 until the worklet
-is built ([#341](https://github.com/NCodeGroup/c64/issues/341)), and the drive and tape words as 0 until their stories
-write them. `S_SPEED_PPM` compares the cycles run in the last 100 ms with the nominal clock's. Bit 0 of `S_WARNINGS` is
-set while `S_EMU_US_AVG` is more than a frame's period, the cycles of a frame over the nominal clock. On the transfer
-path the Worker keeps the block in an array of its own and `status` copies it, as section 4.6 says.
+The Worker writes `S_AUDIO_FILL` as section 7 says, `S_AUDIO_UNDERRUNS` on the transfer path as the last `audioStatus`
+gives it (section 4.6), and on the shared path, with `S_AUDIO_RATIO_PPM`, as 0 until the worklet is built
+([#341](https://github.com/NCodeGroup/c64/issues/341)), and the drive and tape words as 0 until their stories write
+them. `S_SPEED_PPM` compares the cycles run in the last 100 ms with the nominal clock's. Bit 0 of `S_WARNINGS` is set
+while `S_EMU_US_AVG` is more than a frame's period, the cycles of a frame over the nominal clock. On the transfer path
+the Worker keeps the block in an array of its own and `status` copies it, as section 4.6 says.
 
 #### 4.5 Chip state and snapshots
 
@@ -557,15 +558,23 @@ the protocol are the same; only the transport differs:
 
 | Channel | Shared path | Transfer path |
 | --- | --- | --- |
-| Audio | The ring of 4.1 | The Worker posts `audio` messages with a transferred `Float32Array` of 512 stereo frames over a `MessagePort` to the worklet, which queues them in a private ring of the same layout and returns emptied buffers with its `audioStatus` |
+| Audio | The ring of 4.1 | The Worker posts `audio` messages, each a transferred `ArrayBuffer` of 512 stereo `Float32` frames from a pool of eight, over the `audioPort` of `init` to the worklet, which queues them in a private ring of the same layout and returns emptied buffers with its `audioStatus` |
 | Video | The triple buffer of 4.2 | The Worker posts `frame` with a transferred `ArrayBuffer` from a pool of three; the page returns each with `frameReturn`. With no buffer free, the Worker keeps drawing over its back buffer, so the newest frame still wins |
 | Input | The block of 4.3 | The page posts `input` with the sixteen words on every change |
 | Status | The block of 4.4 | The Worker posts `status` with the 64 words ten times a second |
 
-The worklet's `audioStatus`, every fourth render quantum, carries its consumed-frame total, its fill and its underrun
-count; the Worker estimates the fill between reports from the frames it has sent. The fallback's default target fill is
-80 ms against the shared path's 50 ms, since messages arrive with more jitter. Every protocol and pacing test runs on
-both paths, and `S_PATH` shows which is running.
+The worklet's `audioStatus`, every fourth render quantum, carries `consumed`, the frames of the `audio` messages it has
+taken in and no longer holds, modulo 2^32, its `fill`, its count of `underruns` and the emptied `buffers`. The Worker
+paces by the frames the worklet still holds: `(sent - consumed) >>> 0`, with `sent` the frames it has posted, modulo
+2^32, and `consumed` the last report's, plus the frames it holds and has not posted, so the frames in flight count too
+and the Worker never reads `fill`. It posts only whole messages and holds the rest. While no buffer of its pool is free,
+it holds every frame it is given, in order, and the fill counts them, so the loop runs to its gate and waits; each
+`audioStatus` that gives buffers back sends the frames held, oldest first
+([ADR-1046](../decisions/1046-the-transfer-path-paces-by-the-frames-the-worklet-still-holds.md)). Where an `audioClock`
+clears the audio (section 5), the Worker drops the frames it holds, and the frames of the worklet's ring are the
+worklet's to silence when its AudioContext starts. The fallback's default target fill is 80 ms against the shared path's
+50 ms, since messages arrive with more jitter. Every protocol and pacing test runs on both paths, and `S_PATH` shows
+which is running.
 
 ### 5. The Worker and main-thread protocol
 
@@ -579,8 +588,8 @@ protocol version), `init` (the shared path's buffers are missing or too small), 
 second `init`, or one the run state refuses), `message` (no known type, or a field missing or of the wrong kind), `rom`
 (an image of the wrong size), `program` (a `.prg` of fewer than three bytes or past the end of RAM), `unsupported` (a
 type whose story is not built: `configure`, `attach`, `detach`, `typeText`, `tape`, `snapshot`, `restore`, `rewind` and
-`mediaRead`, and `audioClock` and `audioTarget` on the transfer path) and `internal` (a fault of the machine or of the
-Worker itself, such as an exception while it runs). The set of codes is closed by the protocol version.
+`mediaRead`) and `internal` (a fault of the machine or of the Worker itself, such as an exception while it runs). The
+set of codes is closed by the protocol version.
 
 The Worker starts off. `power` with `on` powers the machine on and leaves it paused, `run` and `pause` start and stop
 the pacer in charge, the timer or the audio clock (section 7), and a CPU jam stops it, makes the run state 3 and posts
@@ -601,12 +610,15 @@ that fits an `Int32`, as `A_SAMPLE_RATE` does, in both states; the page sends it
 state. With `running` true, where the SID has another rate, the Worker gives the SID that rate at the cycle boundary the
 machine is at and drops the frames the SID held at the old rate, and a new instance of the SID module attaches at the
 rate the SID last took. A rate the engine refuses answers an `error` of code `message` and changes nothing. Where the
-command starts the audio clock or names another rate than the last one, the Worker clears the ring (section 4.1), so the
-page lets the worklet read only once the command is answered. `audioTarget` carries `ms`, the latency setting, a number
-from 20 to 200: the Worker answers another value with an `error` of code `message`, and fills to 50 ms until the first
-one. [ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md) records
-both shapes. The Worker serves both commands on the shared path; on the transfer path both answer `unsupported` until
-its audio is built ([#353](https://github.com/NCodeGroup/c64/issues/353)).
+command starts the audio clock or names another rate than the last one, the Worker clears the audio it holds: the ring
+on the shared path (section 4.1), and the frames it has not posted on the transfer path (section 4.6), so the page lets
+the worklet read only once the command is answered. `audioTarget` carries `ms`, the latency setting, a number from 20 to
+200: the Worker answers another value with an `error` of code `message`, and fills to 50 ms on the shared path and 80 ms
+on the transfer path until the first one.
+[ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md) records both
+shapes. The Worker serves both commands on both paths; on the transfer path an `init` whose `audioPort` has no
+`postMessage` function answers an `error` of code `message`, and one without an `audioPort` leaves the machine on the
+timer ([ADR-1046](../decisions/1046-the-transfer-path-paces-by-the-frames-the-worklet-still-holds.md)).
 
 Main thread to Worker:
 
@@ -753,12 +765,12 @@ runs at its own speed to within the sound card's clock error, and can never run 
 - **Without audio:** while the AudioContext is not running, which the page reports with `audioClock`, a timer paces the
   machine: every 4 ms the Worker runs the cycles that `performance.now()` says are due at the nominal clock, at most 100
   ms' worth after a stall, and discards the SID's frames. When the page reports that the context runs, the Worker clears
-  the ring, which silences the frames it holds (section 4.1), and the audio clock takes over; when the context stops,
-  the timer counts from that moment and makes up nothing. The audio clock paces only a machine with a SID, since only a
-  SID fills the ring
+  the audio it holds (sections 4.1 and 4.6), and the audio clock takes over; when the context stops, the timer counts
+  from that moment and makes up nothing. The audio clock paces only a machine with a SID, since only a SID gives frames
   ([ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md)), and on the
-  shared path until the transfer path's audio is built ([#353](https://github.com/NCodeGroup/c64/issues/353)); `S_PACER`
-  shows which is in charge, and `S_AUDIO_FILL` is the fill the audio clock's loop last saw, and 0 while the timer paces.
+  transfer path only where `init` carried the worklet's `audioPort`
+  ([ADR-1046](../decisions/1046-the-transfer-path-paces-by-the-frames-the-worklet-still-holds.md)); `S_PACER` shows
+  which is in charge, and `S_AUDIO_FILL` is the fill the audio clock's loop last saw, and 0 while the timer paces.
 - **Video:** the presenter never paces anything. Each `requestAnimationFrame` it takes the newest complete frame, on a
   display of any refresh rate.
 

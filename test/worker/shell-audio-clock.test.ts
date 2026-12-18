@@ -1,9 +1,8 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The commands audioClock and audioTarget: on the shared path the shell checks their shapes and gives the SID the
-// AudioContext's rate, and on the transfer path it answers both with unsupported (docs/designs/emulator-design.md,
-// section 5, and docs/designs/sid.md, sections 4 and 8).
+// The commands audioClock and audioTarget: on both paths the shell checks their shapes and gives the SID the
+// AudioContext's rate (docs/designs/emulator-design.md, section 5, and docs/designs/sid.md, sections 4 and 8).
 
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -49,10 +48,7 @@ const GREATEST_INT32 = 2 ** 31 - 1;
 
 const makeEngine: SidFactory = () => new StandInEngine();
 
-/**
- * One shape of a command that the shell refuses: with an `error` of code `message` on the shared path, and with
- * `unsupported` on the transfer path.
- */
+/** One shape of a command that the shell refuses with an `error` of code `message`. */
 interface Refusal {
   readonly name: string;
   /** The command's fields besides its type. */
@@ -173,34 +169,31 @@ describe('audioClock and audioTarget', () => {
     expect(await answerTo('audioTarget', { ms: AUDIO_TARGET_DEFAULT_MS })).toBe('ok');
   });
 
-  it('answers audioClock with unsupported on the transfer path', async () => {
+  it('answers audioClock with ok on the transfer path', async () => {
     await start('transfer');
-    expect(await answerTo('audioClock', { running: true, sampleRate: SAMPLE_RATE })).toBe('unsupported');
+    expect(await answerTo('audioClock', { running: true, sampleRate: SAMPLE_RATE })).toBe('ok');
   });
 
-  it('answers audioTarget with unsupported on the transfer path', async () => {
+  it('answers audioTarget with ok on the transfer path', async () => {
     await start('transfer');
-    expect(await answerTo('audioTarget', { ms: AUDIO_TARGET_DEFAULT_MS })).toBe('unsupported');
+    expect(await answerTo('audioTarget', { ms: AUDIO_TARGET_DEFAULT_MS })).toBe('ok');
   });
 
-  it('passes no rate to setSampleRate on the transfer path', async () => {
+  it("passes a rate other than the SID's to setSampleRate on the transfer path", async () => {
     await start('transfer');
     await answerTo('audioClock', { running: true, sampleRate: OTHER_RATE });
-    expect(machine.sampleRates).toEqual([]);
+    expect(machine.sampleRates).toEqual([OTHER_RATE]);
   });
 
-  it.for(CLOCK_REFUSALS)('answers an audioClock where $name with unsupported on the transfer path', async (refusal) => {
+  it.for(CLOCK_REFUSALS)('answers an audioClock where $name with message on the transfer path', async (refusal) => {
     await start('transfer');
-    expect(await answerTo('audioClock', refusal.fields)).toBe('unsupported');
+    expect(await answerTo('audioClock', refusal.fields)).toBe('message');
   });
 
-  it.for(TARGET_REFUSALS)(
-    'answers an audioTarget where $name with unsupported on the transfer path',
-    async (refusal) => {
-      await start('transfer');
-      expect(await answerTo('audioTarget', refusal.fields)).toBe('unsupported');
-    },
-  );
+  it.for(TARGET_REFUSALS)('answers an audioTarget where $name with message on the transfer path', async (refusal) => {
+    await start('transfer');
+    expect(await answerTo('audioTarget', refusal.fields)).toBe('message');
+  });
 
   // Without a SID, setSidRate refuses no rate, so only the shape check of audioClock answers these with message.
   it.for(CLOCK_REFUSALS)('answers an audioClock where $name with message without a SID', async (refusal) => {

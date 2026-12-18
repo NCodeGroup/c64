@@ -21,6 +21,7 @@ import {
   AUDIO_TARGET_DEFAULT_MS,
   AUDIO_TARGET_MAX_MS,
   AUDIO_TARGET_MIN_MS,
+  AUDIO_TARGET_TRANSFER_MS,
   AUDIO_WAIT_MS,
   C_MAGIC,
   C_VERSION,
@@ -41,6 +42,7 @@ import {
   RUN_PAUSED,
   RUN_RUNNING,
   S_AUDIO_FILL,
+  S_AUDIO_UNDERRUNS,
   S_EMU_US_AVG,
   S_EMU_US_WORST,
   S_FRAME,
@@ -73,6 +75,7 @@ import {
 } from './program.ts';
 import { PACER_TICK_MS, systemTimers, type Timers, TimerPacer } from './pacer.ts';
 import { FrameStats, StatusBlock } from './status.ts';
+import { TransferAudio } from './transfer-audio.ts';
 
 /** The side of a message channel the shell talks to: a browser worker scope or a worker thread's parent port. */
 export interface WorkerPort {
@@ -160,6 +163,11 @@ export class WorkerShell {
   private readonly audioScratch = new Float32Array(SID_HELD_FRAMES * 2);
   /** The audio ring of the shared path's `audio` buffer; undefined on the transfer path. */
   private ring: AudioRing | undefined;
+  /** The port to the AudioWorklet that `init` carried on the transfer path, and the audio that goes through it. */
+  private audioPort: WorkerPort | undefined;
+  private transferAudio: TransferAudio | undefined;
+  /** True while the tick armed waits for the worklet's next `audioStatus`, which ends the wait at once. */
+  private statusWait = false;
   /** Whether the page's AudioContext runs, as the last `audioClock` said. */
   private audioRunning = false;
   /** The AudioContext's rate in hertz, as the last `audioClock` with `running` true said. */
@@ -209,6 +217,10 @@ export class WorkerShell {
     this.stopStatusTimer();
     this.stopTick();
     this.port.onmessage = null;
+    if (this.audioPort !== undefined) {
+      this.audioPort.onmessage = null;
+      this.audioPort.close?.();
+    }
   }
 
   private post(message: FromWorkerMessage, transfer?: ArrayBuffer[]): void {
@@ -389,22 +401,15 @@ export class WorkerShell {
     }
   }
 
-  /** Refuses `type` on the transfer path, whose audio is not built yet (#353). */
-  private sharedAudioOnly(type: string): void {
-    if (this.mode !== 'shared') {
-      throw new ShellError('unsupported', `${type} is not served on the transfer path yet`);
-    }
-  }
-
   /**
    * The AudioContext's state and rate (docs/designs/emulator-design.md, sections 5 and 7): with `running` true, the
    * SID takes the rate where it has another, and where the command starts the audio clock or names another rate than
-   * the last one, the ring is cleared. While the AudioContext runs, the audio clock paces a machine with a SID; when it
+   * the last one, the audio the Worker holds is cleared: the ring's frames are silenced, and on the transfer path the
+   * frames not posted yet are dropped. While the AudioContext runs, the audio clock paces a machine with a SID; when it
    * stops, the timer paces again from that moment and makes up nothing. `S_PACER` names the pacer in charge, and
-   * `S_AUDIO_FILL` is the ring's fill while the audio clock paces and 0 while the timer does.
+   * `S_AUDIO_FILL` is the fill while the audio clock paces and 0 while the timer does.
    */
   private audioClock(message: Fields): void {
-    this.sharedAudioOnly('audioClock');
     const { running, sampleRate } = message;
     if (typeof running !== 'boolean') {
       throw new ShellError('message', 'audioClock needs running as a boolean');
@@ -419,17 +424,21 @@ export class WorkerShell {
       this.audioRate = sampleRate;
       if (starts) {
         // Only the worklet moves A_READ, so the Worker cannot empty the ring: it silences the frames the ring holds
-        // and leaves its fill (ADR-1044).
-        silenceAudio(this.ring as AudioRing);
+        // and leaves its fill (ADR-1044). On the transfer path it drops the frames it has not posted (ADR-1046).
+        if (this.ring !== undefined) {
+          silenceAudio(this.ring);
+        } else {
+          this.transferAudio?.clear();
+        }
       }
     } else if (this.audioRunning) {
       this.audioRunning = false;
       (this.pacer as TimerPacer).start(this.timers.now());
     }
-    const ring = this.pacingRing();
+    const paces = this.audioPaces();
     const status = this.status as StatusBlock;
-    status.set(S_PACER, ring === undefined ? PACER_TIMER : PACER_AUDIO);
-    status.set(S_AUDIO_FILL, ring === undefined ? 0 : audioFill(ring.header));
+    status.set(S_PACER, paces ? PACER_AUDIO : PACER_TIMER);
+    status.set(S_AUDIO_FILL, paces ? this.audioFill() : 0);
   }
 
   /**
@@ -475,7 +484,6 @@ export class WorkerShell {
    * AUDIO_TARGET_MIN_MS to AUDIO_TARGET_MAX_MS, to whose target fill the audio clock's loop fills the ring.
    */
   private audioTarget(message: Fields): void {
-    this.sharedAudioOnly('audioTarget');
     const ms = message.ms;
     if (typeof ms !== 'number' || !(ms >= AUDIO_TARGET_MIN_MS && ms <= AUDIO_TARGET_MAX_MS)) {
       throw new ShellError(
@@ -509,20 +517,26 @@ export class WorkerShell {
   }
 
   /**
-   * Arms the next tick: a yield while the audio clock paces, since the iteration's wait on `A_WAKE` is its pause, and
-   * otherwise a timeout of PACER_TICK_MS. A yield cannot be cleared, so a tick runs only while it is the newest.
+   * Arms the next tick: while the audio clock paces, a yield, since the shared path's wait on `A_WAKE` is its pause, or
+   * on the transfer path, where `wait` says the iteration ended at its gate, a timeout of AUDIO_WAIT_MS that the
+   * worklet's next `audioStatus` ends at once; otherwise a timeout of PACER_TICK_MS. A yield cannot be cleared, so a
+   * tick runs only while it is the newest.
    */
-  private armTick(): void {
+  private armTick(wait = false): void {
     const id = ++this.tickId;
     const fire = (): void => {
       if (id !== this.tickId) {
         return;
       }
       this.tickTimer = undefined;
+      this.statusWait = false;
       this.tick();
     };
-    if (this.pacingRing() === undefined) {
+    if (!this.audioPaces()) {
       this.tickTimer = this.timers.setTimeout(fire, PACER_TICK_MS);
+    } else if (wait) {
+      this.statusWait = true;
+      this.tickTimer = this.timers.setTimeout(fire, AUDIO_WAIT_MS);
     } else {
       this.timers.yield(fire);
     }
@@ -530,6 +544,7 @@ export class WorkerShell {
 
   private stopTick(): void {
     this.tickId++;
+    this.statusWait = false;
     if (this.tickTimer !== undefined) {
       this.timers.clearTimeout(this.tickTimer);
       this.tickTimer = undefined;
@@ -549,13 +564,13 @@ export class WorkerShell {
     if (this.pacer === undefined) {
       return;
     }
+    let wait = false;
     try {
-      const ring = this.pacingRing();
-      if (ring === undefined) {
+      if (!this.audioPaces()) {
         this.applyInput();
         this.runCycles(this.pacer.due(this.timers.now()));
       } else {
-        this.audioTick(ring);
+        wait = this.audioTick();
       }
       this.refreshStatus();
     } catch (error) {
@@ -565,41 +580,77 @@ export class WorkerShell {
       return;
     }
     if (this.runState === RUN_RUNNING) {
-      this.armTick();
+      this.armTick(wait);
     }
   }
 
   /**
-   * The ring while the audio clock paces: on the shared path, while the AudioContext runs, for a machine with a SID,
-   * since only a SID fills the ring (ADR-1044).
+   * Whether the audio clock paces: while the AudioContext runs, for a machine with a SID, since only a SID gives frames
+   * (ADR-1044), on the shared path and on a transfer path whose `init` carried an `audioPort` (ADR-1046).
    */
-  private pacingRing(): AudioRing | undefined {
-    return this.audioRunning && this.sidSource !== undefined ? this.ring : undefined;
+  private audioPaces(): boolean {
+    return (
+      this.audioRunning && this.sidSource !== undefined && (this.ring !== undefined || this.transferAudio !== undefined)
+    );
+  }
+
+  /** The fill the audio clock paces by: the ring's, or on the transfer path the frames the worklet still holds. */
+  private audioFill(): number {
+    return this.ring !== undefined ? audioFill(this.ring.header) : (this.transferAudio as TransferAudio).fill;
   }
 
   /**
-   * One iteration of the loop while the audio clock paces (docs/designs/emulator-design.md, sections 5 and 7, and
-   * ADR-1045): slices of AUDIO_SLICE_MS of machine time, each after a latch of the input, while the ring holds fewer
-   * frames than its target fill and a slice and the slices have taken less than AUDIO_BUDGET_MS of real time; then,
-   * where the ring is that full, a wait of at most AUDIO_WAIT_MS on `A_WAKE`. `seen` is read before the slices, so a
-   * render quantum during them ends the wait at once. An iteration that ends below the gate does not wait.
+   * One iteration of the loop while the audio clock paces (docs/designs/emulator-design.md, sections 5 and 7,
+   * ADR-1045 and ADR-1046): slices of AUDIO_SLICE_MS of machine time, each after a latch of the input, while the fill
+   * is below its target fill and a slice and the slices have taken less than AUDIO_BUDGET_MS of real time. Where the
+   * fill has reached that gate, the shared path waits at most AUDIO_WAIT_MS on `A_WAKE`, with `seen` read before the
+   * slices, so a render quantum during them ends the wait at once, and the transfer path returns true, so the next tick
+   * waits for the worklet's next `audioStatus` or AUDIO_WAIT_MS. An iteration that ends below the gate does not wait.
    */
-  private audioTick(ring: AudioRing): void {
+  private audioTick(): boolean {
     const machine = this.machine as ShellMachine;
-    const seen = Atomics.load(ring.header, A_WAKE);
+    const ring = this.ring;
+    const seen = ring === undefined ? 0 : Atomics.load(ring.header, A_WAKE);
     const sliceCycles = Math.floor((AUDIO_SLICE_MS * machine.clockHz) / MS_PER_SECOND);
     const sliceFrames = Math.round((AUDIO_SLICE_MS * this.audioRate) / MS_PER_SECOND);
     const gate = audioTargetFrames(this.targetMs, this.audioRate) + sliceFrames;
     const started = this.timers.now();
-    let fill = audioFill(ring.header);
+    let fill = this.audioFill();
     while (fill < gate && this.runState === RUN_RUNNING && this.timers.now() - started < AUDIO_BUDGET_MS) {
       this.applyInput();
       this.runCycles(sliceCycles);
-      fill = audioFill(ring.header);
+      fill = this.audioFill();
     }
     (this.status as StatusBlock).set(S_AUDIO_FILL, fill);
-    if (fill >= gate && this.runState === RUN_RUNNING) {
+    const full = fill >= gate && this.runState === RUN_RUNNING;
+    if (full && ring !== undefined) {
       this.timers.wait(ring.header, A_WAKE, seen, AUDIO_WAIT_MS);
+      return false;
+    }
+    return full;
+  }
+
+  /**
+   * A message of the worklet on the transfer path: an `audioStatus` that `TransferAudio` takes, and counts in
+   * `reports`, gives buffers back and the counts of the frames it consumed and of its underruns, which
+   * `S_AUDIO_UNDERRUNS` shows, and ends the wait of the tick armed, also where one of its buffers was refused. A
+   * message refused as a whole changes nothing and leaves the wait as it is. Either refusal makes the Worker post a
+   * `log` message of level `warn` that names why (ADR-1046).
+   */
+  private audioStatus(data: unknown): void {
+    const audio = this.transferAudio as TransferAudio;
+    const reports = audio.reports;
+    const refused = audio.take(data);
+    if (refused !== undefined) {
+      this.post({ type: 'log', level: 'warn', message: refused });
+    }
+    if (audio.reports === reports) {
+      return;
+    }
+    (this.status as StatusBlock).set(S_AUDIO_UNDERRUNS, audio.underruns);
+    if (this.statusWait) {
+      this.stopTick();
+      this.armTick();
     }
   }
 
@@ -709,11 +760,14 @@ export class WorkerShell {
       }
       if (stop & STOP_AUDIO) {
         const frames = machine.takeAudio(this.audioScratch);
-        const ring = this.pacingRing();
         // While the timer paces, nothing plays the frames, so they are dropped (docs/designs/emulator-design.md,
         // section 7).
-        if (ring !== undefined) {
-          writeAudio(ring, this.audioScratch, frames);
+        if (this.audioPaces()) {
+          if (this.ring !== undefined) {
+            writeAudio(this.ring, this.audioScratch, frames);
+          } else {
+            (this.transferAudio as TransferAudio).write(this.audioScratch, frames);
+          }
         }
       }
       if (stop & STOP_JAM) {
@@ -803,6 +857,7 @@ export class WorkerShell {
       ctl = buffers?.ctl as SharedArrayBuffer;
       this.ring = audioRing(buffers?.audio as SharedArrayBuffer);
     }
+    const audioPort = mode === 'transfer' ? this.checkAudioPort(message.audioPort) : undefined;
     const machine = this.createMachine();
     this.machine = machine;
     this.pacer = new TimerPacer(machine.clockHz);
@@ -819,6 +874,12 @@ export class WorkerShell {
     }
     this.status = status;
     this.mode = mode;
+    if (audioPort !== undefined) {
+      this.audioPort = audioPort;
+      this.transferAudio = new TransferAudio((audio, transfer) => audioPort.postMessage(audio, transfer));
+      audioPort.onmessage = (event) => this.audioStatus(event.data);
+    }
+    this.targetMs = mode === 'shared' ? AUDIO_TARGET_DEFAULT_MS : AUDIO_TARGET_TRANSFER_MS;
     this.sink =
       mode === 'shared'
         ? new SharedFrameSink((message.buffers as Fields).video as SharedArrayBuffer)
@@ -833,6 +894,21 @@ export class WorkerShell {
         ? { type: 'ready', protocol: PROTOCOL_VERSION, coreVersion: CORE_VERSION, mode }
         : { type: 'ready', requestId, protocol: PROTOCOL_VERSION, coreVersion: CORE_VERSION, mode },
     );
+  }
+
+  /**
+   * The `audioPort` of a transfer path's `init`, the AudioWorklet's `MessagePort`, or undefined where `init` carried
+   * none, which leaves the machine on the timer; anything else without a `postMessage` answers an `error` of code
+   * `message` (ADR-1046).
+   */
+  private checkAudioPort(port: unknown): WorkerPort | undefined {
+    if (port === undefined) {
+      return undefined;
+    }
+    if (typeof port !== 'object' || port === null || typeof (port as Fields).postMessage !== 'function') {
+      throw new ShellError('message', 'audioPort needs a postMessage function');
+    }
+    return port as WorkerPort;
   }
 
   /**
