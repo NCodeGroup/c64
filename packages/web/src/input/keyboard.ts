@@ -3,7 +3,8 @@
 
 // The host's keyboard as the C64's (docs/designs/emulator-design.md, section 4.3): it holds the C64 keys of each host
 // key that is down, by the map in use, sets the input block's keyboard words from them, and holds each key at least
-// KEY_HOLD_MS, so that a tap shorter than a frame still reaches the KERNAL's scan of the matrix.
+// KEY_HOLD_MS, so that a tap shorter than a frame still reaches the KERNAL's scan of the matrix. It leaves Shift+Tab
+// to the browser, which moves the focus off the screen.
 
 import type { InputBlock } from './input-block.ts';
 import { type HeldKeys, type KeyMapName, keyWords, mapKey } from './keymap.ts';
@@ -13,6 +14,13 @@ import { type HeldKeys, type KeyMapName, keyWords, mapKey } from './keymap.ts';
  * 17,734,475 / 18 Hz, 39.9 ms, rounded up, so the Worker's latch at the start of each run slice never misses it.
  */
 export const KEY_HOLD_MS = 40;
+
+/**
+ * The host key that the keyboard leaves to the browser while Shift is down, so that Shift+Tab moves the focus off the
+ * screen and a user without a pointer can leave it (WCAG 2.1, success criterion 2.1.2, No Keyboard Trap). The C64
+ * loses only CTRL with SHIFT, the key both maps give Tab, and the page names the combination beside the screen.
+ */
+const LEAVE_CODE = 'Tab';
 
 /** The fields of a `KeyboardEvent` that the keyboard reads. */
 export interface KeyEvent {
@@ -68,9 +76,13 @@ export class Keyboard {
   /**
    * A host key went down: holds the C64 keys the map gives it, and takes the event from the browser. A key that is
    * down already, as a key that repeats is, stays held, its release cancelled where one waits. The map's keys hold
-   * nothing for an event it leaves to the browser.
+   * nothing for an event it leaves to the browser. Shift+Tab holds nothing either: the keyboard leaves it to the
+   * browser, which moves the focus off the screen, and the screen's blur lets go of every key.
    */
   keydown(event: KeyEvent): void {
+    if (event.code === LEAVE_CODE && event.getModifierState('Shift')) {
+      return;
+    }
     this.capsLock = event.getModifierState('CapsLock');
     const down = this.down.get(event.code);
     if (down !== undefined) {

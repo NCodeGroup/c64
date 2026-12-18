@@ -50,13 +50,16 @@ class TestClock implements KeyClock {
   }
 }
 
-/** A key event of the host key `code`, typing `key`, that records whether the keyboard took it from the browser. */
-function keyEvent(code: string, key = code, capsLock = false): KeyEvent & { taken: boolean } {
+/**
+ * A key event of the host key `code`, typing `key`, with the host's Caps Lock on where `capsLock` is true and Shift
+ * down where `shift` is, that records whether the keyboard took it from the browser.
+ */
+function keyEvent(code: string, key = code, capsLock = false, shift = false): KeyEvent & { taken: boolean } {
   return {
     code,
     key,
     taken: false,
-    getModifierState: (name: string) => name === 'CapsLock' && capsLock,
+    getModifierState: (name: string) => (name === 'CapsLock' && capsLock) || (name === 'Shift' && shift),
     preventDefault() {
       this.taken = true;
     },
@@ -161,6 +164,27 @@ describe('Keyboard', () => {
     const up = keyEvent('NumLock');
     keyboard.keyup(up);
     expect(up.taken).toBe(false);
+  });
+
+  it('leaves Shift+Tab to the browser, which moves the focus off the screen with it', () => {
+    const { keyboard } = setUp();
+    const event = keyEvent('Tab', 'Tab', false, true);
+    keyboard.keydown(event);
+    expect(event.taken).toBe(false);
+  });
+
+  it('holds no C64 key for Shift+Tab', () => {
+    const { keyboard, sent } = setUp();
+    keyboard.keydown(keyEvent('ShiftLeft', 'Shift', false, true));
+    keyboard.keydown(keyEvent('Tab', 'Tab', false, true));
+    expect(lastWord(sent, I_KEYS_HI)).toBe(0);
+  });
+
+  it('takes the event of Tab without Shift from the browser', () => {
+    const { keyboard } = setUp();
+    const event = keyEvent('Tab');
+    keyboard.keydown(event);
+    expect(event.taken).toBe(true);
   });
 
   it("holds SHIFT LOCK while the host's Caps Lock is on, in the positional map", () => {
