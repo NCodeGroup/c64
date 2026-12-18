@@ -157,6 +157,67 @@ describe('FakeTimers', () => {
     timers.runYields();
     expect(timers.pendingYields).toBe(1);
   });
+
+  it('hands a wait to onWait where it is set', () => {
+    const timers = new FakeTimers();
+    timers.onWait = () => 'ok';
+    expect(timers.wait(makeWakeHeader(), A_WAKE, 0, AUDIO_WAIT_MS)).toBe('ok');
+  });
+
+  it('leaves the time to onWait where it is set', () => {
+    const timers = new FakeTimers();
+    timers.onWait = () => 'ok';
+    timers.wait(makeWakeHeader(), A_WAKE, 0, AUDIO_WAIT_MS);
+    expect(timers.now()).toBe(0);
+  });
+
+  it('records a wait that onWait takes', () => {
+    const timers = new FakeTimers();
+    timers.onWait = () => 'ok';
+    timers.wait(makeWakeHeader(), A_WAKE, 1, AUDIO_WAIT_MS);
+    expect(timers.waits).toEqual([{ index: A_WAKE, value: 1, ms: AUDIO_WAIT_MS }]);
+  });
+
+  it('runs the timers of the span on runFor', () => {
+    const timers = new FakeTimers();
+    const ran: number[] = [];
+    timers.setTimeout(() => ran.push(3), 3);
+    timers.setTimeout(() => ran.push(11), 11);
+    timers.runFor(10);
+    expect(ran).toEqual([3]);
+  });
+
+  it('runs a yield that a timer queues within the span on runFor', () => {
+    const timers = new FakeTimers();
+    let ran = false;
+    timers.setTimeout(() => {
+      timers.yield(() => {
+        ran = true;
+      });
+    }, 3);
+    timers.runFor(10);
+    expect(ran).toBe(true);
+  });
+
+  it('runs a yield that queues itself until a wait in it has moved the time past the span', () => {
+    const timers = new FakeTimers();
+    let count = 0;
+    const loop = (): void => {
+      count++;
+      timers.wait(makeWakeHeader(), A_WAKE, 0, AUDIO_WAIT_MS);
+      timers.yield(loop);
+    };
+    timers.yield(loop);
+    timers.runFor(10);
+    expect(count).toBe(3);
+  });
+
+  it('throws on runFor where yields queue themselves and leave the time as it was', () => {
+    const timers = new FakeTimers();
+    const loop = (): void => timers.yield(loop);
+    timers.yield(loop);
+    expect(() => timers.runFor(10)).toThrow('rounds of yields left the time at 0 ms');
+  });
 });
 
 describe('FakeMachine', () => {
@@ -281,6 +342,31 @@ describe('FakeMachine', () => {
     machine.audioHeld = BLOCK_FRAMES;
     machine.takeAudio(new Float32Array(100));
     expect(machine.audioTaken).toBe(50);
+  });
+
+  it('numbers the left samples takeAudio moves out from 1', () => {
+    const machine = new FakeMachine();
+    machine.audioHeld = 3;
+    const out = new Float32Array(6);
+    machine.takeAudio(out);
+    expect([out[0], out[2], out[4]]).toEqual([1, 2, 3]);
+  });
+
+  it('gives each right sample takeAudio moves out as the negative of its left one', () => {
+    const machine = new FakeMachine();
+    machine.audioHeld = 3;
+    const out = new Float32Array(6);
+    machine.takeAudio(out);
+    expect([out[1], out[3], out[5]]).toEqual([-1, -2, -3]);
+  });
+
+  it('numbers the frames of a second takeAudio on from the first', () => {
+    const machine = new FakeMachine();
+    machine.audioHeld = 3;
+    machine.takeAudio(new Float32Array(4));
+    const out = new Float32Array(4);
+    machine.takeAudio(out);
+    expect(out[0]).toBe(3);
   });
 
   it('adds STOP_AUDIO to a jam where audioWithNext is set', () => {

@@ -478,10 +478,11 @@ Written by the Worker, read by the performance panel and the page.
 `ctl` words 0–15 are its header: word 0 `C_MAGIC` `0x43433634` ("CC64"), word 1 `C_VERSION` 1, the rest reserved.
 `ctl` is 1,024 bytes.
 
-The Worker writes the audio, drive and tape words as 0 until their stories write them. `S_SPEED_PPM` compares the
-cycles run in the last 100 ms with the nominal clock's. Bit 0 of `S_WARNINGS` is set while `S_EMU_US_AVG` is more than
-a frame's period, the cycles of a frame over the nominal clock. On the transfer path the Worker keeps the block in an
-array of its own and `status` copies it, as section 4.6 says.
+The Worker writes `S_AUDIO_FILL` as section 7 says, `S_AUDIO_UNDERRUNS` and `S_AUDIO_RATIO_PPM` as 0 until the worklet
+is built ([#341](https://github.com/NCodeGroup/c64/issues/341)), and the drive and tape words as 0 until their stories
+write them. `S_SPEED_PPM` compares the cycles run in the last 100 ms with the nominal clock's. Bit 0 of `S_WARNINGS` is
+set while `S_EMU_US_AVG` is more than a frame's period, the cycles of a frame over the nominal clock. On the transfer
+path the Worker keeps the block in an array of its own and `status` copies it, as section 4.6 says.
 
 #### 4.5 Chip state and snapshots
 
@@ -582,17 +583,18 @@ type whose story is not built: `configure`, `attach`, `detach`, `typeText`, `tap
 Worker itself, such as an exception while it runs). The set of codes is closed by the protocol version.
 
 The Worker starts off. `power` with `on` powers the machine on and leaves it paused, `run` and `pause` start and stop
-the timer pacer, and a CPU jam stops it, makes the run state 3 and posts `state` with `reason` `jam` and the program
-counter; `reset` clears it. An exception while it runs stops it, makes the run state 4 and posts `state` with `reason`
-`error` and an `error` of code `internal` with the exception's text; an exception in `reset`, in the machine's power-on
-or in the SID's change of rate for an `audioClock`, which reach the SID, does the same. Where `init` attached a SID, the
-next `power` with `on` after any `error` of code `internal` first gives the machine a new instance of the SID module, or
-answers an `error` of code `internal` and changes nothing where it cannot ([the SID's design](sid.md), section 8).
-`loadProgram` writes the body of a `.prg` into RAM at its load address and, for $0801, sets BASIC's `VARTAB` to its end.
-With `run`, it types `RUN`, or `SYS` and the load address for another one, into the keyboard buffer once the first
-column of a screen row holds `READY.`, which it checks at the load and at each frame end after it. `name` only appears
-in the `log` message that reports the load. A program loaded before the KERNAL's cold start ends is wiped by it, so the
-page loads one after the first frames. `profile` of `roms` is for the page.
+the pacer in charge, the timer or the audio clock (section 7), and a CPU jam stops it, makes the run state 3 and posts
+`state` with `reason` `jam` and the program counter; `reset` clears it. An exception while it runs stops it, makes the
+run state 4 and posts `state` with `reason` `error` and an `error` of code `internal` with the exception's text; an
+exception in `reset`, in the machine's power-on or in the SID's change of rate for an `audioClock`, which reach the SID,
+does the same. Where `init` attached a SID, the next `power` with `on` after any `error` of code `internal` first gives
+the machine a new instance of the SID module, or answers an `error` of code `internal` and changes nothing where it
+cannot ([the SID's design](sid.md), section 8). `loadProgram` writes the body of a `.prg` into RAM at its load address
+and, for $0801, sets BASIC's `VARTAB` to its end. With `run`, it types `RUN`, or `SYS` and the load address for another
+one, into the keyboard buffer once the first column of a screen row holds `READY.`, which it checks at the load and at
+each frame end after it. `name` only appears in the `log` message that reports the load. A program loaded before the
+KERNAL's cold start ends is wiped by it, so the page loads one after the first frames. `profile` of `roms` is for the
+page.
 
 `audioClock` carries `running`, a boolean, and `sampleRate`, the AudioContext's rate in hertz, a positive whole number
 that fits an `Int32`, as `A_SAMPLE_RATE` does, in both states; the page sends it at each change of the AudioContext's
@@ -603,10 +605,8 @@ command starts the audio clock or names another rate than the last one, the Work
 page lets the worklet read only once the command is answered. `audioTarget` carries `ms`, the latency setting, a number
 from 20 to 200: the Worker answers another value with an `error` of code `message`, and fills to 50 ms until the first
 one. [ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md) records
-both shapes. The Worker serves both commands on the shared path, where the SID takes the rate while the timer still
-paces the machine and drops the SID's frames until [#360](https://github.com/NCodeGroup/c64/issues/360) builds the
-ring's loop and its clear; on the transfer path both answer `unsupported` until its audio is built
-([#353](https://github.com/NCodeGroup/c64/issues/353)).
+both shapes. The Worker serves both commands on the shared path; on the transfer path both answer `unsupported` until
+its audio is built ([#353](https://github.com/NCodeGroup/c64/issues/353)).
 
 Main thread to Worker:
 
@@ -663,7 +663,6 @@ which holds the measurement). The shell takes the wait and the yield from its `T
 of `packages/core/src/worker/pacer.ts`, so a test replaces them. On the transfer path the loop is driven by
 `audioStatus` messages and a 4 ms timer. A command therefore waits for one iteration at most: the 4 ms of the slices,
 the slice they end in and the 4 ms of the wait, and about the 4 ms of the wait alone while the ring rests at its target.
-[#360](https://github.com/NCodeGroup/c64/issues/360) builds the loop.
 
 ### 6. The SID catch-up
 

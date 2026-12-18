@@ -154,8 +154,13 @@ export class FakeMachine implements ShellMachine {
     this.sids.push({ engine, clockHz, sampleRate });
   }
 
+  /** Moves out the oldest held frames: the n-th frame the fake ever moved out is n on the left and -n on the right. */
   takeAudio(out: Float32Array): number {
     const frames = Math.min(this.audioHeld, out.length >>> 1);
+    for (let i = 0; i < frames; i++) {
+      out[i * 2] = this.audioTaken + i + 1;
+      out[i * 2 + 1] = -(this.audioTaken + i + 1);
+    }
     this.audioHeld -= frames;
     this.audioTaken += frames;
     return frames;

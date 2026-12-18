@@ -216,19 +216,19 @@ in `packages/core/src/sid/sid.ts`, keeps E, the master cycles the engine has clo
   `packages/core/src/worker/shell.ts` the hook `instantiateSid` of `packages/web/src/machine/sid-instance.ts`, which
   makes an instance of the `sidModule` that `init` carries, with no import object, and calls its `_initialize`; the
   shell then calls `attachSid` with the instance's exports, the machine's clock and the `sampleRate` of `init`. At each
-  `STOP_AUDIO` the shell moves the block's frames out with `takeAudio` and drops them, until the audio ring of
-  [#360](https://github.com/NCodeGroup/c64/issues/360) takes them. On the shared path, an `audioClock` with `running`
+  `STOP_AUDIO` the shell moves the block's frames out with `takeAudio`: while the audio clock paces, it writes them into
+  the audio ring, and while the timer paces, it drops them ([the whole
+  design](emulator-design.md#7-pacing-and-drift-control), section 7). On the shared path, an `audioClock` with `running`
   true whose rate is not the SID's makes the shell call `setSampleRate` of its machine, which `C64ShellMachine` of
   `packages/core/src/worker/machine.ts` passes to the SID's `setSampleRate` at the cycle boundary the machine is at, and
   drop the frames the SID held at the old rate. A rate outside the engine's range of 8,000 to 192,000 Hz, which
   `SID_RATE_MIN` and `SID_RATE_MAX` of `packages/core/src/sid/engine.ts` hold, answers an `error` of code `message`
   before the shell calls the machine, and a rate the engine refuses answers the same; either leaves the SID's rate, its
-  frames and the run as they are ([the whole design](emulator-design.md#5-the-worker-and-main-thread-protocol),
-  section 5). On the transfer path the command answers `unsupported` until
-  [#353](https://github.com/NCodeGroup/c64/issues/353) builds its audio. An `init` without a `sidModule`, a shell
-  without the hook, a `sampleRate` that is not a number, a value that is not a module, an instance that fails and a rate
-  the engine refuses each leave a silent machine: `init` still answers `ready`, and the Worker posts a `log` message of
-  level `warn` that names why.
+  frames and the run as they are ([the whole design](emulator-design.md#5-the-worker-and-main-thread-protocol), section
+  5). On the transfer path the command answers `unsupported` until [#353](https://github.com/NCodeGroup/c64/issues/353)
+  builds its audio. An `init` without a `sidModule`, a shell without the hook, a `sampleRate` that is not a number, a
+  value that is not a module, an instance that fails and a rate the engine refuses each leave a silent machine: `init`
+  still answers `ready`, and the Worker posts a `log` message of level `warn` that names why.
 - **One SID** answers at `$D400-$D7FF`, its 32 registers mirrored through the 1 KB
   ([c64-memory-map.md](../references/c64-memory-map.md)). A write to `$D7FF` reaches the debug cartridge and the SID's
   register 31.
