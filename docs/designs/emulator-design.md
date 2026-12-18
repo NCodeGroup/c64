@@ -586,17 +586,23 @@ the protocol are the same; only the transport differs:
 | Status | The block of 4.4 | The Worker posts `status` with the 64 words ten times a second, and at once at a frame end that changes `S_INPUT_HELD` |
 
 The worklet's `audioStatus`, every fourth render quantum, carries `consumed`, the frames of the `audio` messages it has
-taken in and no longer holds, modulo 2^32, its `fill`, its count of `underruns` and the emptied `buffers`. The Worker
-paces by the frames the worklet still holds: `(sent - consumed) >>> 0`, with `sent` the frames it has posted, modulo
-2^32, and `consumed` the last report's, plus the frames it holds and has not posted, so the frames in flight count too
-and the Worker never reads `fill`. It posts only whole messages and holds the rest. While no buffer of its pool is free,
-it holds every frame it is given, in order, and the fill counts them, so the loop runs to its gate and waits; each
-`audioStatus` that gives buffers back sends the frames held, oldest first
+taken in and no longer holds, modulo 2^32, its `fill`, its count of `underruns`, its `ratioPpm`, which is its
+`A_RATIO_PPM`, and the emptied `buffers`. The Worker paces by the frames the worklet still holds:
+`(sent - consumed) >>> 0`, with `sent` the frames it has posted, modulo 2^32, and `consumed` the last report's, plus the
+frames it holds and has not posted, so the frames in flight count too and the Worker never reads `fill`. It posts only
+whole messages and holds the rest. While no buffer of its pool is free, it holds every frame it is given, in order, and
+the fill counts them, so the loop runs to its gate and waits; each `audioStatus` that gives buffers back sends the
+frames held, oldest first
 ([ADR-1046](../decisions/1046-the-transfer-path-paces-by-the-frames-the-worklet-still-holds.md)). Where an `audioClock`
-clears the audio (section 5), the Worker drops the frames it holds, and the frames of the worklet's ring are the
-worklet's to silence when its AudioContext starts. The fallback's default target fill is 80 ms against the shared path's
-50 ms, since messages arrive with more jitter. Every protocol and pacing test runs on both paths, and `S_PATH` shows
-which is running.
+clears the audio (section 5), the Worker drops the frames it holds, and the worklet lets go of the frames of its ring at
+each start of the page's audio, which `consumed` then counts. The worklet has no header of the page's to read on this
+path: the page makes a `MessageChannel` as it loads, gives one port to the Worker as the `audioPort` of `init`, and once
+its Sound switch has made the worklet's node transfers the other to the processor in a message `port` (`port`) over the
+node's port, then tells it the audio's state and its target fill, in frames, in messages `state` (`running`, `target`)
+([ADR-1048](../decisions/1048-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md)). The
+fallback's default target fill is 80 ms against the shared path's 50 ms, since messages arrive with more jitter, and the
+page's setting is at least the time of two `audio` messages here, 22 ms at 48,000 Hz and 24 ms at 44,100 Hz. Every
+protocol and pacing test runs on both paths, and `S_PATH` shows which is running.
 
 ### 5. The Worker and main-thread protocol
 
@@ -628,15 +634,16 @@ KERNAL's cold start ends is wiped by it, so the page loads one after the first f
 page.
 
 `audioClock` carries `running`, a boolean, and `sampleRate`, the AudioContext's rate in hertz, a positive whole number
-that fits an `Int32`, as `A_SAMPLE_RATE` does, in both states; the page sends it at each change of the AudioContext's
-state. With `running` true, where the SID has another rate, the Worker gives the SID that rate at the cycle boundary the
-machine is at and drops the frames the SID held at the old rate, and a new instance of the SID module attaches at the
-rate the SID last took. A rate the engine refuses answers an `error` of code `message` and changes nothing. Where the
-command starts the audio clock or names another rate than the last one, the Worker clears the audio it holds: the ring
-on the shared path (section 4.1), and the frames it has not posted on the transfer path (section 4.6), so the page lets
-the worklet read only once the command is answered. `audioTarget` carries `ms`, the latency setting, a number from 20 to
-200: the Worker answers another value with an `error` of code `message`, and fills to 50 ms on the shared path and 80 ms
-on the transfer path until the first one.
+that fits an `Int32`, as `A_SAMPLE_RATE` does, in both states; `running` says whether the page's audio is on, which it
+is while the AudioContext runs and the machine's run state is running, and the page sends the command at each change of
+that (section 7). With `running` true, where the SID has another rate, the Worker gives the SID that rate at the cycle
+boundary the machine is at and drops the frames the SID held at the old rate, and a new instance of the SID module
+attaches at the rate the SID last took. A rate the engine refuses answers an `error` of code `message` and changes
+nothing. Where the command starts the audio clock or names another rate than the last one, the Worker clears the audio
+it holds: the ring on the shared path (section 4.1), and the frames it has not posted on the transfer path (section
+4.6), so the page lets the worklet read only once the command is answered. `audioTarget` carries `ms`, the latency
+setting, a number from 20 to 200: the Worker answers another value with an `error` of code `message`, and fills to 50 ms
+on the shared path and 80 ms on the transfer path until the first one.
 [ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md) records both
 shapes. The Worker serves both commands on both paths; on the transfer path an `init` whose `audioPort` has no
 `postMessage` function answers an `error` of code `message`, and one without an `audioPort` leaves the machine on the
@@ -652,7 +659,7 @@ Main thread to Worker:
 | `power` | `on` | Power-on or power-off |
 | `reset` | — | The reset line |
 | `run`, `pause` | — | Starts or stops the pacer |
-| `audioClock` | `running`, `sampleRate` | The AudioContext's state and rate, at each change of the state; selects the pacer (section 7) |
+| `audioClock` | `running`, `sampleRate` | Whether the page's audio is on, and the AudioContext's rate, at each change of the first; selects the pacer (section 7) |
 | `audioTarget` | `ms` | The latency setting, from 20 to 200 ms |
 | `attach` | `slot` (`drive8`, `drive9`, `tape`, `cartridge`, `reu`), `format`, `name`, `data`, `readOnly` | Mounts an image |
 | `detach` | `slot` | |
@@ -681,8 +688,11 @@ Worker to main thread:
 | `log` | `level`, `message` |
 
 Worker and AudioWorklet, over the `MessagePort`, transfer path only: `audio` (`buffer`, `frames`) one way, and
-`audioStatus` (`consumed`, `fill`, `underruns`, `buffers`) the other. The page creates the worklet node with
-`processorOptions` holding the mode, the target fill and, on the shared path, the `audio` buffer.
+`audioStatus` (`consumed`, `fill`, `underruns`, `ratioPpm`, `buffers`) the other. Page and AudioWorklet, over the
+worklet node's port, transfer path only: `port` (`port`), which hands over the worklet's end of that `MessagePort`, and
+`state` (`running`, `target`), the audio's state and its target fill in frames. The page creates the worklet node with
+`processorOptions` that hold the `audio` buffer on the shared path and nothing on the transfer path, and loads the
+processor from the URL of `packages/web/src/audio/processor.ts`, which Vite builds as a worker script (`?worker&url`).
 
 The Worker's loop serves both transports. One iteration while the audio clock paces: read `A_WAKE`, run slices, each
 after a latch of the input, while the audio fill is below its target plus a slice (section 7) and the iteration's slices
