@@ -12,6 +12,7 @@ import {
   AUDIO_BUDGET_MS,
   AUDIO_SLICE_MS,
   AUDIO_TARGET_TRANSFER_MS,
+  AUDIO_WAIT_MS,
   CTL_STATUS_FIRST,
   MS_PER_SECOND,
   PACER_AUDIO,
@@ -37,6 +38,8 @@ import { SimTransferWorklet } from './sim-transfer-worklet.ts';
 /** What init carries as `sidModule`: only the hook reads it. */
 const MODULE = { module: 'the SID module' };
 const SAMPLE_RATE = 48_000;
+/** A rate of the AudioContext other than SAMPLE_RATE, which the stand-in engine takes. */
+const OTHER_RATE = 44_100;
 const makeEngine: SidFactory = () => new StandInEngine();
 /** The cycles of the fake's audio block, an audio block's on the PAL clock at 48,000 Hz, and its frames. */
 const BLOCK_CYCLES = 2627;
@@ -263,12 +266,29 @@ describe('the loop of the audio clock on the transfer path', () => {
       expect(timers.pendingYields).toBe(1);
     });
 
+    it('queues the next iteration after AUDIO_WAIT_MS where no audioStatus comes', async () => {
+      await settle();
+      worklet.stalled = true;
+      host.post({ type: 'audioTarget', ms: LONG_TARGET_MS });
+      await host.settle();
+      const cycle = machine.cycle;
+      timers.advance(AUDIO_WAIT_MS);
+      expect(machine.cycle).toBeGreaterThan(cycle);
+    });
+
     it('ends an iteration whose slices took AUDIO_BUDGET_MS while the fill is below its target', async () => {
       await audioClock(true);
       machine.onRun = () => timers.skip(AUDIO_BUDGET_MS);
       const cycle = machine.cycle;
       timers.advance(PACER_TICK_MS);
       expect(machine.cycle - cycle).toBe(sliceCycles);
+    });
+
+    it('yields after an iteration that leaves the fill below its target', async () => {
+      await audioClock(true);
+      machine.onRun = () => timers.skip(AUDIO_BUDGET_MS);
+      timers.advance(PACER_TICK_MS);
+      expect(timers.pendingYields).toBe(1);
     });
 
     it('runs no cycle after pause while the worklet goes on reporting', async () => {
@@ -294,6 +314,24 @@ describe('the loop of the audio clock on the transfer path', () => {
       await audioClock(true);
       timers.runFor(SETTLE_MS);
       expect(worklet.received[received]).toBe(taken + 1);
+    });
+
+    it('drops the frames it holds where the AudioContext runs at another rate', async () => {
+      await settle();
+      const received = worklet.received.length;
+      const taken = machine.audioTaken;
+      host.post({ type: 'audioClock', running: true, sampleRate: OTHER_RATE });
+      await host.settle();
+      timers.runFor(SETTLE_MS);
+      expect(worklet.received[received]).toBe(taken + 1);
+    });
+
+    it('keeps the frames it holds where the AudioContext runs on at the same rate', async () => {
+      await settle();
+      const received = worklet.received.length;
+      await audioClock(true);
+      timers.runFor(SETTLE_MS);
+      expect(worklet.received[received]).toBe(received + 1);
     });
 
     it('logs a message of the worklet that is not an audioStatus', async () => {
