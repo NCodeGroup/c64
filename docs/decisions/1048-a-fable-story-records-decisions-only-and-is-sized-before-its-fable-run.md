@@ -46,11 +46,11 @@ the plan format's 65,000 characters for a `PLAN.md`.
 2. **A story is sized before its Fable run.** Before Fable designs, a Sonnet subagent estimates the plan's size from
    `PLAN-CONTEXT.md`: the files the story creates and changes, its tests, its documents and records, and the texts a
    plan would copy whole. A session on another model has it estimate before it starts the Fable planner, and a session
-   on Fable before it designs. The run stops before Fable designs, and names `/decompose-issue`, when the story holds
-   product code or the estimate passes about 30,000 characters of copied text or the plan format's 65,000 characters
-   for a `PLAN.md`. The planner, too, estimates the plan's length before it designs in detail or builds a prototype,
-   and returns the split at once when the plan won't fit; a session on another model asks for that in the task it gives
-   the planner.
+   on Fable before it designs. The run stops before Fable designs, and names `/decompose-issue #<number>`, when the
+   story holds product code or the estimate passes about 30,000 characters of copied text or the plan format's 65,000
+   characters for a `PLAN.md`. The planner, too, estimates the plan's length before it designs in detail or builds a
+   prototype, and returns the split at once when the plan won't fit; a session on another model asks for that in the
+   task it gives the planner.
 3. **A run that stops for size keeps its work.** The session posts the planner's decisions, and any prototype as a
    patch, as `Autopilot:` comments on the story's issue or on the `Record decisions` task its split files, as #352 and
    #385 hold them. A `Record decisions` task whose decisions such a posted Fable report already fixes is labelled
