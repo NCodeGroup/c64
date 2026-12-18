@@ -220,13 +220,15 @@ in `packages/core/src/sid/sid.ts`, keeps E, the master cycles the engine has clo
   [#360](https://github.com/NCodeGroup/c64/issues/360) takes them. On the shared path, an `audioClock` with `running`
   true whose rate is not the SID's makes the shell call `setSampleRate` of its machine, which `C64ShellMachine` of
   `packages/core/src/worker/machine.ts` passes to the SID's `setSampleRate` at the cycle boundary the machine is at, and
-  drop the frames the SID held at the old rate; a rate the engine refuses answers an `error` of code `message` and
-  leaves the SID's rate, its frames and the run as they are ([the whole
-  design](emulator-design.md#5-the-worker-and-main-thread-protocol), section 5). On the transfer path the command
-  answers `unsupported` until [#353](https://github.com/NCodeGroup/c64/issues/353) builds its audio. An `init` without a
-  `sidModule`, a shell without the hook, a `sampleRate` that is not a number, a value that is not a module, an instance
-  that fails and a rate the engine refuses each leave a silent machine: `init` still answers `ready`, and the Worker
-  posts a `log` message of level `warn` that names why.
+  drop the frames the SID held at the old rate. A rate outside the engine's range of 8,000 to 192,000 Hz, which
+  `SID_RATE_MIN` and `SID_RATE_MAX` of `packages/core/src/sid/engine.ts` hold, answers an `error` of code `message`
+  before the shell calls the machine, and a rate the engine refuses answers the same; either leaves the SID's rate, its
+  frames and the run as they are ([the whole design](emulator-design.md#5-the-worker-and-main-thread-protocol),
+  section 5). On the transfer path the command answers `unsupported` until
+  [#353](https://github.com/NCodeGroup/c64/issues/353) builds its audio. An `init` without a `sidModule`, a shell
+  without the hook, a `sampleRate` that is not a number, a value that is not a module, an instance that fails and a rate
+  the engine refuses each leave a silent machine: `init` still answers `ready`, and the Worker posts a `log` message of
+  level `warn` that names why.
 - **One SID** answers at `$D400-$D7FF`, its 32 registers mirrored through the 1 KB
   ([c64-memory-map.md](../references/c64-memory-map.md)). A write to `$D7FF` reaches the debug cartridge and the SID's
   register 31.
@@ -365,13 +367,15 @@ power-on or in the change of rate of an `audioClock`, so no run goes on in the i
 `attachSid` of `init` leaves a silent machine and a `log` message (section 4). The Worker keeps the `sidModule` of an
 `init` whose SID attached and the rate the SID has, which is the `sampleRate` of `init` until an `audioClock` gives the
 SID another (section 4), and which a trap in that change of rate leaves as it was; while the instance is spent, an
-`audioClock` changes that rate alone. Once it has answered an exception with an `error` of code `internal`, from a run
-or from a command, its next `power` with `on` first makes a new instance with its hook and attaches it on the machine's
-clock at that rate, then powers the machine on, so the SIDs power on in an instance that never trapped, and the old
-instance is dropped. The Worker cannot tell a trap from another exception, so it makes a new instance after any of them,
-whose first `sid_init` builds the tables again (section 6). Where the hook or `attachSid` fails, the `power` answers an
-`error` of code `internal` that names why and changes nothing, and the next `power` with `on` tries again. A Worker
-whose `init` attached no SID makes none.
+`audioClock` changes that rate alone, and one whose rate is outside the engine's range answers an `error` of code
+`message` and leaves that rate as it was, as while the instance runs, so the next instance attaches at a rate the engine
+takes. Once it has answered an exception with an `error` of code `internal`, from a run or from a command, its next
+`power` with `on` first makes a new instance with its hook and attaches it on the machine's clock at that rate, then
+powers the machine on, so the SIDs power on in an instance that never trapped, and the old instance is dropped. The
+Worker cannot tell a trap from another exception, so it makes a new instance after any of them, whose first `sid_init`
+builds the tables again (section 6). Where the hook or `attachSid` fails, the `power` answers an `error` of code
+`internal` that names why and changes nothing, and the next `power` with `on` tries again. A Worker whose `init`
+attached no SID makes none.
 
 ## Security Analysis
 
