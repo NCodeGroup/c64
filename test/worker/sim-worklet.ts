@@ -76,7 +76,10 @@ export class SimWorklet {
     return 'timed-out';
   }
 
-  /** One render quantum: consumes up to QUANTUM_FRAMES frames, the samples first and then `A_READ`, and wakes the waiter. */
+  /**
+   * One render quantum: consumes up to QUANTUM_FRAMES frames, the samples first and then `A_READ`, and wakes the
+   * waiter.
+   */
   private render(): void {
     if (this.stalled) {
       return;
