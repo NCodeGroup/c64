@@ -1,6 +1,6 @@
 # 1044. The Worker silences the audio ring and takes the audio clock by command
 
-- **Status:** Accepted (amended by 1046)
+- **Status:** Accepted (amended by 1046 and 1049)
 - **Date:** 2026-12-18
 - **Deciders:** Marcin Polewski
 - **Amends:** 1005

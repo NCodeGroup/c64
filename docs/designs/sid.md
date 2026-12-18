@@ -251,7 +251,9 @@ writes give the same samples (measured 2026-12-16), which is G4.
 
 Each pass steps by `cyclesPerSample`, its rates' ratio in 1024ths of a cycle, truncated, so the output rate is a little
 above nominal: 48,011 frames in 985,248 cycles at 48,000 Hz and 44,110 at 44,100 Hz, on the PAL clock of 17,734,475 / 18
-Hz (measured 2026-12-16). That is about 0.02% above nominal; the worklet's drift control absorbs it (Q1).
+Hz (measured 2026-12-16). That is about 0.02% above nominal. The Worker emulates the cycles that give the frames the
+sound device consumes, so the machine runs that part slower than the sound card's clock and the sound is about 0.4 of a
+cent lower; the worklet's drift control leaves it (Q1).
 
 ### 6. Memory
 
@@ -462,8 +464,10 @@ value the engine never saves there gives a wrong sound or a trap. Any other fail
 
 ## Open Questions
 
-- **Q1.** How the pacing's drift control absorbs an output rate about 0.02% above nominal (section 5). Settled by the
-  pacing story of E4 ([the whole design](emulator-design.md), section 7).
+- **Q1.** How the pacing's drift control absorbs an output rate about 0.02% above nominal (section 5). Decided:
+  [ADR-1049](../decisions/1049-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md): it does not,
+  and nothing accumulates. The surplus shows as a machine that runs about 0.02% slower than the sound card's clock, and
+  the ratio rests at 1 ([the whole design](emulator-design.md), section 7).
 - **Q2.** The cost on the reference devices: 122 ms for a second of PAL on a 6581 was measured on one Xeon only (section
   6). Settled by the first run of the module on those devices.
 - **Q3.** What the core does where no module is loaded, as when the host blocks WebAssembly. Settled: a machine has no
