@@ -465,7 +465,7 @@ value the engine never saves there gives a wrong sound or a trap. Any other fail
 ## Open Questions
 
 - **Q1.** How the pacing's drift control absorbs an output rate about 0.02% above nominal (section 5). Decided:
-  [ADR-1048](../decisions/1048-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md): it does not,
+  [ADR-1049](../decisions/1049-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md): it does not,
   and nothing accumulates. The surplus shows as a machine that runs about 0.02% slower than the sound card's clock, and
   the ratio rests at 1 ([the whole design](emulator-design.md), section 7).
 - **Q2.** The cost on the reference devices: 122 ms for a second of PAL on a 6581 was measured on one Xeon only (section

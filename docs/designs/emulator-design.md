@@ -36,7 +36,7 @@ The central decisions, each a decision record:
    [ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md),
    [ADR-1045](../decisions/1045-the-audio-loop-runs-slices-for-at-most-4-ms-and-yields-through-a-macrotask.md),
    [ADR-1046](../decisions/1046-the-transfer-path-paces-by-the-frames-the-worklet-still-holds.md) and
-   [ADR-1048](../decisions/1048-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md): pacing by
+   [ADR-1049](../decisions/1049-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md): pacing by
    audio, the ring's clear, the audio loop, the transfer path's pacing, and the worklet's drift control with the page's
    audio.
 7. [ADR-1006](../decisions/1006-the-core-outputs-palette-indexes-and-webgl2-draws-them.md): video.
@@ -499,7 +499,7 @@ The Worker writes `S_AUDIO_FILL` as section 7 says. At each status tick it write
 the words hold what the last `audioStatus` gave (section 4.6); `S_AUDIO_RATIO_PPM` is 0 while the timer paces. A tick
 that finds another `S_AUDIO_UNDERRUNS` than the tick before it sets bit 1 of `S_WARNINGS`, which stays set for the nine
 ticks after it and is cleared at the tenth, a second after the last tick that found another count
-([ADR-1048](../decisions/1048-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md)). Until the
+([ADR-1049](../decisions/1049-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md)). Until the
 worklet is built ([#386](https://github.com/NCodeGroup/c64/issues/386),
 [#387](https://github.com/NCodeGroup/c64/issues/387)), the Worker writes `S_AUDIO_RATIO_PPM` and, on the shared path,
 `S_AUDIO_UNDERRUNS` as 0, and bit 1 stays clear. It writes the drive and tape words as 0 until their stories write them.
@@ -599,7 +599,7 @@ each start of the page's audio, which `consumed` then counts. The worklet has no
 path: the page makes a `MessageChannel` as it loads, gives one port to the Worker as the `audioPort` of `init`, and once
 its Sound switch has made the worklet's node transfers the other to the processor in a message `port` (`port`) over the
 node's port, then tells it the audio's state and its target fill, in frames, in messages `state` (`running`, `target`)
-([ADR-1048](../decisions/1048-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md)). The
+([ADR-1049](../decisions/1049-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md)). The
 fallback's default target fill is 80 ms against the shared path's 50 ms, since messages arrive with more jitter, and the
 page's setting is at least the time of two `audio` messages here, 22 ms at 48,000 Hz and 24 ms at 44,100 Hz. Every
 protocol and pacing test runs on both paths, and `S_PATH` shows which is running.
@@ -803,7 +803,7 @@ runs at its own speed to within the sound card's clock error, the worklet's rati
   quantum that got too few frames in `A_UNDERRUNS` only once it has played since the start. The SID engine's surplus of
   frames (section 6) is no drift: the Worker emulates the cycles that give the frames the device consumes, so the
   machine runs that part slower than the sound card's clock, and the ratio leaves it
-  ([ADR-1048](../decisions/1048-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md)).
+  ([ADR-1049](../decisions/1049-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md)).
 - **Without audio:** while the page's audio is off, which the page reports with `audioClock`, a timer paces the machine:
   every 4 ms the Worker runs the cycles that `performance.now()` says are due at the nominal clock, at most 100 ms'
   worth after a stall, and discards the SID's frames. When the page reports that the audio is on, the Worker clears the
@@ -822,7 +822,7 @@ runs at its own speed to within the sound card's clock error, the worklet's rati
   page's own while its tab is hidden included, turns the audio off, and the next `run` turns it on with the audio
   cleared. The latency setting is a slider from 20 to 200 ms in steps of 10 ms, 50 ms at first on the shared path and 80
   ms on the transfer path, where it is at least the time of two `audio` messages; the page keeps it for the visit
-  ([ADR-1048](../decisions/1048-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md)).
+  ([ADR-1049](../decisions/1049-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md)).
 - **Video:** the presenter never paces anything. Each `requestAnimationFrame` it takes the newest complete frame, on a
   display of any refresh rate.
 

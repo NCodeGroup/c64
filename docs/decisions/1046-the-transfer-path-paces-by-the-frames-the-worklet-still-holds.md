@@ -1,6 +1,6 @@
 # 1046. The transfer path paces by the frames the worklet still holds
 
-- **Status:** Accepted (amended by 1048)
+- **Status:** Accepted (amended by 1049)
 - **Date:** 2026-12-18
 - **Deciders:** Marcin Polewski
 - **Amends:** 1044

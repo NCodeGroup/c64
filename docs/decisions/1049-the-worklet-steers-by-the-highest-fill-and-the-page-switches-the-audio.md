@@ -1,4 +1,4 @@
-# 1048. The worklet steers by the highest fill and the page switches the audio
+# 1049. The worklet steers by the highest fill and the page switches the audio
 
 - **Status:** Accepted
 - **Date:** 2026-12-18

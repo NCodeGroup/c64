@@ -1,6 +1,6 @@
 # 1005. The audio clock paces the machine
 
-- **Status:** Accepted (amended by 1044 and 1048)
+- **Status:** Accepted (amended by 1044 and 1049)
 - **Date:** 2026-12-06
 - **Deciders:** Marcin Polewski
 
