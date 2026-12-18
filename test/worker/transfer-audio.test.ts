@@ -154,6 +154,18 @@ describe('the audio of the transfer path', () => {
     expect(audio.underruns).toBe(UNDERRUNS);
   });
 
+  it('counts an audioStatus it takes in reports', () => {
+    const { audio } = makeAudio();
+    audio.take(status(PART));
+    expect(audio.reports).toBe(1);
+  });
+
+  it('counts an audioStatus whose buffer it refused in reports', () => {
+    const { audio } = makeAudio();
+    audio.take(status(0, [new ArrayBuffer(PART)]));
+    expect(audio.reports).toBe(1);
+  });
+
   it.for(REFUSALS)('refuses a message of the worklet where $name', ({ data }) => {
     const { audio } = makeAudio();
     expect(audio.take(data)).toMatch(/audioStatus/);
@@ -163,6 +175,12 @@ describe('the audio of the transfer path', () => {
     const { audio } = makeAudio();
     audio.take(data);
     expect(audio.consumed).toBe(0);
+  });
+
+  it.for(REFUSALS)('counts no report where it refuses a message because $name', ({ data }) => {
+    const { audio } = makeAudio();
+    audio.take(data);
+    expect(audio.reports).toBe(0);
   });
 
   it('refuses a buffer of another size', () => {

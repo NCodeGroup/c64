@@ -29,6 +29,8 @@ export class TransferAudio {
   underruns = 0;
   /** The frames given and not posted yet. */
   held = 0;
+  /** The `audioStatus` messages taken: one whose buffer it refused counts, one it refused as a whole does not. */
+  reports = 0;
   private readonly post: (message: AudioMessage, transfer: ArrayBuffer[]) => void;
   private readonly pool: ArrayBuffer[] = [];
   private readonly store = new Float32Array((TRANSFER_AUDIO_FRAMES + SID_HELD_FRAMES) * AUDIO_CHANNELS);
@@ -72,9 +74,10 @@ export class TransferAudio {
   }
 
   /**
-   * Takes a message of the worklet: an `audioStatus` sets `consumed` and `underruns` and gives each buffer back, and
-   * the frames held then go out in the buffers that are free. Returns undefined, or why it refused the message, which
-   * then changes nothing, or one of its buffers, which stays out of the pool.
+   * Takes a message of the worklet: an `audioStatus` counts in `reports`, sets `consumed` and `underruns` and gives
+   * each buffer back, and the frames held then go out in the buffers that are free. Returns undefined, or why it
+   * refused the message, which then changes nothing, or one of its buffers, which stays out of the pool while the
+   * message still counts.
    */
   take(data: unknown): string | undefined {
     const { type, consumed, underruns, buffers } = (typeof data === 'object' && data !== null ? data : {}) as {
@@ -92,6 +95,7 @@ export class TransferAudio {
     if (!Array.isArray(buffers)) {
       return 'audioStatus needs buffers as an array';
     }
+    this.reports++;
     this.consumed = consumed as number;
     this.underruns = underruns as number;
     let refused: string | undefined;

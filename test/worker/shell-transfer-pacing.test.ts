@@ -62,6 +62,18 @@ const STALL_MS = 300;
 /** The cycles the timer pacer runs in 100 ms, as test/worker/shell-run.test.ts has them. */
 const TIMER_MS = 100;
 const TIMER_CYCLES = 98_524;
+/** A `consumed` that the shell refuses, which refuses the whole audioStatus. */
+const REFUSED_COUNT = -1;
+/** The bytes of a buffer that the pool refuses: an `audio` message's buffer never has so few. */
+const ODD_BUFFER_BYTES = 4;
+/** An audioStatus that reports `consumed` and gives `buffers` back, with no fill and no underrun. */
+const statusOf = (consumed: number, buffers: ArrayBuffer[]): object => ({
+  type: 'audioStatus',
+  consumed,
+  fill: 0,
+  underruns: 0,
+  buffers,
+});
 const REQUEST = 7;
 const TRAP = 'unreachable';
 /** The values of an init's `audioPort` that the shell refuses, which the harness's clone can carry. */
@@ -263,6 +275,20 @@ describe('the loop of the audio clock on the transfer path', () => {
       await settle();
       timers.runYields();
       worklet.report();
+      expect(timers.pendingYields).toBe(1);
+    });
+
+    it('keeps waiting at an audioStatus that it refuses as a whole', async () => {
+      await settle();
+      timers.runYields();
+      worklet.onmessage?.({ data: statusOf(REFUSED_COUNT, []) });
+      expect(timers.pendingYields).toBe(0);
+    });
+
+    it('queues the next iteration at an audioStatus whose buffer it refuses', async () => {
+      await settle();
+      timers.runYields();
+      worklet.onmessage?.({ data: statusOf(worklet.consumed, [new ArrayBuffer(ODD_BUFFER_BYTES)]) });
       expect(timers.pendingYields).toBe(1);
     });
 

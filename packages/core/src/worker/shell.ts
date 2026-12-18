@@ -631,15 +631,21 @@ export class WorkerShell {
   }
 
   /**
-   * A message of the worklet on the transfer path: an `audioStatus` gives buffers back and the counts of the frames it
-   * consumed and of its underruns, which `S_AUDIO_UNDERRUNS` shows, and ends the wait of the tick armed. Any other
-   * message changes nothing, and the Worker posts a `log` message of level `warn` that names why (ADR-1046).
+   * A message of the worklet on the transfer path: an `audioStatus` that `TransferAudio` takes, and counts in
+   * `reports`, gives buffers back and the counts of the frames it consumed and of its underruns, which
+   * `S_AUDIO_UNDERRUNS` shows, and ends the wait of the tick armed, also where one of its buffers was refused. A
+   * message refused as a whole changes nothing and leaves the wait as it is. Either refusal makes the Worker post a
+   * `log` message of level `warn` that names why (ADR-1046).
    */
   private audioStatus(data: unknown): void {
     const audio = this.transferAudio as TransferAudio;
+    const reports = audio.reports;
     const refused = audio.take(data);
     if (refused !== undefined) {
       this.post({ type: 'log', level: 'warn', message: refused });
+    }
+    if (audio.reports === reports) {
+      return;
     }
     (this.status as StatusBlock).set(S_AUDIO_UNDERRUNS, audio.underruns);
     if (this.statusWait) {
