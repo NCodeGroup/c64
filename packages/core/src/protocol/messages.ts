@@ -76,6 +76,17 @@ export interface FrameReturnMessage extends Command {
   readonly type: 'frameReturn';
   readonly buffer: ArrayBuffer;
 }
+/** Whether the AudioContext runs, and its sample rate in hertz, a positive whole number, which both states carry. */
+export interface AudioClockMessage extends Command {
+  readonly type: 'audioClock';
+  readonly running: boolean;
+  readonly sampleRate: number;
+}
+/** The latency setting in milliseconds, from `AUDIO_TARGET_MIN_MS` to `AUDIO_TARGET_MAX_MS`. */
+export interface AudioTargetMessage extends Command {
+  readonly type: 'audioTarget';
+  readonly ms: number;
+}
 /** The commands with no field this story reads: `reset`, `run`, `pause`, `shutdown` and the ones that answer `unsupported`. */
 export interface OtherMessage extends Command {
   readonly type:
@@ -90,9 +101,7 @@ export interface OtherMessage extends Command {
     | 'tape'
     | 'restore'
     | 'attach'
-    | 'typeText'
-    | 'audioClock'
-    | 'audioTarget';
+    | 'typeText';
   readonly [field: string]: unknown;
 }
 export type ToWorkerMessage =
@@ -103,6 +112,8 @@ export type ToWorkerMessage =
   | LoadProgramMessage
   | InputMessage
   | FrameReturnMessage
+  | AudioClockMessage
+  | AudioTargetMessage
   | OtherMessage;
 
 export interface ReadyMessage {

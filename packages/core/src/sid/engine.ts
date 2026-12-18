@@ -41,6 +41,12 @@ export const SID_LOG_RESERVED = 7; // Uint8: 0
 /** The most cycles of one `sid_run`, and the most frames it writes. */
 export const SID_RUN_MAX_CYCLES = 32768;
 export const SID_OUT_FRAMES = 32768;
+/**
+ * The least and the greatest sample rate in hertz that `sid_init` and `sid_set_sample_rate` take, both included:
+ * SID_RATE_MIN and SID_RATE_MAX of packages/sid-wasm/src/sid.cpp.
+ */
+export const SID_RATE_MIN = 8000;
+export const SID_RATE_MAX = 192000;
 /** A SID's registers repeat every 32 bytes; the wrapper masks a register with this too. */
 export const SID_REGISTER_MASK = 0x1f;
 /** The read-only registers POTX and POTY: the counts of the paddle lines. */

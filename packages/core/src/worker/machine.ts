@@ -38,6 +38,11 @@ export interface ShellMachine {
   attachSid(engine: SidEngine, clockHz: number, sampleRate: number): void;
   /** Moves the oldest stereo frames the SID made into `out`, as many as fit, and returns their count. */
   takeAudio(out: Float32Array): number;
+  /**
+   * Makes the SID give its frames at `sampleRate` Hz from the cycle the machine is at; throws a RangeError where the
+   * engine refuses the rate, and the SID then keeps the rate it has. A machine without a SID takes no rate.
+   */
+  setSampleRate(sampleRate: number): void;
 }
 
 /** A `C64Machine` as the shell's machine. */
@@ -118,6 +123,10 @@ export class C64ShellMachine implements ShellMachine {
 
   takeAudio(out: Float32Array): number {
     return this.machine.takeAudio(out);
+  }
+
+  setSampleRate(sampleRate: number): void {
+    this.machine.sid?.setSampleRate(sampleRate);
   }
 }
 

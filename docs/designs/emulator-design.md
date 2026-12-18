@@ -577,35 +577,36 @@ with the same id, and every failure is an `error` with the id when there is one.
 protocol version), `init` (the shared path's buffers are missing or too small), `state` (a command before `init`, a
 second `init`, or one the run state refuses), `message` (no known type, or a field missing or of the wrong kind), `rom`
 (an image of the wrong size), `program` (a `.prg` of fewer than three bytes or past the end of RAM), `unsupported` (a
-type whose story is not built: `configure`, `audioClock`, `audioTarget`, `attach`, `detach`, `typeText`, `tape`,
-`snapshot`, `restore`, `rewind` and `mediaRead`) and `internal` (a fault of the machine or of the Worker itself, such as
-an exception while it runs). The set of codes is closed by the protocol version.
+type whose story is not built: `configure`, `attach`, `detach`, `typeText`, `tape`, `snapshot`, `restore`, `rewind` and
+`mediaRead`, and `audioClock` and `audioTarget` on the transfer path) and `internal` (a fault of the machine or of the
+Worker itself, such as an exception while it runs). The set of codes is closed by the protocol version.
 
 The Worker starts off. `power` with `on` powers the machine on and leaves it paused, `run` and `pause` start and stop
 the timer pacer, and a CPU jam stops it, makes the run state 3 and posts `state` with `reason` `jam` and the program
 counter; `reset` clears it. An exception while it runs stops it, makes the run state 4 and posts `state` with `reason`
-`error` and an `error` of code `internal` with the exception's text; an exception in `reset` or in the machine's
-power-on, which reach the SID, does the same. Where `init` attached a SID, the next `power` with `on` after any `error`
-of code `internal` first gives the machine a new instance of the SID module, or answers an `error` of code `internal`
-and changes nothing where it cannot ([the SID's design](sid.md), section 8). `loadProgram` writes the body of a `.prg`
-into RAM at its load address and, for $0801, sets BASIC's `VARTAB` to its end. With `run`, it types `RUN`, or `SYS` and
-the load address for another one, into the keyboard buffer once the first column of a screen row holds `READY.`, which
-it checks at the load and at each frame end after it. `name` only appears in the `log` message that reports the load. A
-program loaded before the KERNAL's cold start ends is wiped by it, so the page loads one after the first frames.
-`profile` of `roms` is for the page.
+`error` and an `error` of code `internal` with the exception's text; an exception in `reset`, in the machine's power-on
+or in the SID's change of rate for an `audioClock`, which reach the SID, does the same. Where `init` attached a SID, the
+next `power` with `on` after any `error` of code `internal` first gives the machine a new instance of the SID module, or
+answers an `error` of code `internal` and changes nothing where it cannot ([the SID's design](sid.md), section 8).
+`loadProgram` writes the body of a `.prg` into RAM at its load address and, for $0801, sets BASIC's `VARTAB` to its end.
+With `run`, it types `RUN`, or `SYS` and the load address for another one, into the keyboard buffer once the first
+column of a screen row holds `READY.`, which it checks at the load and at each frame end after it. `name` only appears
+in the `log` message that reports the load. A program loaded before the KERNAL's cold start ends is wiped by it, so the
+page loads one after the first frames. `profile` of `roms` is for the page.
 
-`audioClock` carries `running`, a boolean, and `sampleRate`, the AudioContext's rate in hertz, a positive whole number,
-in both states; the page sends it at each change of the AudioContext's state. With `running` true, where the SID has
-another rate, the Worker gives the SID that rate at the cycle boundary the machine is at and drops the frames the SID
-held at the old rate, and a new instance of the SID module attaches at the rate the SID last took. A rate the engine
-refuses answers an `error` of code `message` and changes nothing. Where the command starts the audio clock or names
-another rate than the last one, the Worker clears the ring (section 4.1), so the page lets the worklet read only once
-the command is answered. `audioTarget` carries `ms`, the latency setting, a number from 20 to 200: the Worker answers
-another value with an `error` of code `message`, and fills to 50 ms until the first one.
-[ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md) records both
-shapes. On the transfer path both commands answer `unsupported` until its audio is built
-([#353](https://github.com/NCodeGroup/c64/issues/353)), and on the shared path until
-[#359](https://github.com/NCodeGroup/c64/issues/359) serves them.
+`audioClock` carries `running`, a boolean, and `sampleRate`, the AudioContext's rate in hertz, a positive whole number
+that fits an `Int32`, as `A_SAMPLE_RATE` does, in both states; the page sends it at each change of the AudioContext's
+state. With `running` true, where the SID has another rate, the Worker gives the SID that rate at the cycle boundary the
+machine is at and drops the frames the SID held at the old rate, and a new instance of the SID module attaches at the
+rate the SID last took. A rate the engine refuses answers an `error` of code `message` and changes nothing. Where the
+command starts the audio clock or names another rate than the last one, the Worker clears the ring (section 4.1), so the
+page lets the worklet read only once the command is answered. `audioTarget` carries `ms`, the latency setting, a number
+from 20 to 200: the Worker answers another value with an `error` of code `message`, and fills to 50 ms until the first
+one. [ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md) records
+both shapes. The Worker serves both commands on the shared path, where the SID takes the rate while the timer still
+paces the machine and drops the SID's frames until [#360](https://github.com/NCodeGroup/c64/issues/360) builds the
+ring's loop and its clear; on the transfer path both answer `unsupported` until its audio is built
+([#353](https://github.com/NCodeGroup/c64/issues/353)).
 
 Main thread to Worker:
 
