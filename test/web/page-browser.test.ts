@@ -4,16 +4,17 @@
 // The page as Vite builds it, in Chromium (docs/decisions/1035-browser-tests-drive-chromium-through-playwright-core.md):
 // it plays a .prg on the Open ROMs on the shared-memory path, where the page is cross-origin isolated, and on the
 // transfer path, where it is not, and types a key held down on the screen into the machine on both paths, by its symbol
-// where the setting maps keys so, and lets Shift+Tab move the focus off the screen, as the text below the screen says;
-// it names the path, says what the browser lacks, shows the Worker's errors and pauses the machine while the page is
-// hidden unless the setting keeps it running; its ROM manager keeps the images across a reload, names and warns about
-// each, empties a slot, keeps, renames and deletes profiles, and shows why where it cannot read its stored index; it
-// keeps the machine running on a profile that lacks an image, runs it from power-on again on one that holds the three
-// and powers it on once as the three are chosen one after another; it wears NCode's theme, in the brand's typeface from
-// the page's own origin, with the licence of each font in the build; its About page links the source at the commit the
-// build was made from and the licences, which the build writes into licenses.txt, the texts of the SID module's
-// libraries among them; and its build carries the SID module, byte for byte, as an asset that its Worker can fetch, and
-// the page says why where it cannot fetch or compile the module.
+// where the setting maps keys so, and a key tapped there, which the machine reads and then sees go up, on both paths,
+// and lets Shift+Tab move the focus off the screen, as the text below the screen says; it names the path, says what the
+// browser lacks, shows the Worker's errors and pauses the machine while the page is hidden unless the setting keeps it
+// running; its ROM manager keeps the images across a reload, names and warns about each, empties a slot, keeps, renames
+// and deletes profiles, and shows why where it cannot read its stored index; it keeps the machine running on a profile
+// that lacks an image, runs it from power-on again on one that holds the three and powers it on once as the three are
+// chosen one after another; it wears NCode's theme, in the brand's typeface from the page's own origin, with the
+// licence of each font in the build; its About page links the source at the commit the build was made from and the
+// licences, which the build writes into licenses.txt, the texts of the SID module's libraries among them; and its build
+// carries the SID module, byte for byte, as an asset that its Worker can fetch, and the page says why where it cannot
+// fetch or compile the module.
 // Without the SID module the file skips, or fails where CI is true.
 
 import { createHash } from 'node:crypto';
@@ -66,6 +67,7 @@ const RED_BORDER_PRG = [
 ];
 const RED_RGB = PALETTES[DEFAULT_PALETTE].rgb[COLOUR_NAMES.indexOf('red')] as number;
 const GREEN_RGB = PALETTES[DEFAULT_PALETTE].rgb[COLOUR_NAMES.indexOf('green')] as number;
+const BLUE_RGB = PALETTES[DEFAULT_PALETTE].rgb[COLOUR_NAMES.indexOf('blue')] as number;
 /** CIA 1's eight port lines, all at 1: a port A value that selects no key. */
 const PORT_LINES = 0xff;
 /**
@@ -87,6 +89,30 @@ const KEY_WAIT_END = [0xd0, 0xf9, 0xa9, 0x02, 0x8d, 0x20, 0xd0, 0x4c, 0x2e, 0x08
  */
 function keyWaitPrg([pa, pb]: readonly [number, number]): number[] {
   return [...KEY_WAIT_START, PORT_LINES ^ (1 << pa), ...KEY_WAIT_POLL, 1 << pb, ...KEY_WAIT_END];
+}
+/**
+ * The key-release program's middle, after the key-wait program's loop: `BNE` back to `LDA $DC01`, the border red,
+ * then `LDA $DC01` and `AND #`, whose value `keyReleasePrg` gives.
+ */
+const KEY_RELEASE_READ = [0xd0, 0xf9, 0xa9, 0x02, 0x8d, 0x20, 0xd0, 0xad, 0x01, 0xdc, 0x29];
+/** Its end: `BEQ` back to that `LDA $DC01`, then the border blue and a `JMP` to itself. */
+const KEY_RELEASE_END = [0xf0, 0xf9, 0xa9, 0x06, 0x8d, 0x20, 0xd0, 0x4c, 0x3a, 0x08];
+
+/**
+ * The key-release program for the key at `[pa, pb]`: it waits for the key as the key-wait program does and turns the
+ * border red, then loops until port B reads 1 again on the line `pb`, as it does once the key is up, and turns the
+ * border blue.
+ */
+function keyReleasePrg([pa, pb]: readonly [number, number]): number[] {
+  return [
+    ...KEY_WAIT_START,
+    PORT_LINES ^ (1 << pa),
+    ...KEY_WAIT_POLL,
+    1 << pb,
+    ...KEY_RELEASE_READ,
+    1 << pb,
+    ...KEY_RELEASE_END,
+  ];
 }
 /** A KERNAL image of this many bytes is refused. */
 const SHORT_KERNAL_BYTES = 100;
@@ -417,6 +443,23 @@ describe('the page in Chromium', () => {
     return border;
   }
 
+  /**
+   * Plays the key-release program for the key at `position` on the Open ROMs; once its border is green, taps the host
+   * key `code` on the screen, letting it go at once, then waits until the border turns blue, as it does once the
+   * program has read the key and then seen it go up, or BORDER_WAIT_MS pass, and returns the border's colour as
+   * 0xRRGGBB.
+   */
+  async function tapOnScreen(page: Page, position: readonly [number, number], code: string): Promise<number> {
+    await chooseRoms(page, readOpenRoms() as OpenRoms);
+    await chooseProgram(page, keyReleasePrg(position));
+    const [width, height] = (await page.evaluate(SCREEN_SIZE)) as [number, number];
+    const { x, y } = borderPixel(width, height);
+    await page.evaluate(readPixelUntil(x, y, GREEN_RGB));
+    await page.focus('#screen');
+    await page.keyboard.press(code);
+    return (await page.evaluate(readPixelUntil(x, y, BLUE_RGB))) as number;
+  }
+
   async function waitForText(page: Page, id: string, text: string): Promise<void> {
     await page.locator(`#${id}`, { hasText: new RegExp(`^${text}$`) }).waitFor({ timeout: PAGE_TIMEOUT });
   }
@@ -471,6 +514,24 @@ describe('the page in Chromium', () => {
     async (context) => {
       const page = await open(context, {});
       expect((await typeOnScreen(page, KEY_MATRIX.A, 'KeyA')).toString(16)).toBe(RED_RGB.toString(16));
+    },
+  );
+
+  it.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)(
+    'reads a key tapped on the screen and then sees it go up on the shared-memory path',
+    { timeout: PAGE_TIMEOUT },
+    async (context) => {
+      const page = await open(context, ISOLATION_HEADERS);
+      expect((await tapOnScreen(page, KEY_MATRIX.A, 'KeyA')).toString(16)).toBe(BLUE_RGB.toString(16));
+    },
+  );
+
+  it.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)(
+    'reads a key tapped on the screen and then sees it go up on the transfer path',
+    { timeout: PAGE_TIMEOUT },
+    async (context) => {
+      const page = await open(context, {});
+      expect((await tapOnScreen(page, KEY_MATRIX.A, 'KeyA')).toString(16)).toBe(BLUE_RGB.toString(16));
     },
   );
 
