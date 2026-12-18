@@ -577,6 +577,19 @@ it checks at the load and at each frame end after it. `name` only appears in the
 program loaded before the KERNAL's cold start ends is wiped by it, so the page loads one after the first frames.
 `profile` of `roms` is for the page.
 
+`audioClock` carries `running`, a boolean, and `sampleRate`, the AudioContext's rate in hertz, a positive whole number,
+in both states; the page sends it at each change of the AudioContext's state. With `running` true, where the SID has
+another rate, the Worker gives the SID that rate at the cycle boundary the machine is at and drops the frames the SID
+held at the old rate, and a new instance of the SID module attaches at the rate the SID last took. A rate the engine
+refuses answers an `error` of code `message` and changes nothing. Where the command starts the audio clock or names
+another rate than the last one, the Worker clears the ring (section 4.1), so the page lets the worklet read only once
+the command is answered. `audioTarget` carries `ms`, the latency setting, a number from 20 to 200: the Worker answers
+another value with an `error` of code `message`, and fills to 50 ms until the first one.
+[ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md) records both
+shapes. On the transfer path both commands answer `unsupported` until its audio is built
+([#353](https://github.com/NCodeGroup/c64/issues/353)), and on the shared path until
+[#359](https://github.com/NCodeGroup/c64/issues/359) serves them.
+
 Main thread to Worker:
 
 | `type` | Fields | Effect |
@@ -587,8 +600,8 @@ Main thread to Worker:
 | `power` | `on` | Power-on or power-off |
 | `reset` | — | The reset line |
 | `run`, `pause` | — | Starts or stops the pacer |
-| `audioClock` | `running`, `sampleRate` | The AudioContext's state changed; selects the pacer (section 7) |
-| `audioTarget` | `ms` | The latency setting |
+| `audioClock` | `running`, `sampleRate` | The AudioContext's state and rate, at each change of the state; selects the pacer (section 7) |
+| `audioTarget` | `ms` | The latency setting, from 20 to 200 ms |
 | `attach` | `slot` (`drive8`, `drive9`, `tape`, `cartridge`, `reu`), `format`, `name`, `data`, `readOnly` | Mounts an image |
 | `detach` | `slot` | |
 | `loadProgram` | `data`, `name`, `run` | Writes a `.prg` into RAM at its load address, and starts it when `run` |
@@ -619,11 +632,20 @@ Worker and AudioWorklet, over the `MessagePort`, transfer path only: `audio` (`b
 `audioStatus` (`consumed`, `fill`, `underruns`, `buffers`) the other. The page creates the worklet node with
 `processorOptions` holding the mode, the target fill and, on the shared path, the `audio` buffer.
 
-The Worker's loop serves both transports. One iteration: latch input, run slices until the audio fill reaches its
-target (section 7), publish what completed, then wait. On the shared path the wait is
-`Atomics.wait(hdr, A_WAKE, seen, 4)`, at most 4 ms, followed by a macrotask yield so queued messages are delivered
-between iterations. On the transfer path the loop is driven by `audioStatus` messages and a 4 ms timer. A command
-therefore takes effect within about 4 ms.
+The Worker's loop serves both transports. One iteration while the audio clock paces: read `A_WAKE`, run slices, each
+after a latch of the input, while the audio fill is below its target plus a slice (section 7) and the iteration's slices
+have taken less than 4 ms of real time, publish what completed, then wait where the ring is that full. On the shared
+path the wait is `Atomics.wait(hdr, A_WAKE, seen, 4)`, at most 4 ms, with `hdr` the ring's header and `seen` the value
+read before the slices, so a render quantum during the slices ends the wait at once. An iteration that ends below the
+target plus a slice, as on a device too slow to fill the ring, does not wait. A macrotask yield follows each iteration,
+so queued messages are delivered between iterations: `setImmediate` where the scope has it, as in Node.js, and elsewhere
+a message the Worker posts to itself over a `MessageChannel`, because a browser holds a nested `setTimeout` of 0 ms back
+by 4 ms ([ADR-1045](../decisions/1045-the-audio-loop-runs-slices-for-at-most-4-ms-and-yields-through-a-macrotask.md),
+which holds the measurement). The shell takes the wait and the yield from its `Timers`, so a test replaces them. On the
+transfer path the loop is driven by `audioStatus` messages and a 4 ms timer. A command therefore waits for one iteration
+at most: the 4 ms of the slices, the slice they end in and the 4 ms of the wait, and about the 4 ms of the wait alone
+while the ring rests at its target. [#358](https://github.com/NCodeGroup/c64/issues/358) builds the wait and the yield,
+and [#360](https://github.com/NCodeGroup/c64/issues/360) the loop.
 
 ### 6. The SID catch-up
 
