@@ -13,6 +13,8 @@ import { TRANSFER_AUDIO_BYTES, TransferAudio } from '../../packages/core/src/wor
 /** Frames short of a whole message. */
 const PART = 200;
 const WRAP = 2 ** 32;
+/** The largest count an audioStatus carries, one below WRAP. */
+const LAST_COUNT = WRAP - 1;
 /** The underruns an audioStatus reports in the tests that read them. */
 const UNDERRUNS = 3;
 /** What `take` answers for a buffer the pool cannot take. */
@@ -152,6 +154,18 @@ describe('the audio of the transfer path', () => {
     const { audio } = makeAudio();
     audio.take({ ...status(PART), underruns: UNDERRUNS });
     expect(audio.underruns).toBe(UNDERRUNS);
+  });
+
+  it('takes a consumed of 2^32 - 1 from an audioStatus', () => {
+    const { audio } = makeAudio();
+    audio.take(status(LAST_COUNT));
+    expect(audio.consumed).toBe(LAST_COUNT);
+  });
+
+  it('takes underruns of 2^32 - 1 from an audioStatus', () => {
+    const { audio } = makeAudio();
+    audio.take({ ...status(0), underruns: LAST_COUNT });
+    expect(audio.underruns).toBe(LAST_COUNT);
   });
 
   it('counts an audioStatus it takes in reports', () => {
