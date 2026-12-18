@@ -358,10 +358,12 @@ state, its rate and the latency setting from the `audioClock` and `audioTarget` 
 4,096, so a block always has room. The page writes that number to `A_TARGET`. Only the worklet moves `A_READ`, so the
 Worker cannot empty the ring: to clear it, the Worker writes 0 to every sample and leaves `A_WRITE` as it is, so the
 frames the ring holds play as silence and its fill stays
-([ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md)). The ring's
-functions, which give the view of the buffer, the fill, the write of a block, the silence and the target of a setting,
-are built in `packages/core/src/protocol/` and exported through `@ncode-c64/core/protocol` by
-[#358](https://github.com/NCodeGroup/c64/issues/358).
+([ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md)).
+`packages/core/src/protocol/audio.ts` holds the ring's functions, exported through `@ncode-c64/core/protocol`:
+`audioRing` views the buffer, `audioFill` gives the fill, `writeAudio` writes a block, `silenceAudio` clears the ring
+and `audioTargetFrames` gives the target of a setting and refuses a setting outside 20 to 200 ms.
+`packages/core/src/protocol/layout.ts` names the headroom, the setting's range and default, the slice, the real time an
+iteration's slices may take and the wait.
 
 #### 4.2 Video triple buffer: `video`, 256 + 3 × 163,840 bytes
 
@@ -641,11 +643,11 @@ target plus a slice, as on a device too slow to fill the ring, does not wait. A 
 so queued messages are delivered between iterations: `setImmediate` where the scope has it, as in Node.js, and elsewhere
 a message the Worker posts to itself over a `MessageChannel`, because a browser holds a nested `setTimeout` of 0 ms back
 by 4 ms ([ADR-1045](../decisions/1045-the-audio-loop-runs-slices-for-at-most-4-ms-and-yields-through-a-macrotask.md),
-which holds the measurement). The shell takes the wait and the yield from its `Timers`, so a test replaces them. On the
-transfer path the loop is driven by `audioStatus` messages and a 4 ms timer. A command therefore waits for one iteration
-at most: the 4 ms of the slices, the slice they end in and the 4 ms of the wait, and about the 4 ms of the wait alone
-while the ring rests at its target. [#358](https://github.com/NCodeGroup/c64/issues/358) builds the wait and the yield,
-and [#360](https://github.com/NCodeGroup/c64/issues/360) the loop.
+which holds the measurement). The shell takes the wait and the yield from its `Timers`, the members `wait` and `yield`
+of `packages/core/src/worker/pacer.ts`, so a test replaces them. On the transfer path the loop is driven by
+`audioStatus` messages and a 4 ms timer. A command therefore waits for one iteration at most: the 4 ms of the slices,
+the slice they end in and the 4 ms of the wait, and about the 4 ms of the wait alone while the ring rests at its target.
+[#360](https://github.com/NCodeGroup/c64/issues/360) builds the loop.
 
 ### 6. The SID catch-up
 
