@@ -9,10 +9,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type AudioRing, audioRing, audioTargetFrames } from '../../packages/core/src/protocol/audio.ts';
 import { writeInput } from '../../packages/core/src/protocol/input.ts';
 import {
+  A_WAKE,
   A_WRITE,
   AUDIO_BUDGET_MS,
   AUDIO_SLICE_MS,
   AUDIO_TARGET_DEFAULT_MS,
+  AUDIO_TARGET_MIN_MS,
+  AUDIO_WAIT_MS,
   CTL_INPUT_FIRST,
   CTL_INPUT_WORDS,
   CTL_STATUS_FIRST,
@@ -243,6 +246,27 @@ describe('the loop of the audio clock on the shared path', () => {
     machine.onRun = () => timers.skip(AUDIO_BUDGET_MS);
     timers.advance(PACER_TICK_MS);
     expect(timers.pendingYields).toBe(1);
+  });
+
+  it('waits on A_WAKE once the ring holds the target and a slice', async () => {
+    await settle();
+    expect(timers.waits.at(-1)?.index).toBe(A_WAKE);
+  });
+
+  it('waits for AUDIO_WAIT_MS once the ring holds the target and a slice', async () => {
+    await settle();
+    expect(timers.waits.at(-1)?.ms).toBe(AUDIO_WAIT_MS);
+  });
+
+  it('waits for the A_WAKE it read before its slices, so a quantum during them ends the wait', async () => {
+    host.post({ type: 'audioTarget', ms: AUDIO_TARGET_MIN_MS });
+    await audioClock(true);
+    const seen = Atomics.load(ring.header, A_WAKE);
+    machine.onRun = () => {
+      Atomics.add(ring.header, A_WAKE, 1);
+    };
+    timers.advance(PACER_TICK_MS);
+    expect(timers.waits.map((wait) => wait.value)).toEqual([seen]);
   });
 
   it('latches the input before each slice', async () => {
