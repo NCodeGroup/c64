@@ -344,6 +344,31 @@ describe('FakeMachine', () => {
     expect(machine.audioTaken).toBe(50);
   });
 
+  it('numbers the left samples takeAudio moves out from 1', () => {
+    const machine = new FakeMachine();
+    machine.audioHeld = 3;
+    const out = new Float32Array(6);
+    machine.takeAudio(out);
+    expect([out[0], out[2], out[4]]).toEqual([1, 2, 3]);
+  });
+
+  it('gives each right sample takeAudio moves out as the negative of its left one', () => {
+    const machine = new FakeMachine();
+    machine.audioHeld = 3;
+    const out = new Float32Array(6);
+    machine.takeAudio(out);
+    expect([out[1], out[3], out[5]]).toEqual([-1, -2, -3]);
+  });
+
+  it('numbers the frames of a second takeAudio on from the first', () => {
+    const machine = new FakeMachine();
+    machine.audioHeld = 3;
+    machine.takeAudio(new Float32Array(4));
+    const out = new Float32Array(4);
+    machine.takeAudio(out);
+    expect(out[0]).toBe(3);
+  });
+
   it('adds STOP_AUDIO to a jam where audioWithNext is set', () => {
     const machine = new FakeMachine();
     machine.audioWithNext = true;
