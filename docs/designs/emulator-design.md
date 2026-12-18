@@ -616,9 +616,9 @@ the worklet read only once the command is answered. `audioTarget` carries `ms`, 
 200: the Worker answers another value with an `error` of code `message`, and fills to 50 ms on the shared path and 80 ms
 on the transfer path until the first one.
 [ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md) records both
-shapes. The Worker serves both commands on both paths; on the transfer path an `init` whose `audioPort` is not a
-`MessagePort` answers an `error` of code `message`, and one without an `audioPort` leaves the machine on the timer
-([ADR-1046](../decisions/1046-the-transfer-path-paces-by-the-frames-the-worklet-still-holds.md)).
+shapes. The Worker serves both commands on both paths; on the transfer path an `init` whose `audioPort` has no
+`postMessage` function answers an `error` of code `message`, and one without an `audioPort` leaves the machine on the
+timer ([ADR-1046](../decisions/1046-the-transfer-path-paces-by-the-frames-the-worklet-still-holds.md)).
 
 Main thread to Worker:
 
