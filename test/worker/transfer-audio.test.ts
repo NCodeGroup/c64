@@ -5,7 +5,7 @@
 // estimates and the audioStatus that gives the buffers back (docs/designs/emulator-design.md, section 4.6).
 
 import { describe, expect, it } from 'vitest';
-import { TRANSFER_AUDIO_FRAMES, TRANSFER_AUDIO_POOL } from '../../packages/core/src/protocol/layout.ts';
+import { AUDIO_CHANNELS, TRANSFER_AUDIO_FRAMES, TRANSFER_AUDIO_POOL } from '../../packages/core/src/protocol/layout.ts';
 import type { AudioMessage } from '../../packages/core/src/protocol/messages.ts';
 import { SID_HELD_FRAMES } from '../../packages/core/src/sid/sid.ts';
 import { TRANSFER_AUDIO_BYTES, TransferAudio } from '../../packages/core/src/worker/transfer-audio.ts';
@@ -13,15 +13,19 @@ import { TRANSFER_AUDIO_BYTES, TransferAudio } from '../../packages/core/src/wor
 /** Frames short of a whole message. */
 const PART = 200;
 const WRAP = 2 ** 32;
+/** The underruns an audioStatus reports in the tests that read them. */
+const UNDERRUNS = 3;
+/** What `take` answers for a buffer the pool cannot take. */
+const BUFFER_REFUSAL = 'audioStatus gave back a buffer that the pool cannot take';
 /** The frames of a message for each buffer of the pool and one more, which empty it. */
 const FULL_POOL = TRANSFER_AUDIO_FRAMES * (TRANSFER_AUDIO_POOL + 1);
 
 /** `count` frames numbered from `first`: frame n is n on the left and -n on the right. */
 function frames(count: number, first = 1): Float32Array {
-  const source = new Float32Array(count * 2);
+  const source = new Float32Array(count * AUDIO_CHANNELS);
   for (let i = 0; i < count; i++) {
-    source[i * 2] = first + i;
-    source[i * 2 + 1] = -(first + i);
+    source[i * AUDIO_CHANNELS] = first + i;
+    source[i * AUDIO_CHANNELS + 1] = -(first + i);
   }
   return source;
 }
@@ -78,10 +82,16 @@ describe('the audio of the transfer path', () => {
     expect(new Float32Array(posts[0]?.buffer as ArrayBuffer)).toEqual(frames(TRANSFER_AUDIO_FRAMES));
   });
 
-  it('holds the frames short of a whole message', () => {
+  it('posts one message where it is given a whole message and a part', () => {
     const { audio, posts } = makeAudio();
     audio.write(frames(TRANSFER_AUDIO_FRAMES + PART), TRANSFER_AUDIO_FRAMES + PART);
-    expect([posts.length, audio.held]).toEqual([1, PART]);
+    expect(posts.length).toBe(1);
+  });
+
+  it('holds the frames short of a whole message', () => {
+    const { audio } = makeAudio();
+    audio.write(frames(TRANSFER_AUDIO_FRAMES + PART), TRANSFER_AUDIO_FRAMES + PART);
+    expect(audio.held).toBe(PART);
   });
 
   it('counts the frames it posted in sent', () => {
@@ -105,10 +115,22 @@ describe('the audio of the transfer path', () => {
     expect(audio.fill).toBe(TRANSFER_AUDIO_FRAMES);
   });
 
-  it('holds a whole message once the pool is empty', () => {
+  it('posts one message for each buffer of the pool', () => {
     const { audio, posts } = makeAudio();
     audio.write(frames(FULL_POOL), FULL_POOL);
-    expect([posts.length, audio.held, audio.free]).toEqual([TRANSFER_AUDIO_POOL, TRANSFER_AUDIO_FRAMES, 0]);
+    expect(posts.length).toBe(TRANSFER_AUDIO_POOL);
+  });
+
+  it('holds a whole message once the pool is empty', () => {
+    const { audio } = makeAudio();
+    audio.write(frames(FULL_POOL), FULL_POOL);
+    expect(audio.held).toBe(TRANSFER_AUDIO_FRAMES);
+  });
+
+  it('has no buffer free once the pool is empty', () => {
+    const { audio } = makeAudio();
+    audio.write(frames(FULL_POOL), FULL_POOL);
+    expect(audio.free).toBe(0);
   });
 
   it('posts the message it held once an audioStatus gives a buffer back', () => {
@@ -120,10 +142,16 @@ describe('the audio of the transfer path', () => {
     );
   });
 
-  it('takes consumed and underruns from an audioStatus', () => {
+  it('takes consumed from an audioStatus', () => {
     const { audio } = makeAudio();
-    audio.take({ ...status(PART), underruns: 3 });
-    expect([audio.consumed, audio.underruns]).toEqual([PART, 3]);
+    audio.take({ ...status(PART), underruns: UNDERRUNS });
+    expect(audio.consumed).toBe(PART);
+  });
+
+  it('takes underruns from an audioStatus', () => {
+    const { audio } = makeAudio();
+    audio.take({ ...status(PART), underruns: UNDERRUNS });
+    expect(audio.underruns).toBe(UNDERRUNS);
   });
 
   it.for(REFUSALS)('refuses a message of the worklet where $name', ({ data }) => {
@@ -138,30 +166,42 @@ describe('the audio of the transfer path', () => {
   });
 
   it('refuses a buffer of another size', () => {
+    const { audio } = makeAudio();
+    audio.write(frames(TRANSFER_AUDIO_FRAMES), TRANSFER_AUDIO_FRAMES);
+    expect(audio.take(status(0, [new ArrayBuffer(PART)]))).toBe(BUFFER_REFUSAL);
+  });
+
+  it('keeps a buffer of another size out of the pool', () => {
     const { audio, posts } = makeAudio();
     audio.write(frames(TRANSFER_AUDIO_FRAMES), TRANSFER_AUDIO_FRAMES);
-    expect([audio.take(status(0, [new ArrayBuffer(PART)])), audio.free]).toEqual([
-      'audioStatus gave back a buffer that the pool cannot take',
-      TRANSFER_AUDIO_POOL - posts.length,
-    ]);
+    audio.take(status(0, [new ArrayBuffer(PART)]));
+    expect(audio.free).toBe(TRANSFER_AUDIO_POOL - posts.length);
   });
 
   it('refuses a buffer while the pool is full', () => {
     const { audio } = makeAudio();
-    expect([audio.take(status(0, [new ArrayBuffer(TRANSFER_AUDIO_BYTES)])), audio.free]).toEqual([
-      'audioStatus gave back a buffer that the pool cannot take',
-      TRANSFER_AUDIO_POOL,
-    ]);
+    expect(audio.take(status(0, [new ArrayBuffer(TRANSFER_AUDIO_BYTES)]))).toBe(BUFFER_REFUSAL);
+  });
+
+  it('keeps a buffer out of a pool that is full', () => {
+    const { audio } = makeAudio();
+    audio.take(status(0, [new ArrayBuffer(TRANSFER_AUDIO_BYTES)]));
+    expect(audio.free).toBe(TRANSFER_AUDIO_POOL);
   });
 
   it('refuses a buffer it was given back twice', () => {
     const { audio, posts } = makeAudio();
     audio.write(frames(TRANSFER_AUDIO_FRAMES * 2), TRANSFER_AUDIO_FRAMES * 2);
     const buffer = posts[0]?.buffer as ArrayBuffer;
-    expect([audio.take(status(0, [buffer, buffer])), audio.free]).toEqual([
-      'audioStatus gave back a buffer that the pool cannot take',
-      TRANSFER_AUDIO_POOL - 1,
-    ]);
+    expect(audio.take(status(0, [buffer, buffer]))).toBe(BUFFER_REFUSAL);
+  });
+
+  it('takes a buffer it was given back twice into the pool once', () => {
+    const { audio, posts } = makeAudio();
+    audio.write(frames(TRANSFER_AUDIO_FRAMES * 2), TRANSFER_AUDIO_FRAMES * 2);
+    const buffer = posts[0]?.buffer as ArrayBuffer;
+    audio.take(status(0, [buffer, buffer]));
+    expect(audio.free).toBe(TRANSFER_AUDIO_POOL - 1);
   });
 
   it('drops the frames it holds on clear', () => {

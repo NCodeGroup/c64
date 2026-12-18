@@ -5,7 +5,7 @@
 // (test/worker/sim-transfer-worklet.ts).
 
 import { describe, expect, it } from 'vitest';
-import { MS_PER_SECOND } from '../../packages/core/src/protocol/layout.ts';
+import { AUDIO_CHANNELS, MS_PER_SECOND } from '../../packages/core/src/protocol/layout.ts';
 import type { AudioStatusMessage } from '../../packages/core/src/protocol/messages.ts';
 import { FakeTimers } from './fake-timers.ts';
 import { STATUS_QUANTA, SimTransferWorklet } from './sim-transfer-worklet.ts';
@@ -22,11 +22,11 @@ function setUp() {
   const worklet = new SimTransferWorklet(timers, SAMPLE_RATE);
   const statuses: AudioStatusMessage[] = [];
   worklet.onmessage = (event) => statuses.push(event.data as AudioStatusMessage);
-  const buffer = new ArrayBuffer(FRAMES * 2 * Float32Array.BYTES_PER_ELEMENT);
+  const buffer = new ArrayBuffer(FRAMES * AUDIO_CHANNELS * Float32Array.BYTES_PER_ELEMENT);
   const samples = new Float32Array(buffer);
   for (let i = 0; i < FRAMES; i++) {
-    samples[i * 2] = i + 1;
-    samples[i * 2 + 1] = -(i + 1);
+    samples[i * AUDIO_CHANNELS] = i + 1;
+    samples[i * AUDIO_CHANNELS + 1] = -(i + 1);
   }
   worklet.postMessage({ type: 'audio', buffer, frames: FRAMES });
   return { timers, worklet, statuses, buffer };
