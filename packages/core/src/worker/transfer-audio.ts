@@ -51,9 +51,9 @@ export class TransferAudio {
   }
 
   /**
-   * Holds the first `frames` frames of `source` after those it holds, then posts each whole message a free buffer takes.
-   * Throws a RangeError, and holds nothing, for a count that is not a whole number from 0 to the frames `source` holds,
-   * or that is more than the frames it has room for.
+   * Holds the first `frames` frames of `source` after those it holds, then posts each whole message a free buffer
+   * takes. Throws a RangeError, and holds nothing, for a count that is not a whole number from 0 to the frames `source`
+   * holds, or that is more than the frames it has room for.
    */
   write(source: Float32Array, frames: number): void {
     const held = Math.floor(source.length / AUDIO_CHANNELS);
@@ -72,9 +72,9 @@ export class TransferAudio {
   }
 
   /**
-   * Takes a message of the worklet: an `audioStatus` sets `consumed` and `underruns` and gives each buffer back, and the
-   * frames held then go out in the buffers that are free. Returns undefined, or why it refused the message, which then
-   * changes nothing, or one of its buffers, which stays out of the pool.
+   * Takes a message of the worklet: an `audioStatus` sets `consumed` and `underruns` and gives each buffer back, and
+   * the frames held then go out in the buffers that are free. Returns undefined, or why it refused the message, which
+   * then changes nothing, or one of its buffers, which stays out of the pool.
    */
   take(data: unknown): string | undefined {
     const { type, consumed, underruns, buffers } = (typeof data === 'object' && data !== null ? data : {}) as {

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // A stand-in for the AudioWorklet of the transfer path, for the shell's tests: the shell holds it as the `audioPort` of
-// init, which the harness's `deliver` hands over. It takes the frames of each `audio` message into a queue of its own as
-// the message arrives, renders a quantum of them each time its sample rate says on the fake clock, through a timer of
-// the fake timers, and every STATUS_QUANTA quanta answers with an `audioStatus` that gives the emptied buffers back.
+// init, which the harness's `deliver` hands over. It takes the frames of each `audio` message into a queue of its own
+// as the message arrives, renders a quantum of them each time its sample rate says on the fake clock, through a timer
+// of the fake timers, and every STATUS_QUANTA quanta answers with an `audioStatus` that gives the emptied buffers back.
 
 import { AUDIO_CHANNELS, MS_PER_SECOND } from '../../packages/core/src/protocol/layout.ts';
 import type { AudioMessage, AudioStatusMessage } from '../../packages/core/src/protocol/messages.ts';
