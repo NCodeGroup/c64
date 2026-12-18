@@ -419,6 +419,7 @@ export class WorkerShell {
         this.stopRunOnError();
         throw error;
       }
+      // The frames the SID held at the old rate are taken and dropped: `audioScratch` has room for all it holds.
       machine.takeAudio(this.audioScratch);
     }
     this.sidSource = { module: source.module, sampleRate };
