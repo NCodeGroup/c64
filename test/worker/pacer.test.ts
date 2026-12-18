@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { A_WAKE, AUDIO_HEADER_BYTES } from '../../packages/core/src/protocol/layout.ts';
+import { A_WAKE } from '../../packages/core/src/protocol/layout.ts';
 import {
   PACER_MAX_CATCH_UP_MS,
   systemTimers,
@@ -10,6 +10,7 @@ import {
   type TimerScope,
   TimerPacer,
 } from '../../packages/core/src/worker/pacer.ts';
+import { makeWakeHeader } from './fake-timers.ts';
 
 const HZ = 1000;
 const WAIT_MS = 20;
@@ -54,11 +55,6 @@ async function yieldOrder(timers: Timers): Promise<string[]> {
     queueMicrotask(() => order.push('microtask'));
   });
   return order;
-}
-
-/** An audio ring header whose words are all 0. */
-function makeWakeHeader(): Int32Array {
-  return new Int32Array(new SharedArrayBuffer(AUDIO_HEADER_BYTES));
 }
 
 describe('TimerPacer', () => {

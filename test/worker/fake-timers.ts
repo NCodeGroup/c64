@@ -3,6 +3,7 @@
 
 // Timers that run only when a test advances them, so the shell's pacing is deterministic.
 
+import { AUDIO_HEADER_BYTES } from '../../packages/core/src/protocol/layout.ts';
 import type { Timers } from '../../packages/core/src/worker/pacer.ts';
 
 interface FakeTimer {
@@ -92,4 +93,9 @@ export class FakeTimers implements Timers {
   get pendingYields(): number {
     return this.yields.length;
   }
+}
+
+/** An audio ring header whose words are all 0, for a test of a wait on one of its words. */
+export function makeWakeHeader(): Int32Array {
+  return new Int32Array(new SharedArrayBuffer(AUDIO_HEADER_BYTES));
 }

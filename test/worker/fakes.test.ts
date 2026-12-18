@@ -3,11 +3,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { STOP_AUDIO, STOP_BUDGET, STOP_DEBUG_CART, STOP_FRAME, STOP_JAM } from '../../packages/core/src/machine.ts';
-import { A_WAKE, AUDIO_HEADER_BYTES, AUDIO_WAIT_MS } from '../../packages/core/src/protocol/layout.ts';
+import { A_WAKE, AUDIO_WAIT_MS } from '../../packages/core/src/protocol/layout.ts';
 import { PAL_PHI2_HZ } from '../../packages/core/src/worker/machine.ts';
 import { StandInEngine } from '../sid/stand-in-engine.ts';
 import { FakeMachine } from './fake-machine.ts';
-import { FakeTimers } from './fake-timers.ts';
+import { FakeTimers, makeWakeHeader } from './fake-timers.ts';
 
 const FRAME_CYCLES = 19656;
 const BIG_BUDGET = 1_000_000;
@@ -23,11 +23,6 @@ function withAudio(): FakeMachine {
   machine.attachSid(ENGINE, CLOCK_HZ, SAMPLE_RATE);
   machine.audioBlockCycles = AUDIO_BLOCK_CYCLES;
   return machine;
-}
-
-/** An audio ring header whose words are all 0. */
-function makeWakeHeader(): Int32Array {
-  return new Int32Array(new SharedArrayBuffer(AUDIO_HEADER_BYTES));
 }
 
 describe('FakeTimers', () => {
