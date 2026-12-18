@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type AudioRing, audioRing, audioTargetFrames } from '../../packages/core/src/protocol/audio.ts';
 import { writeInput } from '../../packages/core/src/protocol/input.ts';
 import {
+  A_READ,
   A_WAKE,
   A_WRITE,
   AUDIO_BUDGET_MS,
@@ -45,6 +46,8 @@ const BLOCK_CYCLES = 2627;
 const BLOCK_FRAMES = 128;
 /** The frames of a slice at SAMPLE_RATE. */
 const SLICE_FRAMES = (AUDIO_SLICE_MS * SAMPLE_RATE) / MS_PER_SECOND;
+/** The fill at which an iteration runs no slice and waits, at the default latency setting: its target and a slice. */
+const GATE = audioTargetFrames(AUDIO_TARGET_DEFAULT_MS, SAMPLE_RATE) + SLICE_FRAMES;
 /**
  * The fill each wait finds once the fill settles: the ring takes whole blocks and the worklet whole quanta of the same
  * frames, so it is the first whole number of blocks at or above the target fill and a slice.
@@ -85,6 +88,12 @@ describe('the loop of the audio clock on the shared path', () => {
   const audioClock = async (running: boolean): Promise<void> => {
     host.post({ type: 'audioClock', running, sampleRate: SAMPLE_RATE });
     await host.settle();
+  };
+
+  /** Starts the audio clock with the ring holding `frames` frames, as the slices of earlier iterations leave it. */
+  const startWithFill = async (frames: number): Promise<void> => {
+    await audioClock(true);
+    Atomics.store(ring.header, A_WRITE, (Atomics.load(ring.header, A_READ) + frames) | 0);
   };
 
   /** Starts the audio clock and runs the loop until the fill has settled. */
@@ -246,6 +255,27 @@ describe('the loop of the audio clock on the shared path', () => {
     machine.onRun = () => timers.skip(AUDIO_BUDGET_MS);
     timers.advance(PACER_TICK_MS);
     expect(timers.pendingYields).toBe(1);
+  });
+
+  it('runs no cycle in an iteration that finds the ring holding the target and a slice', async () => {
+    await startWithFill(GATE);
+    const cycle = machine.cycle;
+    timers.advance(PACER_TICK_MS);
+    expect(machine.cycle).toBe(cycle);
+  });
+
+  it('waits on A_WAKE in an iteration that finds the ring holding the target and a slice', async () => {
+    await startWithFill(GATE);
+    timers.advance(PACER_TICK_MS);
+    expect(timers.waits.map((wait) => wait.index)).toEqual([A_WAKE]);
+  });
+
+  it('runs a slice in an iteration that finds the ring a frame short of the target and a slice', async () => {
+    await startWithFill(GATE - 1);
+    machine.onRun = () => timers.skip(AUDIO_BUDGET_MS);
+    const cycle = machine.cycle;
+    timers.advance(PACER_TICK_MS);
+    expect(machine.cycle - cycle).toBe(sliceCycles);
   });
 
   it('waits on A_WAKE once the ring holds the target and a slice', async () => {
