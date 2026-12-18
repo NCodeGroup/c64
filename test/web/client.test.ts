@@ -323,6 +323,15 @@ describe('MachineClient input', () => {
     expect(client.setInput(keyWords())).toBe(2 * INPUT_SEQ_STEP);
   });
 
+  it('wraps the sequence number of the input message as a 32-bit integer on the transfer path', () => {
+    const { client, posted } = setUp('transfer');
+    const counter = client as unknown as { inputSeq: number };
+    counter.inputSeq = 0x7fffffff - INPUT_SEQ_STEP + 1;
+    const wrapped = client.setInput(keyWords());
+    const sent = (posted[0] as Posted).message as { words: Int32Array };
+    expect([wrapped, sent.words[0]]).toEqual([-0x80000000, -0x80000000]);
+  });
+
   it('posts a copy of the input block on the transfer path', () => {
     const { client, posted } = setUp('transfer');
     const words = keyWords();

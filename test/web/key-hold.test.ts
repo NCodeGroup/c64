@@ -25,7 +25,7 @@ import { MODES } from '../worker/harness.ts';
 
 /** The Worker's tick, in milliseconds of its timers. */
 const TICK_MS = 4;
-/** The ticks the Open ROMs' boot gets to show READY.: about ten frames of 20 ms, with room. */
+/** The ticks of `TICK_MS` the Open ROMs' boot gets to show READY.: 2,000 ms, about a hundred frames, with room. */
 const BOOT_TICKS = 500;
 /** A time the Worker runs no slice for, longer than two frames of the 6569, which take about 40 ms. */
 const STALL_MS = 100;

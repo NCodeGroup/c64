@@ -15,8 +15,10 @@ and the machine never sees the tap. The page cannot tell from its clock what the
 ## Decision
 
 1. **Each input block has a sequence number:** the even value its write leaves in `I_SEQ`, `INPUT_SEQ_STEP` more than
-   that of the block before it, wrapping as a 32-bit integer. On the transfer path the page counts the same number and
-   sends it as word 0 of `input`.
+   that of the block before it, wrapping as a 32-bit integer. On the shared path of
+   [ADR-1002](1002-the-emulator-runs-in-a-worker-over-shared-memory-with-a-transfer-fallback.md) the sequence lock of
+   the input block gives that number. On its transfer path the page counts the same number and sends it as word 0 of
+   `input`.
 2. **The Worker names the block the machine has held in the status word `S_INPUT_HELD`.** It keeps the number of the
    block it latched last, also where the block's words are those the machine has already, and at the end of each whole
    frame it writes the number it kept `INPUT_HOLD_FRAMES`, 2, frame ends before. On the transfer path it posts `status`
