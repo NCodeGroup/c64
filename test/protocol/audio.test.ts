@@ -2,7 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { type AudioRing, audioFill, audioRing, initAudio, writeAudio } from '../../packages/core/src/protocol/audio.ts';
+import {
+  type AudioRing,
+  audioFill,
+  audioRing,
+  audioTargetFrames,
+  initAudio,
+  silenceAudio,
+  writeAudio,
+} from '../../packages/core/src/protocol/audio.ts';
 import {
   A_CAPACITY,
   A_MAGIC,
@@ -16,6 +24,9 @@ import {
   AUDIO_HEADER_BYTES,
   AUDIO_LAYOUT_VERSION,
   AUDIO_MAGIC,
+  AUDIO_TARGET_DEFAULT_MS,
+  AUDIO_TARGET_MAX_MS,
+  AUDIO_TARGET_MIN_MS,
 } from '../../packages/core/src/protocol/layout.ts';
 
 const SAMPLE_RATE = 48000;
@@ -227,5 +238,64 @@ describe('audio ring write', () => {
     const ring = makeRing();
     expect(() => writeAudio(ring, makeBlock(BLOCK_FRAMES), BLOCK_FRAMES + 1)).toThrow(RangeError);
     expect([ring.header[A_WRITE], ring.samples.every((sample) => sample === 0)]).toEqual([0, true]);
+  });
+});
+
+describe('audio ring silence', () => {
+  it('writes 0 to every sample', () => {
+    const ring = makeRing();
+    writeAudio(ring, makeBlock(AUDIO_CAPACITY), AUDIO_CAPACITY);
+    silenceAudio(ring);
+    expect(ring.samples.every((sample) => sample === 0)).toBe(true);
+  });
+
+  it('leaves A_WRITE and A_READ', () => {
+    const ring = makeRing();
+    ring.header[A_WRITE] = 300;
+    ring.header[A_READ] = 100;
+    silenceAudio(ring);
+    expect([ring.header[A_WRITE], ring.header[A_READ]]).toEqual([300, 100]);
+  });
+});
+
+describe('audio target fill', () => {
+  it('gives 2,400 frames for the default setting at 48,000 Hz', () => {
+    expect(audioTargetFrames(AUDIO_TARGET_DEFAULT_MS, SAMPLE_RATE)).toBe(2400);
+  });
+
+  it('rounds 926.1 frames down to 926', () => {
+    expect(audioTargetFrames(21, 44100)).toBe(926);
+  });
+
+  it('rounds 882.5 frames up to 883', () => {
+    expect(audioTargetFrames(20, 44125)).toBe(883);
+  });
+
+  it('caps the target at 12,288 frames, the capacity less the headroom', () => {
+    expect(audioTargetFrames(AUDIO_TARGET_MAX_MS, 96000)).toBe(12288);
+  });
+
+  it('accepts the least setting', () => {
+    expect(audioTargetFrames(AUDIO_TARGET_MIN_MS, SAMPLE_RATE)).toBe(960);
+  });
+
+  it('accepts the greatest setting', () => {
+    expect(audioTargetFrames(AUDIO_TARGET_MAX_MS, SAMPLE_RATE)).toBe(9600);
+  });
+
+  it('rejects a setting below the least', () => {
+    expect(() => audioTargetFrames(AUDIO_TARGET_MIN_MS - 0.5, SAMPLE_RATE)).toThrow(RangeError);
+  });
+
+  it('rejects a setting above the greatest', () => {
+    expect(() => audioTargetFrames(AUDIO_TARGET_MAX_MS + 0.5, SAMPLE_RATE)).toThrow(RangeError);
+  });
+
+  it('rejects a setting that is not a number', () => {
+    expect(() => audioTargetFrames(Number.NaN, SAMPLE_RATE)).toThrow(RangeError);
+  });
+
+  it('rejects a sample rate of 0', () => {
+    expect(() => audioTargetFrames(AUDIO_TARGET_DEFAULT_MS, 0)).toThrow(RangeError);
   });
 });
