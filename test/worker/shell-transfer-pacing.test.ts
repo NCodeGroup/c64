@@ -61,6 +61,13 @@ const TIMER_MS = 100;
 const TIMER_CYCLES = 98_524;
 const REQUEST = 7;
 const TRAP = 'unreachable';
+/** The values of an init's `audioPort` that the shell refuses, which the harness's clone can carry. */
+const BAD_PORTS = [
+  { name: 'a number', port: 7 },
+  { name: 'null', port: null },
+  { name: 'an object without postMessage', port: {} },
+  { name: 'an object with a string postMessage', port: { postMessage: 'no' } },
+];
 
 describe('the loop of the audio clock on the transfer path', () => {
   let host: Host;
@@ -360,9 +367,15 @@ describe('the loop of the audio clock on the transfer path', () => {
     expect(machine.cycle - cycle).toBe(TIMER_CYCLES);
   });
 
-  it('answers an init whose audioPort is not a port with an error of code message', async () => {
-    host.post({ type: 'init', protocol: PROTOCOL_VERSION, mode: 'transfer', audioPort: 7, requestId: REQUEST });
+  it.for(BAD_PORTS)('answers an init whose audioPort is $name with an error of code message', async ({ port }) => {
+    host.post({ type: 'init', protocol: PROTOCOL_VERSION, mode: 'transfer', audioPort: port, requestId: REQUEST });
     const error = await host.waitFor<ErrorMessage>('error', (m) => m.requestId === REQUEST);
     expect(error.code).toBe('message');
+  });
+
+  it('names the postMessage function in the error of an init whose audioPort has none', async () => {
+    host.post({ type: 'init', protocol: PROTOCOL_VERSION, mode: 'transfer', audioPort: {}, requestId: REQUEST });
+    const error = await host.waitFor<ErrorMessage>('error', (m) => m.requestId === REQUEST);
+    expect(error.message).toBe('audioPort needs a postMessage function');
   });
 });

@@ -900,7 +900,7 @@ export class WorkerShell {
       return undefined;
     }
     if (typeof port !== 'object' || port === null || typeof (port as Fields).postMessage !== 'function') {
-      throw new ShellError('message', 'audioPort is a MessagePort');
+      throw new ShellError('message', 'audioPort needs a postMessage function');
     }
     return port as WorkerPort;
   }
