@@ -31,6 +31,7 @@ import {
   CTL_MAGIC,
   CTL_STATUS_FIRST,
   CTL_STATUS_WORDS,
+  INPUT_HOLD_FRAMES,
   MS_PER_SECOND,
   PACER_AUDIO,
   PACER_TIMER,
@@ -46,6 +47,7 @@ import {
   S_EMU_US_AVG,
   S_EMU_US_WORST,
   S_FRAME,
+  S_INPUT_HELD,
   S_MODEL,
   S_PACER,
   S_PATH,
@@ -201,6 +203,10 @@ export class WorkerShell {
   private readonly lastInput = new Int32Array(CTL_INPUT_WORDS);
   private readonly scratch = new Int32Array(CTL_INPUT_WORDS);
   private pendingInput: Int32Array | undefined;
+  /** The sequence number of the input block latched last: word 0 of the block, on either path. */
+  private latchedSeq = 0;
+  /** The sequence number that was latched last at each of the last INPUT_HOLD_FRAMES frame ends, the oldest first. */
+  private readonly heldSeqs = new Int32Array(INPUT_HOLD_FRAMES);
   private pendingKeys: Uint8Array | undefined;
   private disposed = false;
 
@@ -667,6 +673,7 @@ export class WorkerShell {
   }
 
   private applyBlock(words: Int32Array): void {
+    this.latchedSeq = words[0] as number;
     let changed = false;
     for (let i = 1; i < CTL_INPUT_WORDS; i++) {
       if (words[i] !== this.lastInput[i]) {
@@ -797,6 +804,7 @@ export class WorkerShell {
     this.frameNumber++;
     this.status.set(S_FRAME, this.frameNumber);
     this.status.setCycle(machine.cycle);
+    this.reportHeldInput(this.status);
     this.sink.publish(machine.frame, {
       frameNumber: this.frameNumber,
       width: machine.frameWidth,
@@ -804,6 +812,24 @@ export class WorkerShell {
       model: machine.model,
       cycle: machine.cycle,
     });
+  }
+
+  /**
+   * A whole frame ended: names in `S_INPUT_HELD` the block that was the newest one latched INPUT_HOLD_FRAMES frame ends
+   * ago, so the machine has run that many whole frames since its latch, and notes the block latched last for the frame
+   * ends to come. Where the word changes on the transfer path, it posts the status at once, so the page lets go of a
+   * tapped key without waiting for the status timer.
+   */
+  private reportHeldInput(status: StatusBlock): void {
+    const held = this.heldSeqs[0] as number;
+    this.heldSeqs.copyWithin(0, 1);
+    this.heldSeqs[INPUT_HOLD_FRAMES - 1] = this.latchedSeq;
+    if (held !== status.get(S_INPUT_HELD)) {
+      status.set(S_INPUT_HELD, held);
+      if (this.mode === 'transfer') {
+        this.post({ type: 'status', words: status.snapshot() });
+      }
+    }
   }
 
   private frameReturn(message: Fields): void {
