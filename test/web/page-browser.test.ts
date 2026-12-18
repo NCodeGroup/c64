@@ -3,16 +3,17 @@
 
 // The page as Vite builds it, in Chromium (docs/decisions/1035-browser-tests-drive-chromium-through-playwright-core.md):
 // it plays a .prg on the Open ROMs on the shared-memory path, where the page is cross-origin isolated, and on the
-// transfer path, where it is not, and types a key held down on the screen into the machine on both paths, by its
-// symbol where the setting maps keys so; it names the path, says what the browser lacks, shows the Worker's errors and
-// pauses the machine while the page is hidden unless the setting keeps it running; its ROM manager keeps the images
-// across a reload, names and warns about each, empties a slot, keeps, renames and deletes profiles, and shows why
-// where it cannot read its stored index; it keeps the machine running on a profile that lacks an image, runs it from
-// power-on again on one that holds the three and powers it on once as the three are chosen one after another; it
-// wears NCode's theme, in the brand's typeface from the page's own origin, with the licence of each font in the build;
-// its About page links the source at the commit the build was made from and the licences, which the build writes into
-// licenses.txt, the texts of the SID module's libraries among them; and its build carries the SID module, byte for
-// byte, as an asset that its Worker can fetch, and the page says why where it cannot fetch or compile the module.
+// transfer path, where it is not, and types a key held down on the screen into the machine on both paths, by its symbol
+// where the setting maps keys so, and lets Shift+Tab move the focus off the screen, as the text below the screen says;
+// it names the path, says what the browser lacks, shows the Worker's errors and pauses the machine while the page is
+// hidden unless the setting keeps it running; its ROM manager keeps the images across a reload, names and warns about
+// each, empties a slot, keeps, renames and deletes profiles, and shows why where it cannot read its stored index; it
+// keeps the machine running on a profile that lacks an image, runs it from power-on again on one that holds the three
+// and powers it on once as the three are chosen one after another; it wears NCode's theme, in the brand's typeface from
+// the page's own origin, with the licence of each font in the build; its About page links the source at the commit the
+// build was made from and the licences, which the build writes into licenses.txt, the texts of the SID module's
+// libraries among them; and its build carries the SID module, byte for byte, as an asset that its Worker can fetch, and
+// the page says why where it cannot fetch or compile the module.
 // Without the SID module the file skips, or fails where CI is true.
 
 import { createHash } from 'node:crypto';
@@ -165,6 +166,14 @@ const NO_WEBGL2 =
   'HTMLCanvasElement.prototype.getContext = function (type, ...rest) { ' +
   "return type === 'webgl2' ? null : getContext.call(this, type, ...rest); };";
 const SCREEN_SIZE = "[document.getElementById('screen').width, document.getElementById('screen').height]";
+/** The text the page shows below the screen, which the screen names as its description. */
+const LEAVE_SCREEN_TEXT =
+  "While the screen has the focus, it types the keys on the C64's keyboard; Shift+Tab moves the focus off it.";
+/** The text of the element the screen names as its description, or null where it names none. */
+const SCREEN_DESCRIPTION =
+  "document.getElementById(document.getElementById('screen').getAttribute('aria-describedby'))?.textContent ?? null";
+/** The text of the label of the element that has the focus, or null where it sits in no label. */
+const FOCUSED_LABEL = "document.activeElement?.closest('label')?.textContent ?? null";
 /** Leaves the page without the origin private file system and IndexedDB, as a browser that keeps nothing. */
 const NO_STORAGE =
   'delete StorageManager.prototype.getDirectory; ' +
@@ -473,6 +482,23 @@ describe('the page in Chromium', () => {
       expect((await typeOnScreen(page, KEY_MATRIX.EQUALS, 'Equal', true)).toString(16)).toBe(RED_RGB.toString(16));
     },
   );
+
+  it('names below the screen the keys that move the focus off it', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('#rom-kernal:enabled', { state: 'attached', timeout: PAGE_TIMEOUT });
+    expect(await page.evaluate(SCREEN_DESCRIPTION)).toBe(LEAVE_SCREEN_TEXT);
+  });
+
+  it('moves the focus off the screen to the switch above it with Shift+Tab', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await chooseRoms(page, zeroRoms());
+    await waitForText(page, 'status-run-state', 'running');
+    await page.focus('#screen');
+    await page.keyboard.press('Shift+Tab');
+    expect(await page.evaluate(FOCUSED_LABEL)).toBe('Map keys by symbol');
+  });
 
   it('names the shared-memory path in the performance panel', { timeout: PAGE_TIMEOUT }, async (context) => {
     const page = await open(context, ISOLATION_HEADERS);

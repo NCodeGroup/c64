@@ -4,9 +4,10 @@
 // The first page: it starts the Worker with the SID module that the build carries, compiled, shows the screen, keeps
 // the user's ROM images in the ROM manager and runs the machine on the profile in use once it holds a KERNAL, a BASIC
 // and a character ROM, loads and runs a `.prg` the user picks, types the host's keys on the C64's keyboard while the
-// screen has the focus, by their position or, where the setting says so, by their symbol, pauses the machine while the
-// page is hidden unless the setting keeps it running, and shows the status block in the performance panel
-// (docs/designs/emulator-design.md, sections 4.3, 5, 8 and 9, and docs/designs/sid.md, section 1).
+// screen has the focus, by their position or, where the setting says so, by their symbol, and names below the screen
+// the keys that move the focus off it, pauses the machine while the page is hidden unless the setting keeps it
+// running, and shows the status block in the performance panel (docs/designs/emulator-design.md, sections 4.3, 5, 8
+// and 9, and docs/designs/sid.md, section 1).
 
 import { Alert, Box, Button, Container, FormControlLabel, Link, Stack, Switch, Typography } from '@mui/material';
 import { STATUS_INTERVAL_MS, type TransportMode } from '@ncode-c64/core/protocol';
@@ -396,17 +397,7 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
             <input id="program" type="file" accept=".prg" hidden disabled={!booted} onChange={chooseProgram} />
           </Button>
         </Stack>
-        <Box
-          component="canvas"
-          id="screen"
-          ref={canvas}
-          aria-label="The C64's screen"
-          tabIndex={0}
-          onKeyDown={(event) => keyboard.current?.keydown(event)}
-          onKeyUp={(event) => keyboard.current?.keyup(event)}
-          onBlur={() => keyboard.current?.blur()}
-          sx={{ display: 'block', width: '100%', aspectRatio: '4 / 3', bgcolor: 'black' }}
-        />
+        {/* The switches come before the screen, so that Shift+Tab, which moves the focus off it, reaches them. */}
         <FormControlLabel
           control={<Switch checked={keepRunning} onChange={chooseKeepRunning} />}
           label="Keep running while the tab is hidden"
@@ -415,6 +406,21 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
           control={<Switch checked={symbolic} onChange={chooseSymbolic} />}
           label="Map keys by symbol"
         />
+        <Box
+          component="canvas"
+          id="screen"
+          ref={canvas}
+          aria-label="The C64's screen"
+          aria-describedby="screen-keys"
+          tabIndex={0}
+          onKeyDown={(event) => keyboard.current?.keydown(event)}
+          onKeyUp={(event) => keyboard.current?.keyup(event)}
+          onBlur={() => keyboard.current?.blur()}
+          sx={{ display: 'block', width: '100%', aspectRatio: '4 / 3', bgcolor: 'black' }}
+        />
+        <Typography id="screen-keys" variant="body2">
+          While the screen has the focus, it types the keys on the C64's keyboard; Shift+Tab moves the focus off it.
+        </Typography>
         {status !== null && <PerformancePanel status={status} />}
       </Stack>
     </Container>
