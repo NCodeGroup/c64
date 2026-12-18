@@ -1439,8 +1439,8 @@ checks those runs first.
 | The isolation headers are missing | No `SharedArrayBuffer` | `crossOriginIsolated` is false | The page runs on the transfer path and the panel shows it; the check job of `.github/workflows/pages.yml` fails on the live site |
 | WebAssembly or the JIT is blocked, as in Lockdown Mode | No SID; a slow core | `typeof WebAssembly`, and instantiating the SID module fails | The page says what is blocked and why the emulator cannot start |
 | The AudioContext is suspended | No audio clock | `AudioContext.state` | The timer paces the machine until a user gesture starts audio |
-| The device is too slow | Underruns, slow motion | `A_UNDERRUNS`, `S_EMU_US_AVG`, `S_WARNINGS` bit 0 | The page shows a warning and offers to turn the TV look off; emulation is never thinned |
-| The tab is hidden and its timers throttled | The machine stalls | The page's visibility | The page pauses the machine while hidden, by default, and resumes with a cleared ring |
+| The device is too slow | Underruns, slow motion | `A_UNDERRUNS`, `S_EMU_US_AVG`, `S_WARNINGS` bits 0 and 1 | The page shows a warning and offers to turn the TV look off; emulation is never thinned |
+| The tab is hidden and its timers throttled | The machine stalls | The page's visibility | The page pauses the machine while hidden, by default, which turns its audio off, and the `run` that resumes it turns the audio on with the audio cleared (section 7) |
 | The WebGL context is lost | A blank screen | `webglcontextlost` | The presenter rebuilds; the machine keeps running |
 | The CPU executes a jam opcode | The machine halts, as the real one does ([6510-unintended-opcodes.md](../references/6510-unintended-opcodes.md)) | The "CPU jammed" stop reason | `S_RUN_STATE` 3; the page offers a reset |
 | Browser storage is evicted or unavailable | Stored ROMs are gone | The index is empty or a file is missing | The ROM manager asks for the images again; the Open ROMs profile still works |
