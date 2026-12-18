@@ -90,6 +90,8 @@ rest of ADR-1005 stands.
 
 - [ADR-1002](1002-the-emulator-runs-in-a-worker-over-shared-memory-with-a-transfer-fallback.md) and
   [ADR-1005](1005-the-audio-clock-paces-the-machine.md), which this record amends.
+- [ADR-1045](1045-the-audio-loop-runs-slices-for-at-most-4-ms-and-yields-through-a-macrotask.md), the loop that fills
+  the ring.
 - [The design](../designs/emulator-design.md), sections 4.1, 5 and 7, and [the SID's design](../designs/sid.md),
   sections 4 and 8.
 - The stories that build it: [#358](https://github.com/NCodeGroup/c64/issues/358),
