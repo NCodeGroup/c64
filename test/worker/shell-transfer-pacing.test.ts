@@ -59,6 +59,8 @@ const LONG_FULL = settledFill(LONG_TARGET_MS);
 /** Time for the fill to settle, and the time a stall lasts. */
 const SETTLE_MS = 500;
 const STALL_MS = 300;
+/** The last millisecond of the wait at the gate, at whose end the wait times out. */
+const LAST_MS = 1;
 /** The cycles the timer pacer runs in 100 ms, as test/worker/shell-run.test.ts has them. */
 const TIMER_MS = 100;
 const TIMER_CYCLES = 98_524;
@@ -132,6 +134,19 @@ describe('the loop of the audio clock on the transfer path', () => {
     timers.runFor(STALL_MS);
     worklet.keepBuffers = false;
     timers.runFor(SETTLE_MS);
+  };
+
+  /**
+   * Stalls the worklet once the fill has settled, so no audioStatus comes, and ends the wait at the gate with one last
+   * report, so the next wait starts now; then raises the target past the fill, so the iteration after it runs cycles.
+   */
+  const waitUnanswered = async (): Promise<void> => {
+    await settle();
+    worklet.stalled = true;
+    worklet.report();
+    timers.runYields();
+    host.post({ type: 'audioTarget', ms: LONG_TARGET_MS });
+    await host.settle();
   };
 
   /** Starts a shell on the transfer path whose init carries `init`, and runs the machine on the timer. */
@@ -292,13 +307,18 @@ describe('the loop of the audio clock on the transfer path', () => {
       expect(timers.pendingYields).toBe(1);
     });
 
-    it('queues the next iteration after AUDIO_WAIT_MS where no audioStatus comes', async () => {
-      await settle();
-      worklet.stalled = true;
-      host.post({ type: 'audioTarget', ms: LONG_TARGET_MS });
-      await host.settle();
+    it('runs no cycle before AUDIO_WAIT_MS where no audioStatus comes', async () => {
+      await waitUnanswered();
       const cycle = machine.cycle;
-      timers.advance(AUDIO_WAIT_MS);
+      timers.advance(AUDIO_WAIT_MS - LAST_MS);
+      expect(machine.cycle).toBe(cycle);
+    });
+
+    it('queues the next iteration after AUDIO_WAIT_MS where no audioStatus comes', async () => {
+      await waitUnanswered();
+      timers.advance(AUDIO_WAIT_MS - LAST_MS);
+      const cycle = machine.cycle;
+      timers.advance(LAST_MS);
       expect(machine.cycle).toBeGreaterThan(cycle);
     });
 
