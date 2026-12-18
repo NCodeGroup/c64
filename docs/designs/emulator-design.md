@@ -432,7 +432,9 @@ fallback's `input` message, whose word 0 holds the block's sequence number as th
 `pa` is the CIA1 port A line that selects the key and `pb` the port B line that reads it; RESTORE is not in the matrix
 but on the NMI line, SHIFT LOCK shares LEFT SHIFT's wire, and the joystick bits are in the CIA's own bit order
 ([c64-keyboard-matrix.md](../references/c64-keyboard-matrix.md)). Ghosting is the core's work, from the whole matrix.
-The Worker latches the block at the start of every run slice (section 7), through scheduler slot `INPUT_LATCH`.
+The Worker latches the block at the start of every run slice (section 7), through scheduler slot `INPUT_LATCH`. On the
+transfer path it latches the newest block an `input` message gave, kept from one slice to the next, so on either path a
+machine that a power-on makes holds the page's block from its first slice, with no new block from the page.
 
 Each block has a sequence number: the even value its write leaves in `I_SEQ`, `INPUT_SEQ_STEP`, 2, more than that of the
 block before it, wrapping as a 32-bit integer. On the transfer path the page counts the same number and sends it as word
