@@ -25,6 +25,10 @@ step ran.
   setting, and `test/web/page-browser.test.ts` drives the built page in Chromium on both paths with a program on the
   Open ROMs that reads CIA 1 itself and turns the border red, as `keyWaitPrg` does.
 - Section 4.3 of the design and the plan's changelog entry say what the device does.
+- A device that takes keys on an element of the page, as the keyboard takes them on the screen's canvas, leaves
+  Shift+Tab to the browser, so a user without a pointer can move the focus off it (WCAG 2.1, success criterion 2.1.2, No
+  Keyboard Trap), and the page names the combination beside the element. The plan's follow-up "Let keyboard users leave
+  the screen", at its end, became its steps 14 to 16 after this copy was made.
 
 ## What changes from one input device to the next
 
