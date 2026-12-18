@@ -3,6 +3,7 @@
 
 // Timers that run only when a test advances them, so the shell's pacing is deterministic.
 
+import { AUDIO_HEADER_BYTES } from '../../packages/core/src/protocol/layout.ts';
 import type { Timers } from '../../packages/core/src/worker/pacer.ts';
 
 interface FakeTimer {
@@ -11,10 +12,20 @@ interface FakeTimer {
   readonly fn: () => void;
 }
 
+/** A wait the code under test made: the word, the value it waited on and the timeout. */
+export interface FakeWait {
+  readonly index: number;
+  readonly value: number;
+  readonly ms: number;
+}
+
 export class FakeTimers implements Timers {
   time = 0;
+  /** The waits made so far, oldest first. */
+  readonly waits: FakeWait[] = [];
   private nextId = 1;
   private timers: FakeTimer[] = [];
+  private yields: (() => void)[] = [];
 
   now(): number {
     return this.time;
@@ -54,4 +65,37 @@ export class FakeTimers implements Timers {
   get pending(): number {
     return this.timers.length;
   }
+
+  /**
+   * Records the wait and never blocks: returns 'not-equal' where the word holds another value, and otherwise moves the
+   * time on by `ms` without running a timer, as a thread blocked in `Atomics.wait` would, and returns 'timed-out'.
+   */
+  wait(header: Int32Array, index: number, value: number, ms: number): 'not-equal' | 'timed-out' {
+    this.waits.push({ index, value, ms });
+    if (Atomics.load(header, index) !== value) return 'not-equal';
+    this.time += ms;
+    return 'timed-out';
+  }
+
+  /** Queues `fn` until `runYields` runs it. */
+  yield(fn: () => void): void {
+    this.yields.push(fn);
+  }
+
+  /** Runs the yields queued before the call, oldest first, and returns their count; a yield they queue waits. */
+  runYields(): number {
+    const due = this.yields;
+    this.yields = [];
+    for (const fn of due) fn();
+    return due.length;
+  }
+
+  get pendingYields(): number {
+    return this.yields.length;
+  }
+}
+
+/** An audio ring header whose words are all 0, for a test of a wait on one of its words. */
+export function makeWakeHeader(): Int32Array {
+  return new Int32Array(new SharedArrayBuffer(AUDIO_HEADER_BYTES));
 }

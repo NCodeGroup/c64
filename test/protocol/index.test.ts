@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { initAudio } from '../../packages/core/src/protocol/audio.ts';
+import { audioTargetFrames, initAudio, writeAudio } from '../../packages/core/src/protocol/audio.ts';
 import { createSharedBuffers } from '../../packages/core/src/protocol/buffers.ts';
 import * as P from '../../packages/core/src/protocol/index.ts';
 
@@ -25,6 +25,14 @@ describe('protocol index', () => {
 
   it('exports the audio header writer', () => {
     expect(P.initAudio).toBe(initAudio);
+  });
+
+  it('exports the audio ring writer', () => {
+    expect(P.writeAudio).toBe(writeAudio);
+  });
+
+  it('exports the target fill of a latency setting', () => {
+    expect(P.audioTargetFrames).toBe(audioTargetFrames);
   });
 
   it('exports the error codes in order', () => {

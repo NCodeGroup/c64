@@ -15,6 +15,7 @@ import {
   CTL_MAGIC,
   CTL_STATUS_FIRST,
   CTL_STATUS_WORDS,
+  MS_PER_SECOND,
   PACER_TIMER,
   PATH_SHARED,
   PATH_TRANSFER,
@@ -53,7 +54,7 @@ import {
   startKeys,
   VARTAB,
 } from './program.ts';
-import { MS_PER_SECOND, PACER_TICK_MS, systemTimers, type Timers, TimerPacer } from './pacer.ts';
+import { PACER_TICK_MS, systemTimers, type Timers, TimerPacer } from './pacer.ts';
 import { FrameStats, StatusBlock } from './status.ts';
 
 /** The side of a message channel the shell talks to: a browser worker scope or a worker thread's parent port. */

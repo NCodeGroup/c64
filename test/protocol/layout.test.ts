@@ -74,6 +74,14 @@ const pairs: readonly (readonly [string, number])[] = [
   ['A_UNDERRUNS', 8],
   ['A_RATIO_PPM', 9],
   ['A_WAKE', 10],
+  ['AUDIO_CHANNELS', 2],
+  ['AUDIO_HEADROOM_FRAMES', 4096],
+  ['AUDIO_TARGET_MIN_MS', 20],
+  ['AUDIO_TARGET_MAX_MS', 200],
+  ['AUDIO_TARGET_DEFAULT_MS', 50],
+  ['AUDIO_SLICE_MS', 2],
+  ['AUDIO_BUDGET_MS', 4],
+  ['AUDIO_WAIT_MS', 4],
   ['VIDEO_MAGIC', 0x56433634],
   ['VIDEO_LAYOUT_VERSION', 1],
   ['VIDEO_SLOTS', 3],
@@ -103,6 +111,7 @@ const pairs: readonly (readonly [string, number])[] = [
   ['SH_FLAGS', 6],
   ['TRANSFER_FRAME_POOL', 3],
   ['STATUS_INTERVAL_MS', 100],
+  ['MS_PER_SECOND', 1000],
 ];
 
 describe('protocol layout constants', () => {
