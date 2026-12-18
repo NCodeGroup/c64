@@ -717,22 +717,31 @@ fixes the signatures, the log and the blocks.
 The AudioWorklet's clock is the master: the Worker emulates only as much as the sound device consumes, so the machine
 runs at its own speed to within the sound card's clock error, and can never run ahead.
 
-- **Producing:** one loop iteration runs slices of at most 2 ms of machine time while
-  `fill < target + one slice`. A slice ends early at a frame end, which publishes the frame, and at an audio block,
-  which moves the SID's frames into the ring. The target is 50 ms by default and a setting from 20 to 200 ms.
-- **Never ahead, never catching up:** the loop stops at the target, so emulation cannot outrun real time. When the
-  device is too slow, or the tab was stalled, the ring underruns: the worklet plays silence for the missing frames,
-  counts the underrun and sets `S_WARNINGS`; the machine continues from where it is. No frame of emulation is dropped
-  or doubled.
+- **Producing:** one loop iteration runs slices of 2 ms of machine time while `fill < target + one slice` and its slices
+  have taken less than 4 ms of real time. A slice ends early at a frame end, which publishes the frame, and at an audio
+  block, which moves the SID's frames into the ring. The target is 50 ms by default and a setting from 20 to 200 ms. At
+  a wait the fill is therefore at least the target and a slice.
+- **Never ahead, never catching up:** the loop stops at the target plus a slice, so emulation cannot outrun real time:
+  the machine is ahead of the sound that plays by less than the target, two slices and an audio block, which are the
+  slice of the gate, the slice that runs from just below the gate, and the block the SID holds until it is whole
+  ([ADR-1045](../decisions/1045-the-audio-loop-runs-slices-for-at-most-4-ms-and-yields-through-a-macrotask.md)). When
+  the device is too slow, or the tab was stalled, the ring underruns: the worklet plays silence for the missing frames,
+  counts the underrun and sets `S_WARNINGS`; the machine continues from where it is, and the loop fills the ring to the
+  target again and makes up none of the stalled time. No frame of emulation is dropped or doubled.
 - **Drift:** the worklet reads the ring through a 4-point Hermite resampler whose step is the ratio
   `1 + clamp(0.01 × f, -0.005, +0.005)`, where `f` is the error `(fill - target) / target`, smoothed by
   `f += (e - f) / 64` once per render quantum. The ratio therefore moves at most ±0.5%. It absorbs the residue the
   producer's coarse wake-ups leave and lets the fill glide back to the target after an underrun. The constants are
   E4's to tune by measurement.
 - **Without audio:** while the AudioContext is not running, which the page reports with `audioClock`, a timer paces the
-  machine: every 4 ms the Worker runs the cycles that `performance.now()` says are due at the nominal clock, at most
-  100 ms' worth after a stall, and discards the SID's frames. When the context starts, the Worker clears the ring and
-  switches to the audio clock; `S_PACER` shows which is in charge.
+  machine: every 4 ms the Worker runs the cycles that `performance.now()` says are due at the nominal clock, at most 100
+  ms' worth after a stall, and discards the SID's frames. When the page reports that the context runs, the Worker clears
+  the ring, which silences the frames it holds (section 4.1), and the audio clock takes over; when the context stops,
+  the timer counts from that moment and makes up nothing. The audio clock paces only a machine with a SID, since only a
+  SID fills the ring
+  ([ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md)), and on the
+  shared path until the transfer path's audio is built ([#353](https://github.com/NCodeGroup/c64/issues/353)); `S_PACER`
+  shows which is in charge, and `S_AUDIO_FILL` is the fill the audio clock's loop last saw, and 0 while the timer paces.
 - **Video:** the presenter never paces anything. Each `requestAnimationFrame` it takes the newest complete frame, on a
   display of any refresh rate.
 
