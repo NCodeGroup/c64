@@ -6,7 +6,7 @@
 // (docs/references/c64-screen.md).
 
 import { describe, expect, it } from 'vitest';
-import type { MatrixKey } from '../../docs/lookups/keyboard.ts';
+import type { MatrixKey } from '../../packages/web/src/lookups/keyboard.ts';
 // @ts-expect-error the tools are plain JavaScript modules without type declarations
 import { readOpenRoms } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
@@ -22,7 +22,8 @@ const TIMEOUT = 150_000;
 
 /**
  * The 50 matrix keys that print a character with no SHIFT, in the order typed, and the text `screenRow` reads back
- * once they are typed. Every port A line but 0 and every port B line is among them (docs/lookups/keyboard.ts).
+ * once they are typed. Every port A line but 0 and every port B line is among them
+ * (packages/web/src/lookups/keyboard.ts).
  */
 const TYPED_KEYS = (
   'Q SPACE DIGIT_2 LEFT_ARROW DIGIT_1 SLASH UP_ARROW EQUALS SEMICOLON ASTERISK POUND COMMA AT COLON PERIOD MINUS L P ' +

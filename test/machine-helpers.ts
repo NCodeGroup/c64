@@ -4,7 +4,7 @@
 // Drives the whole machine from a test: frames, screen RAM read as text, keys typed through the keyboard matrix, and
 // the boot to READY. Screen RAM is at $0400 and holds screen codes (docs/references/c64-screen.md).
 
-import { KEY_MATRIX, type MatrixKey } from '../docs/lookups/keyboard.ts';
+import { KEY_MATRIX, type MatrixKey } from '../packages/web/src/lookups/keyboard.ts';
 import {
   C64Machine,
   INP_WORD_COUNT,
