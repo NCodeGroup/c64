@@ -139,6 +139,13 @@ export class Host {
     this.port?.postMessage(message, transfer ?? []);
   }
 
+  /**
+   * Returns the oldest message of `type` that `where` accepts and that no earlier wait took, polling until one arrives
+   * and failing at the deadline. That message can be one the Worker posted before the command a test just sent: the
+   * power-on posts a `state` message with `RUN_PAUSED`, which stays unread while a test waits only for `RUN_RUNNING`
+   * after its `run`, so a wait for `RUN_PAUSED` after a later `pause` returns the power-on's message at once, before
+   * the Worker has handled the `pause`. To wait until the Worker has handled every message posted so far, use `settle`.
+   */
   async waitFor<T extends FromWorkerMessage>(
     type: T['type'],
     where?: (message: T) => boolean,
