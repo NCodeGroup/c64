@@ -1,6 +1,6 @@
 # 1045. The audio loop runs slices for at most 4 ms and yields through a macrotask
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1048)
 - **Date:** 2026-12-18
 - **Deciders:** Marcin Polewski
 
