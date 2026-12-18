@@ -142,11 +142,15 @@ describe('audioClock and audioTarget', () => {
     await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_RUNNING);
   };
 
-  /** Fails the next run with TRAP, as a trap of the SID module does, and waits for the run state 4. */
+  /**
+   * Fails the next run with TRAP, as a trap of the SID module does, and waits for the run state 4: the tick that runs
+   * is the timer's or, while the audio clock paces, a yield's.
+   */
   const failRun = async () => {
     machine.throwNext = new Error(TRAP);
     await run();
     timers.advance(4);
+    timers.runYields();
     await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_ERROR);
   };
 
