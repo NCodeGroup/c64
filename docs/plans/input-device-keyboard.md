@@ -27,8 +27,9 @@ step ran.
 - Section 4.3 of the design and the plan's changelog entry say what the device does.
 - A device that takes keys on an element of the page, as the keyboard takes them on the screen's canvas, leaves
   Shift+Tab to the browser, so a user without a pointer can move the focus off it (WCAG 2.1, success criterion 2.1.2, No
-  Keyboard Trap), and the page names the combination beside the element. The plan's follow-up "Let keyboard users leave
-  the screen", at its end, became its steps 14 to 16 after this copy was made.
+  Keyboard Trap), and the page names the combination beside the element. The plan's steps 14 to 16, which the copy below
+  leaves out, do this for the keyboard: `Keyboard.keydown` returns at once for Shift+Tab, and the page names the
+  combination below the screen and puts its switches above the screen, where Shift+Tab reaches them.
 
 ## What changes from one input device to the next
 
@@ -68,7 +69,7 @@ The page collects the input block of section 4.3 of `docs/designs/emulator-desig
   - Step 2 copies the keyboard lookup, step 3 points the last imports at the copy, and step 4 deletes the old file with `git rm`.
 
 ## Decisions
-- The kind is feature: #342 is a `Story` whose only label, `plan:opus`, maps to no kind, and it asks for the page's input model and its keyboard.
+- The kind is feature: [#342](https://github.com/NCodeGroup/c64/issues/342) is a `Story` whose only label, `plan:opus`, maps to no kind, and it asks for the page's input model and its keyboard.
 - The example plan, `docs/plans/input-device-keyboard.md`, is written by the planning session and committed unchanged by step 1, as `docs/plans/vic-graphics-mode.md` was: it holds this plan from its `## Goal` on with its boxes open, after a section on what changes from one input device to the next. It names each file a later step creates in a code span, never as a link, since `node .template/check-markdown.mjs` fails on a link to a file that doesn't exist yet.
 - The keyboard lookup moves to `packages/web/src/lookups/keyboard.ts`, as the "One home" rule of `docs/lookups/README.md` asks of a table a package reads at run time. The move takes steps 2 to 4, since the project's rules give a step one to three files: step 2 copies the table and points two tests at the copy, step 3 the other two, and step 4 deletes the old file and edits the README, which links the new one.
 - `@ncode-c64/core/protocol` re-exports `ROW_BITS`, `ROWS_PER_WORD`, `SPECIAL_RESTORE` and `SPECIAL_SHIFT_LOCK` from the core's input (step 8), so the page names the matrix's layout and I_SPECIAL's bits through the core's own constants without importing the core's root.
@@ -85,10 +86,10 @@ The page collects the input block of section 4.3 of `docs/designs/emulator-desig
 - The page tests load a program on the Open ROMs that turns interrupts off and reads CIA 1 itself, so they don't rest on the Open ROMs' keyboard scan: it turns the border green, selects the key's port A line, waits for its port B line to read 0 and turns the border red.
 - The changelog entry goes into `changelog.d/20261218-issue-342.md` under `### Added`, since the project keeps entry files and is pre-release. The plan has no `Release:` line: the Landing section says `release: none`.
 - No step edits a protected path.
-- Pull request #362, merged while this plan was made, changed `docs/designs/emulator-design.md` in sections 1, 4.1, 5 and 7 and left section 4.3 as step 12 finds it. The plan's branch, which holds the `Plan:` commit, starts from the commit before that merge; its steps apply to either, and `/ship-plan` merges the default branch in without a conflict.
+- Step 12 relies on section 4.3 of `docs/designs/emulator-design.md` being as it finds it. Pull request [#362](https://github.com/NCodeGroup/c64/pull/362) changes the design's summary and its sections 4.1, 5 and 7 and leaves section 4.3 as it is.
 
 ## Out of scope
-- Joysticks and gamepads (#343), the touch joystick (#344), the on-screen keyboard (#345), paddles and the 1351 mouse.
+- Joysticks and gamepads ([#343](https://github.com/NCodeGroup/c64/issues/343)), the touch joystick ([#344](https://github.com/NCodeGroup/c64/issues/344)), the on-screen keyboard ([#345](https://github.com/NCodeGroup/c64/issues/345)), paddles and the 1351 mouse.
 - The embed's `keymap` parameter and its `mapInput` and `key` messages (section 10 of the design), and the `typeText` command.
 - Any entry of `POSITIONAL_KEY_MAP` or `SYMBOLIC_KEY_MAP`, and the core's `Input`, `Cia1`, matrix solver and Worker shell.
 - A frame-exact hold or a latch acknowledgement in the protocol: see `## Follow-ups`.
@@ -112,7 +113,7 @@ The page collects the input block of section 4.3 of `docs/designs/emulator-desig
     ```text
     packages/web/src/lookups/keyboard.ts
     ```
-  - In `test/lookups/keyboard.test.ts`, the import is now too long for one line:
+  - In `test/lookups/keyboard.test.ts`, the import with the web package's path is too long for one line, so it wraps:
     ```ts
     import { JOYSTICK_BITS, KEY_MATRIX, POSITIONAL_KEY_MAP, SYMBOLIC_KEY_MAP } from '../../packages/web/src/lookups/keyboard.ts';
     ```
@@ -124,7 +125,7 @@ The page collects the input block of section 4.3 of `docs/designs/emulator-desig
       SYMBOLIC_KEY_MAP,
     } from '../../packages/web/src/lookups/keyboard.ts';
     ```
-- Pattern: `packages/web/src/lookups/palettes.ts` and `roms.ts`, which moved from `docs/lookups/` the same way.
+- Pattern: `packages/web/src/lookups/palettes.ts` and `roms.ts`, which the "One home" rule of `docs/lookups/README.md` puts in the web package, as it puts this table.
 - Done when: `if (-not (Test-Path -LiteralPath packages/web/src/lookups/keyboard.ts)) { exit 1 }; if (git grep -n -F 'docs/lookups/keyboard.ts' -- test/lookups test/cia) { exit 1 }; pnpm run build; if (-not $? -or $LASTEXITCODE) { exit 1 }; pnpm exec biome ci --error-on-warnings packages/web/src/lookups test/lookups test/cia; if (-not $? -or $LASTEXITCODE) { exit 1 }; pnpm exec vitest run test/lookups/keyboard.test.ts test/cia/cia1-keyboard.test.ts; if (-not $? -or $LASTEXITCODE) { exit 1 } else { exit 0 }`
 
 ### [ ] 3. Point the machine helpers and the boot test at the moved lookup
@@ -174,7 +175,7 @@ The page collects the input block of section 4.3 of `docs/designs/emulator-desig
 
 ### [ ] 5. Give the machine helpers a screen code and an input block to type
 - Files: `test/machine-helpers.ts` (edit), `test/machine-helpers.test.ts` (new)
-- Change: Tooling that step 10 uses: `screenCode` reads one screen code, and `pressWords` types the keys of a whole input block, which `press` now calls.
+- Change: Tooling that step 10 uses: `screenCode` reads one screen code, and `pressWords` types the keys of a whole input block, which `press` calls.
   - In `test/machine-helpers.ts`, after `const ROWS = 25;`:
     ```ts
     const ROWS = 25;
@@ -1530,9 +1531,8 @@ The page collects the input block of section 4.3 of `docs/designs/emulator-desig
 - A key held while the screen loses the focus is let go, and changing the switch `Map keys by symbol` lets go of every key.
 - `packages/web` imports the core only through `@ncode-c64/core/protocol`; the page's `main-*.js` grows by a few kB, not by the machine (176.6 kB before the plan and 182.8 kB after it in the planning session's build).
 - The page tests pass on both paths, and `test/web/symbolic-kernal.test.ts` passes in CI's `ROM tests (1/3)` to `ROM tests (3/3)` jobs, which run it by its `(needs C64_ROMS)` names.
-- No text marks the shifted characters of `SYMBOLIC_KEY_MAP` as unconfirmed any more.
+- No text marks the shifted characters of `SYMBOLIC_KEY_MAP` as unconfirmed.
 - The coverage gate, `.template/Test-Coverage.ps1`, passes, with every line and branch of `packages/web/src/input/` covered.
 
 ## Follow-ups
 - Hold a tapped key until the Worker latches it: `Keyboard` in `packages/web/src/input/keyboard.ts` holds a key for `KEY_HOLD_MS` of the page's clock, so a Worker that runs no slice for longer, as under a heavy load, never latches a short tap; a status word that the Worker sets to the `I_SEQ` it latched last, or a count of its latches, would let the page hold a key until the Worker has latched it and two frames have passed, as section 4.3 of `docs/designs/emulator-design.md` intends.
-- Let keyboard users leave the screen: while the screen's canvas has the focus, `Keyboard` takes every key the map holds, Tab and Escape among them, so a user without a pointer can't move the focus off the screen; a key combination the maps leave to the browser, named on the page, would let them out (WCAG 2.1.2, no keyboard trap).
