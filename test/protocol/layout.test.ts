@@ -79,6 +79,7 @@ const pairs: readonly (readonly [string, number])[] = [
   ['AUDIO_TARGET_MIN_MS', 20],
   ['AUDIO_TARGET_MAX_MS', 200],
   ['AUDIO_TARGET_DEFAULT_MS', 50],
+  ['AUDIO_TARGET_TRANSFER_MS', 80],
   ['AUDIO_SLICE_MS', 2],
   ['AUDIO_BUDGET_MS', 4],
   ['AUDIO_WAIT_MS', 4],
@@ -110,6 +111,8 @@ const pairs: readonly (readonly [string, number])[] = [
   ['SH_CYCLE_HI', 5],
   ['SH_FLAGS', 6],
   ['TRANSFER_FRAME_POOL', 3],
+  ['TRANSFER_AUDIO_FRAMES', 512],
+  ['TRANSFER_AUDIO_POOL', 8],
   ['STATUS_INTERVAL_MS', 100],
   ['MS_PER_SECOND', 1000],
 ];

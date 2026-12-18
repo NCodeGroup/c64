@@ -223,6 +223,9 @@ export const AUDIO_TARGET_MAX_MS = 200;
 /** docs/designs/emulator-design.md, section 5 (`audioTarget`): the setting until the first `audioTarget`, in ms. */
 export const AUDIO_TARGET_DEFAULT_MS = 50;
 
+/** docs/designs/emulator-design.md, section 4.6 (the transfer path): the setting until the first `audioTarget`. */
+export const AUDIO_TARGET_TRANSFER_MS = 80;
+
 /** docs/designs/emulator-design.md, section 7 (producing): the machine time of one slice, in milliseconds. */
 export const AUDIO_SLICE_MS = 2;
 
@@ -315,6 +318,12 @@ export const SH_FLAGS = 6;
 
 /** docs/designs/emulator-design.md, section 5 (the transfer path). */
 export const TRANSFER_FRAME_POOL = 3;
+
+/** docs/designs/emulator-design.md, section 4.6 (the transfer path): the stereo frames of an `audio` message. */
+export const TRANSFER_AUDIO_FRAMES = 512;
+
+/** docs/designs/emulator-design.md, section 4.6 (the transfer path): the buffers of the Worker's `audio` messages. */
+export const TRANSFER_AUDIO_POOL = 8;
 
 /** docs/designs/emulator-design.md, section 5 (the transfer path). */
 export const STATUS_INTERVAL_MS = 100;

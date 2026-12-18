@@ -170,3 +170,22 @@ export type FromWorkerMessage =
   | StatusMessage
   | DebugExitMessage
   | LogMessage;
+
+/** Worker to AudioWorklet on the transfer path: `frames` stereo frames of interleaved `Float32` samples in `buffer`. */
+export interface AudioMessage {
+  readonly type: 'audio';
+  readonly buffer: ArrayBuffer;
+  readonly frames: number;
+}
+/**
+ * AudioWorklet to Worker on the transfer path, every fourth render quantum: `consumed`, the frames of `audio` messages
+ * the worklet has taken in and no longer holds, modulo 2^32; `fill`, the frames it holds; `underruns`, the render
+ * quanta that found too few frames; and `buffers`, the emptied buffers of `audio` messages, transferred back.
+ */
+export interface AudioStatusMessage {
+  readonly type: 'audioStatus';
+  readonly consumed: number;
+  readonly fill: number;
+  readonly underruns: number;
+  readonly buffers: readonly ArrayBuffer[];
+}
