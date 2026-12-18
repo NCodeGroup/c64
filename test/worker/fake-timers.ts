@@ -19,10 +19,23 @@ export interface FakeWait {
   readonly ms: number;
 }
 
+/** The step, in milliseconds, by which `runFor` moves the time on while no yield is queued. */
+const RUN_STEP_MS = 1;
+/** The rounds of yields in a row that `runFor` runs while the time stands still before it throws, not hangs. */
+const RUNAWAY_ROUNDS = 100_000;
+
+/** What a wait answers, as `Atomics.wait` does. */
+export type WaitResult = ReturnType<Timers['wait']>;
+
+/** What a wait does in place of moving the time on, such as the quanta of a simulated worklet. */
+export type WaitHook = (header: Int32Array, index: number, value: number, ms: number) => WaitResult;
+
 export class FakeTimers implements Timers {
   time = 0;
   /** The waits made so far, oldest first. */
   readonly waits: FakeWait[] = [];
+  /** Where it is set, each wait is recorded and then handed to it, and it alone moves the time. */
+  onWait: WaitHook | undefined;
   private nextId = 1;
   private timers: FakeTimer[] = [];
   private yields: (() => void)[] = [];
@@ -67,11 +80,13 @@ export class FakeTimers implements Timers {
   }
 
   /**
-   * Records the wait and never blocks: returns 'not-equal' where the word holds another value, and otherwise moves the
-   * time on by `ms` without running a timer, as a thread blocked in `Atomics.wait` would, and returns 'timed-out'.
+   * Records the wait and never blocks: hands it to `onWait` where that is set, and otherwise returns 'not-equal' where
+   * the word holds another value, or moves the time on by `ms` without running a timer, as a thread blocked in
+   * `Atomics.wait` would, and returns 'timed-out'.
    */
-  wait(header: Int32Array, index: number, value: number, ms: number): 'not-equal' | 'timed-out' {
+  wait(header: Int32Array, index: number, value: number, ms: number): WaitResult {
     this.waits.push({ index, value, ms });
+    if (this.onWait !== undefined) return this.onWait(header, index, value, ms);
     if (Atomics.load(header, index) !== value) return 'not-equal';
     this.time += ms;
     return 'timed-out';
@@ -92,6 +107,28 @@ export class FakeTimers implements Timers {
 
   get pendingYields(): number {
     return this.yields.length;
+  }
+
+  /**
+   * Runs the code under test for `ms` of fake time, as a scope runs its tasks: the queued yields and then the timers
+   * due by the time they leave, and where no yield is queued, the timers of the next RUN_STEP_MS. A wait moves the time
+   * on, so the time can end past the span. Throws where RUNAWAY_ROUNDS rounds of yields leave the time where it was.
+   */
+  runFor(ms: number): void {
+    const end = this.time + ms;
+    let still = 0;
+    while (this.time < end) {
+      const before = this.time;
+      if (this.runYields() === 0) {
+        this.advance(Math.min(RUN_STEP_MS, end - this.time));
+      } else {
+        this.advance(0);
+      }
+      still = this.time === before ? still + 1 : 0;
+      if (still === RUNAWAY_ROUNDS) {
+        throw new Error(`${RUNAWAY_ROUNDS} rounds of yields left the time at ${this.time} ms`);
+      }
+    }
   }
 }
 

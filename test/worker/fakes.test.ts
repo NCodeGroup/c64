@@ -157,6 +157,67 @@ describe('FakeTimers', () => {
     timers.runYields();
     expect(timers.pendingYields).toBe(1);
   });
+
+  it('hands a wait to onWait where it is set', () => {
+    const timers = new FakeTimers();
+    timers.onWait = () => 'ok';
+    expect(timers.wait(makeWakeHeader(), A_WAKE, 0, AUDIO_WAIT_MS)).toBe('ok');
+  });
+
+  it('leaves the time to onWait where it is set', () => {
+    const timers = new FakeTimers();
+    timers.onWait = () => 'ok';
+    timers.wait(makeWakeHeader(), A_WAKE, 0, AUDIO_WAIT_MS);
+    expect(timers.now()).toBe(0);
+  });
+
+  it('records a wait that onWait takes', () => {
+    const timers = new FakeTimers();
+    timers.onWait = () => 'ok';
+    timers.wait(makeWakeHeader(), A_WAKE, 1, AUDIO_WAIT_MS);
+    expect(timers.waits).toEqual([{ index: A_WAKE, value: 1, ms: AUDIO_WAIT_MS }]);
+  });
+
+  it('runs the timers of the span on runFor', () => {
+    const timers = new FakeTimers();
+    const ran: number[] = [];
+    timers.setTimeout(() => ran.push(3), 3);
+    timers.setTimeout(() => ran.push(11), 11);
+    timers.runFor(10);
+    expect(ran).toEqual([3]);
+  });
+
+  it('runs a yield that a timer queues within the span on runFor', () => {
+    const timers = new FakeTimers();
+    let ran = false;
+    timers.setTimeout(() => {
+      timers.yield(() => {
+        ran = true;
+      });
+    }, 3);
+    timers.runFor(10);
+    expect(ran).toBe(true);
+  });
+
+  it('runs a yield that queues itself until a wait in it has moved the time past the span', () => {
+    const timers = new FakeTimers();
+    let count = 0;
+    const loop = (): void => {
+      count++;
+      timers.wait(makeWakeHeader(), A_WAKE, 0, AUDIO_WAIT_MS);
+      timers.yield(loop);
+    };
+    timers.yield(loop);
+    timers.runFor(10);
+    expect(count).toBe(3);
+  });
+
+  it('throws on runFor where yields queue themselves and leave the time as it was', () => {
+    const timers = new FakeTimers();
+    const loop = (): void => timers.yield(loop);
+    timers.yield(loop);
+    expect(() => timers.runFor(10)).toThrow('rounds of yields left the time at 0 ms');
+  });
 });
 
 describe('FakeMachine', () => {
