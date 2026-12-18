@@ -3,8 +3,6 @@
 
 import { MS_PER_SECOND } from '../protocol/layout.ts';
 
-export { MS_PER_SECOND };
-
 /** The timer pacer's tick, in milliseconds. */
 export const PACER_TICK_MS = 4;
 
