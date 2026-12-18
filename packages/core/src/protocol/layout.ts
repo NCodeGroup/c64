@@ -208,6 +208,30 @@ export const A_RATIO_PPM = 9;
 /** docs/designs/emulator-design.md, section 4.1 (audio ring). */
 export const A_WAKE = 10;
 
+/** docs/designs/emulator-design.md, section 4.1 (audio ring): the samples of a frame, left then right. */
+export const AUDIO_CHANNELS = 2;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring): the frames the largest target fill leaves free. */
+export const AUDIO_HEADROOM_FRAMES = 4096;
+
+/** docs/designs/emulator-design.md, section 5 (`audioTarget`): the least latency setting, in milliseconds. */
+export const AUDIO_TARGET_MIN_MS = 20;
+
+/** docs/designs/emulator-design.md, section 5 (`audioTarget`): the greatest latency setting, in milliseconds. */
+export const AUDIO_TARGET_MAX_MS = 200;
+
+/** docs/designs/emulator-design.md, section 5 (`audioTarget`): the setting until the first `audioTarget`, in ms. */
+export const AUDIO_TARGET_DEFAULT_MS = 50;
+
+/** docs/designs/emulator-design.md, section 7 (producing): the machine time of one slice, in milliseconds. */
+export const AUDIO_SLICE_MS = 2;
+
+/** docs/designs/emulator-design.md, section 7 (producing): the real time an iteration's slices may take, in ms. */
+export const AUDIO_BUDGET_MS = 4;
+
+/** docs/designs/emulator-design.md, section 5 (the loop): the longest wait on `A_WAKE`, in milliseconds. */
+export const AUDIO_WAIT_MS = 4;
+
 /** docs/designs/emulator-design.md, section 4.2 (video triple buffer). */
 export const VIDEO_MAGIC = 0x56433634;
 
@@ -294,3 +318,6 @@ export const TRANSFER_FRAME_POOL = 3;
 
 /** docs/designs/emulator-design.md, section 5 (the transfer path). */
 export const STATUS_INTERVAL_MS = 100;
+
+/** The milliseconds of a second: the protocol gives its times in milliseconds and its rates in hertz. */
+export const MS_PER_SECOND = 1000;

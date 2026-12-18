@@ -1,12 +1,15 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { MS_PER_SECOND } from '../protocol/layout.ts';
+
+export { MS_PER_SECOND };
+
 /** The timer pacer's tick, in milliseconds. */
 export const PACER_TICK_MS = 4;
 
 /** The most time, in milliseconds, one tick makes up after a stall. */
 export const PACER_MAX_CATCH_UP_MS = 100;
-export const MS_PER_SECOND = 1000;
 
 /** The clock and timers the Worker's shell runs on; tests replace them with fakes. */
 export interface Timers {
