@@ -436,6 +436,21 @@ The Worker latches the block at the start of every run slice (section 7), throug
 page holds a key it synthesizes, such as a tap on the on-screen keyboard, for at least two frames, so a latch never
 misses it.
 
+The page collects the block in `InputBlock` (`packages/web/src/input/input-block.ts`): each input device sets its own
+words, and the block hands all sixteen to `MachineClient.setInput` whenever one of them changes, which writes them under
+`I_SEQ` on the shared path and posts `input` on the transfer path. The keyboard (`packages/web/src/input/keyboard.ts`)
+takes the host's keys while the screen's canvas has the focus. It maps each by its `KeyboardEvent.code` through
+`POSITIONAL_KEY_MAP`, or, where the page's setting says so, by the character of its `KeyboardEvent.key` through
+`SYMBOLIC_KEY_MAP`, which takes a key that types no character by its position
+([keyboard.ts](../../packages/web/src/lookups/keyboard.ts)). A character the symbolic map types with SHIFT holds LEFT
+SHIFT, and one it types without SHIFT lets go of both SHIFT keys and SHIFT LOCK, whatever the host's own SHIFT keys do.
+The positional map holds SHIFT LOCK while the host's Caps Lock is on, not while its key is down. The page holds every
+key at least 40 ms, two frames of the 6569 at its nominal clock, so a tap shorter than a frame still reaches the
+KERNAL's scan of the matrix. The keyboard leaves Shift+Tab to the browser, which moves the focus off the screen, so a
+user without a pointer can leave it (WCAG 2.1, success criterion 2.1.2, No Keyboard Trap). The C64 loses only CTRL with
+SHIFT, the key both maps give Tab; the page names the combination below the screen and puts its switches above the
+screen, where Shift+Tab reaches them.
+
 #### 4.4 Status block: `ctl` words 32–95
 
 Written by the Worker, read by the performance panel and the page.

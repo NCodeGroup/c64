@@ -8,8 +8,8 @@
 //   order of the PB columns is confirmed by test/core/boot.test.ts, which types each key that prints a character through
 //   it on Commodore's KERNAL. RESTORE is on the NMI line and SHIFT LOCK on LEFT SHIFT's wire, so neither has a position.
 // - The positional and symbolic maps are this project's own choice, not a fact about the hardware. The keys the
-//   C64 prints with SHIFT, which the symbolic map relies on, are in no summary: UNCONFIRMED until the input story
-//   types each one through the KERNAL.
+//   C64 prints with SHIFT, which the symbolic map relies on, are in no summary: test/web/symbolic-kernal.test.ts types
+//   each character of the symbolic map through it on Commodore's KERNAL, and screen RAM reads each one back.
 //
 // A position is [pa, pb]: the CIA1 port A line that selects the key and the port B line that reads it. The input
 // block of docs/designs/emulator-design.md, section 4.3, holds the key as bit `pa * 8 + pb`.

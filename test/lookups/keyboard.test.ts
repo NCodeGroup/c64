@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { JOYSTICK_BITS, KEY_MATRIX, POSITIONAL_KEY_MAP, SYMBOLIC_KEY_MAP } from '../../docs/lookups/keyboard.ts';
+import {
+  JOYSTICK_BITS,
+  KEY_MATRIX,
+  POSITIONAL_KEY_MAP,
+  SYMBOLIC_KEY_MAP,
+} from '../../packages/web/src/lookups/keyboard.ts';
 
 const matrixKeys = new Set<string>(Object.keys(KEY_MATRIX));
 
