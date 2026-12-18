@@ -33,9 +33,12 @@ The central decisions, each a decision record:
 5. [ADR-1004](../decisions/1004-the-site-is-github-pages-behind-cloudflare-which-adds-the-isolation-headers.md):
    hosting and headers.
 6. [ADR-1005](../decisions/1005-the-audio-clock-paces-the-machine.md),
-   [ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md) and
-   [ADR-1045](../decisions/1045-the-audio-loop-runs-slices-for-at-most-4-ms-and-yields-through-a-macrotask.md): pacing
-   by audio, the ring's clear and the audio loop.
+   [ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md),
+   [ADR-1045](../decisions/1045-the-audio-loop-runs-slices-for-at-most-4-ms-and-yields-through-a-macrotask.md),
+   [ADR-1046](../decisions/1046-the-transfer-path-paces-by-the-frames-the-worklet-still-holds.md) and
+   [ADR-1048](../decisions/1048-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md): pacing by
+   audio, the ring's clear, the audio loop, the transfer path's pacing, and the worklet's drift control with the page's
+   audio.
 7. [ADR-1006](../decisions/1006-the-core-outputs-palette-indexes-and-webgl2-draws-them.md): video.
 8. [ADR-1007](../decisions/1007-each-chip-keeps-its-state-in-one-block-at-offsets-from-one-layout-file.md): the
    state layout.
@@ -341,8 +344,8 @@ A single-producer (Worker), single-consumer (AudioWorklet) ring of interleaved s
 | 4 | `A_WRITE` | Worker | Frames written since start, modulo 2^32 |
 | 5 | `A_READ` | worklet | Frames consumed since start, modulo 2^32 |
 | 6 | `A_TARGET` | main | Target fill, in frames |
-| 7 | `A_STATE` | main | 0 stopped, 1 running (the AudioContext is running) |
-| 8 | `A_UNDERRUNS` | worklet | Render quanta that found too few frames |
+| 7 | `A_STATE` | main | 0 stopped, 1 running (the page's audio is on, section 7) |
+| 8 | `A_UNDERRUNS` | worklet | Render quanta that got too few frames, once the worklet has played since a start |
 | 9 | `A_RATIO_PPM` | worklet | The resampling ratio's offset from 1, in parts per million, signed |
 | 10 | `A_WAKE` | worklet | Incremented, then `Atomics.notify`, after every render quantum |
 | 11–15 | reserved | | |
@@ -351,13 +354,14 @@ Samples start at byte 64: `Float32` index `2 * (frame & (A_CAPACITY - 1))` is th
 Fill is `(A_WRITE - A_READ) >>> 0`. The Worker writes samples, then stores `A_WRITE`; the worklet reads samples, then
 stores `A_READ`.
 
-The Worker writes only `A_WRITE` and the samples, and reads only `A_READ` and `A_WAKE`. It takes the AudioContext's
-state, its rate and the latency setting from the `audioClock` and `audioTarget` commands (section 5), never from
-`A_SAMPLE_RATE`, `A_TARGET` or `A_STATE`, which the main thread writes for the worklet. The target fill of a setting is
-`ms × sampleRate / 1000` frames, rounded to a whole frame, and at most 12,288 frames, `A_CAPACITY` less a headroom of
-4,096, so a block always has room. The page writes that number to `A_TARGET`. Only the worklet moves `A_READ`, so the
-Worker cannot empty the ring: to clear it, the Worker writes 0 to every sample and leaves `A_WRITE` as it is, so the
-frames the ring holds play as silence and its fill stays
+The Worker writes only `A_WRITE` and the samples, and reads only `A_READ` and `A_WAKE` and, at its status tick,
+`A_UNDERRUNS` and `A_RATIO_PPM` (section 4.4). It takes the state of the page's audio, the AudioContext's rate and the
+latency setting from the `audioClock` and `audioTarget` commands (section 5), never from `A_SAMPLE_RATE`, `A_TARGET` or
+`A_STATE`, which the main thread writes for the worklet. The target fill of a setting is `ms × sampleRate / 1000`
+frames, rounded to a whole frame, and at most 12,288 frames, `A_CAPACITY` less a headroom of 4,096, so a block always
+has room. The page writes that number to `A_TARGET`. Only the worklet moves `A_READ`, so the Worker cannot empty the
+ring: to clear it, the Worker writes 0 to every sample and leaves `A_WRITE` as it is, so the frames the ring holds play
+as silence and its fill stays
 ([ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md)).
 `packages/core/src/protocol/audio.ts` holds the ring's functions, exported through `@ncode-c64/core/protocol`:
 `audioRing` views the buffer, `audioFill` gives the fill, `writeAudio` writes a block, `silenceAudio` clears the ring
@@ -490,12 +494,18 @@ Written by the Worker, read by the performance panel and the page.
 `ctl` words 0–15 are its header: word 0 `C_MAGIC` `0x43433634` ("CC64"), word 1 `C_VERSION` 1, the rest reserved.
 `ctl` is 1,024 bytes.
 
-The Worker writes `S_AUDIO_FILL` as section 7 says, `S_AUDIO_UNDERRUNS` on the transfer path as the last `audioStatus`
-gives it (section 4.6), and on the shared path, with `S_AUDIO_RATIO_PPM`, as 0 until the worklet is built
-([#341](https://github.com/NCodeGroup/c64/issues/341)), and the drive and tape words as 0 until their stories write
-them. `S_SPEED_PPM` compares the cycles run in the last 100 ms with the nominal clock's. Bit 0 of `S_WARNINGS` is set
-while `S_EMU_US_AVG` is more than a frame's period, the cycles of a frame over the nominal clock. On the transfer path
-the Worker keeps the block in an array of its own and `status` copies it, as section 4.6 says.
+The Worker writes `S_AUDIO_FILL` as section 7 says. At each status tick it writes `S_AUDIO_UNDERRUNS` and
+`S_AUDIO_RATIO_PPM`: on the shared path it copies the ring's `A_UNDERRUNS` and `A_RATIO_PPM`, and on the transfer path
+the words hold what the last `audioStatus` gave (section 4.6); `S_AUDIO_RATIO_PPM` is 0 while the timer paces. A tick
+that finds another `S_AUDIO_UNDERRUNS` than the tick before it sets bit 1 of `S_WARNINGS`, which stays set for the nine
+ticks after it and is cleared at the tenth, a second after the last tick that found another count
+([ADR-1048](../decisions/1048-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md)). Until the
+worklet is built ([#386](https://github.com/NCodeGroup/c64/issues/386),
+[#387](https://github.com/NCodeGroup/c64/issues/387)), the Worker writes `S_AUDIO_RATIO_PPM` and, on the shared path,
+`S_AUDIO_UNDERRUNS` as 0, and bit 1 stays clear. It writes the drive and tape words as 0 until their stories write them.
+`S_SPEED_PPM` compares the cycles run in the last 100 ms with the nominal clock's. Bit 0 of `S_WARNINGS` is set while
+`S_EMU_US_AVG` is more than a frame's period, the cycles of a frame over the nominal clock. On the transfer path the
+Worker keeps the block in an array of its own and `status` copies it, as section 4.6 says.
 
 #### 4.5 Chip state and snapshots
 
