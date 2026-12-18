@@ -6,9 +6,22 @@
 
 import { CORE_VERSION } from '../index.ts';
 import {
+  type AudioRing,
+  audioFill,
+  audioRing,
+  audioTargetFrames,
+  silenceAudio,
+  writeAudio,
+} from '../protocol/audio.ts';
+import {
+  A_WAKE,
+  AUDIO_BUDGET_MS,
   AUDIO_BYTES,
+  AUDIO_SLICE_MS,
+  AUDIO_TARGET_DEFAULT_MS,
   AUDIO_TARGET_MAX_MS,
   AUDIO_TARGET_MIN_MS,
+  AUDIO_WAIT_MS,
   C_MAGIC,
   C_VERSION,
   CTL_BYTES,
@@ -18,6 +31,7 @@ import {
   CTL_STATUS_FIRST,
   CTL_STATUS_WORDS,
   MS_PER_SECOND,
+  PACER_AUDIO,
   PACER_TIMER,
   PATH_SHARED,
   PATH_TRANSFER,
@@ -26,6 +40,7 @@ import {
   RUN_OFF,
   RUN_PAUSED,
   RUN_RUNNING,
+  S_AUDIO_FILL,
   S_EMU_US_AVG,
   S_EMU_US_WORST,
   S_FRAME,
@@ -138,8 +153,21 @@ export class WorkerShell {
   private readonly timers: Timers;
   private readonly createMachine: () => ShellMachine;
   private readonly createSid: SidFactory | undefined;
-  /** Where the frames of each audio block go until the audio ring of #352 takes them: room for all the SID holds. */
+  /**
+   * Where the frames of each audio block go on their way to the audio ring, or to nowhere while the timer paces: room
+   * for all the SID holds.
+   */
   private readonly audioScratch = new Float32Array(SID_HELD_FRAMES * 2);
+  /** The audio ring of the shared path's `audio` buffer; undefined on the transfer path. */
+  private ring: AudioRing | undefined;
+  /** Whether the page's AudioContext runs, as the last `audioClock` said. */
+  private audioRunning = false;
+  /** The AudioContext's rate in hertz, as the last `audioClock` with `running` true said. */
+  private audioRate = 0;
+  /** The latency setting in milliseconds, as the last `audioTarget` said. */
+  private targetMs = AUDIO_TARGET_DEFAULT_MS;
+  /** Counts the ticks armed and stopped, so a tick that a yield holds runs only while it is the newest. */
+  private tickId = 0;
   /**
    * The `sidModule` of `init` and the rate the SID has, once its SID attached: the `sampleRate` of `init` or the one an
    * `audioClock` gave it since. A power-on makes a new instance from them.
@@ -369,9 +397,11 @@ export class WorkerShell {
   }
 
   /**
-   * The AudioContext's state and rate (docs/designs/emulator-design.md, section 5): with `running` true, the SID takes
-   * the rate where it has another. The timer paces the machine and the frames are dropped until the audio ring takes
-   * them (#360).
+   * The AudioContext's state and rate (docs/designs/emulator-design.md, sections 5 and 7): with `running` true, the
+   * SID takes the rate where it has another, and where the command starts the audio clock or names another rate than
+   * the last one, the ring is cleared. While the AudioContext runs, the audio clock paces a machine with a SID; when it
+   * stops, the timer paces again from that moment and makes up nothing. `S_PACER` names the pacer in charge, and
+   * `S_AUDIO_FILL` is the ring's fill while the audio clock paces and 0 while the timer does.
    */
   private audioClock(message: Fields): void {
     this.sharedAudioOnly('audioClock');
@@ -383,8 +413,23 @@ export class WorkerShell {
       throw new ShellError('message', 'audioClock needs sampleRate as a positive whole number of hertz');
     }
     if (running) {
+      const starts = !this.audioRunning || sampleRate !== this.audioRate;
       this.setSidRate(sampleRate);
+      this.audioRunning = true;
+      this.audioRate = sampleRate;
+      if (starts) {
+        // Only the worklet moves A_READ, so the Worker cannot empty the ring: it silences the frames the ring holds
+        // and leaves its fill (ADR-1044).
+        silenceAudio(this.ring as AudioRing);
+      }
+    } else if (this.audioRunning) {
+      this.audioRunning = false;
+      (this.pacer as TimerPacer).start(this.timers.now());
     }
+    const ring = this.pacingRing();
+    const status = this.status as StatusBlock;
+    status.set(S_PACER, ring === undefined ? PACER_TIMER : PACER_AUDIO);
+    status.set(S_AUDIO_FILL, ring === undefined ? 0 : audioFill(ring.header));
   }
 
   /**
@@ -427,8 +472,7 @@ export class WorkerShell {
 
   /**
    * The latency setting (docs/designs/emulator-design.md, section 5), a number of milliseconds from
-   * AUDIO_TARGET_MIN_MS to AUDIO_TARGET_MAX_MS. The timer paces the machine until the audio clock fills the ring to
-   * it (#360).
+   * AUDIO_TARGET_MIN_MS to AUDIO_TARGET_MAX_MS, to whose target fill the audio clock's loop fills the ring.
    */
   private audioTarget(message: Fields): void {
     this.sharedAudioOnly('audioTarget');
@@ -439,6 +483,7 @@ export class WorkerShell {
         `audioTarget needs ms as a number from ${AUDIO_TARGET_MIN_MS} to ${AUDIO_TARGET_MAX_MS}`,
       );
     }
+    this.targetMs = ms;
   }
 
   private setRunState(state: number, extra: { reason?: string; pc?: number } = {}): void {
@@ -463,17 +508,28 @@ export class WorkerShell {
     }
   }
 
+  /**
+   * Arms the next tick: a yield while the audio clock paces, since the iteration's wait on `A_WAKE` is its pause, and
+   * otherwise a timeout of PACER_TICK_MS. A yield cannot be cleared, so a tick runs only while it is the newest.
+   */
   private armTick(): void {
-    this.tickTimer = this.timers.setTimeout(() => {
-      this.tickTimer = undefined;
-      if (this.disposed) {
+    const id = ++this.tickId;
+    const fire = (): void => {
+      if (id !== this.tickId) {
         return;
       }
+      this.tickTimer = undefined;
       this.tick();
-    }, PACER_TICK_MS);
+    };
+    if (this.pacingRing() === undefined) {
+      this.tickTimer = this.timers.setTimeout(fire, PACER_TICK_MS);
+    } else {
+      this.timers.yield(fire);
+    }
   }
 
   private stopTick(): void {
+    this.tickId++;
     if (this.tickTimer !== undefined) {
       this.timers.clearTimeout(this.tickTimer);
       this.tickTimer = undefined;
@@ -494,8 +550,13 @@ export class WorkerShell {
       return;
     }
     try {
-      this.applyInput();
-      this.runCycles(this.pacer.due(this.timers.now()));
+      const ring = this.pacingRing();
+      if (ring === undefined) {
+        this.applyInput();
+        this.runCycles(this.pacer.due(this.timers.now()));
+      } else {
+        this.audioTick(ring);
+      }
       this.refreshStatus();
     } catch (error) {
       this.sidSpent = true;
@@ -505,6 +566,40 @@ export class WorkerShell {
     }
     if (this.runState === RUN_RUNNING) {
       this.armTick();
+    }
+  }
+
+  /**
+   * The ring while the audio clock paces: on the shared path, while the AudioContext runs, for a machine with a SID,
+   * since only a SID fills the ring (ADR-1044).
+   */
+  private pacingRing(): AudioRing | undefined {
+    return this.audioRunning && this.sidSource !== undefined ? this.ring : undefined;
+  }
+
+  /**
+   * One iteration of the loop while the audio clock paces (docs/designs/emulator-design.md, sections 5 and 7, and
+   * ADR-1045): slices of AUDIO_SLICE_MS of machine time, each after a latch of the input, while the ring holds fewer
+   * frames than its target fill and a slice and the slices have taken less than AUDIO_BUDGET_MS of real time; then,
+   * where the ring is that full, a wait of at most AUDIO_WAIT_MS on `A_WAKE`. `seen` is read before the slices, so a
+   * render quantum during them ends the wait at once. An iteration that ends below the gate does not wait.
+   */
+  private audioTick(ring: AudioRing): void {
+    const machine = this.machine as ShellMachine;
+    const seen = Atomics.load(ring.header, A_WAKE);
+    const sliceCycles = Math.floor((AUDIO_SLICE_MS * machine.clockHz) / MS_PER_SECOND);
+    const sliceFrames = Math.round((AUDIO_SLICE_MS * this.audioRate) / MS_PER_SECOND);
+    const gate = audioTargetFrames(this.targetMs, this.audioRate) + sliceFrames;
+    const started = this.timers.now();
+    let fill = audioFill(ring.header);
+    while (fill < gate && this.runState === RUN_RUNNING && this.timers.now() - started < AUDIO_BUDGET_MS) {
+      this.applyInput();
+      this.runCycles(sliceCycles);
+      fill = audioFill(ring.header);
+    }
+    (this.status as StatusBlock).set(S_AUDIO_FILL, fill);
+    if (fill >= gate && this.runState === RUN_RUNNING) {
+      this.timers.wait(ring.header, A_WAKE, seen, AUDIO_WAIT_MS);
     }
   }
 
@@ -613,8 +708,13 @@ export class WorkerShell {
         this.post({ type: 'debugExit', code: machine.debugExit, cycle: machine.cycle });
       }
       if (stop & STOP_AUDIO) {
-        // The audio ring of #352 is not built yet, so the frames of the block are taken and dropped.
-        machine.takeAudio(this.audioScratch);
+        const frames = machine.takeAudio(this.audioScratch);
+        const ring = this.pacingRing();
+        // While the timer paces, nothing plays the frames, so they are dropped (docs/designs/emulator-design.md,
+        // section 7).
+        if (ring !== undefined) {
+          writeAudio(ring, this.audioScratch, frames);
+        }
       }
       if (stop & STOP_JAM) {
         this.stopTick();
@@ -701,6 +801,7 @@ export class WorkerShell {
         }
       }
       ctl = buffers?.ctl as SharedArrayBuffer;
+      this.ring = audioRing(buffers?.audio as SharedArrayBuffer);
     }
     const machine = this.createMachine();
     this.machine = machine;
