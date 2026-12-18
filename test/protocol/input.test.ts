@@ -18,6 +18,9 @@ const INPUT_URL = new URL('../../packages/core/src/protocol/input.ts', import.me
 const READ_MS = 200;
 const FLAG_STARTED = 999;
 const FLAG_STOP = 1000;
+/** The largest even 32-bit sequence number, and the one a write after it leaves, which wraps. */
+const LAST_SEQ = 0x7ffffffe;
+const WRAPPED_SEQ = -0x80000000;
 
 function block(fill: number): Int32Array {
   return new Int32Array(CTL_INPUT_WORDS).fill(fill);
@@ -51,6 +54,18 @@ describe('input block', () => {
     const first = ctl[I_SEQ] as number;
     writeInput(ctl, block(2));
     expect((ctl[I_SEQ] as number) - first).toBe(2);
+  });
+
+  it('returns the sequence number it leaves in word 0', () => {
+    const ctl = new Int32Array(CTL_BYTES / 4);
+    writeInput(ctl, block(1));
+    expect(writeInput(ctl, block(2))).toBe(ctl[I_SEQ]);
+  });
+
+  it('wraps the sequence number as a 32-bit integer', () => {
+    const ctl = new Int32Array(CTL_BYTES / 4);
+    ctl[I_SEQ] = LAST_SEQ;
+    expect(writeInput(ctl, block(1))).toBe(WRAPPED_SEQ);
   });
 
   it('returns false and leaves out untouched while the sequence is odd', () => {

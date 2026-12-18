@@ -49,6 +49,12 @@ export const CTL_INPUT_FIRST = 16;
 /** docs/designs/emulator-design.md, section 4.3 (input block, `ctl` words 16 to 31). */
 export const CTL_INPUT_WORDS = 16;
 
+/** docs/designs/emulator-design.md, section 4.3 (the step of the sequence number from one input block to the next). */
+export const INPUT_SEQ_STEP = 2;
+
+/** docs/designs/emulator-design.md, section 4.3 (the whole frames a block is held before `S_INPUT_HELD` names it). */
+export const INPUT_HOLD_FRAMES = 2;
+
 /** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
 export const S_RUN_STATE = 32;
 
@@ -102,6 +108,9 @@ export const S_MEDIA_DIRTY = 48;
 
 /** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
 export const S_WARNINGS = 49;
+
+/** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
+export const S_INPUT_HELD = 50;
 
 /** docs/designs/emulator-design.md, section 4.4 (status block, `ctl` words 32 to 95). */
 export const CTL_STATUS_FIRST = 32;

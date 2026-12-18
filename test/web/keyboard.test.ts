@@ -5,12 +5,16 @@
 // PA3, bit (pa - 4) * 8 + pb of I_KEYS_HI for PA4 to PA7 (docs/designs/emulator-design.md, section 4.3).
 
 import { describe, expect, it } from 'vitest';
-import { VIC_GEOMETRY } from '../../packages/core/src/lookups/vic-cycles.ts';
 import { SPECIAL_SHIFT_LOCK } from '../../packages/core/src/protocol/input.ts';
-import { CTL_INPUT_FIRST, I_KEYS_HI, I_KEYS_LO, I_SPECIAL } from '../../packages/core/src/protocol/layout.ts';
-import { PAL_PHI2_HZ } from '../../packages/core/src/worker/machine.ts';
+import {
+  CTL_INPUT_FIRST,
+  I_KEYS_HI,
+  I_KEYS_LO,
+  I_SPECIAL,
+  INPUT_SEQ_STEP,
+} from '../../packages/core/src/protocol/layout.ts';
 import { InputBlock } from '../../packages/web/src/input/input-block.ts';
-import { KEY_HOLD_MS, type KeyClock, Keyboard, type KeyEvent } from '../../packages/web/src/input/keyboard.ts';
+import { KEY_POLL_MS, type KeyClock, Keyboard, type KeyEvent } from '../../packages/web/src/input/keyboard.ts';
 import type { KeyMapName } from '../../packages/web/src/input/keymap.ts';
 
 /** A, at PA1 and PB2, in I_KEYS_LO. */
@@ -21,18 +25,15 @@ const S = 1 << 13;
 const COLON = 1 << 13;
 /** The equals sign, at PA6 and PB5, in I_KEYS_HI, which the host's Equal key types by symbol but not by position. */
 const EQUALS = 1 << 21;
-const MS_PER_SECOND = 1000;
-/** The frames a key is held at least (docs/designs/emulator-design.md, section 4.3). */
-const HOLD_FRAMES = 2;
+/** A time the Worker runs no slice for, far longer than two frames of the 6569, which take about 40 ms. */
+const STALL_MS = 1000;
+/** The sequence number before the largest even 32-bit one, so the second block sent after it wraps. */
+const BEFORE_WRAP = 0x7ffffffc;
 
 /** A clock whose time moves only when a test moves it, running each timer that falls due on the way. */
 class TestClock implements KeyClock {
   time = 0;
   private timers: { at: number; run: () => void }[] = [];
-
-  now(): number {
-    return this.time;
-  }
 
   after(ms: number, run: () => void): () => void {
     const timer = { at: this.time + ms, run };
@@ -68,10 +69,35 @@ function keyEvent(code: string, key = code, capsLock = false, shift = false): Ke
   };
 }
 
-function setUp(map: KeyMapName = 'positional'): { keyboard: Keyboard; clock: TestClock; sent: Int32Array[] } {
+/** The machine's side of a test: the sequence number its status gives, and how often the keyboard read it. */
+interface TestMachine {
+  held: number;
+  reads: number;
+}
+
+interface SetUp {
+  keyboard: Keyboard;
+  clock: TestClock;
+  sent: Int32Array[];
+  machine: TestMachine;
+  /** The sequence number of the block sent last, counted INPUT_SEQ_STEP from one block to the next after `first`. */
+  seq(): number;
+}
+
+function setUp(map: KeyMapName = 'positional', first = 0): SetUp {
   const sent: Int32Array[] = [];
   const clock = new TestClock();
-  return { keyboard: new Keyboard(new InputBlock((words) => sent.push(words)), clock, map), clock, sent };
+  const machine: TestMachine = { held: first, reads: 0 };
+  const seq = () => (first + sent.length * INPUT_SEQ_STEP) | 0;
+  const block = new InputBlock((words) => {
+    sent.push(words);
+    return seq();
+  });
+  const held = () => {
+    machine.reads++;
+    return machine.held;
+  };
+  return { keyboard: new Keyboard(block, clock, held, map), clock, sent, machine, seq };
 }
 
 /** The value of `word` in the newest block the keyboard sent, or 0 before it sent any. */
@@ -80,48 +106,78 @@ function lastWord(sent: Int32Array[], word: number): number {
 }
 
 describe('Keyboard', () => {
-  it('holds a key two frames of the 6569 at its nominal clock, rounded up to a millisecond', () => {
-    const frame = VIC_GEOMETRY['6569'].lines * VIC_GEOMETRY['6569'].cyclesPerLine;
-    expect(KEY_HOLD_MS).toBe(Math.ceil((HOLD_FRAMES * frame * MS_PER_SECOND) / PAL_PHI2_HZ));
-  });
-
   it('holds the C64 key of a host key while it is down', () => {
     const { keyboard, sent } = setUp();
     keyboard.keydown(keyEvent('KeyA', 'a'));
     expect(lastWord(sent, I_KEYS_LO)).toBe(A);
   });
 
-  it('lets go of a key held KEY_HOLD_MS once it is up', () => {
-    const { keyboard, clock, sent } = setUp();
+  it('lets go of a key at once as it goes up where the machine has held its block', () => {
+    const { keyboard, sent, machine, seq } = setUp();
     keyboard.keydown(keyEvent('KeyA', 'a'));
-    clock.advance(KEY_HOLD_MS);
+    machine.held = seq();
     keyboard.keyup(keyEvent('KeyA', 'a'));
     expect(lastWord(sent, I_KEYS_LO)).toBe(0);
   });
 
-  it('holds a key let go sooner until KEY_HOLD_MS has passed', () => {
+  it('holds a key that went up while the machine has not held its block, however long', () => {
     const { keyboard, clock, sent } = setUp();
     keyboard.keydown(keyEvent('KeyA', 'a'));
     keyboard.keyup(keyEvent('KeyA', 'a'));
-    clock.advance(KEY_HOLD_MS - 1);
+    clock.advance(STALL_MS);
     expect(lastWord(sent, I_KEYS_LO)).toBe(A);
   });
 
-  it('lets go of a key let go sooner once KEY_HOLD_MS has passed', () => {
-    const { keyboard, clock, sent } = setUp();
+  it('lets go of a key that went up once the machine has held its block', () => {
+    const { keyboard, clock, sent, machine, seq } = setUp();
     keyboard.keydown(keyEvent('KeyA', 'a'));
     keyboard.keyup(keyEvent('KeyA', 'a'));
-    clock.advance(KEY_HOLD_MS);
+    clock.advance(STALL_MS);
+    machine.held = seq();
+    clock.advance(KEY_POLL_MS);
     expect(lastWord(sent, I_KEYS_LO)).toBe(0);
   });
 
-  it('keeps a key held that goes down again before its release', () => {
-    const { keyboard, clock, sent } = setUp();
+  it('lets go of each key that went up by the block that held it first', () => {
+    const { keyboard, clock, sent, machine, seq } = setUp();
+    keyboard.keydown(keyEvent('KeyA', 'a'));
+    const first = seq();
+    keyboard.keydown(keyEvent('KeyS', 's'));
+    keyboard.keyup(keyEvent('KeyA', 'a'));
+    keyboard.keyup(keyEvent('KeyS', 's'));
+    machine.held = first;
+    clock.advance(KEY_POLL_MS);
+    expect(lastWord(sent, I_KEYS_LO)).toBe(S);
+  });
+
+  it('lets go of a key whose block the machine has held where the sequence number wrapped since', () => {
+    const { keyboard, sent, machine, seq } = setUp('positional', BEFORE_WRAP);
+    keyboard.keydown(keyEvent('KeyA', 'a'));
+    keyboard.keydown(keyEvent('KeyS', 's'));
+    machine.held = seq();
+    keyboard.keyup(keyEvent('KeyA', 'a'));
+    expect(lastWord(sent, I_KEYS_LO)).toBe(S);
+  });
+
+  it('keeps a key held that goes down again while it waits', () => {
+    const { keyboard, clock, sent, machine, seq } = setUp();
     keyboard.keydown(keyEvent('KeyA', 'a'));
     keyboard.keyup(keyEvent('KeyA', 'a'));
     keyboard.keydown(keyEvent('KeyA', 'a'));
-    clock.advance(KEY_HOLD_MS);
+    machine.held = seq();
+    clock.advance(KEY_POLL_MS);
     expect(lastWord(sent, I_KEYS_LO)).toBe(A);
+  });
+
+  it('reads the status once each KEY_POLL_MS while keys wait', () => {
+    const { keyboard, clock, machine } = setUp();
+    keyboard.keydown(keyEvent('KeyA', 'a'));
+    keyboard.keydown(keyEvent('KeyS', 's'));
+    keyboard.keyup(keyEvent('KeyA', 'a'));
+    keyboard.keyup(keyEvent('KeyS', 's'));
+    const before = machine.reads;
+    clock.advance(KEY_POLL_MS);
+    expect(machine.reads - before).toBe(1);
   });
 
   it('holds the keys of every host key that is down', () => {
@@ -196,9 +252,8 @@ describe('Keyboard', () => {
   });
 
   it("lets go of SHIFT LOCK once the host's Caps Lock is off", () => {
-    const { keyboard, clock, sent } = setUp();
+    const { keyboard, sent } = setUp();
     keyboard.keydown(keyEvent('CapsLock', 'CapsLock', true));
-    clock.advance(KEY_HOLD_MS);
     keyboard.keyup(keyEvent('CapsLock', 'CapsLock', true));
     keyboard.keydown(keyEvent('CapsLock', 'CapsLock', false));
     expect(lastWord(sent, I_SPECIAL)).toBe(0);
@@ -217,28 +272,20 @@ describe('Keyboard', () => {
     expect([lastWord(sent, I_KEYS_LO), lastWord(sent, I_KEYS_HI)]).toEqual([0, COLON]);
   });
 
-  it('lets go of every key as the screen loses the focus, each once held KEY_HOLD_MS', () => {
-    const { keyboard, clock, sent } = setUp();
+  it('lets go of a key the machine has held at once as the screen loses the focus', () => {
+    const { keyboard, sent, machine, seq } = setUp();
     keyboard.keydown(keyEvent('KeyA', 'a'));
+    machine.held = seq();
     keyboard.blur();
-    clock.advance(KEY_HOLD_MS);
     expect(lastWord(sent, I_KEYS_LO)).toBe(0);
   });
 
-  it('holds a key until KEY_HOLD_MS has passed as the screen loses the focus', () => {
-    const { keyboard, clock, sent } = setUp();
+  it('lets go of a key held as the screen lost the focus once the machine has held its block', () => {
+    const { keyboard, clock, sent, machine, seq } = setUp();
     keyboard.keydown(keyEvent('KeyA', 'a'));
     keyboard.blur();
-    clock.advance(KEY_HOLD_MS - 1);
-    expect(lastWord(sent, I_KEYS_LO)).toBe(A);
-  });
-
-  it('keeps the release that waits as the screen loses the focus after the key went up', () => {
-    const { keyboard, clock, sent } = setUp();
-    keyboard.keydown(keyEvent('KeyA', 'a'));
-    keyboard.keyup(keyEvent('KeyA', 'a'));
-    keyboard.blur();
-    clock.advance(KEY_HOLD_MS);
+    machine.held = seq();
+    clock.advance(KEY_POLL_MS);
     expect(lastWord(sent, I_KEYS_LO)).toBe(0);
   });
 
@@ -247,6 +294,16 @@ describe('Keyboard', () => {
     keyboard.keydown(keyEvent('KeyA', 'a'));
     keyboard.map = 'symbolic';
     expect(lastWord(sent, I_KEYS_LO)).toBe(0);
+  });
+
+  it('stops reading the status for a key that waits as the map changes', () => {
+    const { keyboard, clock, machine } = setUp();
+    keyboard.keydown(keyEvent('KeyA', 'a'));
+    keyboard.keyup(keyEvent('KeyA', 'a'));
+    keyboard.map = 'symbolic';
+    const before = machine.reads;
+    clock.advance(KEY_POLL_MS);
+    expect(machine.reads).toBe(before);
   });
 
   it('reads a key that goes down after the map changes by the new map', () => {
@@ -261,12 +318,13 @@ describe('Keyboard', () => {
     expect(keyboard.map).toBe('symbolic');
   });
 
-  it('sends nothing for a release that waits once disposed', () => {
-    const { keyboard, clock, sent } = setUp();
+  it('sends nothing for a key that waits once disposed', () => {
+    const { keyboard, clock, sent, machine, seq } = setUp();
     keyboard.keydown(keyEvent('KeyA', 'a'));
     keyboard.keyup(keyEvent('KeyA', 'a'));
     keyboard.dispose();
-    clock.advance(KEY_HOLD_MS);
+    machine.held = seq();
+    clock.advance(KEY_POLL_MS);
     expect(lastWord(sent, I_KEYS_LO)).toBe(A);
   });
 });

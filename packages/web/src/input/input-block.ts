@@ -9,15 +9,21 @@ import { CTL_INPUT_FIRST, CTL_INPUT_WORDS, I_SEQ } from '@ncode-c64/core/protoco
 /** A word of the input block, by its `ctl` word of section 4.3, such as I_KEYS_LO, and its value. */
 export type InputWord = readonly [word: number, value: number];
 
-/** Hands the sixteen words to the machine, as `MachineClient.setInput` does. */
-export type SendInput = (words: Int32Array) => void;
+/** Hands the sixteen words to the machine and returns the block's sequence number, as `MachineClient.setInput` does. */
+export type SendInput = (words: Int32Array) => number;
 
 export class InputBlock {
   private readonly words = new Int32Array(CTL_INPUT_WORDS);
   private readonly send: SendInput;
+  private sent = 0;
 
   constructor(send: SendInput) {
     this.send = send;
+  }
+
+  /** The sequence number of the block sent last, which holds every word as the devices set it; 0 before the first. */
+  get seq(): number {
+    return this.sent;
   }
 
   /**
@@ -39,7 +45,7 @@ export class InputBlock {
       }
     }
     if (changed) {
-      this.send(this.words.slice());
+      this.sent = this.send(this.words.slice());
     }
   }
 }

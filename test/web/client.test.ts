@@ -9,8 +9,10 @@ import {
   CTL_STATUS_WORDS,
   I_KEYS_LO,
   I_SEQ,
+  INPUT_SEQ_STEP,
   MODEL_6569,
   RUN_RUNNING,
+  S_INPUT_HELD,
   VIDEO_SLOT_BYTES,
 } from '../../packages/core/src/protocol/layout.ts';
 import type {
@@ -39,6 +41,8 @@ const CHARGEN_BYTES = 4096;
 const PROGRAM_BYTES = 17;
 /** A keyboard word of the input block: A, at PA1 and PB2, bit 10 of I_KEYS_LO. */
 const KEYS_VALUE = 0x400;
+/** A sequence number a status gives as the held block's. */
+const HELD_SEQ = 6;
 /** A stand-in for the compiled SID module, which `init` carries as it is. */
 const SID_MODULE = { compiled: 'sid.wasm' };
 
@@ -297,10 +301,35 @@ describe('MachineClient input', () => {
     expect(posted).toEqual([]);
   });
 
-  it('posts the input block as an input message on the transfer path', () => {
+  it('returns the sequence number the write leaves in I_SEQ on the shared path', () => {
+    const { client, posted } = setUp('shared');
+    void client.init(SID_MODULE);
+    const buffers = ((posted[0] as Posted).message as { buffers: SharedBuffers }).buffers;
+    client.setInput(keyWords());
+    expect(client.setInput(keyWords())).toBe(new Int32Array(buffers.ctl)[I_SEQ]);
+  });
+
+  it('posts the input block as an input message on the transfer path, its sequence number in word 0', () => {
     const { client, posted } = setUp('transfer');
     client.setInput(keyWords());
-    expect(posted).toEqual([{ message: { type: 'input', words: keyWords() }, transfer: [] }]);
+    const words = keyWords();
+    words[0] = INPUT_SEQ_STEP;
+    expect(posted).toEqual([{ message: { type: 'input', words }, transfer: [] }]);
+  });
+
+  it('returns the sequence number of the input message on the transfer path', () => {
+    const { client } = setUp('transfer');
+    client.setInput(keyWords());
+    expect(client.setInput(keyWords())).toBe(2 * INPUT_SEQ_STEP);
+  });
+
+  it('wraps the sequence number of the input message as a 32-bit integer on the transfer path', () => {
+    const { client, posted } = setUp('transfer');
+    const counter = client as unknown as { inputSeq: number };
+    counter.inputSeq = 0x7fffffff - INPUT_SEQ_STEP + 1;
+    const wrapped = client.setInput(keyWords());
+    const sent = (posted[0] as Posted).message as { words: Int32Array };
+    expect([wrapped, sent.words[0]]).toEqual([-0x80000000, -0x80000000]);
   });
 
   it('posts a copy of the input block on the transfer path', () => {
@@ -315,5 +344,26 @@ describe('MachineClient input', () => {
   it('refuses an input block of another size', () => {
     const { client } = setUp('transfer');
     expect(() => client.setInput(new Int32Array(CTL_INPUT_WORDS - 1))).toThrow(RangeError);
+  });
+
+  it('reads the held block from S_INPUT_HELD of the newest status message on the transfer path', () => {
+    const { client } = setUp('transfer');
+    const words = new Int32Array(CTL_STATUS_WORDS);
+    words[S_INPUT_HELD - CTL_STATUS_FIRST] = HELD_SEQ;
+    client.receive({ type: 'status', words });
+    expect(client.inputHeld()).toBe(HELD_SEQ);
+  });
+
+  it('reads the held block from S_INPUT_HELD of the shared control buffer on the shared path', () => {
+    const { client, posted } = setUp('shared');
+    void client.init(SID_MODULE);
+    const buffers = ((posted[0] as Posted).message as { buffers: SharedBuffers }).buffers;
+    new Int32Array(buffers.ctl)[S_INPUT_HELD] = HELD_SEQ;
+    expect(client.inputHeld()).toBe(HELD_SEQ);
+  });
+
+  it('gives 0 for the held block before a status message arrived on the transfer path', () => {
+    const { client } = setUp('transfer');
+    expect(client.inputHeld()).toBe(0);
   });
 });

@@ -2,20 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The host's keyboard as the C64's (docs/designs/emulator-design.md, section 4.3): it holds the C64 keys of each host
-// key that is down, by the map in use, sets the input block's keyboard words from them, and holds each key at least
-// KEY_HOLD_MS, so that a tap shorter than a frame still reaches the KERNAL's scan of the matrix. It leaves Shift+Tab
-// to the browser, which moves the focus off the screen.
+// key that is down, by the map in use, sets the input block's keyboard words from them, and holds each key until the
+// Worker's status names the block that held it first, which the machine has then run INPUT_HOLD_FRAMES whole frames
+// with, so that a tap shorter than a frame still reaches the KERNAL's scan of the matrix, however long the Worker runs
+// no slice. It leaves Shift+Tab to the browser, which moves the focus off the screen.
 
 import type { InputBlock } from './input-block.ts';
 import { type HeldKeys, type KeyMapName, keyWords, mapKey } from './keymap.ts';
 
 /**
- * How long a key is held at least, by the page's clock: two frames of the 6569, 2 × 312 lines × 63 cycles at its
- * nominal clock of 17,734,475 / 18 Hz, 39.9 ms, rounded up, so that the Worker's latch at the start of a run slice
- * reads the key while the Worker runs a slice at least that often. A Worker that runs no slice for longer still misses
- * a tap: #365 is the open issue to hold a key until the Worker has latched it.
+ * How often, by the page's clock, the keyboard reads the status again while a key that is up waits for the machine to
+ * have held its block: a key is let go at most this long after the status names its block.
  */
-export const KEY_HOLD_MS = 40;
+export const KEY_POLL_MS = 4;
 
 /**
  * The host key that the keyboard leaves to the browser while Shift is down, so that Shift+Tab moves the focus off the
@@ -32,33 +31,41 @@ export interface KeyEvent {
   preventDefault(): void;
 }
 
-/** The page's clock and timer. */
+/** The page's timer. */
 export interface KeyClock {
-  /** Milliseconds, as `performance.now()` counts them. */
-  now(): number;
   /** Runs `run` once, `ms` milliseconds from now; returns the function that cancels it. */
   after(ms: number, run: () => void): () => void;
 }
 
-/** A host key that is down, or let go and waiting for KEY_HOLD_MS to pass. */
+/**
+ * Gives the status block's `S_INPUT_HELD`, the sequence number of the newest input block the machine has held, as
+ * `MachineClient.inputHeld` does.
+ */
+export type InputHeld = () => number;
+
+/** A host key that is down, or up and waiting for the machine to have held its block. */
 interface Down {
   readonly held: HeldKeys;
-  /** When it went down, by the clock. */
-  readonly since: number;
-  /** Cancels the release that waits for KEY_HOLD_MS to pass, while one waits. */
-  cancel: (() => void) | undefined;
+  /** The sequence number of the input block that held the key first. */
+  seq: number;
+  /** True once the host key is up: the key is let go as soon as the machine has held its block. */
+  up: boolean;
 }
 
 export class Keyboard {
   private readonly block: InputBlock;
   private readonly clock: KeyClock;
+  private readonly held: InputHeld;
   private keyMap: KeyMapName;
   private readonly down = new Map<string, Down>();
   private capsLock = false;
+  /** Cancels the poll that waits to read the status again, while a key that is up waits. */
+  private cancelPoll: (() => void) | undefined;
 
-  constructor(block: InputBlock, clock: KeyClock, map: KeyMapName = 'positional') {
+  constructor(block: InputBlock, clock: KeyClock, held: InputHeld, map: KeyMapName = 'positional') {
     this.block = block;
     this.clock = clock;
+    this.held = held;
     this.keyMap = map;
   }
 
@@ -69,7 +76,7 @@ export class Keyboard {
 
   /** Reads the host's keys by `map` from now on, letting go of every key at once. */
   set map(map: KeyMapName) {
-    this.cancelReleases();
+    this.stopPoll();
     this.down.clear();
     this.keyMap = map;
     this.update();
@@ -77,8 +84,8 @@ export class Keyboard {
 
   /**
    * A host key went down: holds the C64 keys the map gives it, and takes the event from the browser. A key that is
-   * down already, as a key that repeats is, stays held, its release cancelled where one waits. The map's keys hold
-   * nothing for an event it leaves to the browser. Shift+Tab holds nothing either: the keyboard leaves it to the
+   * down already, as a key that repeats is, stays held, also where it was up and waiting to be let go. The map's keys
+   * hold nothing for an event it leaves to the browser. Shift+Tab holds nothing either: the keyboard leaves it to the
    * browser, which moves the focus off the screen, and the screen's blur lets go of every key.
    */
   keydown(event: KeyEvent): void {
@@ -86,65 +93,79 @@ export class Keyboard {
       return;
     }
     this.capsLock = event.getModifierState('CapsLock');
+    let pressed: Down | undefined;
     const down = this.down.get(event.code);
     if (down !== undefined) {
       event.preventDefault();
-      down.cancel?.();
-      down.cancel = undefined;
+      down.up = false;
     } else {
       const held = mapKey(this.keyMap, event.code, event.key);
       if (held !== undefined) {
         event.preventDefault();
-        this.down.set(event.code, { held, since: this.clock.now(), cancel: undefined });
+        pressed = { held, seq: 0, up: false };
+        this.down.set(event.code, pressed);
       }
     }
     this.update();
+    if (pressed !== undefined) {
+      pressed.seq = this.block.seq;
+    }
   }
 
-  /** A host key went up: lets go of its C64 keys once they have been held KEY_HOLD_MS, and takes the event. */
+  /** A host key went up: lets go of its C64 keys once the machine has held the block that held them first. */
   keyup(event: KeyEvent): void {
     this.capsLock = event.getModifierState('CapsLock');
     const down = this.down.get(event.code);
     if (down !== undefined) {
       event.preventDefault();
-      this.release(event.code, down);
+      down.up = true;
     }
-    this.update();
+    this.settle();
   }
 
   /** The page lost the keyboard, as when the screen loses the focus: lets go of every key, each as `keyup` does. */
   blur(): void {
+    for (const down of this.down.values()) {
+      down.up = true;
+    }
+    this.settle();
+  }
+
+  /** Stops the poll for the keys that wait, leaving the keys as they are: the page is done with the keyboard. */
+  dispose(): void {
+    this.stopPoll();
+  }
+
+  /**
+   * Lets go of each key that is up and whose block the machine has held, sets the block's words, and reads the status
+   * again KEY_POLL_MS later while a key that is up still waits. The sequence numbers wrap as 32-bit integers, so the
+   * comparison is of their difference.
+   */
+  private settle(): void {
+    const held = this.held();
+    let waiting = false;
     for (const [code, down] of this.down) {
-      this.release(code, down);
+      if (!down.up) {
+        continue;
+      }
+      if (((held - down.seq) | 0) >= 0) {
+        this.down.delete(code);
+      } else {
+        waiting = true;
+      }
     }
     this.update();
+    if (waiting && this.cancelPoll === undefined) {
+      this.cancelPoll = this.clock.after(KEY_POLL_MS, () => {
+        this.cancelPoll = undefined;
+        this.settle();
+      });
+    }
   }
 
-  /** Cancels every release that waits, leaving the keys as they are: the page is done with the keyboard. */
-  dispose(): void {
-    this.cancelReleases();
-  }
-
-  private release(code: string, down: Down): void {
-    if (down.cancel !== undefined) {
-      return;
-    }
-    const left = down.since + KEY_HOLD_MS - this.clock.now();
-    if (left <= 0) {
-      this.down.delete(code);
-      return;
-    }
-    down.cancel = this.clock.after(left, () => {
-      this.down.delete(code);
-      this.update();
-    });
-  }
-
-  private cancelReleases(): void {
-    for (const down of this.down.values()) {
-      down.cancel?.();
-      down.cancel = undefined;
-    }
+  private stopPoll(): void {
+    this.cancelPoll?.();
+    this.cancelPoll = undefined;
   }
 
   private update(): void {

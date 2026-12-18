@@ -35,9 +35,8 @@ import { ABOUT_PAGE } from './source.ts';
  */
 export const PROGRAM_AFTER_FRAMES = 150;
 
-/** The page's clock and timer, for the keyboard. */
+/** The page's timer, for the keyboard. */
 const PAGE_CLOCK: KeyClock = {
-  now: () => performance.now(),
   after: (ms, run) => {
     const timer = setTimeout(run, ms);
     return () => clearTimeout(timer);
@@ -213,6 +212,7 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
     const keys = new Keyboard(
       new InputBlock((words) => client.setInput(words)),
       PAGE_CLOCK,
+      () => client.inputHeld(),
       symbolicWanted.current ? 'symbolic' : 'positional',
     );
     keyboard.current = keys;

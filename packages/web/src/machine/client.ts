@@ -12,8 +12,10 @@ import {
   createSharedBuffers,
   type ErrorCode,
   type FromWorkerMessage,
+  INPUT_SEQ_STEP,
   type LogMessage,
   PROTOCOL_VERSION,
+  S_INPUT_HELD,
   type SharedBuffers,
   type StateMessage,
   type ToWorkerMessage,
@@ -74,6 +76,8 @@ export class MachineClient {
   private readonly transferFrames: TransferFrames | undefined;
   private readonly pending = new Map<number, Pending>();
   private nextId = 1;
+  /** The sequence number of the `input` message posted last on the transfer path; 0 before the first. */
+  private inputSeq = 0;
 
   constructor(mode: TransportMode, post: PostToWorker, events: ClientEvents = {}) {
     this.mode = mode;
@@ -165,18 +169,32 @@ export class MachineClient {
   /**
    * Hands the input block's sixteen words to the Worker, which latches them at the start of its next run slice: into
    * the block of the shared control buffer, under its sequence lock, on the shared path, and as an `input` message on
-   * the transfer path (docs/designs/emulator-design.md, sections 4.3 and 4.6). Throws a RangeError for another number
-   * of words.
+   * the transfer path, whose word 0 holds the sequence number the client counts, INPUT_SEQ_STEP from one message to the
+   * next (docs/designs/emulator-design.md, sections 4.3 and 4.6). Returns the block's sequence number, which
+   * `inputHeld` reaches once the machine has held the block. Throws a RangeError for another number of words.
    */
-  setInput(words: Int32Array): void {
+  setInput(words: Int32Array): number {
     if (words.length !== CTL_INPUT_WORDS) {
       throw new RangeError(`the input block has ${CTL_INPUT_WORDS} words, not ${words.length}`);
     }
-    if (this.ctlWords === undefined) {
-      this.post({ type: 'input', words: words.slice() }, []);
-    } else {
-      writeInput(this.ctlWords, words);
+    if (this.ctlWords !== undefined) {
+      return writeInput(this.ctlWords, words);
     }
+    this.inputSeq = (this.inputSeq + INPUT_SEQ_STEP) | 0;
+    const block = words.slice();
+    block[0] = this.inputSeq;
+    this.post({ type: 'input', words: block }, []);
+    return this.inputSeq;
+  }
+
+  /**
+   * The status block's `S_INPUT_HELD`: the sequence number of the newest input block the Worker had latched before the
+   * machine ran its last INPUT_HOLD_FRAMES whole frames, read from the shared control buffer on the shared path and
+   * from the newest `status` message on the transfer path; 0 before the machine has held a block.
+   */
+  inputHeld(): number {
+    const index = S_INPUT_HELD - CTL_STATUS_FIRST;
+    return this.buffers === undefined ? (this.statusWords[index] as number) : Atomics.load(this.statusWords, index);
   }
 
   /** A copy of the status block's 64 words, word `CTL_STATUS_FIRST` first. */
