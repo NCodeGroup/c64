@@ -414,7 +414,7 @@ presenter's rectangle never shows.
 #### 4.3 Input block: `ctl` words 16–31
 
 Written by the main thread, read by the Worker. The same sixteen words are the payload of `Machine.setInput` and of the
-fallback's `input` message.
+fallback's `input` message, whose word 0 holds the block's sequence number as the page counts it.
 
 | Word | Name | Meaning |
 | --- | --- | --- |
@@ -432,9 +432,16 @@ fallback's `input` message.
 `pa` is the CIA1 port A line that selects the key and `pb` the port B line that reads it; RESTORE is not in the matrix
 but on the NMI line, SHIFT LOCK shares LEFT SHIFT's wire, and the joystick bits are in the CIA's own bit order
 ([c64-keyboard-matrix.md](../references/c64-keyboard-matrix.md)). Ghosting is the core's work, from the whole matrix.
-The Worker latches the block at the start of every run slice (section 7), through scheduler slot `INPUT_LATCH`. The
-page holds a key it synthesizes, such as a tap on the on-screen keyboard, for at least two frames, so a latch never
-misses it.
+The Worker latches the block at the start of every run slice (section 7), through scheduler slot `INPUT_LATCH`.
+
+Each block has a sequence number: the even value its write leaves in `I_SEQ`, `INPUT_SEQ_STEP`, 2, more than that of the
+block before it, wrapping as a 32-bit integer. On the transfer path the page counts the same number and sends it as word
+0 of `input`. The Worker keeps the number of the block it latched last, also where the block's words are those the
+machine has already, and at the end of each whole frame it names in `S_INPUT_HELD` (section 4.4) the number it kept
+`INPUT_HOLD_FRAMES`, 2, frame ends before, so the machine has run two whole frames since the latch of the block that
+word names. The page holds a key, also one it synthesizes, until `S_INPUT_HELD` has reached the number of the block that
+held the key first, so no latch misses it, however long the Worker runs no slice
+([ADR-1047](../decisions/1047-the-page-holds-a-key-until-the-machine-has-run-two-whole-frames-with-it.md)).
 
 The page collects the block in `InputBlock` (`packages/web/src/input/input-block.ts`): each input device sets its own
 words, and the block hands all sixteen to `MachineClient.setInput` whenever one of them changes, which writes them under
@@ -444,12 +451,14 @@ takes the host's keys while the screen's canvas has the focus. It maps each by i
 `SYMBOLIC_KEY_MAP`, which takes a key that types no character by its position
 ([keyboard.ts](../../packages/web/src/lookups/keyboard.ts)). A character the symbolic map types with SHIFT holds LEFT
 SHIFT, and one it types without SHIFT lets go of both SHIFT keys and SHIFT LOCK, whatever the host's own SHIFT keys do.
-The positional map holds SHIFT LOCK while the host's Caps Lock is on, not while its key is down. The page holds every
-key at least 40 ms, two frames of the 6569 at its nominal clock, so a tap shorter than a frame still reaches the
-KERNAL's scan of the matrix. The keyboard leaves Shift+Tab to the browser, which moves the focus off the screen, so a
-user without a pointer can leave it (WCAG 2.1, success criterion 2.1.2, No Keyboard Trap). The C64 loses only CTRL with
-SHIFT, the key both maps give Tab; the page names the combination below the screen and puts its switches above the
-screen, where Shift+Tab reaches them.
+The positional map holds SHIFT LOCK while the host's Caps Lock is on, not while its key is down. A key that goes up
+stays in the block until `S_INPUT_HELD`, which `MachineClient.inputHeld` reads, names the block that held it first; the
+keyboard reads the word again every `KEY_POLL_MS`, 4 ms, while a key waits, so a tap shorter than a frame still reaches
+the KERNAL's scan of the matrix. While the machine does not run, no frame ends, so such a key stays down until the
+machine has run two whole frames again. The keyboard leaves Shift+Tab to the browser, which moves the focus off the
+screen, so a user without a pointer can leave it (WCAG 2.1, success criterion 2.1.2, No Keyboard Trap). The C64 loses
+only CTRL with SHIFT, the key both maps give Tab; the page names the combination below the screen and puts its switches
+above the screen, where Shift+Tab reaches them.
 
 #### 4.4 Status block: `ctl` words 32–95
 
@@ -473,7 +482,8 @@ Written by the Worker, read by the performance panel and the page.
 | 47 | `S_TAPE` | Bit 0 motor, bit 1 play pressed, bits 8–31 counter |
 | 48 | `S_MEDIA_DIRTY` | One bit per media slot whose image the machine changed |
 | 49 | `S_WARNINGS` | Bit 0 emulation slower than real time, bit 1 audio underrun in the last second, bit 2 unknown ROM |
-| 50–95 | reserved | |
+| 50 | `S_INPUT_HELD` | The sequence number of the input block the machine has run two whole frames with (section 4.3); 0 before any |
+| 51–95 | reserved | |
 
 `ctl` words 0–15 are its header: word 0 `C_MAGIC` `0x43433634` ("CC64"), word 1 `C_VERSION` 1, the rest reserved.
 `ctl` is 1,024 bytes.
@@ -561,7 +571,7 @@ the protocol are the same; only the transport differs:
 | Audio | The ring of 4.1 | The Worker posts `audio` messages, each a transferred `ArrayBuffer` of 512 stereo `Float32` frames from a pool of eight, over the `audioPort` of `init` to the worklet, which queues them in a private ring of the same layout and returns emptied buffers with its `audioStatus` |
 | Video | The triple buffer of 4.2 | The Worker posts `frame` with a transferred `ArrayBuffer` from a pool of three; the page returns each with `frameReturn`. With no buffer free, the Worker keeps drawing over its back buffer, so the newest frame still wins |
 | Input | The block of 4.3 | The page posts `input` with the sixteen words on every change |
-| Status | The block of 4.4 | The Worker posts `status` with the 64 words ten times a second |
+| Status | The block of 4.4 | The Worker posts `status` with the 64 words ten times a second, and at once at a frame end that changes `S_INPUT_HELD` |
 
 The worklet's `audioStatus`, every fourth render quantum, carries `consumed`, the frames of the `audio` messages it has
 taken in and no longer holds, modulo 2^32, its `fill`, its count of `underruns` and the emptied `buffers`. The Worker
