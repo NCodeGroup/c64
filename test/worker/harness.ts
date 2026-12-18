@@ -188,6 +188,19 @@ export class Host {
     await this.waitFor<ErrorMessage>('error', (message) => message.requestId === requestId);
   }
 
+  /**
+   * Hands `message` to the shell of the loopback transport at once, with no structured clone, for a message that holds
+   * what a clone cannot carry, such as the simulated worklet as the `audioPort` of `init`. It reaches the shell before
+   * any message posted earlier that the shell has not handled yet.
+   */
+  deliver(message: object): void {
+    const port = this.otherPort as unknown as WorkerPort | undefined;
+    if (port === undefined) {
+      throw new Error('deliver needs the loopback transport');
+    }
+    port.onmessage?.({ data: message });
+  }
+
   /** Waits until the port has closed, failing at the deadline. */
   async waitClosed(timeoutMs = 5000): Promise<void> {
     const deadline = Date.now() + timeoutMs;
