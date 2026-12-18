@@ -14,6 +14,8 @@ const BIG_BUDGET = 1_000_000;
 const ENGINE = new StandInEngine();
 const CLOCK_HZ = PAL_PHI2_HZ;
 const SAMPLE_RATE = 48_000;
+/** Another rate than SAMPLE_RATE, for setSampleRate. */
+const OTHER_RATE = 44_100;
 const AUDIO_BLOCK_CYCLES = 2627;
 const BLOCK_FRAMES = 128;
 
@@ -215,6 +217,30 @@ describe('FakeMachine', () => {
     const machine = new FakeMachine();
     machine.refuseSid = new RangeError('refused');
     expect(() => machine.attachSid(ENGINE, CLOCK_HZ, SAMPLE_RATE)).toThrow('refused');
+  });
+
+  it('records each rate of setSampleRate', () => {
+    const machine = new FakeMachine();
+    machine.setSampleRate(OTHER_RATE);
+    machine.setSampleRate(SAMPLE_RATE);
+    expect(machine.sampleRates).toEqual([OTHER_RATE, SAMPLE_RATE]);
+  });
+
+  it('throws the refusal it holds from setSampleRate', () => {
+    const machine = new FakeMachine();
+    machine.refuseRate = new RangeError('refused');
+    expect(() => machine.setSampleRate(OTHER_RATE)).toThrow('refused');
+  });
+
+  it('records no rate it refuses', () => {
+    const machine = new FakeMachine();
+    machine.refuseRate = new RangeError('refused');
+    try {
+      machine.setSampleRate(OTHER_RATE);
+    } catch {
+      // The refusal is the case: what this test checks is the rates the fake records.
+    }
+    expect(machine.sampleRates).toEqual([]);
   });
 
   it('stops with STOP_AUDIO at the first audio block once a SID is attached', () => {
