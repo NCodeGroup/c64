@@ -69,6 +69,10 @@ export class FakeMachine implements ShellMachine {
   audioHeld = 0;
   /** The frames `takeAudio` has moved out. */
   audioTaken = 0;
+  /** Each rate `setSampleRate` took, oldest first. */
+  sampleRates: number[] = [];
+  /** What `setSampleRate` throws instead of taking the rate, as the engine's refusal of a rate or a trap does. */
+  refuseRate: Error | undefined;
 
   setRoms(roms: RomSet): void {
     if (
@@ -155,6 +159,11 @@ export class FakeMachine implements ShellMachine {
     this.audioHeld -= frames;
     this.audioTaken += frames;
     return frames;
+  }
+
+  setSampleRate(sampleRate: number): void {
+    if (this.refuseRate !== undefined) throw this.refuseRate;
+    this.sampleRates.push(sampleRate);
   }
 
   /** The cycle at which the next audio block ends, after the counter; never without a SID or a block's length. */

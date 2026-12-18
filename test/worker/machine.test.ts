@@ -10,11 +10,22 @@ import { StandInEngine } from '../sid/stand-in-engine.ts';
 const SAMPLE_RATE = 48_000;
 /** The frames the stand-in engine gives for the first audio block, 2,627 cycles at 48,000 Hz on the PAL clock. */
 const FIRST_BLOCK_FRAMES = 164;
+/** Another rate than SAMPLE_RATE, which setSampleRate gives the SID. */
+const OTHER_RATE = 44_100;
 
 /** A shell machine with a SID on a stand-in engine at 48,000 Hz. */
 function withSid(): C64ShellMachine {
   const machine = new C64ShellMachine();
   machine.attachSid(new StandInEngine(), PAL_PHI2_HZ, SAMPLE_RATE);
+  return machine;
+}
+
+/** A shell machine with a SID at 48,000 Hz whose stand-in engine refuses every rate after the first. */
+function refusingRates(): C64ShellMachine {
+  const engine = new StandInEngine();
+  const machine = new C64ShellMachine();
+  machine.attachSid(engine, PAL_PHI2_HZ, SAMPLE_RATE);
+  engine.rateAnswer = -1;
   return machine;
 }
 
@@ -83,5 +94,29 @@ describe('the C64 shell machine', () => {
     machine.run(100_000);
     machine.run(100_000);
     expect(machine.takeAudio(new Float32Array(1024))).toBe(FIRST_BLOCK_FRAMES);
+  });
+
+  it('gives the SID the rate of setSampleRate', () => {
+    const machine = withSid();
+    machine.setSampleRate(OTHER_RATE);
+    expect(machine.machine.sid?.sampleRate).toBe(OTHER_RATE);
+  });
+
+  it('throws a RangeError from setSampleRate where the engine refuses the rate', () => {
+    expect(() => refusingRates().setSampleRate(OTHER_RATE)).toThrow(RangeError);
+  });
+
+  it('keeps the rate the SID has where the engine refuses the rate of setSampleRate', () => {
+    const machine = refusingRates();
+    try {
+      machine.setSampleRate(OTHER_RATE);
+    } catch {
+      // The refusal is the case: what this test checks is the rate the SID keeps.
+    }
+    expect(machine.machine.sid?.sampleRate).toBe(SAMPLE_RATE);
+  });
+
+  it('throws nothing from setSampleRate without a SID', () => {
+    expect(() => new C64ShellMachine().setSampleRate(OTHER_RATE)).not.toThrow();
   });
 });
