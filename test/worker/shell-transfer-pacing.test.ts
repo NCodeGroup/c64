@@ -15,6 +15,9 @@ import {
   CTL_STATUS_FIRST,
   MS_PER_SECOND,
   PACER_AUDIO,
+  PACER_TIMER,
+  RUN_ERROR,
+  RUN_JAMMED,
   RUN_RUNNING,
   S_AUDIO_FILL,
   S_AUDIO_UNDERRUNS,
@@ -57,6 +60,7 @@ const STALL_MS = 300;
 const TIMER_MS = 100;
 const TIMER_CYCLES = 98_524;
 const REQUEST = 7;
+const TRAP = 'unreachable';
 
 describe('the loop of the audio clock on the transfer path', () => {
   let host: Host;
@@ -296,6 +300,56 @@ describe('the loop of the audio clock on the transfer path', () => {
       await host.waitClosed();
       expect(worklet.closed).toBe(true);
     });
+
+    it('shows the timer in S_PACER until the AudioContext runs', async () => {
+      timers.runFor(STATUS_INTERVAL_MS);
+      expect(await at(S_PACER)).toBe(PACER_TIMER);
+    });
+
+    it('shows the timer in S_PACER again once the AudioContext stops', async () => {
+      await audioClock(true);
+      await audioClock(false);
+      timers.runFor(STATUS_INTERVAL_MS);
+      expect(await at(S_PACER)).toBe(PACER_TIMER);
+    });
+
+    it('shows 0 in S_AUDIO_FILL once the timer paces again', async () => {
+      await settle();
+      await audioClock(false);
+      timers.runFor(STATUS_INTERVAL_MS);
+      expect(await at(S_AUDIO_FILL)).toBe(0);
+    });
+
+    it('posts the jam of a run the audio clock paces', async () => {
+      await settle();
+      machine.jamNext = true;
+      timers.runFor(SETTLE_MS);
+      const state = await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_JAMMED);
+      expect(state.reason).toBe('jam');
+    });
+
+    it('makes the run state 4 where a run the audio clock paces fails', async () => {
+      await settle();
+      machine.throwNext = new Error(TRAP);
+      timers.runFor(SETTLE_MS);
+      const state = await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_ERROR);
+      expect(state.reason).toBe('error');
+    });
+  });
+
+  it('keeps the timer in S_PACER for a machine without a SID', async () => {
+    await start({ audioPort: worklet });
+    await audioClock(true);
+    timers.runFor(STATUS_INTERVAL_MS);
+    expect(await at(S_PACER)).toBe(PACER_TIMER);
+  });
+
+  it('runs a machine without a SID on the timer while the AudioContext runs', async () => {
+    await start({ audioPort: worklet });
+    await audioClock(true);
+    const cycle = machine.cycle;
+    timers.advance(TIMER_MS);
+    expect(machine.cycle - cycle).toBe(TIMER_CYCLES);
   });
 
   it('runs a machine whose init carried no audioPort on the timer while the AudioContext runs', async () => {
