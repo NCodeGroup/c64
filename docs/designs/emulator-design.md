@@ -597,8 +597,8 @@ frames held, oldest first
 clears the audio (section 5), the Worker drops the frames it holds, and the worklet lets go of the frames of its ring at
 each start of the page's audio, which `consumed` then counts. The worklet has no header of the page's to read on this
 path: the page makes a `MessageChannel` as it loads, gives one port to the Worker as the `audioPort` of `init`, and once
-its Sound switch has made the worklet's node transfers the other to the processor in a message `port` (`port`) over the
-node's port, then tells it the audio's state and its target fill, in frames, in messages `state` (`running`, `target`)
+its Sound switch has made the worklet's node transfers the other to the processor in a message `port` over the node's
+port, then tells it the audio's state and its target fill, in frames, in messages `state` (`running`, `target`)
 ([ADR-1049](../decisions/1049-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md)). The
 fallback's default target fill is 80 ms against the shared path's 50 ms, since messages arrive with more jitter, and the
 page's setting is at least the time of two `audio` messages here, 22 ms at 48,000 Hz and 24 ms at 44,100 Hz. Every
@@ -689,8 +689,8 @@ Worker to main thread:
 
 Worker and AudioWorklet, over the `MessagePort`, transfer path only: `audio` (`buffer`, `frames`) one way, and
 `audioStatus` (`consumed`, `fill`, `underruns`, `ratioPpm`, `buffers`) the other. Page and AudioWorklet, over the
-worklet node's port, transfer path only: `port` (`port`), which hands over the worklet's end of that `MessagePort`, and
-`state` (`running`, `target`), the audio's state and its target fill in frames. The page creates the worklet node with
+worklet node's port, transfer path only: `port`, which hands over the worklet's end of that `MessagePort`, and `state`
+(`running`, `target`), the audio's state and its target fill in frames. The page creates the worklet node with
 `processorOptions` that hold the `audio` buffer on the shared path and nothing on the transfer path, and loads the
 processor from the URL of `packages/web/src/audio/processor.ts`, which Vite builds as a worker script (`?worker&url`).
 

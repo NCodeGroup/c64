@@ -86,8 +86,8 @@ than the nominal rate (its section 5).
 6. **The Worker's end of the worklet's channel travels with `init`.** On the transfer path the page makes a
    `MessageChannel` as it loads, transfers one port to the Worker as the `audioPort` of `init`, and keeps the other
    until the Sound switch has made the worklet's node; then it transfers that port to the processor in a message `port`
-   (`port`) over the node's port. The page creates the node with `processorOptions` that hold the `audio` buffer on the
-   shared path and nothing on the transfer path, and the processor takes its path from that.
+   over the node's port. The page creates the node with `processorOptions` that hold the `audio` buffer on the shared
+   path and nothing on the transfer path, and the processor takes its path from that.
 7. **The latency setting is a slider from 20 to 200 ms in steps of 10 ms.** It starts at 50 ms on the shared path and at
    80 ms on the transfer path, takes effect at once while the audio is on, and lasts for the visit: the page stores no
    setting, which is E8's work (the design's Rollout). On the transfer path its least value is the time of two `audio`
