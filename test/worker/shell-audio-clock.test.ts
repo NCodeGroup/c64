@@ -49,7 +49,10 @@ const GREATEST_INT32 = 2 ** 31 - 1;
 
 const makeEngine: SidFactory = () => new StandInEngine();
 
-/** One shape of a command that the shell answers with an `error` of code `message`. */
+/**
+ * One shape of a command that the shell refuses: with an `error` of code `message` on the shared path, and with
+ * `unsupported` on the transfer path.
+ */
 interface Refusal {
   readonly name: string;
   /** The command's fields besides its type. */
