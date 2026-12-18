@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { JOYSTICK_BITS, KEY_MATRIX, type MatrixKey } from '../../docs/lookups/keyboard.ts';
+import { JOYSTICK_BITS, KEY_MATRIX, type MatrixKey } from '../../packages/web/src/lookups/keyboard.ts';
 import {
   CR_PBON,
   CR_START,
