@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { STOP_AUDIO, STOP_BUDGET, STOP_DEBUG_CART, STOP_FRAME, STOP_JAM } from '../../packages/core/src/machine.ts';
+import { A_WAKE, AUDIO_HEADER_BYTES, AUDIO_WAIT_MS } from '../../packages/core/src/protocol/layout.ts';
 import { PAL_PHI2_HZ } from '../../packages/core/src/worker/machine.ts';
 import { StandInEngine } from '../sid/stand-in-engine.ts';
 import { FakeMachine } from './fake-machine.ts';
@@ -22,6 +23,11 @@ function withAudio(): FakeMachine {
   machine.attachSid(ENGINE, CLOCK_HZ, SAMPLE_RATE);
   machine.audioBlockCycles = AUDIO_BLOCK_CYCLES;
   return machine;
+}
+
+/** An audio ring header whose words are all 0. */
+function makeWakeHeader(): Int32Array {
+  return new Int32Array(new SharedArrayBuffer(AUDIO_HEADER_BYTES));
 }
 
 describe('FakeTimers', () => {
@@ -85,6 +91,74 @@ describe('FakeTimers', () => {
     const timers = new FakeTimers();
     timers.skip(50);
     expect(timers.now()).toBe(50);
+  });
+
+  it('moves the time on by the timeout of a wait on a word that holds the value', () => {
+    const timers = new FakeTimers();
+    timers.wait(makeWakeHeader(), A_WAKE, 0, AUDIO_WAIT_MS);
+    expect(timers.now()).toBe(AUDIO_WAIT_MS);
+  });
+
+  it('times out a wait on a word that holds the value', () => {
+    expect(new FakeTimers().wait(makeWakeHeader(), A_WAKE, 0, AUDIO_WAIT_MS)).toBe('timed-out');
+  });
+
+  it('runs no timer during a wait', () => {
+    const timers = new FakeTimers();
+    let ran = false;
+    timers.setTimeout(() => {
+      ran = true;
+    }, 1);
+    timers.wait(makeWakeHeader(), A_WAKE, 0, AUDIO_WAIT_MS);
+    expect(ran).toBe(false);
+  });
+
+  it('returns not-equal from a wait on a word that holds another value', () => {
+    expect(new FakeTimers().wait(makeWakeHeader(), A_WAKE, 1, AUDIO_WAIT_MS)).toBe('not-equal');
+  });
+
+  it('leaves the time from a wait on a word that holds another value', () => {
+    const timers = new FakeTimers();
+    timers.wait(makeWakeHeader(), A_WAKE, 1, AUDIO_WAIT_MS);
+    expect(timers.now()).toBe(0);
+  });
+
+  it('records the word, the value and the timeout of each wait', () => {
+    const timers = new FakeTimers();
+    timers.wait(makeWakeHeader(), A_WAKE, 1, AUDIO_WAIT_MS);
+    expect(timers.waits).toEqual([{ index: A_WAKE, value: 1, ms: AUDIO_WAIT_MS }]);
+  });
+
+  it('queues a yield without running it', () => {
+    const timers = new FakeTimers();
+    let ran = false;
+    timers.yield(() => {
+      ran = true;
+    });
+    expect(ran).toBe(false);
+  });
+
+  it('runs the queued yields oldest first', () => {
+    const timers = new FakeTimers();
+    const ran: number[] = [];
+    timers.yield(() => ran.push(1));
+    timers.yield(() => ran.push(2));
+    timers.runYields();
+    expect(ran).toEqual([1, 2]);
+  });
+
+  it('counts the yields it ran', () => {
+    const timers = new FakeTimers();
+    timers.yield(() => undefined);
+    timers.yield(() => undefined);
+    expect(timers.runYields()).toBe(2);
+  });
+
+  it('leaves a yield that a yield queues for the next run', () => {
+    const timers = new FakeTimers();
+    timers.yield(() => timers.yield(() => undefined));
+    timers.runYields();
+    expect(timers.pendingYields).toBe(1);
   });
 });
 
