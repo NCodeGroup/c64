@@ -217,6 +217,12 @@ export const A_RATIO_PPM = 9;
 /** docs/designs/emulator-design.md, section 4.1 (audio ring). */
 export const A_WAKE = 10;
 
+/** docs/designs/emulator-design.md, section 4.1 (audio ring): the value of `A_STATE` while the page's audio is off. */
+export const AUDIO_STOPPED = 0;
+
+/** docs/designs/emulator-design.md, section 4.1 (audio ring): the value of `A_STATE` while the page's audio is on. */
+export const AUDIO_RUNNING = 1;
+
 /** docs/designs/emulator-design.md, section 4.1 (audio ring): the samples of a frame, left then right. */
 export const AUDIO_CHANNELS = 2;
 

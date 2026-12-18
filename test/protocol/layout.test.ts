@@ -77,6 +77,8 @@ const pairs: readonly (readonly [string, number])[] = [
   ['A_UNDERRUNS', 8],
   ['A_RATIO_PPM', 9],
   ['A_WAKE', 10],
+  ['AUDIO_STOPPED', 0],
+  ['AUDIO_RUNNING', 1],
   ['AUDIO_CHANNELS', 2],
   ['AUDIO_HEADROOM_FRAMES', 4096],
   ['AUDIO_TARGET_MIN_MS', 20],
