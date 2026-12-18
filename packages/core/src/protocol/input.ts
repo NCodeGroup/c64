@@ -3,6 +3,11 @@
 
 import { CTL_INPUT_FIRST, CTL_INPUT_WORDS, I_SEQ } from './layout.ts';
 
+// The keyboard's bits in the input block, which the page sets: the matrix's rows in I_KEYS_LO and I_KEYS_HI, and
+// I_SPECIAL's RESTORE and SHIFT LOCK, as the core's input defines them.
+export { ROW_BITS, ROWS_PER_WORD } from '../input/matrix.ts';
+export { SPECIAL_RESTORE, SPECIAL_SHIFT_LOCK } from '../input/input.ts';
+
 /** How many times `readInput` retries a block that is being written or changed under it. */
 export const INPUT_READ_ATTEMPTS = 8;
 
