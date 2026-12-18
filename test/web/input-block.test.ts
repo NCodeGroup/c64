@@ -7,6 +7,10 @@ import { InputBlock } from '../../packages/web/src/input/input-block.ts';
 
 const KEYS = 0x400;
 const JOYSTICK = 0x10;
+/** The last word of the input block, the highest `ctl` word a device sets. */
+const LAST_WORD = CTL_INPUT_FIRST + CTL_INPUT_WORDS - 1;
+/** A word between I_KEYS_LO and I_KEYS_HI, which is no whole number. */
+const FRACTIONAL_WORD = I_KEYS_LO + 0.5;
 
 function setUp(): { block: InputBlock; sent: Int32Array[] } {
   const sent: Int32Array[] = [];
@@ -52,6 +56,18 @@ describe('InputBlock', () => {
   it('refuses a word past the block', () => {
     const { block } = setUp();
     expect(() => block.set([[CTL_INPUT_FIRST + CTL_INPUT_WORDS, 1]])).toThrow(RangeError);
+  });
+
+  it('sends the last word of the block', () => {
+    const { block, sent } = setUp();
+    block.set([[LAST_WORD, KEYS]]);
+    expect(sent[0]?.[LAST_WORD - CTL_INPUT_FIRST]).toBe(KEYS);
+  });
+
+  it('refuses a word that is not a whole number, sending nothing', () => {
+    const { block, sent } = setUp();
+    expect(() => block.set([[FRACTIONAL_WORD, KEYS]])).toThrow(RangeError);
+    expect(sent).toEqual([]);
   });
 
   it('sets no word of changes that hold a word it refuses', () => {
