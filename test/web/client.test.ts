@@ -3,8 +3,12 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  CTL_INPUT_FIRST,
+  CTL_INPUT_WORDS,
   CTL_STATUS_FIRST,
   CTL_STATUS_WORDS,
+  I_KEYS_LO,
+  I_SEQ,
   MODEL_6569,
   RUN_RUNNING,
   VIDEO_SLOT_BYTES,
@@ -33,6 +37,8 @@ const KERNAL_BYTES = 8192;
 const BASIC_BYTES = 8192;
 const CHARGEN_BYTES = 4096;
 const PROGRAM_BYTES = 17;
+/** A keyboard word of the input block: A, at PA1 and PB2, bit 10 of I_KEYS_LO. */
+const KEYS_VALUE = 0x400;
 /** A stand-in for the compiled SID module, which `init` carries as it is. */
 const SID_MODULE = { compiled: 'sid.wasm' };
 
@@ -258,5 +264,56 @@ describe('MachineClient status', () => {
     const { client } = setUp('transfer');
     client.status()[STATUS_WORD] = STATUS_VALUE;
     expect(client.status()[STATUS_WORD]).toBe(0);
+  });
+});
+
+describe('MachineClient input', () => {
+  /** An input block of sixteen words with KEYS_VALUE in I_KEYS_LO. */
+  function keyWords(): Int32Array {
+    const words = new Int32Array(CTL_INPUT_WORDS);
+    words[I_KEYS_LO - CTL_INPUT_FIRST] = KEYS_VALUE;
+    return words;
+  }
+
+  it('writes the input block into the shared control buffer on the shared path', () => {
+    const { client, posted } = setUp('shared');
+    void client.init(SID_MODULE);
+    const buffers = ((posted[0] as Posted).message as { buffers: SharedBuffers }).buffers;
+    client.setInput(keyWords());
+    expect(new Int32Array(buffers.ctl)[I_KEYS_LO]).toBe(KEYS_VALUE);
+  });
+
+  it('leaves the shared input block consistent after a write', () => {
+    const { client, posted } = setUp('shared');
+    void client.init(SID_MODULE);
+    const buffers = ((posted[0] as Posted).message as { buffers: SharedBuffers }).buffers;
+    client.setInput(keyWords());
+    expect(new Int32Array(buffers.ctl)[I_SEQ]).toBe(2);
+  });
+
+  it('posts nothing for the input block on the shared path', () => {
+    const { client, posted } = setUp('shared');
+    client.setInput(keyWords());
+    expect(posted).toEqual([]);
+  });
+
+  it('posts the input block as an input message on the transfer path', () => {
+    const { client, posted } = setUp('transfer');
+    client.setInput(keyWords());
+    expect(posted).toEqual([{ message: { type: 'input', words: keyWords() }, transfer: [] }]);
+  });
+
+  it('posts a copy of the input block on the transfer path', () => {
+    const { client, posted } = setUp('transfer');
+    const words = keyWords();
+    client.setInput(words);
+    words[I_KEYS_LO - CTL_INPUT_FIRST] = 0;
+    const sent = (posted[0] as Posted).message as { words: Int32Array };
+    expect(sent.words[I_KEYS_LO - CTL_INPUT_FIRST]).toBe(KEYS_VALUE);
+  });
+
+  it('refuses an input block of another size', () => {
+    const { client } = setUp('transfer');
+    expect(() => client.setInput(new Int32Array(CTL_INPUT_WORDS - 1))).toThrow(RangeError);
   });
 });

@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The page's side of the Worker protocol (docs/designs/emulator-design.md, sections 4 and 5): it sends each command
-// with a request id and settles its promise on the answer, hands frames to the presenter's source and keeps the status
-// block, on either path.
+// with a request id and settles its promise on the answer, hands frames to the presenter's source, hands the input
+// block to the Worker and keeps the status block, on either path.
 
 import {
+  CTL_INPUT_WORDS,
   CTL_STATUS_FIRST,
   CTL_STATUS_WORDS,
   createSharedBuffers,
@@ -17,6 +18,7 @@ import {
   type StateMessage,
   type ToWorkerMessage,
   type TransportMode,
+  writeInput,
 } from '@ncode-c64/core/protocol';
 import { type FrameSource, SharedFrames, TransferFrames } from '../presenter/frames.ts';
 
@@ -66,6 +68,8 @@ export class MachineClient {
   private readonly post: PostToWorker;
   private readonly events: ClientEvents;
   private readonly buffers: SharedBuffers | undefined;
+  /** The shared control buffer's words on the shared path, whose input block `setInput` writes. */
+  private readonly ctlWords: Int32Array | undefined;
   private readonly statusWords: Int32Array;
   private readonly transferFrames: TransferFrames | undefined;
   private readonly pending = new Map<number, Pending>();
@@ -78,6 +82,7 @@ export class MachineClient {
     if (mode === 'shared') {
       const buffers = createSharedBuffers(DEFAULT_SAMPLE_RATE);
       this.buffers = buffers;
+      this.ctlWords = new Int32Array(buffers.ctl);
       this.statusWords = new Int32Array(buffers.ctl, CTL_STATUS_FIRST * Int32Array.BYTES_PER_ELEMENT, CTL_STATUS_WORDS);
       this.frames = new SharedFrames(buffers.video);
     } else {
@@ -155,6 +160,23 @@ export class MachineClient {
   /** Loads a `.prg` and starts it once the screen shows `READY.`, transferring its buffer. */
   loadProgram(data: ArrayBuffer, name: string): Promise<void> {
     return this.request({ type: 'loadProgram', data, name, run: true }, [data]);
+  }
+
+  /**
+   * Hands the input block's sixteen words to the Worker, which latches them at the start of its next run slice: into
+   * the block of the shared control buffer, under its sequence lock, on the shared path, and as an `input` message on
+   * the transfer path (docs/designs/emulator-design.md, sections 4.3 and 4.6). Throws a RangeError for another number
+   * of words.
+   */
+  setInput(words: Int32Array): void {
+    if (words.length !== CTL_INPUT_WORDS) {
+      throw new RangeError(`the input block has ${CTL_INPUT_WORDS} words, not ${words.length}`);
+    }
+    if (this.ctlWords === undefined) {
+      this.post({ type: 'input', words: words.slice() }, []);
+    } else {
+      writeInput(this.ctlWords, words);
+    }
   }
 
   /** A copy of the status block's 64 words, word `CTL_STATUS_FIRST` first. */
