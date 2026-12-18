@@ -1,11 +1,65 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { describe, expect, it } from 'vitest';
-import { PACER_MAX_CATCH_UP_MS, systemTimers, TimerPacer } from '../../packages/core/src/worker/pacer.ts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { A_WAKE, AUDIO_HEADER_BYTES } from '../../packages/core/src/protocol/layout.ts';
+import {
+  PACER_MAX_CATCH_UP_MS,
+  systemTimers,
+  type Timers,
+  type TimerScope,
+  TimerPacer,
+} from '../../packages/core/src/worker/pacer.ts';
 
 const HZ = 1000;
 const WAIT_MS = 20;
+const SHORT_WAIT_MS = 1;
+const channels: MessageChannel[] = [];
+
+/** A MessageChannel whose ports the tests close, since a listening port keeps the thread alive (ADR-1045). */
+class ClosedChannel extends MessageChannel {
+  constructor() {
+    super();
+    channels.push(this);
+  }
+}
+
+afterEach(() => {
+  for (const channel of channels.splice(0)) {
+    channel.port1.close();
+    channel.port2.close();
+  }
+});
+
+/** This thread's scope with `setImmediate` replaced, or left out where it is undefined, as in a browser's Worker. */
+function scopeWith(setImmediate?: (fn: () => void) => unknown): TimerScope {
+  const scope: TimerScope = {
+    performance,
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    MessageChannel: ClosedChannel as unknown as TimerScope['MessageChannel'],
+  };
+  if (setImmediate !== undefined) scope.setImmediate = setImmediate;
+  return scope;
+}
+
+/** Yields once through `timers` after queueing a microtask, and gives the order the two ran in. */
+async function yieldOrder(timers: Timers): Promise<string[]> {
+  const order: string[] = [];
+  await new Promise<void>((resolve) => {
+    timers.yield(() => {
+      order.push('yield');
+      resolve();
+    });
+    queueMicrotask(() => order.push('microtask'));
+  });
+  return order;
+}
+
+/** An audio ring header whose words are all 0. */
+function makeWakeHeader(): Int32Array {
+  return new Int32Array(new SharedArrayBuffer(AUDIO_HEADER_BYTES));
+}
 
 describe('TimerPacer', () => {
   it('owes the cycles of the elapsed time', () => {
@@ -84,5 +138,57 @@ describe('systemTimers', () => {
       timers.setTimeout(resolve, WAIT_MS);
     });
     expect(fired).toBe(false);
+  });
+
+  it('times out a wait on a word that holds the value', () => {
+    expect(systemTimers().wait(makeWakeHeader(), A_WAKE, 0, SHORT_WAIT_MS)).toBe('timed-out');
+  });
+
+  it('returns not-equal from a wait on a word that holds another value', () => {
+    expect(systemTimers().wait(makeWakeHeader(), A_WAKE, 1, WAIT_MS)).toBe('not-equal');
+  });
+
+  it('yields after the microtasks already queued', async () => {
+    expect(await yieldOrder(systemTimers())).toEqual(['microtask', 'yield']);
+  });
+
+  it('yields through setImmediate where the scope has it', () => {
+    const calls: (() => void)[] = [];
+    const timers = systemTimers(
+      scopeWith((fn) => {
+        calls.push(fn);
+        return setImmediate(fn);
+      }),
+    );
+    const fn = (): void => undefined;
+    timers.yield(fn);
+    expect(calls).toEqual([fn]);
+  });
+
+  it('makes no MessageChannel in a scope with setImmediate', () => {
+    systemTimers(scopeWith(setImmediate));
+    expect(channels.length).toBe(0);
+  });
+
+  it('makes one MessageChannel in a scope without setImmediate', () => {
+    systemTimers(scopeWith());
+    expect(channels.length).toBe(1);
+  });
+
+  it('yields after the microtasks already queued in a scope without setImmediate', async () => {
+    expect(await yieldOrder(systemTimers(scopeWith()))).toEqual(['microtask', 'yield']);
+  });
+
+  it('runs the yields of a scope without setImmediate in the order they were made', async () => {
+    const timers = systemTimers(scopeWith());
+    const ran: number[] = [];
+    await new Promise<void>((resolve) => {
+      timers.yield(() => ran.push(1));
+      timers.yield(() => {
+        ran.push(2);
+        resolve();
+      });
+    });
+    expect(ran).toEqual([1, 2]);
   });
 });
