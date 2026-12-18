@@ -19,6 +19,8 @@ const A = 1 << 10;
 const S = 1 << 13;
 /** The colon, at PA5 and PB5, in I_KEYS_HI. */
 const COLON = 1 << 13;
+/** The equals sign, at PA6 and PB5, in I_KEYS_HI, which the host's Equal key types by symbol but not by position. */
+const EQUALS = 1 << 21;
 const MS_PER_SECOND = 1000;
 /** The frames a key is held at least (docs/designs/emulator-design.md, section 4.3). */
 const HOLD_FRAMES = 2;
@@ -245,6 +247,13 @@ describe('Keyboard', () => {
     keyboard.keydown(keyEvent('KeyA', 'a'));
     keyboard.map = 'symbolic';
     expect(lastWord(sent, I_KEYS_LO)).toBe(0);
+  });
+
+  it('reads a key that goes down after the map changes by the new map', () => {
+    const { keyboard, sent } = setUp();
+    keyboard.map = 'symbolic';
+    keyboard.keydown(keyEvent('Equal', '='));
+    expect(lastWord(sent, I_KEYS_HI)).toBe(EQUALS);
   });
 
   it('reads the host keys by the map it was given', () => {

@@ -10,8 +10,10 @@ import type { InputBlock } from './input-block.ts';
 import { type HeldKeys, type KeyMapName, keyWords, mapKey } from './keymap.ts';
 
 /**
- * How long a key is held at least: two frames of the 6569, 2 × 312 lines × 63 cycles at its nominal clock of
- * 17,734,475 / 18 Hz, 39.9 ms, rounded up, so the Worker's latch at the start of each run slice never misses it.
+ * How long a key is held at least, by the page's clock: two frames of the 6569, 2 × 312 lines × 63 cycles at its
+ * nominal clock of 17,734,475 / 18 Hz, 39.9 ms, rounded up, so that the Worker's latch at the start of a run slice
+ * reads the key while the Worker runs a slice at least that often. A Worker that runs no slice for longer still misses
+ * a tap: #365 is the open issue to hold a key until the Worker has latched it.
  */
 export const KEY_HOLD_MS = 40;
 
