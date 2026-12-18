@@ -44,6 +44,8 @@ const TRAP = 'unreachable';
 const HELD_FRAMES = 300;
 /** The requestId of the command whose answer a test reads. */
 const REQUEST = 5;
+/** The greatest rate an Int32 holds, the greatest the shape of an audioClock takes. */
+const GREATEST_INT32 = 2 ** 31 - 1;
 
 const makeEngine: SidFactory = () => new StandInEngine();
 
@@ -62,7 +64,7 @@ const CLOCK_REFUSALS: readonly Refusal[] = [
   { name: 'sampleRate is 0', fields: { running: true, sampleRate: 0 } },
   { name: 'sampleRate is negative', fields: { running: true, sampleRate: -OTHER_RATE } },
   { name: 'sampleRate is not whole', fields: { running: true, sampleRate: OTHER_RATE + 0.5 } },
-  { name: 'sampleRate is past Int32', fields: { running: true, sampleRate: 2 ** 31 } },
+  { name: 'sampleRate is past Int32', fields: { running: true, sampleRate: GREATEST_INT32 + 1 } },
 ];
 
 const TARGET_REFUSALS: readonly Refusal[] = [
@@ -180,9 +182,15 @@ describe('audioClock and audioTarget', () => {
     expect(machine.sampleRates).toEqual([]);
   });
 
-  it.for(CLOCK_REFUSALS)('answers an audioClock where $name with message', async (refusal) => {
-    await start('shared');
+  // Without a SID, setSidRate refuses no rate, so only the shape check of audioClock answers these with message.
+  it.for(CLOCK_REFUSALS)('answers an audioClock where $name with message without a SID', async (refusal) => {
+    await start('shared', {});
     expect(await answerTo('audioClock', refusal.fields)).toBe('message');
+  });
+
+  it('answers an audioClock of the greatest Int32 rate with ok without a SID', async () => {
+    await start('shared', {});
+    expect(await answerTo('audioClock', { running: true, sampleRate: GREATEST_INT32 })).toBe('ok');
   });
 
   it.for(CLOCK_REFUSALS)('passes no rate to setSampleRate where $name', async (refusal) => {
