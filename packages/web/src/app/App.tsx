@@ -3,15 +3,18 @@
 
 // The first page: it starts the Worker with the SID module that the build carries, compiled, shows the screen, keeps
 // the user's ROM images in the ROM manager and runs the machine on the profile in use once it holds a KERNAL, a BASIC
-// and a character ROM, loads and runs a `.prg` the user picks, pauses the machine while the page is hidden unless the
-// setting keeps it running, and shows the status block in the performance panel (docs/designs/emulator-design.md,
-// sections 5, 8 and 9, and docs/designs/sid.md, section 1).
+// and a character ROM, loads and runs a `.prg` the user picks, types the host's keys on the C64's keyboard while the
+// screen has the focus, by their position or, where the setting says so, by their symbol, pauses the machine while the
+// page is hidden unless the setting keeps it running, and shows the status block in the performance panel
+// (docs/designs/emulator-design.md, sections 4.3, 5, 8 and 9, and docs/designs/sid.md, section 1).
 
 import { Alert, Box, Button, Container, FormControlLabel, Link, Stack, Switch, Typography } from '@mui/material';
 import { STATUS_INTERVAL_MS, type TransportMode } from '@ncode-c64/core/protocol';
 import sidModuleUrl from '@ncode-c64/sid-wasm/sid.wasm?url';
 import { type ChangeEvent, type ReactElement, useEffect, useRef, useState } from 'react';
 import type { RomKind } from '../lookups/roms.ts';
+import { InputBlock } from '../input/input-block.ts';
+import { type KeyClock, Keyboard } from '../input/keyboard.ts';
 import { detectCapabilities, transportMode } from '../machine/capabilities.ts';
 import { MachineClient, type RomImages } from '../machine/client.ts';
 import { loadSidModule } from '../machine/sid-module.ts';
@@ -30,6 +33,15 @@ import { ABOUT_PAGE } from './source.ts';
  * 2,142,504, 109 frames of 19,656 cycles (docs/references/vice-cia-tod.md).
  */
 export const PROGRAM_AFTER_FRAMES = 150;
+
+/** The page's clock and timer, for the keyboard. */
+const PAGE_CLOCK: KeyClock = {
+  now: () => performance.now(),
+  after: (ms, run) => {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  },
+};
 
 /** The slots the machine runs on: the 1541's image waits for the true drive. */
 const MACHINE_SLOTS: readonly RomKind[] = ['kernal', 'basic', 'chargen'];
@@ -111,6 +123,8 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
   const canvas = useRef<HTMLCanvasElement>(null);
   const hiddenPause = useRef<HiddenPause | null>(null);
   const keepRunningWanted = useRef(false);
+  const keyboard = useRef<Keyboard | null>(null);
+  const symbolicWanted = useRef(false);
   const [client, setClient] = useState<MachineClient | null>(null);
   const [status, setStatus] = useState<StatusView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -123,6 +137,7 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
   const [started, setStarted] = useState(false);
   const [program, setProgram] = useState<string | null>(null);
   const [keepRunning, setKeepRunning] = useState(false);
+  const [symbolic, setSymbolic] = useState(false);
   // The number of the last restart asked for. A restart boots only while it is the last, so changes that come one
   // after another, such as the three images chosen in turn, power the machine on once.
   const restarts = useRef(0);
@@ -189,6 +204,22 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
       hiddenPause.current = null;
     };
   }, [client, started]);
+
+  useEffect(() => {
+    if (client === null) {
+      return;
+    }
+    const keys = new Keyboard(
+      new InputBlock((words) => client.setInput(words)),
+      PAGE_CLOCK,
+      symbolicWanted.current ? 'symbolic' : 'positional',
+    );
+    keyboard.current = keys;
+    return () => {
+      keys.dispose();
+      keyboard.current = null;
+    };
+  }, [client]);
 
   /** Renders the page again on the ROM manager's index, which it keeps outside React's state, after a change. */
   const showRomChange = () => setRomChanges((count) => count + 1);
@@ -310,6 +341,14 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
     }
   };
 
+  const chooseSymbolic = (event: ChangeEvent<HTMLInputElement>) => {
+    symbolicWanted.current = event.target.checked;
+    setSymbolic(event.target.checked);
+    if (keyboard.current !== null) {
+      keyboard.current.map = event.target.checked ? 'symbolic' : 'positional';
+    }
+  };
+
   const booted = running && status !== null && status.frame >= PROGRAM_AFTER_FRAMES;
   let programLabel = program ?? 'Program (.prg)';
   if (running && !booted) {
@@ -362,11 +401,19 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
           id="screen"
           ref={canvas}
           aria-label="The C64's screen"
+          tabIndex={0}
+          onKeyDown={(event) => keyboard.current?.keydown(event)}
+          onKeyUp={(event) => keyboard.current?.keyup(event)}
+          onBlur={() => keyboard.current?.blur()}
           sx={{ display: 'block', width: '100%', aspectRatio: '4 / 3', bgcolor: 'black' }}
         />
         <FormControlLabel
           control={<Switch checked={keepRunning} onChange={chooseKeepRunning} />}
           label="Keep running while the tab is hidden"
+        />
+        <FormControlLabel
+          control={<Switch checked={symbolic} onChange={chooseSymbolic} />}
+          label="Map keys by symbol"
         />
         {status !== null && <PerformancePanel status={status} />}
       </Stack>

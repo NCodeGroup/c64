@@ -3,7 +3,8 @@
 
 // The page as Vite builds it, in Chromium (docs/decisions/1035-browser-tests-drive-chromium-through-playwright-core.md):
 // it plays a .prg on the Open ROMs on the shared-memory path, where the page is cross-origin isolated, and on the
-// transfer path, where it is not; it names the path, says what the browser lacks, shows the Worker's errors and
+// transfer path, where it is not, and types a key held down on the screen into the machine on both paths, by its
+// symbol where the setting maps keys so; it names the path, says what the browser lacks, shows the Worker's errors and
 // pauses the machine while the page is hidden unless the setting keeps it running; its ROM manager keeps the images
 // across a reload, names and warns about each, empties a slot, keeps, renames and deletes profiles, and shows why
 // where it cannot read its stored index; it keeps the machine running on a profile that lacks an image, runs it from
@@ -27,6 +28,7 @@ import { VICE_WINDOW_FIRST_LINE } from '../../docs/lookups/vice-screens.ts';
 import { MODEL_6569 } from '../../packages/core/src/protocol/layout.ts';
 import { visibleWindow } from '../../packages/core/src/protocol/video.ts';
 import { ABOUT_PAGE } from '../../packages/web/src/app/source.ts';
+import { KEY_MATRIX } from '../../packages/web/src/lookups/keyboard.ts';
 import { COLOUR_NAMES, DEFAULT_PALETTE, PALETTES } from '../../packages/web/src/lookups/palettes.ts';
 import { letterbox, pixelAspect } from '../../packages/web/src/presenter/geometry.ts';
 import { UNREADABLE_INDEX } from '../../packages/web/src/roms/manager.ts';
@@ -62,6 +64,29 @@ const RED_BORDER_PRG = [
   0x01, 0x08, 0x0e, 0x08, 0x0a, 0x00, 0x97, 0x35, 0x33, 0x32, 0x38, 0x30, 0x2c, 0x32, 0x00, 0x00, 0x00,
 ];
 const RED_RGB = PALETTES[DEFAULT_PALETTE].rgb[COLOUR_NAMES.indexOf('red')] as number;
+const GREEN_RGB = PALETTES[DEFAULT_PALETTE].rgb[COLOUR_NAMES.indexOf('green')] as number;
+/** CIA 1's eight port lines, all at 1: a port A value that selects no key. */
+const PORT_LINES = 0xff;
+/**
+ * The key-wait program's start, a PRG loaded at $0801: `10 SYS2061`, then at 2061 SEI; CIA 1's port A as outputs and
+ * port B as inputs; the border green; and `LDA #`, whose value `keyWaitPrg` gives.
+ */
+const KEY_WAIT_START = [
+  0x01, 0x08, 0x0b, 0x08, 0x0a, 0x00, 0x9e, 0x32, 0x30, 0x36, 0x31, 0x00, 0x00, 0x00, 0x78, 0xa9, 0xff, 0x8d, 0x02,
+  0xdc, 0xa9, 0x00, 0x8d, 0x03, 0xdc, 0xa9, 0x05, 0x8d, 0x20, 0xd0, 0xa9,
+];
+/** Its loop: `STA $DC00`, then `LDA $DC01` and `AND #`, whose value `keyWaitPrg` gives. */
+const KEY_WAIT_POLL = [0x8d, 0x00, 0xdc, 0xad, 0x01, 0xdc, 0x29];
+/** Its end: `BNE` back to `LDA $DC01`, then the border red and a `JMP` to itself. */
+const KEY_WAIT_END = [0xd0, 0xf9, 0xa9, 0x02, 0x8d, 0x20, 0xd0, 0x4c, 0x2e, 0x08];
+
+/**
+ * The key-wait program for the key at `[pa, pb]`: it puts port A at 0 on the line `pa` only, then loops until port B
+ * reads 0 on the line `pb`, as that key does while it is down, and turns the border red.
+ */
+function keyWaitPrg([pa, pb]: readonly [number, number]): number[] {
+  return [...KEY_WAIT_START, PORT_LINES ^ (1 << pa), ...KEY_WAIT_POLL, 1 << pb, ...KEY_WAIT_END];
+}
 /** A KERNAL image of this many bytes is refused. */
 const SHORT_KERNAL_BYTES = 100;
 /** A PRG of this many bytes is refused: it needs a load address and a byte. */
@@ -357,6 +382,32 @@ describe('the page in Chromium', () => {
     return (await page.evaluate(readPixelUntil(x, y, RED_RGB))) as number;
   }
 
+  /**
+   * Plays the program that waits for the key at `position` on the Open ROMs, mapping keys by symbol where `symbolic`
+   * is true; once its border is green, holds the host key `code` down on the screen until the border turns red, as it
+   * does once the program has read the key, or BORDER_WAIT_MS pass, and returns the border's colour as 0xRRGGBB.
+   */
+  async function typeOnScreen(
+    page: Page,
+    position: readonly [number, number],
+    code: string,
+    symbolic = false,
+  ): Promise<number> {
+    await chooseRoms(page, readOpenRoms() as OpenRoms);
+    if (symbolic) {
+      await page.getByLabel('Map keys by symbol').check();
+    }
+    await chooseProgram(page, keyWaitPrg(position));
+    const [width, height] = (await page.evaluate(SCREEN_SIZE)) as [number, number];
+    const { x, y } = borderPixel(width, height);
+    await page.evaluate(readPixelUntil(x, y, GREEN_RGB));
+    await page.focus('#screen');
+    await page.keyboard.down(code);
+    const border = (await page.evaluate(readPixelUntil(x, y, RED_RGB))) as number;
+    await page.keyboard.up(code);
+    return border;
+  }
+
   async function waitForText(page: Page, id: string, text: string): Promise<void> {
     await page.locator(`#${id}`, { hasText: new RegExp(`^${text}$`) }).waitFor({ timeout: PAGE_TIMEOUT });
   }
@@ -393,6 +444,33 @@ describe('the page in Chromium', () => {
     async (context) => {
       const page = await open(context, {});
       expect((await playRedBorder(page)).toString(16)).toBe(RED_RGB.toString(16));
+    },
+  );
+
+  it.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)(
+    'types a key on the screen into the machine on the shared-memory path',
+    { timeout: PAGE_TIMEOUT },
+    async (context) => {
+      const page = await open(context, ISOLATION_HEADERS);
+      expect((await typeOnScreen(page, KEY_MATRIX.A, 'KeyA')).toString(16)).toBe(RED_RGB.toString(16));
+    },
+  );
+
+  it.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)(
+    'types a key on the screen into the machine on the transfer path',
+    { timeout: PAGE_TIMEOUT },
+    async (context) => {
+      const page = await open(context, {});
+      expect((await typeOnScreen(page, KEY_MATRIX.A, 'KeyA')).toString(16)).toBe(RED_RGB.toString(16));
+    },
+  );
+
+  it.skipIf(!OPEN_ROMS_FETCHED && !REQUIRE_TEST_DATA)(
+    'types the key of the symbol a host key types where the page maps keys by symbol',
+    { timeout: PAGE_TIMEOUT },
+    async (context) => {
+      const page = await open(context, ISOLATION_HEADERS);
+      expect((await typeOnScreen(page, KEY_MATRIX.EQUALS, 'Equal', true)).toString(16)).toBe(RED_RGB.toString(16));
     },
   );
 
