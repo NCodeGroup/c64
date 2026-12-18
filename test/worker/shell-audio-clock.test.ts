@@ -20,6 +20,7 @@ import type {
   StateMessage,
   TransportMode,
 } from '../../packages/core/src/protocol/messages.ts';
+import { SID_RATE_MAX, SID_RATE_MIN } from '../../packages/core/src/sid/engine.ts';
 import type { SidFactory } from '../../packages/core/src/worker/shell.ts';
 import { StandInEngine } from '../sid/stand-in-engine.ts';
 import { FakeMachine } from './fake-machine.ts';
@@ -34,7 +35,8 @@ const SAMPLE_RATE = 44_100;
 const OTHER_RATE = 48_000;
 /** A third rate, which an audioClock gives while the SID module's instance is spent. */
 const SPENT_RATE = 32_000;
-const REFUSED_RATE = 7999;
+/** A rate within the engine's range that a test has the fake machine refuse, as a RangeError of the engine. */
+const REFUSED_RATE = 22_050;
 const RATE_REFUSAL = `the SID module refused a sample rate of ${REFUSED_RATE} Hz`;
 /** The text of the exception that fails a call, as a trap of the SID module throws it. */
 const TRAP = 'unreachable';
@@ -69,6 +71,29 @@ const TARGET_REFUSALS: readonly Refusal[] = [
   { name: 'ms is below the least setting', fields: { ms: AUDIO_TARGET_MIN_MS - 0.5 } },
   { name: 'ms is above the greatest setting', fields: { ms: AUDIO_TARGET_MAX_MS + 0.5 } },
   { name: 'ms is NaN', fields: { ms: Number.NaN } },
+];
+
+/** The whole rate next below the engine's range, SID_RATE_MIN to SID_RATE_MAX. */
+const BELOW_RANGE = SID_RATE_MIN - 1;
+/** The whole rate next above the engine's range. */
+const ABOVE_RANGE = SID_RATE_MAX + 1;
+/** The text of the error that answers a rate outside the engine's range. */
+const RANGE_REFUSAL = `audioClock needs sampleRate from ${SID_RATE_MIN} to ${SID_RATE_MAX} hertz for the SID`;
+
+/** A rate of an audioClock, named for where it lies against the engine's range. */
+interface RateCase {
+  readonly name: string;
+  readonly rate: number;
+}
+
+const OUT_OF_RANGE: readonly RateCase[] = [
+  { name: 'below', rate: BELOW_RANGE },
+  { name: 'above', rate: ABOVE_RANGE },
+];
+
+const RANGE_ENDS: readonly RateCase[] = [
+  { name: 'least', rate: SID_RATE_MIN },
+  { name: 'greatest', rate: SID_RATE_MAX },
 ];
 
 describe('audioClock and audioTarget', () => {
@@ -322,4 +347,65 @@ describe('audioClock and audioTarget', () => {
     await powerOn();
     expect(attachedRates()).toEqual([SAMPLE_RATE, SAMPLE_RATE]);
   });
+
+  it.for(OUT_OF_RANGE)("answers a rate $name the engine's range with message", async ({ rate }) => {
+    await start('shared');
+    expect(await answerTo('audioClock', { running: true, sampleRate: rate })).toBe('message');
+  });
+
+  it("names the engine's range in the error of a rate outside it", async () => {
+    await start('shared');
+    host.post({ type: 'audioClock', running: true, sampleRate: BELOW_RANGE, requestId: REQUEST });
+    const error = await host.waitFor<ErrorMessage>('error', (m) => m.requestId === REQUEST);
+    expect(error.message).toBe(RANGE_REFUSAL);
+  });
+
+  it.for(OUT_OF_RANGE)("passes a rate $name the engine's range to setSampleRate not at all", async ({ rate }) => {
+    await start('shared');
+    await answerTo('audioClock', { running: true, sampleRate: rate });
+    expect(machine.sampleRates).toEqual([]);
+  });
+
+  it.for(OUT_OF_RANGE)("keeps the frames the SID holds where a rate is $name the engine's range", async ({ rate }) => {
+    await start('shared');
+    machine.audioHeld = HELD_FRAMES;
+    await answerTo('audioClock', { running: true, sampleRate: rate });
+    expect(machine.audioHeld).toBe(HELD_FRAMES);
+  });
+
+  it.for(RANGE_ENDS)("passes the $name rate of the engine's range to setSampleRate", async ({ rate }) => {
+    await start('shared');
+    await answerTo('audioClock', { running: true, sampleRate: rate });
+    expect(machine.sampleRates).toEqual([rate]);
+  });
+
+  it("answers a rate outside the engine's range with ok while the AudioContext is stopped", async () => {
+    await start('shared');
+    expect(await answerTo('audioClock', { running: false, sampleRate: BELOW_RANGE })).toBe('ok');
+  });
+
+  it("answers a rate outside the engine's range with ok where init attached no SID", async () => {
+    await start('shared', {});
+    expect(await answerTo('audioClock', { running: true, sampleRate: BELOW_RANGE })).toBe('ok');
+  });
+
+  it.for(OUT_OF_RANGE)(
+    "answers a rate $name the engine's range with message while the instance is spent",
+    async ({ rate }) => {
+      await startPowered();
+      await failRun();
+      expect(await answerTo('audioClock', { running: true, sampleRate: rate })).toBe('message');
+    },
+  );
+
+  it.for(OUT_OF_RANGE)(
+    "attaches the instance after a failed run at the old rate where a rate $name the engine's range came while spent",
+    async ({ rate }) => {
+      await startPowered();
+      await failRun();
+      await answerTo('audioClock', { running: true, sampleRate: rate });
+      await powerOn();
+      expect(attachedRates()).toEqual([SAMPLE_RATE, SAMPLE_RATE]);
+    },
+  );
 });

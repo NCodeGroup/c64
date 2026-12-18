@@ -43,7 +43,7 @@ import { readInput } from '../protocol/input.ts';
 import type { ErrorCode, FromWorkerMessage, TransportMode } from '../protocol/messages.ts';
 import { PROTOCOL_VERSION } from '../protocol/messages.ts';
 import { STOP_AUDIO, STOP_DEBUG_CART, STOP_FRAME, STOP_JAM } from '../machine.ts';
-import type { SidEngine } from '../sid/engine.ts';
+import { SID_RATE_MAX, SID_RATE_MIN, type SidEngine } from '../sid/engine.ts';
 import { SID_HELD_FRAMES } from '../sid/sid.ts';
 import { type FrameSink, SharedFrameSink, TransferFrameSink } from './frame-sink.ts';
 import { createC64ShellMachine, type ShellMachine } from './machine.ts';
@@ -389,14 +389,22 @@ export class WorkerShell {
 
   /**
    * Gives the SID `sampleRate` where it has another, at the cycle boundary the machine is at, and drops the frames it
-   * held at the old rate (docs/designs/sid.md, section 4). A rate the engine refuses answers an `error` of code
-   * `message` and changes nothing. While the SID module's instance is spent, only the rate the next instance attaches
-   * at changes (section 8).
+   * held at the old rate (docs/designs/sid.md, section 4). A rate outside the engine's range, SID_RATE_MIN to
+   * SID_RATE_MAX, answers an `error` of code `message` before the machine is called, whether the SID module's instance
+   * runs or is spent, so no instance attaches at a rate the engine refuses, and a rate the engine refuses answers the
+   * same: either changes nothing. While the instance is spent, only the rate the next instance attaches at changes
+   * (section 8).
    */
   private setSidRate(sampleRate: number): void {
     const source = this.sidSource;
     if (source === undefined || source.sampleRate === sampleRate) {
       return;
+    }
+    if (!(sampleRate >= SID_RATE_MIN && sampleRate <= SID_RATE_MAX)) {
+      throw new ShellError(
+        'message',
+        `audioClock needs sampleRate from ${SID_RATE_MIN} to ${SID_RATE_MAX} hertz for the SID`,
+      );
     }
     if (!this.sidSpent) {
       const machine = this.machine as ShellMachine;
