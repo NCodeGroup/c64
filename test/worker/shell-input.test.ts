@@ -97,6 +97,16 @@ describe.each(MODES)('%s path input', (mode) => {
     expect(machine.inputs.map((words) => words[KEYS_WORD])).toEqual([KEYS_VALUE, KEYS_VALUE]);
   });
 
+  it('applies a block sent before a power-on to the new machine', async () => {
+    await powerAndRun();
+    await send(KEYS_VALUE);
+    timers.advance(TICK_MS);
+    await powerAndRun();
+    timers.advance(TICK_MS);
+    const keys = machine.inputs.map((words) => words[KEYS_WORD]);
+    expect(keys, 'the new machine holds no block').toEqual([KEYS_VALUE, KEYS_VALUE]);
+  });
+
   it('latches no input while paused', async () => {
     host.post({ type: 'power', on: true });
     await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_PAUSED);
