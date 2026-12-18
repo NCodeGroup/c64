@@ -32,7 +32,10 @@ The central decisions, each a decision record:
    [ADR-1022](../decisions/1022-the-loop-steps-the-chips-in-the-oracles-order.md): the timing model.
 5. [ADR-1004](../decisions/1004-the-site-is-github-pages-behind-cloudflare-which-adds-the-isolation-headers.md):
    hosting and headers.
-6. [ADR-1005](../decisions/1005-the-audio-clock-paces-the-machine.md): pacing by audio.
+6. [ADR-1005](../decisions/1005-the-audio-clock-paces-the-machine.md),
+   [ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md) and
+   [ADR-1045](../decisions/1045-the-audio-loop-runs-slices-for-at-most-4-ms-and-yields-through-a-macrotask.md): pacing
+   by audio, the ring's clear and the audio loop.
 7. [ADR-1006](../decisions/1006-the-core-outputs-palette-indexes-and-webgl2-draws-them.md): video.
 8. [ADR-1007](../decisions/1007-each-chip-keeps-its-state-in-one-block-at-offsets-from-one-layout-file.md): the
    state layout.
@@ -347,6 +350,18 @@ A single-producer (Worker), single-consumer (AudioWorklet) ring of interleaved s
 Samples start at byte 64: `Float32` index `2 * (frame & (A_CAPACITY - 1))` is the left sample, the next the right.
 Fill is `(A_WRITE - A_READ) >>> 0`. The Worker writes samples, then stores `A_WRITE`; the worklet reads samples, then
 stores `A_READ`.
+
+The Worker writes only `A_WRITE` and the samples, and reads only `A_READ` and `A_WAKE`. It takes the AudioContext's
+state, its rate and the latency setting from the `audioClock` and `audioTarget` commands (section 5), never from
+`A_SAMPLE_RATE`, `A_TARGET` or `A_STATE`, which the main thread writes for the worklet. The target fill of a setting is
+`ms × sampleRate / 1000` frames, rounded to a whole frame, and at most 12,288 frames, `A_CAPACITY` less a headroom of
+4,096, so a block always has room. The page writes that number to `A_TARGET`. Only the worklet moves `A_READ`, so the
+Worker cannot empty the ring: to clear it, the Worker writes 0 to every sample and leaves `A_WRITE` as it is, so the
+frames the ring holds play as silence and its fill stays
+([ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md)). The ring's
+functions, which give the view of the buffer, the fill, the write of a block, the silence and the target of a setting,
+are built in `packages/core/src/protocol/` and exported through `@ncode-c64/core/protocol` by
+[#358](https://github.com/NCodeGroup/c64/issues/358).
 
 #### 4.2 Video triple buffer: `video`, 256 + 3 × 163,840 bytes
 
