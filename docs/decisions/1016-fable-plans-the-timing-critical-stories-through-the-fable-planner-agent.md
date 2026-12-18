@@ -1,6 +1,6 @@
 # 1016. Fable plans the timing-critical stories, through the Fable planner agent
 
-- **Status:** Accepted (amended by 1031, 1032 and 1034)
+- **Status:** Accepted (amended by 1031, 1032, 1034 and 1048)
 - **Date:** 2026-12-06
 - **Deciders:** Marcin Polewski
 - **Supersedes:** project-template ADR-0097, in part: a `plan:fable` story is planned on Fable, not on Opus

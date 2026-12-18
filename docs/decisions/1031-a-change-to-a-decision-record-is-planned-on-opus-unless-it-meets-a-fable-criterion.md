@@ -1,6 +1,6 @@
 # 1031. A change to a decision record is planned on Opus unless it meets a Fable criterion
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1048)
 - **Date:** 2026-12-12
 - **Deciders:** Marcin Polewski
 - **Amends:** 1016
