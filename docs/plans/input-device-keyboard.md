@@ -38,9 +38,9 @@ step ran.
 - The events: the keyboard reads `keydown` and `keyup` on the screen's canvas. The Gamepad API fires no event for a
   button or a stick, so a gamepad's device reads its state on a timer of the page's clock; the touch joystick reads
   pointer events on its own element.
-- The hold: a device whose presses can be shorter than a frame, such as the on-screen keyboard's taps, holds each at
-  least `KEY_HOLD_MS`, as `Keyboard` does. The on-screen keyboard can hand its taps to `Keyboard` as `KeyEvent`s, so
-  it shares the hold, both maps and SHIFT's rules.
+- The hold: a device whose presses can be shorter than a frame, such as the on-screen keyboard's taps, keeps each in the
+  input block until the Worker's `S_INPUT_HELD` names the block that held it first, as `Keyboard` does. The on-screen
+  keyboard can hand its taps to `Keyboard` as `KeyEvent`s, so it shares the hold, both maps and SHIFT's rules.
 - The page test's program: the keyboard's selects one port A line and waits for a port B line. A joystick's reads its
   port's register, `$DC00` for control port 2 and `$DC01` for control port 1
   ([c64-keyboard-matrix.md](../references/c64-keyboard-matrix.md), "Joystick lines on the same ports").
