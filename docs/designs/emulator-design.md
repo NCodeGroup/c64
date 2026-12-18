@@ -770,13 +770,14 @@ int      sid_state_load(int bytes);    /* restores the region's state, or refuse
 ```
 
 `clock_hz` is the machine's exact phi2 frequency and `sample_rate` the AudioContext's, so the engine's own resampler
-gives the output rate to within 0.03% of nominal; the worklet corrects the rest (section 7). [The SID's design](sid.md)
-fixes the signatures, the log and the blocks.
+gives an output rate about 0.02% above nominal; that part shows as the machine's speed, and the worklet's drift control
+leaves it (section 7). [The SID's design](sid.md) fixes the signatures, the log and the blocks.
 
 ### 7. Pacing and drift control
 
 The AudioWorklet's clock is the master: the Worker emulates only as much as the sound device consumes, so the machine
-runs at its own speed to within the sound card's clock error, and can never run ahead.
+runs at its own speed to within the sound card's clock error, the worklet's ratio and the SID engine's surplus of frames
+(section 6), and can never run ahead.
 
 - **Producing:** one loop iteration runs slices of 2 ms of machine time while `fill < target + one slice` and its slices
   have taken less than 4 ms of real time. A slice ends early at a frame end, which publishes the frame, and at an audio
@@ -786,23 +787,42 @@ runs at its own speed to within the sound card's clock error, and can never run 
   the machine is ahead of the sound that plays by less than the target, two slices and an audio block, which are the
   slice of the gate, the slice that runs from just below the gate, and the block the SID holds until it is whole
   ([ADR-1045](../decisions/1045-the-audio-loop-runs-slices-for-at-most-4-ms-and-yields-through-a-macrotask.md)). When
-  the device is too slow, or the tab was stalled, the ring underruns: the worklet plays silence for the missing frames,
-  counts the underrun and sets `S_WARNINGS`; the machine continues from where it is, and the loop fills the ring to the
-  target again and makes up none of the stalled time. No frame of emulation is dropped or doubled.
+  the device is too slow, or the tab was stalled, the ring underruns: the worklet plays silence for the missing frames
+  and counts the quantum in `A_UNDERRUNS`, and the Worker's next status tick sets bit 1 of `S_WARNINGS` (section 4.4);
+  the machine continues from where it is, and the loop fills the ring to the target again and makes up none of the
+  stalled time. No frame of emulation is dropped or doubled.
 - **Drift:** the worklet reads the ring through a 4-point Hermite resampler whose step is the ratio
-  `1 + clamp(0.01 × f, -0.005, +0.005)`, where `f` is the error `(fill - target) / target`, smoothed by
-  `f += (e - f) / 64` once per render quantum. The ratio therefore moves at most ±0.5%. It absorbs the residue the
-  producer's coarse wake-ups leave and lets the fill glide back to the target after an underrun. The constants are
-  E4's to tune by measurement.
-- **Without audio:** while the AudioContext is not running, which the page reports with `audioClock`, a timer paces the
-  machine: every 4 ms the Worker runs the cycles that `performance.now()` says are due at the nominal clock, at most 100
-  ms' worth after a stall, and discards the SID's frames. When the page reports that the context runs, the Worker clears
-  the audio it holds (sections 4.1 and 4.6), and the audio clock takes over; when the context stops, the timer counts
-  from that moment and makes up nothing. The audio clock paces only a machine with a SID, since only a SID gives frames
+  `1 + clamp(0.01 × f, -0.005, +0.005)`, where `f` is the error `e = (highest - rest) / target`, smoothed by
+  `f += (e - f) / 64` once per render quantum. `highest` is the highest fill before a quantum, less the fraction of a
+  frame the read position has gone into the next frame, in the window of 16 quanta the quantum is in and the window
+  before it. `rest` is where that fill rests: the target, a slice and 64 frames on the shared path, and the target and a
+  slice less 128 frames on the transfer path, where the Worker holds frames back for whole messages. The ratio therefore
+  moves at most ±0.5%, and rests at 1 while the machine keeps up. When the machine falls behind real time by less than
+  that, the highest fill falls and the ratio with it, so the sound slows with the machine and plays without a gap. After
+  a start of the audio or an underrun the worklet plays silence until the ring holds half of `rest`, and it counts a
+  quantum that got too few frames in `A_UNDERRUNS` only once it has played since the start. The SID engine's surplus of
+  frames (section 6) is no drift: the Worker emulates the cycles that give the frames the device consumes, so the
+  machine runs that part slower than the sound card's clock, and the ratio leaves it
+  ([ADR-1048](../decisions/1048-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md)).
+- **Without audio:** while the page's audio is off, which the page reports with `audioClock`, a timer paces the machine:
+  every 4 ms the Worker runs the cycles that `performance.now()` says are due at the nominal clock, at most 100 ms'
+  worth after a stall, and discards the SID's frames. When the page reports that the audio is on, the Worker clears the
+  audio it holds (sections 4.1 and 4.6), and the audio clock takes over; when it turns off, the timer counts from that
+  moment and makes up nothing. The audio clock paces only a machine with a SID, since only a SID gives frames
   ([ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md)), and on the
   transfer path only where `init` carried the worklet's `audioPort`
   ([ADR-1046](../decisions/1046-the-transfer-path-paces-by-the-frames-the-worklet-still-holds.md)); `S_PACER` shows
   which is in charge, and `S_AUDIO_FILL` is the fill the audio clock's loop last saw, and 0 while the timer paces.
+- **The page's audio:** the audio is on while the AudioContext runs and the machine's run state is running. The page's
+  Sound switch creates the AudioContext within the user's gesture when it is first turned on, and suspends and resumes
+  it from then on; the page does not suspend it while the machine pauses. Where the audio turns on, the page sends
+  `audioTarget`, then `audioClock` with `running` true, and once both are answered tells the worklet, through
+  `A_SAMPLE_RATE`, `A_TARGET` and `A_STATE` on the shared path and a `state` message on the transfer path (section 4.6);
+  where it turns off, it tells the worklet first and then sends `audioClock` with `running` false. So a pause, the
+  page's own while its tab is hidden included, turns the audio off, and the next `run` turns it on with the audio
+  cleared. The latency setting is a slider from 20 to 200 ms in steps of 10 ms, 50 ms at first on the shared path and 80
+  ms on the transfer path, where it is at least the time of two `audio` messages; the page keeps it for the visit
+  ([ADR-1048](../decisions/1048-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md)).
 - **Video:** the presenter never paces anything. Each `requestAnimationFrame` it takes the newest complete frame, on a
   display of any refresh rate.
 
