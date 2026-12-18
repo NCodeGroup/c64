@@ -182,6 +182,19 @@ describe('audioClock and audioTarget', () => {
     expect(machine.sampleRates).toEqual([]);
   });
 
+  it.for(CLOCK_REFUSALS)('answers an audioClock where $name with unsupported on the transfer path', async (refusal) => {
+    await start('transfer');
+    expect(await answerTo('audioClock', refusal.fields)).toBe('unsupported');
+  });
+
+  it.for(TARGET_REFUSALS)(
+    'answers an audioTarget where $name with unsupported on the transfer path',
+    async (refusal) => {
+      await start('transfer');
+      expect(await answerTo('audioTarget', refusal.fields)).toBe('unsupported');
+    },
+  );
+
   // Without a SID, setSidRate refuses no rate, so only the shape check of audioClock answers these with message.
   it.for(CLOCK_REFUSALS)('answers an audioClock where $name with message without a SID', async (refusal) => {
     await start('shared', {});
