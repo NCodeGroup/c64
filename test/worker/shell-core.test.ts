@@ -19,19 +19,7 @@ import { FakeMachine } from './fake-machine.ts';
 import { FakeTimers } from './fake-timers.ts';
 import { Host, MODES } from './harness.ts';
 
-const UNSUPPORTED = [
-  'configure',
-  'audioClock',
-  'audioTarget',
-  'attach',
-  'detach',
-  'typeText',
-  'tape',
-  'snapshot',
-  'restore',
-  'rewind',
-  'mediaRead',
-];
+const UNSUPPORTED = ['configure', 'attach', 'detach', 'typeText', 'tape', 'snapshot', 'restore', 'rewind', 'mediaRead'];
 
 describe.each(MODES)('%s path', (mode) => {
   let host: Host;

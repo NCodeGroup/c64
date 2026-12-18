@@ -7,6 +7,8 @@
 import { CORE_VERSION } from '../index.ts';
 import {
   AUDIO_BYTES,
+  AUDIO_TARGET_MAX_MS,
+  AUDIO_TARGET_MIN_MS,
   C_MAGIC,
   C_VERSION,
   CTL_BYTES,
@@ -89,13 +91,13 @@ const SERVED_TYPES = [
   'frameReturn',
   'input',
   'loadProgram',
+  'audioClock',
+  'audioTarget',
 ] as const;
 
 /** The command types whose stories are not built: they answer `unsupported` once the Worker is initialised. */
 const UNSUPPORTED_TYPES: ReadonlySet<string> = new Set([
   'configure',
-  'audioClock',
-  'audioTarget',
   'attach',
   'detach',
   'typeText',
@@ -138,7 +140,10 @@ export class WorkerShell {
   private readonly createSid: SidFactory | undefined;
   /** Where the frames of each audio block go until the audio ring of #352 takes them: room for all the SID holds. */
   private readonly audioScratch = new Float32Array(SID_HELD_FRAMES * 2);
-  /** The `sidModule` and `sampleRate` of `init` once its SID attached, from which a power-on makes a new instance. */
+  /**
+   * The `sidModule` of `init` and the rate the SID has, once its SID attached: the `sampleRate` of `init` or the one an
+   * `audioClock` gave it since. A power-on makes a new instance from them.
+   */
   private sidSource: { readonly module: unknown; readonly sampleRate: number } | undefined;
   /** True once the shell answered an exception with `internal`, as a trap of the SID module makes it do. */
   private sidSpent = false;
@@ -253,6 +258,12 @@ export class WorkerShell {
       case 'loadProgram':
         this.loadProgram(message);
         break;
+      case 'audioClock':
+        this.audioClock(message);
+        break;
+      case 'audioTarget':
+        this.audioTarget(message);
+        break;
       default:
         if (UNSUPPORTED_TYPES.has(type)) {
           throw new ShellError('unsupported', `${type} is not served yet`);
@@ -347,6 +358,77 @@ export class WorkerShell {
     if (this.runState === RUN_RUNNING) {
       this.stopTick();
       this.setRunState(RUN_PAUSED);
+    }
+  }
+
+  /** Refuses `type` on the transfer path, whose audio is not built yet (#353). */
+  private sharedAudioOnly(type: string): void {
+    if (this.mode !== 'shared') {
+      throw new ShellError('unsupported', `${type} is not served on the transfer path yet`);
+    }
+  }
+
+  /**
+   * The AudioContext's state and rate (docs/designs/emulator-design.md, section 5): with `running` true, the SID takes
+   * the rate where it has another. The timer paces the machine and the frames are dropped until the audio ring takes
+   * them (#360).
+   */
+  private audioClock(message: Fields): void {
+    this.sharedAudioOnly('audioClock');
+    const { running, sampleRate } = message;
+    if (typeof running !== 'boolean') {
+      throw new ShellError('message', 'audioClock needs running as a boolean');
+    }
+    if (typeof sampleRate !== 'number' || (sampleRate | 0) !== sampleRate || sampleRate <= 0) {
+      throw new ShellError('message', 'audioClock needs sampleRate as a positive whole number of hertz');
+    }
+    if (running) {
+      this.setSidRate(sampleRate);
+    }
+  }
+
+  /**
+   * Gives the SID `sampleRate` where it has another, at the cycle boundary the machine is at, and drops the frames it
+   * held at the old rate (docs/designs/sid.md, section 4). A rate the engine refuses answers an `error` of code
+   * `message` and changes nothing. While the SID module's instance is spent, only the rate the next instance attaches
+   * at changes (section 8).
+   */
+  private setSidRate(sampleRate: number): void {
+    const source = this.sidSource;
+    if (source === undefined || source.sampleRate === sampleRate) {
+      return;
+    }
+    if (!this.sidSpent) {
+      const machine = this.machine as ShellMachine;
+      try {
+        machine.setSampleRate(sampleRate);
+      } catch (error) {
+        if (error instanceof RangeError) {
+          throw new ShellError('message', error.message);
+        }
+        // The engine runs to the machine's cycle first, and an exception there may be a trap, which ends the SID
+        // module's instance: stop the run, as a failed run does, so none goes on in it, and let `handle` answer.
+        this.stopRunOnError();
+        throw error;
+      }
+      machine.takeAudio(this.audioScratch);
+    }
+    this.sidSource = { module: source.module, sampleRate };
+  }
+
+  /**
+   * The latency setting (docs/designs/emulator-design.md, section 5), a number of milliseconds from
+   * AUDIO_TARGET_MIN_MS to AUDIO_TARGET_MAX_MS. The timer paces the machine until the audio clock fills the ring to
+   * it (#360).
+   */
+  private audioTarget(message: Fields): void {
+    this.sharedAudioOnly('audioTarget');
+    const ms = message.ms;
+    if (typeof ms !== 'number' || !(ms >= AUDIO_TARGET_MIN_MS && ms <= AUDIO_TARGET_MAX_MS)) {
+      throw new ShellError(
+        'message',
+        `audioTarget needs ms as a number from ${AUDIO_TARGET_MIN_MS} to ${AUDIO_TARGET_MAX_MS}`,
+      );
     }
   }
 
@@ -677,10 +759,10 @@ export class WorkerShell {
 
   /**
    * Before a power-on, once the shell has answered an exception with `internal`, as a trap of the SID module makes it
-   * do, gives the machine a new instance of `init`'s `sidModule` on its clock at `init`'s `sampleRate`, so the SIDs
-   * power on in an instance that never trapped (docs/designs/sid.md, section 8). Where the hook or `attachSid` fails,
-   * it throws an `internal` error and changes nothing, and the next power-on tries again. A shell whose `init` attached
-   * no SID makes none.
+   * do, gives the machine a new instance of `init`'s `sidModule` on its clock at the rate the SID last took, so the
+   * SIDs power on in an instance that never trapped (docs/designs/sid.md, section 8). Where the hook or `attachSid`
+   * fails, it throws an `internal` error and changes nothing, and the next power-on tries again. A shell whose `init`
+   * attached no SID makes none.
    */
   private renewSid(): void {
     const source = this.sidSource;
