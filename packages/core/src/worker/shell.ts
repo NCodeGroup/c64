@@ -202,7 +202,11 @@ export class WorkerShell {
   private ctlWords: Int32Array | undefined;
   private readonly lastInput = new Int32Array(CTL_INPUT_WORDS);
   private readonly scratch = new Int32Array(CTL_INPUT_WORDS);
-  private pendingInput: Int32Array | undefined;
+  /**
+   * The newest block an `input` message gave, on the transfer path: applied at the start of every run slice, as the
+   * shared path reads its block, so a machine that a power-on makes holds it too.
+   */
+  private sentInput: Int32Array | undefined;
   /** The sequence number of the input block latched last: word 0 of the block, on either path. */
   private latchedSeq = 0;
   /** The sequence number that was latched last at each of the last INPUT_HOLD_FRAMES frame ends, the oldest first. */
@@ -665,10 +669,8 @@ export class WorkerShell {
       if (readInput(this.ctlWords, this.scratch)) {
         this.applyBlock(this.scratch);
       }
-    } else if (this.pendingInput !== undefined) {
-      const words = this.pendingInput;
-      this.pendingInput = undefined;
-      this.applyBlock(words);
+    } else if (this.sentInput !== undefined) {
+      this.applyBlock(this.sentInput);
     }
   }
 
@@ -695,7 +697,7 @@ export class WorkerShell {
     if (!(words instanceof Int32Array) || words.length !== CTL_INPUT_WORDS) {
       throw new ShellError('message', `input needs words as an Int32Array of ${CTL_INPUT_WORDS} words`);
     }
-    this.pendingInput = words.slice();
+    this.sentInput = words.slice();
   }
 
   private loadProgram(message: Fields): void {
