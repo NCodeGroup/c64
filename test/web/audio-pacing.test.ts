@@ -1,11 +1,12 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The worklet's player against the Worker's audio loop on the shared path, on a simulated audio clock
-// (docs/designs/emulator-design.md, section 7, and ADR-1049): a sound card at its nominal rate, 0.3% fast and 0.3%
-// slow, one that renders eight quanta at a time, and a stall of the Worker and its recovery. The fake machine numbers
-// its frames, n on the left and -n on the right, and the resampler keeps a line a line, so each sample played is the
-// place in the machine's frames it was read at: a frame dropped or doubled would show as a step of 2 or of 0.
+// The worklet's player against the Worker's audio loop on both paths, on a simulated audio clock
+// (docs/designs/emulator-design.md, sections 4.6 and 7, ADR-1046 and ADR-1049): a sound card at its nominal rate, 0.3%
+// fast and 0.3% slow, one that renders eight quanta at a time, and a stall of the Worker and its recovery, each at the
+// path's default latency. The fake machine numbers its frames, n on the left and -n on the right, and the resampler
+// keeps a line a line, so each sample played is the place in the machine's frames it was read at: a frame dropped or
+// doubled would show as a step of 2 or of 0.
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { audioTargetFrames } from '../../packages/core/src/protocol/audio.ts';
@@ -15,22 +16,26 @@ import {
   A_UNDERRUNS,
   AUDIO_RUNNING,
   AUDIO_TARGET_DEFAULT_MS,
+  AUDIO_TARGET_TRANSFER_MS,
   CTL_STATUS_FIRST,
   MS_PER_SECOND,
   RUN_RUNNING,
+  S_AUDIO_RATIO_PPM,
   S_AUDIO_UNDERRUNS,
   S_WARNINGS,
   STATUS_INTERVAL_MS,
+  TRANSFER_AUDIO_FRAMES,
   WARN_UNDERRUN,
 } from '../../packages/core/src/protocol/layout.ts';
-import type { StateMessage } from '../../packages/core/src/protocol/messages.ts';
+import { PROTOCOL_VERSION, type StateMessage, type TransportMode } from '../../packages/core/src/protocol/messages.ts';
 import { PAL_PHI2_HZ } from '../../packages/core/src/worker/machine.ts';
 import type { SidFactory } from '../../packages/core/src/worker/shell.ts';
+import { STATUS_QUANTA } from '../../packages/web/src/audio/transfer-feed.ts';
 import { StandInEngine } from '../sid/stand-in-engine.ts';
 import { FakeMachine } from '../worker/fake-machine.ts';
 import { FakeTimers } from '../worker/fake-timers.ts';
 import { Host } from '../worker/harness.ts';
-import { QUANTUM_FRAMES, SharedDevice } from './sim-audio.ts';
+import { QUANTUM_FRAMES, SharedDevice, type SimDevice, TransferDevice } from './sim-audio.ts';
 
 const MODULE = { module: 'the SID module' };
 const SAMPLE_RATE = 48_000;
@@ -53,21 +58,19 @@ const STEADY_PPM = 1_000;
 const LIMIT_PPM = 5_000;
 /** The machine's speed may differ from the card's by what the whole blocks of the measurement leave open. */
 const SPEED_TOLERANCE_PPM = 500;
-/** The frames of silence a stall of STALL_MS leaves at least at the default latency: those of 200 ms. */
+/** The frames of silence a stall of STALL_MS leaves at least at either path's default latency: those of 200 ms. */
 const STALL_SILENT_FRAMES = 9_600;
 /** The frames the device renders over a stall of STALL_MS. */
 const STALL_FRAMES = (STALL_MS * SAMPLE_RATE) / MS_PER_SECOND;
-/**
- * The frames of silence a stall of STALL_MS leaves at most at the default latency: its frames less the target fill,
- * which the ring holds within a quantum as the stall starts and plays first, and a quantum for where the stall falls
- * among the quanta.
- */
-const STALL_SILENT_MAX = STALL_FRAMES - audioTargetFrames(AUDIO_TARGET_DEFAULT_MS, SAMPLE_RATE) + QUANTUM_FRAMES;
-/** The underruns a stall of STALL_MS counts at most: the quanta of STALL_SILENT_MAX, a part of one counted whole. */
-const STALL_UNDERRUNS_MAX = Math.ceil(STALL_SILENT_MAX / QUANTUM_FRAMES);
 /** The bounds of a step between two samples played: 1, the ratio's 0.5% and the rounding of a Float32 either way. */
 const STEP_MIN = 0.9;
 const STEP_MAX = 1.1;
+/**
+ * The quanta of a status interval, a burst and a report: the ratio that `S_AUDIO_RATIO_PPM` shows at the end of a run
+ * is the `A_RATIO_PPM` of one of the last RECENT_QUANTA quanta.
+ */
+const RECENT_QUANTA =
+  Math.ceil((STATUS_INTERVAL_MS * SAMPLE_RATE) / MS_PER_SECOND / QUANTUM_FRAMES) + BURST + STATUS_QUANTA;
 /** A run of the simulation on a loaded machine. */
 const SIM_TIMEOUT = 30_000;
 
@@ -91,6 +94,9 @@ interface Outcome {
   warningsAfterStall: number;
   warningsAtEnd: number;
   statusUnderruns: number;
+  /** `S_AUDIO_RATIO_PPM` at the end, and the least and the greatest `A_RATIO_PPM` of the last RECENT_QUANTA quanta. */
+  statusRatio: number;
+  recentRatios: [number, number];
 }
 
 interface Scenario {
@@ -99,6 +105,14 @@ interface Scenario {
   burst?: number;
   stall?: boolean;
 }
+
+/** Each path, at its default latency, and the frames by which the ring may fall short of the target at a stall. */
+const PATHS: readonly { path: TransportMode; ms: number; short: number }[] = [
+  // The Worker tops the shared ring up to its gate, the target and a slice, before every wait.
+  { path: 'shared', ms: AUDIO_TARGET_DEFAULT_MS, short: 0 },
+  // The Worker holds back up to a message's frames, and paces by a report up to STATUS_QUANTA quanta old.
+  { path: 'transfer', ms: AUDIO_TARGET_TRANSFER_MS, short: TRANSFER_AUDIO_FRAMES + STATUS_QUANTA * QUANTUM_FRAMES },
+];
 
 /**
  * The machine's speed against its own clock where it runs a block for each block the card plays: the fake's block is
@@ -112,7 +126,16 @@ function span(values: readonly number[]): [number, number] {
   return [values.reduce((a, b) => Math.min(a, b)), values.reduce((a, b) => Math.max(a, b))];
 }
 
-describe("the worklet's player on the shared path", () => {
+describe.each(PATHS)("the worklet's player on the $path path", ({ path, ms, short }) => {
+  const target = audioTargetFrames(ms, SAMPLE_RATE);
+  /**
+   * The frames of silence a stall of STALL_MS leaves at most: its frames less the fill the ring holds as the stall
+   * starts, at least the target less `short`, which it plays first, and a quantum for where the stall falls among the
+   * quanta.
+   */
+  const stallSilentMax = STALL_FRAMES - (target - short) + QUANTUM_FRAMES;
+  /** The underruns a stall of STALL_MS counts at most: the quanta of that silence, a part of one counted whole. */
+  const stallUnderrunsMax = Math.ceil(stallSilentMax / QUANTUM_FRAMES);
   let hosts: Host[] = [];
 
   afterAll(async () => {
@@ -120,24 +143,58 @@ describe("the worklet's player on the shared path", () => {
     hosts = [];
   });
 
-  /** Runs the machine on the audio clock of a device for RUN_MS and reads what it left. */
-  async function run({ error = 0, burst = 1, stall = false }: Scenario): Promise<Outcome> {
-    const timers = new FakeTimers();
+  /**
+   * Starts the machine on the path and turns the page's audio on as the page does: `audioClock` first, and once the
+   * Worker has answered it the worklet's state, in the ring's header on the shared path and through the feed on the
+   * transfer path.
+   */
+  async function start(
+    timers: FakeTimers,
+    deviceRate: number,
+    burst: number,
+  ): Promise<{ host: Host; device: SimDevice }> {
     const machine = new FakeMachine();
     machine.audioBlockCycles = BLOCK_CYCLES;
-    const host = await Host.start({ mode: 'shared', timers, machine, createSid: makeEngine });
+    const host = await Host.start({ mode: path, timers, machine, createSid: makeEngine });
     hosts.push(host);
-    await host.init({ sidModule: MODULE, sampleRate: SAMPLE_RATE });
-    const audio = (host.buffers as { audio: SharedArrayBuffer }).audio;
-    const device = new SharedDevice(audio, timers, SAMPLE_RATE * (1 + error), burst);
+    let device: SimDevice;
+    let transfer: TransferDevice | undefined;
+    if (path === 'shared') {
+      await host.init({ sidModule: MODULE, sampleRate: SAMPLE_RATE });
+      device = new SharedDevice((host.buffers as { audio: SharedArrayBuffer }).audio, timers, deviceRate, burst);
+    } else {
+      transfer = new TransferDevice(timers, SAMPLE_RATE, deviceRate, burst);
+      device = transfer;
+      host.deliver({
+        type: 'init',
+        protocol: PROTOCOL_VERSION,
+        mode: path,
+        config: {},
+        audioPort: transfer,
+        sidModule: MODULE,
+        sampleRate: SAMPLE_RATE,
+      });
+      await host.waitFor('ready');
+    }
     host.post({ type: 'power', on: true });
     host.post({ type: 'run' });
     await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_RUNNING);
     host.post({ type: 'audioClock', running: true, sampleRate: SAMPLE_RATE });
     await host.settle();
+    if (transfer !== undefined) {
+      transfer.feed.control(true, target);
+    } else {
+      Atomics.store(device.ring.header, A_TARGET, target);
+      Atomics.store(device.ring.header, A_STATE, AUDIO_RUNNING);
+    }
+    return { host, device };
+  }
+
+  /** Runs the machine on the audio clock of a device for RUN_MS and reads what it left. */
+  async function run({ error = 0, burst = 1, stall = false }: Scenario): Promise<Outcome> {
+    const timers = new FakeTimers();
+    const { host, device } = await start(timers, SAMPLE_RATE * (1 + error), burst);
     const { header } = device.ring;
-    Atomics.store(header, A_TARGET, audioTargetFrames(AUDIO_TARGET_DEFAULT_MS, SAMPLE_RATE));
-    Atomics.store(header, A_STATE, AUDIO_RUNNING);
     const word = async (index: number): Promise<number> => {
       await host.settle();
       return host.status()[index - CTL_STATUS_FIRST] as number;
@@ -169,6 +226,8 @@ describe("the worklet's player on the shared path", () => {
       warningsAfterStall,
       warningsAtEnd: await word(S_WARNINGS),
       statusUnderruns: await word(S_AUDIO_UNDERRUNS),
+      statusRatio: await word(S_AUDIO_RATIO_PPM),
+      recentRatios: span(device.ratios.slice(-RECENT_QUANTA)),
     };
   }
 
@@ -212,6 +271,11 @@ describe("the worklet's player on the shared path", () => {
     it('plays the right channel beside the left', () => {
       expect(outcome.unpaired).toBe(0);
     });
+
+    it('shows a ratio of its last quanta in S_AUDIO_RATIO_PPM', () => {
+      const [least, greatest] = outcome.recentRatios;
+      expect([outcome.statusRatio >= least, outcome.statusRatio <= greatest]).toEqual([true, true]);
+    });
   });
 
   describe('over a stall of the Worker', () => {
@@ -226,7 +290,7 @@ describe("the worklet's player on the shared path", () => {
     });
 
     it('plays no more silence than the stall less the target fill', () => {
-      expect(outcome.silent).toBeLessThanOrEqual(STALL_SILENT_MAX);
+      expect(outcome.silent).toBeLessThanOrEqual(stallSilentMax);
     });
 
     it('counts each quantum that found too few frames in A_UNDERRUNS', () => {
@@ -234,7 +298,7 @@ describe("the worklet's player on the shared path", () => {
     });
 
     it('counts no more underruns than the quanta of the most silence the stall leaves', () => {
-      expect(outcome.underruns).toBeLessThanOrEqual(STALL_UNDERRUNS_MAX);
+      expect(outcome.underruns).toBeLessThanOrEqual(stallUnderrunsMax);
     });
 
     it('counts no underrun once the ring has filled again', () => {
