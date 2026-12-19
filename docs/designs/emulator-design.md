@@ -500,12 +500,11 @@ the words hold what the last `audioStatus` gave (section 4.6); `S_AUDIO_RATIO_PP
 that finds another `S_AUDIO_UNDERRUNS` than the tick before it sets bit 1 of `S_WARNINGS`, which stays set for the nine
 ticks after it and is cleared at the tenth, a second after the last tick that found another count
 ([ADR-1049](../decisions/1049-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md)). Until the
-worklet is built ([#386](https://github.com/NCodeGroup/c64/issues/386),
-[#387](https://github.com/NCodeGroup/c64/issues/387)), the Worker writes `S_AUDIO_RATIO_PPM` and, on the shared path,
-`S_AUDIO_UNDERRUNS` as 0, and bit 1 stays clear. It writes the drive and tape words as 0 until their stories write them.
-`S_SPEED_PPM` compares the cycles run in the last 100 ms with the nominal clock's. Bit 0 of `S_WARNINGS` is set while
-`S_EMU_US_AVG` is more than a frame's period, the cycles of a frame over the nominal clock. On the transfer path the
-Worker keeps the block in an array of its own and `status` copies it, as section 4.6 says.
+worklet of the transfer path gives its ratio ([#387](https://github.com/NCodeGroup/c64/issues/387)), `S_AUDIO_RATIO_PPM`
+is 0 there. The Worker writes the drive and tape words as 0 until their stories write them. `S_SPEED_PPM` compares the
+cycles run in the last 100 ms with the nominal clock's. Bit 0 of `S_WARNINGS` is set while `S_EMU_US_AVG` is more than a
+frame's period, the cycles of a frame over the nominal clock. On the transfer path the Worker keeps the block in an
+array of its own and `status` copies it, as section 4.6 says.
 
 #### 4.5 Chip state and snapshots
 
