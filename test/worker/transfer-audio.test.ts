@@ -17,6 +17,13 @@ const WRAP = 2 ** 32;
 const LAST_COUNT = WRAP - 1;
 /** The underruns an audioStatus reports in the tests that read them. */
 const UNDERRUNS = 3;
+/** A resampling ratio's offset from 1 that an audioStatus gives, in parts per million. */
+const RATIO_PPM = -250;
+/** The least and the greatest whole number an Int32 holds. */
+const INT32_MIN = -(2 ** 31);
+const INT32_MAX = 2 ** 31 - 1;
+/** What `take` answers for a ratioPpm it refuses. */
+const RATIO_REFUSAL = 'audioStatus needs ratioPpm, where it gives one, as a whole number that an Int32 holds';
 /** What `take` answers for a buffer the pool cannot take. */
 const BUFFER_REFUSAL = 'audioStatus gave back a buffer that the pool cannot take';
 /** The frames of a message for each buffer of the pool and one more, which empty it. */
@@ -66,6 +73,11 @@ const REFUSALS = [
   { name: 'consumed is 2^32', data: status(WRAP) },
   { name: 'underruns is a string', data: { ...status(1), underruns: '0' } },
   { name: 'buffers is missing', data: { type: 'audioStatus', consumed: 1, underruns: 0 } },
+  { name: 'ratioPpm is not whole', data: { ...status(1), ratioPpm: 0.5 } },
+  { name: 'ratioPpm is 2^31', data: { ...status(1), ratioPpm: INT32_MAX + 1 } },
+  { name: 'ratioPpm is below -2^31', data: { ...status(1), ratioPpm: INT32_MIN - 1 } },
+  { name: 'ratioPpm is a string', data: { ...status(1), ratioPpm: '1' } },
+  { name: 'ratioPpm is null', data: { ...status(1), ratioPpm: null } },
 ];
 
 describe('the audio of the transfer path', () => {
@@ -166,6 +178,49 @@ describe('the audio of the transfer path', () => {
     const { audio } = makeAudio();
     audio.take({ ...status(0), underruns: LAST_COUNT });
     expect(audio.underruns).toBe(LAST_COUNT);
+  });
+
+  it('takes ratioPpm from an audioStatus', () => {
+    const { audio } = makeAudio();
+    audio.take({ ...status(PART), ratioPpm: RATIO_PPM });
+    expect(audio.ratioPpm).toBe(RATIO_PPM);
+  });
+
+  it('takes a ratioPpm of -2^31 from an audioStatus', () => {
+    const { audio } = makeAudio();
+    audio.take({ ...status(PART), ratioPpm: INT32_MIN });
+    expect(audio.ratioPpm).toBe(INT32_MIN);
+  });
+
+  it('takes a ratioPpm of 2^31 - 1 from an audioStatus', () => {
+    const { audio } = makeAudio();
+    audio.take({ ...status(PART), ratioPpm: INT32_MAX });
+    expect(audio.ratioPpm).toBe(INT32_MAX);
+  });
+
+  it('has a ratioPpm of 0 before an audioStatus gives one', () => {
+    const { audio } = makeAudio();
+    audio.take(status(PART));
+    expect(audio.ratioPpm).toBe(0);
+  });
+
+  it('keeps the last ratioPpm where an audioStatus gives none', () => {
+    const { audio } = makeAudio();
+    audio.take({ ...status(PART), ratioPpm: RATIO_PPM });
+    audio.take(status(PART));
+    expect(audio.ratioPpm).toBe(RATIO_PPM);
+  });
+
+  it('says what it needs of a ratioPpm it refuses', () => {
+    const { audio } = makeAudio();
+    expect(audio.take({ ...status(PART), ratioPpm: 0.5 })).toBe(RATIO_REFUSAL);
+  });
+
+  it('keeps the last ratioPpm where it refuses an audioStatus for its ratioPpm', () => {
+    const { audio } = makeAudio();
+    audio.take({ ...status(PART), ratioPpm: RATIO_PPM });
+    audio.take({ ...status(PART), ratioPpm: 0.5 });
+    expect(audio.ratioPpm).toBe(RATIO_PPM);
   });
 
   it('counts an audioStatus it takes in reports', () => {
