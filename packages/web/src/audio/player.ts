@@ -3,8 +3,10 @@
 
 // The worklet's reader of an audio ring (docs/designs/emulator-design.md, sections 4.1 and 7, and ADR-1049): each
 // render quantum it reads the ring through a 4-point Hermite resampler whose step its drift control sets, plays
-// silence where the ring runs out and counts that quantum, and publishes its ratio and its wake. It runs on the shared
-// ring and on the transfer path's private ring alike, and touches nothing but the ring, so a test drives it in Node.
+// silence where the ring runs out and counts that quantum, and publishes its ratio and its wake. It reads a ring of
+// either path, at the resting fill its offset gives, and touches nothing but the ring, so a test drives it in Node.
+// The shared path's worklet plays it; the transfer path's worklet takes it up for its private ring with
+// https://github.com/NCodeGroup/c64/issues/387.
 
 import {
   A_RATIO_PPM,
