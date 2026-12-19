@@ -5,7 +5,7 @@
 // run on (test/web/sim-audio.ts).
 
 import { describe, expect, it } from 'vitest';
-import { audioRing, initAudio, writeAudio } from '../../packages/core/src/protocol/audio.ts';
+import { audioRing, initAudio, sliceFrames, writeAudio } from '../../packages/core/src/protocol/audio.ts';
 import {
   A_STATE,
   A_TARGET,
@@ -18,6 +18,7 @@ import {
   TRANSFER_AUDIO_FRAMES,
 } from '../../packages/core/src/protocol/layout.ts';
 import type { AudioMessage, AudioStatusMessage } from '../../packages/core/src/protocol/messages.ts';
+import { TRANSFER_REST_FRAMES } from '../../packages/web/src/audio/player.ts';
 import { STATUS_QUANTA } from '../../packages/web/src/audio/transfer-feed.ts';
 import { FakeTimers } from '../worker/fake-timers.ts';
 import { QUANTUM_FRAMES, SharedDevice, TransferDevice } from './sim-audio.ts';
@@ -133,8 +134,11 @@ describe('the simulated sound device of the shared path', () => {
   });
 });
 
-/** A target fill whose rest on the transfer path is a message's frames: the target, a slice of 96 frames, less 128. */
-const TRANSFER_TARGET = 544;
+/**
+ * A target fill whose rest on the transfer path is a message's frames: the rest is the target, a slice and
+ * TRANSFER_REST_FRAMES.
+ */
+const TRANSFER_TARGET = TRANSFER_AUDIO_FRAMES - sliceFrames(SAMPLE_RATE) - TRANSFER_REST_FRAMES;
 
 /**
  * A device of the transfer path at SAMPLE_RATE, with the page's audio on at TRANSFER_TARGET, that has taken an `audio`
