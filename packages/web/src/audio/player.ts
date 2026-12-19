@@ -5,7 +5,8 @@
 // render quantum it reads the ring through a 4-point Hermite resampler whose step its drift control sets, plays
 // silence where the ring runs out and counts that quantum, and publishes its ratio and its wake. It reads a ring of
 // either path, at the resting fill its offset gives, and touches nothing but the ring, so a test drives it in Node.
-// The shared path's worklet plays it; the transfer path's worklet takes it up for its private ring with
+// Only the tests play it so far: the shared path's worklet takes it up with
+// https://github.com/NCodeGroup/c64/issues/388 and the transfer path's, for its private ring, with
 // https://github.com/NCodeGroup/c64/issues/387.
 
 import {
