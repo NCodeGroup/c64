@@ -27,6 +27,7 @@ import {
   type ClientEvents,
   DEFAULT_SAMPLE_RATE,
   MachineClient,
+  type Transfer,
   WorkerError,
 } from '../../packages/web/src/machine/client.ts';
 
@@ -45,10 +46,13 @@ const KEYS_VALUE = 0x400;
 const HELD_SEQ = 6;
 /** A stand-in for the compiled SID module, which `init` carries as it is. */
 const SID_MODULE = { compiled: 'sid.wasm' };
+/** The AudioContext's rate and the latency setting that the audio commands carry. */
+const AUDIO_RATE = 44_100;
+const LATENCY_MS = 80;
 
 interface Posted {
   readonly message: ToWorkerMessage;
-  readonly transfer: ArrayBuffer[];
+  readonly transfer: Transfer[];
 }
 
 function setUp(mode: TransportMode, events: ClientEvents = {}): { client: MachineClient; posted: Posted[] } {
@@ -103,6 +107,29 @@ describe('MachineClient init', () => {
       config: {},
       requestId: 1,
     });
+  });
+
+  it('sends the audioPort it is given', () => {
+    const { client, posted } = setUp('transfer');
+    const { port1 } = new MessageChannel();
+    void client.init(SID_MODULE, port1);
+    port1.close();
+    const message = posted[0]?.message as { audioPort?: unknown };
+    expect(message.audioPort).toBe(port1);
+  });
+
+  it('transfers the audioPort it is given', () => {
+    const { client, posted } = setUp('transfer');
+    const { port1 } = new MessageChannel();
+    void client.init(SID_MODULE, port1);
+    port1.close();
+    expect(posted[0]?.transfer).toEqual([port1]);
+  });
+
+  it('transfers nothing with init where it is given no audioPort', () => {
+    const { client, posted } = setUp('transfer');
+    void client.init(SID_MODULE);
+    expect(posted[0]?.transfer).toEqual([]);
   });
 
   it('settles on ready', async () => {
@@ -186,6 +213,35 @@ describe('MachineClient requests', () => {
       message: { type: 'loadProgram', data, name: 'red.prg', run: true, requestId: 1 },
       transfer: [data],
     });
+  });
+});
+
+describe('MachineClient audio', () => {
+  it('gives the buffer of the audio ring that init sends on the shared path', () => {
+    const { client, posted } = setUp('shared');
+    void client.init(SID_MODULE);
+    const message = posted[0]?.message as { buffers?: SharedBuffers };
+    expect(client.audio).toBe(message.buffers?.audio);
+  });
+
+  it('gives a shared buffer as the audio ring on the shared path', () => {
+    expect(setUp('shared').client.audio).toBeInstanceOf(SharedArrayBuffer);
+  });
+
+  it('gives no audio ring on the transfer path', () => {
+    expect(setUp('transfer').client.audio).toBeUndefined();
+  });
+
+  it('sends the audio clock', () => {
+    const { client, posted } = setUp('transfer');
+    void client.audioClock(true, AUDIO_RATE);
+    expect(posted[0]?.message).toEqual({ type: 'audioClock', running: true, sampleRate: AUDIO_RATE, requestId: 1 });
+  });
+
+  it('sends the latency setting', () => {
+    const { client, posted } = setUp('transfer');
+    void client.audioTarget(LATENCY_MS);
+    expect(posted[0]?.message).toEqual({ type: 'audioTarget', ms: LATENCY_MS, requestId: 1 });
   });
 });
 
