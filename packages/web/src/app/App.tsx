@@ -5,14 +5,36 @@
 // the user's ROM images in the ROM manager and runs the machine on the profile in use once it holds a KERNAL, a BASIC
 // and a character ROM, loads and runs a `.prg` the user picks, types the host's keys on the C64's keyboard while the
 // screen has the focus, by their position or, where the setting says so, by their symbol, and names below the screen
-// the keys that move the focus off it, pauses the machine while the page is hidden unless the setting keeps it
-// running, and shows the status block in the performance panel (docs/designs/emulator-design.md, sections 4.3, 5, 8
-// and 9, and docs/designs/sid.md, section 1).
+// the keys that move the focus off it, plays the machine's sound once the Sound switch starts the audio, at the
+// latency its slider sets, pauses the machine while the page is hidden unless the setting keeps it running, and shows
+// the status block in the performance panel (docs/designs/emulator-design.md, sections 4.3, 5, 7, 8 and 9, and
+// docs/designs/sid.md, section 1).
 
-import { Alert, Box, Button, Container, FormControlLabel, Link, Stack, Switch, Typography } from '@mui/material';
-import { STATUS_INTERVAL_MS, type TransportMode } from '@ncode-c64/core/protocol';
+import {
+  Alert,
+  Box,
+  Button,
+  Container,
+  FormControlLabel,
+  Link,
+  Slider,
+  Stack,
+  Switch,
+  Typography,
+} from '@mui/material';
+import {
+  AUDIO_TARGET_DEFAULT_MS,
+  AUDIO_TARGET_MAX_MS,
+  AUDIO_TARGET_MIN_MS,
+  AUDIO_TARGET_TRANSFER_MS,
+  RUN_RUNNING,
+  STATUS_INTERVAL_MS,
+  type TransportMode,
+} from '@ncode-c64/core/protocol';
 import sidModuleUrl from '@ncode-c64/sid-wasm/sid.wasm?url';
 import { type ChangeEvent, type ReactElement, useEffect, useRef, useState } from 'react';
+import { LATENCY_STEP_MS } from '../audio/output.ts';
+import { type PageAudio, startAudio } from '../audio/start.ts';
 import type { RomKind } from '../lookups/roms.ts';
 import { InputBlock } from '../input/input-block.ts';
 import { type KeyClock, Keyboard } from '../input/keyboard.ts';
@@ -125,6 +147,11 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
   const keepRunningWanted = useRef(false);
   const keyboard = useRef<Keyboard | null>(null);
   const symbolicWanted = useRef(false);
+  // The page's audio once the Sound switch has started it, the worklet's end of the channel to the Worker on the
+  // transfer path until then, and whether the machine's run state is running, which the audio is told as it starts.
+  const audio = useRef<PageAudio | null>(null);
+  const audioPort = useRef<MessagePort | undefined>(undefined);
+  const machineRuns = useRef(false);
   const [client, setClient] = useState<MachineClient | null>(null);
   const [status, setStatus] = useState<StatusView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -138,6 +165,9 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
   const [program, setProgram] = useState<string | null>(null);
   const [keepRunning, setKeepRunning] = useState(false);
   const [symbolic, setSymbolic] = useState(false);
+  const [sound, setSound] = useState(false);
+  const [soundStarting, setSoundStarting] = useState(false);
+  const [latency, setLatency] = useState(mode === 'shared' ? AUDIO_TARGET_DEFAULT_MS : AUDIO_TARGET_TRANSFER_MS);
   // The number of the last restart asked for. A restart boots only while it is the last, so changes that come one
   // after another, such as the three images chosen in turn, power the machine on once.
   const restarts = useRef(0);
@@ -153,8 +183,15 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
       return;
     }
     const worker = new Worker(new URL('../worker.ts', import.meta.url), { type: 'module' });
+    // On the transfer path the Worker takes its end of the channel to the worklet with `init`, before the audio starts.
+    const channel = mode === 'transfer' ? new MessageChannel() : undefined;
+    audioPort.current = channel?.port2;
     const machine = new MachineClient(mode, (message, transfer) => worker.postMessage(message, transfer), {
       onError: (failure) => setError(failure.message),
+      onState: (message) => {
+        machineRuns.current = message.runState === RUN_RUNNING;
+        audio.current?.output.setMachineRunning(machineRuns.current);
+      },
     });
     worker.onmessage = (event) => machine.receive(event.data);
     worker.onerror = (event) => setError(event.message);
@@ -165,7 +202,7 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
       (url) => fetch(url),
       (bytes) => WebAssembly.compile(bytes),
     );
-    Promise.all([sidModule.then((compiled) => machine.init(compiled)), openRoms()])
+    Promise.all([sidModule.then((compiled) => machine.init(compiled, channel?.port1)), openRoms()])
       .then(async ([, manager]) => {
         setClient(machine);
         setRoms(manager);
@@ -185,6 +222,8 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
       stop();
       presenter.dispose();
       worker.terminate();
+      audio.current?.context.close().catch(() => {});
+      audio.current = null;
     };
   }, [mode]);
 
@@ -350,6 +389,44 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
     }
   };
 
+  /**
+   * Starts the audio at the first switch on, within the user's gesture, which a browser's AudioContext needs to run,
+   * and from then on resumes and suspends its context. Where the start, the resume or the suspend fails, the switch
+   * goes back and the page shows why.
+   */
+  const chooseSound = (event: ChangeEvent<HTMLInputElement>) => {
+    const on = event.target.checked;
+    if (client === null) {
+      return;
+    }
+    const refuse = (failure: unknown) => {
+      setSound(!on);
+      setError(errorText(failure));
+    };
+    setSound(on);
+    const started = audio.current;
+    if (started !== null) {
+      (on ? started.context.resume() : started.context.suspend()).catch(refuse);
+      return;
+    }
+    setSoundStarting(true);
+    startAudio(client, audioPort.current, latency, (failure) => setError(errorText(failure)))
+      .then((page) => {
+        audio.current = page;
+        setLatency(page.output.latency);
+        page.output.setMachineRunning(machineRuns.current);
+      })
+      .catch(refuse)
+      .finally(() => setSoundStarting(false));
+  };
+
+  /** Sets the latency, which the audio takes at once where it has started, held to the range the audio allows. */
+  const chooseLatency = (ms: number) => {
+    const output = audio.current?.output;
+    output?.setLatency(ms);
+    setLatency(output?.latency ?? ms);
+  };
+
   const booted = running && status !== null && status.frame >= PROGRAM_AFTER_FRAMES;
   let programLabel = program ?? 'Program (.prg)';
   if (running && !booted) {
@@ -396,6 +473,26 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
             {programLabel}
             <input id="program" type="file" accept=".prg" hidden disabled={!booted} onChange={chooseProgram} />
           </Button>
+          <FormControlLabel
+            control={
+              <Switch id="sound" checked={sound} disabled={client === null || soundStarting} onChange={chooseSound} />
+            }
+            label="Sound"
+          />
+          <Stack sx={{ minWidth: 240 }}>
+            <Typography id="latency-label" variant="body2">
+              Audio latency: {latency} ms
+            </Typography>
+            <Slider
+              id="latency"
+              aria-labelledby="latency-label"
+              min={AUDIO_TARGET_MIN_MS}
+              max={AUDIO_TARGET_MAX_MS}
+              step={LATENCY_STEP_MS}
+              value={latency}
+              onChange={(_event, value) => chooseLatency(value)}
+            />
+          </Stack>
         </Stack>
         {/* The switches come before the screen, so that Shift+Tab, which moves the focus off it, reaches them. */}
         <FormControlLabel
