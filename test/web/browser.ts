@@ -180,3 +180,15 @@ export async function routeBuild(page: Page, root: string, headers: Record<strin
     await route.fulfill({ status: served.status, contentType: served.contentType, body: served.body, headers });
   });
 }
+
+/**
+ * An init script that has each AudioWorklet load its module from a blob of the text the page fetches from the module's
+ * address. Playwright's routes, which `routeRepository` and `routeBuild` answer through, never see the request an
+ * AudioWorklet makes for its module, so a plain `addModule` of an address only a route serves fails with a network
+ * error; a fetch from the page is a request they see.
+ */
+export const WORKLET_THROUGH_FETCH =
+  '{ const addModule = AudioWorklet.prototype.addModule; ' +
+  'AudioWorklet.prototype.addModule = async function (url, options) { ' +
+  "const blob = new Blob([await (await fetch(url)).text()], { type: 'text/javascript' }); " +
+  'return addModule.call(this, URL.createObjectURL(blob), options); }; }';
