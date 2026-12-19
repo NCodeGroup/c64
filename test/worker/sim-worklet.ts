@@ -3,7 +3,12 @@
 
 // A stand-in for the AudioWorklet of the shared path, for the shell's tests: it consumes the audio ring one render
 // quantum at a time on the fake clock, as often as its sample rate says, and keeps the samples it read. It takes the
-// place of the fake timers' wait, so the time moves on, and the quanta with it, while the shell waits for a quantum.
+// place of the fake timers' wait, so the time moves on, and the quanta with it, while the shell waits for a quantum. It
+// renders only inside that wait and in `catchUp`, and the shell waits only in an iteration that ends with the fill at
+// its gate (`audioTick` in packages/core/src/worker/shell.ts): time a test moves on while the shell runs its slices,
+// such as from the machine's run hook, `FakeMachine.onRun`, for a machine slower than real time, renders no quantum
+// until the next wait, which then renders at once every quantum that fell due. A test that needs the device to play
+// while the machine runs calls `catchUp` from that hook too.
 
 import { type AudioRing, audioFill, audioRing } from '../../packages/core/src/protocol/audio.ts';
 import {

@@ -41,7 +41,15 @@ import { SimWorklet } from './sim-worklet.ts';
 const MODULE = { module: 'the SID module' };
 const SAMPLE_RATE = 48_000;
 const makeEngine: SidFactory = () => new StandInEngine();
-/** The cycles of the fake's audio block, an audio block's on the PAL clock at 48,000 Hz, and its frames. */
+/**
+ * The cycles of the fake's audio block, an audio block's on the PAL clock at 48,000 Hz, and its frames. The fake gives
+ * BLOCK_FRAMES frames for each BLOCK_CYCLES cycles whatever the sample rate: on the clock of 17,734,475 / 18 Hz that is
+ * about 48,006 frames a second, about 125 ppm above SAMPLE_RATE, so the loop runs the machine about 125 ppm slower than
+ * the worklet's clock, and at 44,100 Hz the fake gives about 8.9% more frames than the rate. A test that asserts the
+ * machine's speed on this fake allows for that surplus, or sets `audioBlockCycles` to the block of the rate under test,
+ * floor(128 * clock / rate) cycles (docs/designs/sid.md, section 4). The SID engine's own output, about 0.02% above
+ * nominal (docs/designs/sid.md, section 5), is a different figure.
+ */
 const BLOCK_CYCLES = 2627;
 const BLOCK_FRAMES = 128;
 /** The frames of a slice at SAMPLE_RATE. */
