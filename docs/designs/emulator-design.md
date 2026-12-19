@@ -1440,6 +1440,7 @@ checks those runs first.
 | The isolation headers are missing | No `SharedArrayBuffer` | `crossOriginIsolated` is false | The page runs on the transfer path and the panel shows it; the check job of `.github/workflows/pages.yml` fails on the live site |
 | WebAssembly or the JIT is blocked, as in Lockdown Mode | No SID; a slow core | `typeof WebAssembly`, and instantiating the SID module fails | The page says what is blocked and why the emulator cannot start |
 | The AudioContext is suspended | No audio clock | `AudioContext.state` | The timer paces the machine until a user gesture starts audio |
+| The AudioWorklet's processor does not load | No sound, no audio clock | `audioWorklet.addModule` rejects | The page shows the error and turns its Sound switch off, and the timer paces the machine |
 | The device is too slow | Underruns, slow motion | `A_UNDERRUNS`, `S_EMU_US_AVG`, `S_WARNINGS` bits 0 and 1 | The page shows a warning and offers to turn the TV look off; emulation is never thinned |
 | The tab is hidden and its timers throttled | The machine stalls | The page's visibility | The page pauses the machine while hidden, by default, which turns its audio off, and the `run` that resumes it turns the audio on with the audio cleared (section 7) |
 | The WebGL context is lost | A blank screen | `webglcontextlost` | The presenter rebuilds; the machine keeps running |
