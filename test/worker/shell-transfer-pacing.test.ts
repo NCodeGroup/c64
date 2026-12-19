@@ -187,7 +187,7 @@ describe('the loop of the audio clock on the transfer path', () => {
       expect(await at(S_AUDIO_FILL)).toBe(LONG_FULL);
     });
 
-    it('shows the audio clock in S_PACER once the AudioContext runs', async () => {
+    it('shows the audio clock in S_PACER once the audio is on', async () => {
       await audioClock(true);
       timers.runFor(STATUS_INTERVAL_MS);
       expect(await at(S_PACER)).toBe(PACER_AUDIO);
@@ -362,7 +362,7 @@ describe('the loop of the audio clock on the transfer path', () => {
       expect(worklet.received[received]).toBe(taken + 1);
     });
 
-    it('drops the frames it holds where the AudioContext runs at another rate', async () => {
+    it('drops the frames it holds where the audio stays on at another rate', async () => {
       await settle();
       const received = worklet.received.length;
       const taken = machine.audioTaken;
@@ -372,7 +372,7 @@ describe('the loop of the audio clock on the transfer path', () => {
       expect(worklet.received[received]).toBe(taken + 1);
     });
 
-    it('keeps the frames it holds where the AudioContext runs on at the same rate', async () => {
+    it('keeps the frames it holds where the audio stays on at the same rate', async () => {
       await settle();
       const received = worklet.received.length;
       await audioClock(true);
@@ -392,12 +392,12 @@ describe('the loop of the audio clock on the transfer path', () => {
       expect(worklet.closed).toBe(true);
     });
 
-    it('shows the timer in S_PACER until the AudioContext runs', async () => {
+    it('shows the timer in S_PACER until the audio is on', async () => {
       timers.runFor(STATUS_INTERVAL_MS);
       expect(await at(S_PACER)).toBe(PACER_TIMER);
     });
 
-    it('shows the timer in S_PACER again once the AudioContext stops', async () => {
+    it('shows the timer in S_PACER again once the audio is off', async () => {
       await audioClock(true);
       await audioClock(false);
       timers.runFor(STATUS_INTERVAL_MS);
@@ -435,7 +435,7 @@ describe('the loop of the audio clock on the transfer path', () => {
     expect(await at(S_PACER)).toBe(PACER_TIMER);
   });
 
-  it('runs a machine without a SID on the timer while the AudioContext runs', async () => {
+  it('runs a machine without a SID on the timer while the audio is on', async () => {
     await start({ audioPort: worklet });
     await audioClock(true);
     const cycle = machine.cycle;
@@ -443,7 +443,7 @@ describe('the loop of the audio clock on the transfer path', () => {
     expect(machine.cycle - cycle).toBe(TIMER_CYCLES);
   });
 
-  it('runs a machine whose init carried no audioPort on the timer while the AudioContext runs', async () => {
+  it('runs a machine whose init carried no audioPort on the timer while the audio is on', async () => {
     await start({ sidModule: MODULE, sampleRate: SAMPLE_RATE });
     await audioClock(true);
     const cycle = machine.cycle;

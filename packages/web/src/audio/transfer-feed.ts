@@ -5,8 +5,7 @@
 // ADR-1049): a private ring of the shared ring's layout, in memory of the worklet's own, takes the frames of each
 // `audio` message the Worker posts, for a `RingPlayer` to play, and every STATUS_QUANTA render quanta the feed makes an
 // `audioStatus` that gives the emptied buffers back with the counts the Worker paces by and the ratio it shows. It
-// touches nothing but its ring, so a test drives it in Node. Only the tests play it so far: the worklet's processor
-// takes it up with https://github.com/NCodeGroup/c64/issues/388.
+// touches nothing but its ring, so a test drives it in Node; the worklet's processor, processor.ts, runs it.
 
 import {
   A_RATIO_PPM,

@@ -1,9 +1,9 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Which pacer runs the machine on the shared path: the timer until the AudioContext runs, then the audio clock for a
-// machine with a SID, and the timer again once the AudioContext stops; the ring's clear as the audio clock takes over,
-// and the status words that show it (docs/designs/emulator-design.md, sections 4.1, 4.4 and 7, and ADR-1044).
+// Which pacer runs the machine on the shared path: the timer until the page's audio is on, then the audio clock for a
+// machine with a SID, and the timer again once the audio is off; the ring's clear as the audio clock takes over, and
+// the status words that show it (docs/designs/emulator-design.md, sections 4.1, 4.4 and 7, ADR-1044 and ADR-1049).
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { type AudioRing, audioFill, audioRing } from '../../packages/core/src/protocol/audio.ts';
@@ -80,18 +80,18 @@ describe('the pacer of the shared path', () => {
     worklet.stalled = true;
   };
 
-  it('shows the timer in S_PACER until the AudioContext runs', async () => {
+  it('shows the timer in S_PACER until the audio is on', async () => {
     await start();
     expect(at(S_PACER)).toBe(PACER_TIMER);
   });
 
-  it('shows the audio clock in S_PACER once the AudioContext runs', async () => {
+  it('shows the audio clock in S_PACER once the audio is on', async () => {
     await start();
     await audioClock(true);
     expect(at(S_PACER)).toBe(PACER_AUDIO);
   });
 
-  it('shows the timer in S_PACER again once the AudioContext stops', async () => {
+  it('shows the timer in S_PACER again once the audio is off', async () => {
     await start();
     await audioClock(true);
     await audioClock(false);
@@ -146,14 +146,14 @@ describe('the pacer of the shared path', () => {
     expect(audioFill(ring.header)).toBe(fill);
   });
 
-  it('silences the frames the ring holds where the AudioContext runs at another rate', async () => {
+  it('silences the frames the ring holds where the audio stays on at another rate', async () => {
     await start();
     await fillAndStall();
     await audioClock(true, OTHER_RATE);
     expect(ring.samples.every((sample) => sample === 0)).toBe(true);
   });
 
-  it('keeps the frames the ring holds where the AudioContext runs on at the same rate', async () => {
+  it('keeps the frames the ring holds where the audio stays on at the same rate', async () => {
     await start();
     await fillAndStall();
     const samples = ring.samples.slice();
@@ -203,7 +203,7 @@ describe('the pacer of the shared path', () => {
     expect(at(S_PACER)).toBe(PACER_TIMER);
   });
 
-  it('runs a machine without a SID on the timer while the AudioContext runs', async () => {
+  it('runs a machine without a SID on the timer while the audio is on', async () => {
     await start({});
     await audioClock(true);
     const cycle = machine.cycle;

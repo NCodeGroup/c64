@@ -27,8 +27,11 @@ import { type FrameSource, SharedFrames, TransferFrames } from '../presenter/fra
 /** The sample rate the shared audio ring is made with until the page starts its audio (section 4). */
 export const DEFAULT_SAMPLE_RATE = 48_000;
 
-/** Posts a message to the Worker, transferring the buffers listed. */
-export type PostToWorker = (message: ToWorkerMessage, transfer: ArrayBuffer[]) => void;
+/** Posts a message to the Worker, transferring the buffers and the port listed. */
+export type PostToWorker = (message: ToWorkerMessage, transfer: Transfer[]) => void;
+
+/** What a message to the Worker transfers: a buffer, or the `audioPort` of `init`. */
+export type Transfer = ArrayBuffer | MessagePort;
 
 /** What the client reports that answers no request of its own. */
 export interface ClientEvents {
@@ -131,17 +134,40 @@ export class MachineClient {
     }
   }
 
-  /** Sends `init` with the compiled SID module, and the shared buffers on the shared path; settles on `ready`. */
-  init(sidModule: unknown): Promise<void> {
-    return this.request({
-      type: 'init',
-      protocol: PROTOCOL_VERSION,
-      mode: this.mode,
-      ...(this.buffers === undefined ? {} : { buffers: this.buffers }),
-      sidModule,
-      sampleRate: DEFAULT_SAMPLE_RATE,
-      config: {},
-    });
+  /** The audio ring's buffer on the shared path, for the worklet, and undefined on the transfer path. */
+  get audio(): SharedArrayBuffer | undefined {
+    return this.buffers?.audio;
+  }
+
+  /**
+   * Sends `init` with the compiled SID module, the shared buffers on the shared path and, where one is given,
+   * `audioPort`, the Worker's end of the channel to the worklet on the transfer path, which it transfers
+   * (docs/designs/emulator-design.md, section 4.6); settles on `ready`.
+   */
+  init(sidModule: unknown, audioPort?: MessagePort): Promise<void> {
+    return this.request(
+      {
+        type: 'init',
+        protocol: PROTOCOL_VERSION,
+        mode: this.mode,
+        ...(this.buffers === undefined ? {} : { buffers: this.buffers }),
+        ...(audioPort === undefined ? {} : { audioPort }),
+        sidModule,
+        sampleRate: DEFAULT_SAMPLE_RATE,
+        config: {},
+      },
+      audioPort === undefined ? [] : [audioPort],
+    );
+  }
+
+  /** Tells the Worker whether the page's audio is on, and the AudioContext's rate (section 5). */
+  audioClock(running: boolean, sampleRate: number): Promise<void> {
+    return this.request({ type: 'audioClock', running, sampleRate });
+  }
+
+  /** Sets the latency setting, in milliseconds (section 5). */
+  audioTarget(ms: number): Promise<void> {
+    return this.request({ type: 'audioTarget', ms });
   }
 
   /** Installs the ROM set, transferring its three buffers. */
@@ -206,7 +232,7 @@ export class MachineClient {
     return copy;
   }
 
-  private request(message: ToWorkerMessage, transfer: ArrayBuffer[] = []): Promise<void> {
+  private request(message: ToWorkerMessage, transfer: Transfer[] = []): Promise<void> {
     const requestId = this.nextId++;
     return new Promise<void>((resolve, reject) => {
       this.pending.set(requestId, { resolve, reject });
