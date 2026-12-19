@@ -11,6 +11,7 @@ import {
   audioRing,
   audioTargetFrames,
   silenceAudio,
+  sliceFrames,
   writeAudio,
 } from '../protocol/audio.ts';
 import {
@@ -631,8 +632,7 @@ export class WorkerShell {
     const ring = this.ring;
     const seen = ring === undefined ? 0 : Atomics.load(ring.header, A_WAKE);
     const sliceCycles = Math.floor((AUDIO_SLICE_MS * machine.clockHz) / MS_PER_SECOND);
-    const sliceFrames = Math.round((AUDIO_SLICE_MS * this.audioRate) / MS_PER_SECOND);
-    const gate = audioTargetFrames(this.targetMs, this.audioRate) + sliceFrames;
+    const gate = audioTargetFrames(this.targetMs, this.audioRate) + sliceFrames(this.audioRate);
     const started = this.timers.now();
     let fill = this.audioFill();
     while (fill < gate && this.runState === RUN_RUNNING && this.timers.now() - started < AUDIO_BUDGET_MS) {

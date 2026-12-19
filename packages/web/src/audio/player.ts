@@ -19,10 +19,9 @@ import {
   AUDIO_CAPACITY,
   AUDIO_CHANNELS,
   AUDIO_RUNNING,
-  AUDIO_SLICE_MS,
   type AudioRing,
   audioFill,
-  MS_PER_SECOND,
+  sliceFrames,
 } from '@ncode-c64/core/protocol';
 
 /** The drift control's gain: the ratio's offset from 1 for each unit of the smoothed error (section 7). */
@@ -49,7 +48,7 @@ const PPM = 1_000_000;
 
 /** The fill at which the highest fill rests, for a target fill and a rate: the Worker's gate and `offset`. */
 export function restFrames(target: number, sampleRate: number, offset: number): number {
-  return target + Math.round((AUDIO_SLICE_MS * sampleRate) / MS_PER_SECOND) + offset;
+  return target + sliceFrames(sampleRate) + offset;
 }
 
 /** The 4-point, third-order Hermite interpolation between `y1` and `y2` at `t`, from 0 to 1 (Catmull-Rom). */

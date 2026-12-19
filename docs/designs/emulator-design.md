@@ -364,8 +364,9 @@ ring: to clear it, the Worker writes 0 to every sample and leaves `A_WRITE` as i
 as silence and its fill stays
 ([ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md)).
 `packages/core/src/protocol/audio.ts` holds the ring's functions, exported through `@ncode-c64/core/protocol`:
-`audioRing` views the buffer, `audioFill` gives the fill, `writeAudio` writes a block, `silenceAudio` clears the ring
-and `audioTargetFrames` gives the target of a setting and refuses a setting outside 20 to 200 ms.
+`audioRing` views the buffer, `audioFill` gives the fill, `writeAudio` writes a block, `silenceAudio` clears the ring,
+`audioTargetFrames` gives the target of a setting and refuses a setting outside 20 to 200 ms, and `sliceFrames` gives
+the frames of a slice at a sample rate, which the Worker's gate and the worklet's resting fill both add to the target.
 `packages/core/src/protocol/layout.ts` names the headroom, the setting's range and default, the slice, the real time an
 iteration's slices may take and the wait.
 
