@@ -55,6 +55,16 @@ const LIMIT_PPM = 5_000;
 const SPEED_TOLERANCE_PPM = 500;
 /** The frames of silence a stall of STALL_MS leaves at least at the default latency: those of 200 ms. */
 const STALL_SILENT_FRAMES = 9_600;
+/** The frames the device renders over a stall of STALL_MS. */
+const STALL_FRAMES = (STALL_MS * SAMPLE_RATE) / MS_PER_SECOND;
+/**
+ * The frames of silence a stall of STALL_MS leaves at most at the default latency: its frames less the target fill,
+ * which the ring holds within a quantum as the stall starts and plays first, and a quantum for where the stall falls
+ * among the quanta.
+ */
+const STALL_SILENT_MAX = STALL_FRAMES - audioTargetFrames(AUDIO_TARGET_DEFAULT_MS, SAMPLE_RATE) + QUANTUM_FRAMES;
+/** The underruns a stall of STALL_MS counts at most: the quanta of STALL_SILENT_MAX, a part of one counted whole. */
+const STALL_UNDERRUNS_MAX = Math.ceil(STALL_SILENT_MAX / QUANTUM_FRAMES);
 /** The bounds of a step between two samples played: 1, the ratio's 0.5% and the rounding of a Float32 either way. */
 const STEP_MIN = 0.9;
 const STEP_MAX = 1.1;
@@ -215,8 +225,16 @@ describe("the worklet's player on the shared path", () => {
       expect(outcome.silent).toBeGreaterThanOrEqual(STALL_SILENT_FRAMES);
     });
 
+    it('plays no more silence than the stall less the target fill', () => {
+      expect(outcome.silent).toBeLessThanOrEqual(STALL_SILENT_MAX);
+    });
+
     it('counts each quantum that found too few frames in A_UNDERRUNS', () => {
       expect(outcome.underruns).toBeGreaterThanOrEqual(STALL_SILENT_FRAMES / QUANTUM_FRAMES);
+    });
+
+    it('counts no more underruns than the quanta of the most silence the stall leaves', () => {
+      expect(outcome.underruns).toBeLessThanOrEqual(STALL_UNDERRUNS_MAX);
     });
 
     it('counts no underrun once the ring has filled again', () => {
