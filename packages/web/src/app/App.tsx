@@ -222,6 +222,7 @@ function Emulator({ mode }: { readonly mode: TransportMode }): ReactElement {
       stop();
       presenter.dispose();
       worker.terminate();
+      // Best-effort: at this teardown no caller is left to take the error of a close that fails.
       audio.current?.context.close().catch(() => {});
       audio.current = null;
     };
