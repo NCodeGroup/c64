@@ -49,7 +49,8 @@ export async function startAudio(
     throw error;
   }
   const audio = machine.audio;
-  const processorOptions: ProcessorOptions = audio === undefined ? {} : { audio };
+  const transferPath = audio === undefined;
+  const processorOptions: ProcessorOptions = transferPath ? {} : { audio };
   const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
     numberOfInputs: 0,
     numberOfOutputs: 1,
@@ -61,9 +62,10 @@ export async function startAudio(
     post({ type: 'port', port }, [port]);
   }
   node.connect(context.destination);
-  const link = audio === undefined ? transferLink(post) : sharedLink(audioRing(audio).header, context.sampleRate);
-  const output = new AudioOutput(machine, link, context.sampleRate, audio === undefined, ms, fail);
-  context.onstatechange = () => output.setContextRunning(context.state === CONTEXT_RUNNING);
-  output.setContextRunning(context.state === CONTEXT_RUNNING);
+  const link = transferPath ? transferLink(post) : sharedLink(audioRing(audio).header, context.sampleRate);
+  const output = new AudioOutput(machine, link, context.sampleRate, transferPath, ms, fail);
+  const follow = () => output.setContextRunning(context.state === CONTEXT_RUNNING);
+  context.onstatechange = follow;
+  follow();
   return { context, output };
 }
