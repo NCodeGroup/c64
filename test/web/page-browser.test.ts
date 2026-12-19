@@ -786,6 +786,11 @@ describe('the page in Chromium', () => {
     await page.keyboard.press(key);
   }
 
+  /** Waits until the page shows the latency setting `ms` in its label. */
+  async function expectLatency(page: Page, ms: number): Promise<void> {
+    await expect.poll(() => page.evaluate(LATENCY_TEXT), { timeout: PAGE_TIMEOUT }).toBe(`Audio latency: ${ms} ms`);
+  }
+
   /** Moves the latency slider one step up from its setting. */
   const raiseLatency = (page: Page): Promise<void> => pressOnSlider(page, 'ArrowRight');
 
@@ -941,9 +946,7 @@ describe('the page in Chromium', () => {
     const page = await open(context, ISOLATION_HEADERS);
     await page.waitForSelector('#rom-kernal:enabled', { state: 'attached', timeout: PAGE_TIMEOUT });
     await raiseLatency(page);
-    await expect
-      .poll(() => page.evaluate(LATENCY_TEXT), { timeout: PAGE_TIMEOUT })
-      .toBe(`Audio latency: ${AUDIO_TARGET_DEFAULT_MS + LATENCY_STEP_MS} ms`);
+    await expectLatency(page, AUDIO_TARGET_DEFAULT_MS + LATENCY_STEP_MS);
   });
 
   it('sends the latency its slider set before the sound was on to the Worker with the start', {
@@ -964,9 +967,7 @@ describe('the page in Chromium', () => {
     await lowerLatency(page);
     await waitForText(page, 'latency-label', `Audio latency: ${AUDIO_TARGET_MIN_MS} ms`);
     await soundOn(page);
-    await expect
-      .poll(() => page.evaluate(LATENCY_TEXT), { timeout: PAGE_TIMEOUT })
-      .toBe(`Audio latency: ${TRANSFER_LEAST_MS} ms`);
+    await expectLatency(page, TRANSFER_LEAST_MS);
   });
 
   it('holds the latency its slider sets while the sound is on to the least of the transfer path', {
@@ -975,18 +976,14 @@ describe('the page in Chromium', () => {
     const page = await open(context, {}, `${WORKLET_THROUGH_FETCH} ${CONTEXT_AT_RATE}`);
     await soundOn(page);
     await lowerLatency(page);
-    await expect
-      .poll(() => page.evaluate(LATENCY_TEXT), { timeout: PAGE_TIMEOUT })
-      .toBe(`Audio latency: ${TRANSFER_LEAST_MS} ms`);
+    await expectLatency(page, TRANSFER_LEAST_MS);
   });
 
   it('shows the latency its slider sets while the sound is on', { timeout: PAGE_TIMEOUT }, async (context) => {
     const page = await open(context, ISOLATION_HEADERS, WORKLET_THROUGH_FETCH);
     await soundOn(page);
     await raiseLatency(page);
-    await expect
-      .poll(() => page.evaluate(LATENCY_TEXT), { timeout: PAGE_TIMEOUT })
-      .toBe(`Audio latency: ${AUDIO_TARGET_DEFAULT_MS + LATENCY_STEP_MS} ms`);
+    await expectLatency(page, AUDIO_TARGET_DEFAULT_MS + LATENCY_STEP_MS);
   });
 
   it('sends the latency its slider sets to the Worker while the sound is on', {
