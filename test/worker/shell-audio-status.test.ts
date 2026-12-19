@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The worklet's words of the status block (docs/designs/emulator-design.md, section 4.4): the underruns and the ratio
-// that the Worker copies from the shared ring at each status tick, and WARN_UNDERRUN, which a status tick sets where it
-// finds another count of underruns, on the shared path or from the audioStatus of the transfer path, for a second.
+// that the Worker copies from the shared ring at each status tick, or takes from the audioStatus of the transfer path,
+// and WARN_UNDERRUN, which a status tick sets where it finds another count of underruns, for a second.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { audioRing } from '../../packages/core/src/protocol/audio.ts';
@@ -21,7 +21,7 @@ import {
   WARN_SLOW,
   WARN_UNDERRUN,
 } from '../../packages/core/src/protocol/layout.ts';
-import { PROTOCOL_VERSION, type StateMessage } from '../../packages/core/src/protocol/messages.ts';
+import { type LogMessage, PROTOCOL_VERSION, type StateMessage } from '../../packages/core/src/protocol/messages.ts';
 import type { SidFactory, WorkerPort } from '../../packages/core/src/worker/shell.ts';
 import { StandInEngine } from '../sid/stand-in-engine.ts';
 import { FakeMachine } from './fake-machine.ts';
@@ -33,6 +33,8 @@ const SAMPLE_RATE = 48_000;
 const makeEngine: SidFactory = () => new StandInEngine();
 const UNDERRUNS = 3;
 const RATIO_PPM = -250;
+/** What the Worker logs for an audioStatus whose ratioPpm is not a whole number that an Int32 holds. */
+const RATIO_REFUSAL = 'audioStatus needs ratioPpm, where it gives one, as a whole number that an Int32 holds';
 /** The time from the status tick that finds an underrun to the last tick that still shows WARN_UNDERRUN. */
 const WARNED_MS = MS_PER_SECOND - STATUS_INTERVAL_MS;
 /** The time a slow machine takes to emulate a frame, more than a frame's period of about 20 ms, so WARN_SLOW is set. */
@@ -146,9 +148,15 @@ describe('the status words of the worklet', () => {
   describe('on the transfer path', () => {
     const port: WorkerPort = { postMessage: () => {}, onmessage: null };
 
-    /** Hands the shell an audioStatus of the worklet that counts `underruns`. */
-    const report = (underruns: number): void => {
-      port.onmessage?.({ data: { type: 'audioStatus', consumed: 0, fill: 0, underruns, buffers: [] } });
+    /** Hands the shell an audioStatus of the worklet with `fields` in place of its own. */
+    const report = (fields: object): void => {
+      port.onmessage?.({ data: { type: 'audioStatus', consumed: 0, fill: 0, underruns: 0, buffers: [], ...fields } });
+    };
+
+    /** Has the page say that its audio is on, so the audio clock paces. */
+    const startAudio = async (): Promise<void> => {
+      host.post({ type: 'audioClock', running: true, sampleRate: SAMPLE_RATE });
+      await host.settle();
     };
 
     beforeEach(async () => {
@@ -166,16 +174,66 @@ describe('the status words of the worklet', () => {
     });
 
     it('sets WARN_UNDERRUN at the status tick after an audioStatus with more underruns', async () => {
-      report(UNDERRUNS);
+      report({ underruns: UNDERRUNS });
       tick();
       expect((await word(S_WARNINGS)) & WARN_UNDERRUN).toBe(WARN_UNDERRUN);
     });
 
     it('clears WARN_UNDERRUN a second after the tick that found the last underrun', async () => {
-      report(UNDERRUNS);
+      report({ underruns: UNDERRUNS });
       tick();
       tick(MS_PER_SECOND);
       expect((await word(S_WARNINGS)) & WARN_UNDERRUN).toBe(0);
+    });
+
+    it('shows the ratioPpm of an audioStatus in S_AUDIO_RATIO_PPM while the audio clock paces', async () => {
+      await startAudio();
+      report({ ratioPpm: RATIO_PPM });
+      tick();
+      expect(await word(S_AUDIO_RATIO_PPM)).toBe(RATIO_PPM);
+    });
+
+    it('keeps S_AUDIO_RATIO_PPM at an audioStatus without a ratioPpm', async () => {
+      await startAudio();
+      report({ ratioPpm: RATIO_PPM });
+      report({});
+      tick();
+      expect(await word(S_AUDIO_RATIO_PPM)).toBe(RATIO_PPM);
+    });
+
+    it('keeps S_AUDIO_RATIO_PPM at an audioStatus it refuses for its ratioPpm', async () => {
+      await startAudio();
+      report({ ratioPpm: RATIO_PPM });
+      report({ ratioPpm: 0.5 });
+      tick();
+      expect(await word(S_AUDIO_RATIO_PPM)).toBe(RATIO_PPM);
+    });
+
+    it('keeps S_AUDIO_UNDERRUNS at an audioStatus it refuses for its ratioPpm', async () => {
+      report({ underruns: UNDERRUNS });
+      report({ underruns: UNDERRUNS + 1, ratioPpm: 0.5 });
+      tick();
+      expect(await word(S_AUDIO_UNDERRUNS)).toBe(UNDERRUNS);
+    });
+
+    it('logs why it refuses an audioStatus for its ratioPpm', async () => {
+      report({ ratioPpm: 0.5 });
+      expect((await host.waitFor<LogMessage>('log')).message).toBe(RATIO_REFUSAL);
+    });
+
+    it('writes 0 to S_AUDIO_RATIO_PPM while the timer paces the transfer path', async () => {
+      report({ ratioPpm: RATIO_PPM });
+      tick();
+      expect(await word(S_AUDIO_RATIO_PPM)).toBe(0);
+    });
+
+    it('writes 0 to S_AUDIO_RATIO_PPM once the audio clock stops', async () => {
+      await startAudio();
+      report({ ratioPpm: RATIO_PPM });
+      host.post({ type: 'audioClock', running: false, sampleRate: SAMPLE_RATE });
+      await host.settle();
+      tick();
+      expect(await word(S_AUDIO_RATIO_PPM)).toBe(0);
     });
   });
 });

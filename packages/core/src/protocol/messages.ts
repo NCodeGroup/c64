@@ -180,12 +180,14 @@ export interface AudioMessage {
 /**
  * AudioWorklet to Worker on the transfer path, every fourth render quantum: `consumed`, the frames of `audio` messages
  * the worklet has taken in and no longer holds, modulo 2^32; `fill`, the frames it holds; `underruns`, the render
- * quanta that found too few frames; and `buffers`, the emptied buffers of `audio` messages, transferred back.
+ * quanta that found too few frames; `ratioPpm`, where the worklet gives it, its resampling ratio's offset from 1 in
+ * parts per million, its `A_RATIO_PPM`; and `buffers`, the emptied buffers of `audio` messages, transferred back.
  */
 export interface AudioStatusMessage {
   readonly type: 'audioStatus';
   readonly consumed: number;
   readonly fill: number;
   readonly underruns: number;
+  readonly ratioPpm?: number;
   readonly buffers: readonly ArrayBuffer[];
 }

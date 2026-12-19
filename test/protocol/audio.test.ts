@@ -139,6 +139,18 @@ describe('audio ring view', () => {
   it('rejects a buffer shorter than AUDIO_BYTES', () => {
     expect(() => audioRing(new SharedArrayBuffer(AUDIO_BYTES - Float32Array.BYTES_PER_ELEMENT))).toThrow(RangeError);
   });
+
+  it('views the header words of a buffer that is not shared', () => {
+    const buffer = new ArrayBuffer(AUDIO_BYTES);
+    new Int32Array(buffer)[A_WRITE] = 7;
+    expect(audioRing(buffer).header[A_WRITE]).toBe(7);
+  });
+
+  it('views the samples of a buffer that is not shared', () => {
+    const buffer = new ArrayBuffer(AUDIO_BYTES);
+    new Float32Array(buffer, AUDIO_HEADER_BYTES, 1)[0] = 0.5;
+    expect(audioRing(buffer).samples[0]).toBe(0.5);
+  });
 });
 
 describe('audio ring fill', () => {

@@ -15,6 +15,11 @@ function isCount(value: unknown): boolean {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < COUNT_LIMIT;
 }
 
+/** Whether `value` is a whole number that an Int32 holds, as `A_RATIO_PPM` is. */
+function isInt32(value: unknown): boolean {
+  return typeof value === 'number' && (value | 0) === value;
+}
+
 /**
  * The Worker's side of the audio on the transfer path (docs/designs/emulator-design.md, section 4.6, and ADR-1046): it
  * holds the frames it is given and posts them in `audio` messages of TRANSFER_AUDIO_FRAMES frames, each in a buffer of
@@ -27,6 +32,8 @@ export class TransferAudio {
   consumed = 0;
   /** The `underruns` of the last `audioStatus`. */
   underruns = 0;
+  /** The `ratioPpm` of the last `audioStatus` that gave one, and 0 before any did. */
+  ratioPpm = 0;
   /** The frames given and not posted yet. */
   held = 0;
   /** The `audioStatus` messages taken: one whose buffer it refused counts, one it refused as a whole does not. */
@@ -74,16 +81,19 @@ export class TransferAudio {
   }
 
   /**
-   * Takes a message of the worklet: an `audioStatus` counts in `reports`, sets `consumed` and `underruns` and gives
-   * each buffer back, and the frames held then go out in the buffers that are free. Returns undefined, or why it
-   * refused the message, which then changes nothing, or one of its buffers, which stays out of the pool while the
-   * message still counts.
+   * Takes a message of the worklet: an `audioStatus` counts in `reports`, sets `consumed`, `underruns` and, where it
+   * gives one, `ratioPpm`, and gives each buffer back, and the frames held then go out in the buffers that are free.
+   * Returns undefined, or why it refused the message, which then changes nothing, or one of its buffers, which stays
+   * out of the pool while the message still counts.
    */
   take(data: unknown): string | undefined {
-    const { type, consumed, underruns, buffers } = (typeof data === 'object' && data !== null ? data : {}) as {
+    const { type, consumed, underruns, ratioPpm, buffers } = (
+      typeof data === 'object' && data !== null ? data : {}
+    ) as {
       type?: unknown;
       consumed?: unknown;
       underruns?: unknown;
+      ratioPpm?: unknown;
       buffers?: unknown;
     };
     if (type !== 'audioStatus') {
@@ -92,12 +102,18 @@ export class TransferAudio {
     if (!isCount(consumed) || !isCount(underruns)) {
       return 'audioStatus needs consumed and underruns as whole numbers from 0 to 2^32 - 1';
     }
+    if (ratioPpm !== undefined && !isInt32(ratioPpm)) {
+      return 'audioStatus needs ratioPpm, where it gives one, as a whole number that an Int32 holds';
+    }
     if (!Array.isArray(buffers)) {
       return 'audioStatus needs buffers as an array';
     }
     this.reports++;
     this.consumed = consumed as number;
     this.underruns = underruns as number;
+    if (ratioPpm !== undefined) {
+      this.ratioPpm = ratioPpm as number;
+    }
     let refused: string | undefined;
     for (const buffer of buffers) {
       if (this.fits(buffer)) {
