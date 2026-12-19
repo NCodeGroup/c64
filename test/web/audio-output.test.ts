@@ -355,6 +355,17 @@ describe('the audio output', () => {
     expect(calls).toEqual([...START, `audioTarget ${OTHER_MS}`]);
   });
 
+  it('tells the setting again at the next change after the Worker refused it while the audio is on', async () => {
+    await start();
+    refuseTarget = REFUSAL;
+    output.setLatency(OTHER_MS);
+    await settle();
+    refuseTarget = undefined;
+    output.setLatency(OTHER_MS);
+    await settle();
+    expect(calls).toEqual([...START, `audioTarget ${OTHER_MS}`, ...OTHER_SETTING]);
+  });
+
   it('starts at the next change after a setting the Worker refused at the start', async () => {
     refuseTarget = REFUSAL;
     await start();
