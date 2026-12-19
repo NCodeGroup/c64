@@ -5,7 +5,7 @@
 // the `audioStatus` it makes every fourth render quantum, and the page's audio state and target fill.
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { audioFill } from '../../packages/core/src/protocol/audio.ts';
+import { audioFill, audioTargetFrames } from '../../packages/core/src/protocol/audio.ts';
 import {
   A_RATIO_PPM,
   A_READ,
@@ -18,22 +18,26 @@ import {
   AUDIO_CHANNELS,
   AUDIO_RUNNING,
   AUDIO_STOPPED,
+  AUDIO_TARGET_TRANSFER_MS,
   TRANSFER_AUDIO_FRAMES,
 } from '../../packages/core/src/protocol/layout.ts';
 import type { AudioStatusMessage } from '../../packages/core/src/protocol/messages.ts';
 import { RingPlayer, TRANSFER_REST_FRAMES } from '../../packages/web/src/audio/player.ts';
 import { STATUS_QUANTA, TransferFeed } from '../../packages/web/src/audio/transfer-feed.ts';
+import { QUANTUM_FRAMES } from './sim-audio.ts';
 
 const SAMPLE_RATE = 44_100;
-/** A target fill of 80 ms at SAMPLE_RATE, and another. */
-const TARGET = 3528;
-const OTHER_TARGET = 4410;
+/** The transfer path's default target fill at SAMPLE_RATE, and another. */
+const TARGET = audioTargetFrames(AUDIO_TARGET_TRANSFER_MS, SAMPLE_RATE);
+const OTHER_TARGET = TARGET + 1;
 /** The bytes of an `audio` message's buffer: TRANSFER_AUDIO_FRAMES stereo frames of `Float32` samples. */
 const BUFFER_BYTES = TRANSFER_AUDIO_FRAMES * AUDIO_CHANNELS * Float32Array.BYTES_PER_ELEMENT;
 const UNDERRUNS = 3;
 const RATIO_PPM = -250;
-/** The frames the player has read of those the ring took, and frames short of a whole message. */
+/** The frames the player has read of those the ring took: the `A_READ` that the tests store. */
 const READ = 100;
+/** The frames of a message that is short of a whole one. */
+const SHORT_MESSAGE = 100;
 /** The messages that fill the ring, and one more. */
 const MESSAGES_PAST_ROOM = AUDIO_CAPACITY / TRANSFER_AUDIO_FRAMES + 1;
 /** A count of frames past 2^31, which an Int32 index of the ring holds as a negative number. */
@@ -41,7 +45,6 @@ const PAST_SIGN = 2 ** 32 - READ;
 /** `A_UNDERRUNS` as an Int32 that has passed 2^31, and the count it stands for. */
 const UNDERRUNS_PAST_SIGN = -1;
 const LAST_COUNT = 2 ** 32 - 1;
-const QUANTUM = 128;
 
 /** An `audio` message of `frames` frames, numbered from 1 on the left and from -1 on the right, in a whole buffer. */
 function audio(frames = TRANSFER_AUDIO_FRAMES): { type: string; buffer: ArrayBuffer; frames: number } {
@@ -95,6 +98,18 @@ describe('the transfer feed', () => {
     return feed.quantum() as AudioStatusMessage;
   };
 
+  /**
+   * Takes whole messages and then one of SHORT_MESSAGE frames, which leaves room for SHORT_MESSAGE frames less than a
+   * whole message, and then a whole message, which fits only in part.
+   */
+  const takeMessageThatFitsInPart = (): void => {
+    for (let i = 0; i < MESSAGES_PAST_ROOM - 2; i++) {
+      feed.take(audio());
+    }
+    feed.take(audio(SHORT_MESSAGE));
+    feed.take(audio());
+  };
+
   beforeEach(() => {
     feed = new TransferFeed(SAMPLE_RATE);
   });
@@ -120,15 +135,21 @@ describe('the transfer feed', () => {
     expect(audioFill(feed.ring.header)).toBe(TRANSFER_AUDIO_FRAMES);
   });
 
-  it('puts the samples into its ring as they are', () => {
+  it('puts the left samples into its ring as they are', () => {
     feed.take(audio());
     const last = (TRANSFER_AUDIO_FRAMES - 1) * AUDIO_CHANNELS;
-    expect([feed.ring.samples[0], feed.ring.samples[last + 1]]).toEqual([1, -TRANSFER_AUDIO_FRAMES]);
+    expect(feed.ring.samples[last]).toBe(TRANSFER_AUDIO_FRAMES);
+  });
+
+  it('puts the right samples into its ring as they are', () => {
+    feed.take(audio());
+    const last = (TRANSFER_AUDIO_FRAMES - 1) * AUDIO_CHANNELS;
+    expect(feed.ring.samples[last + 1]).toBe(-TRANSFER_AUDIO_FRAMES);
   });
 
   it('takes only the frames a message names', () => {
-    feed.take(audio(READ));
-    expect(audioFill(feed.ring.header)).toBe(READ);
+    feed.take(audio(SHORT_MESSAGE));
+    expect(audioFill(feed.ring.header)).toBe(SHORT_MESSAGE);
   });
 
   it('takes a message of no frames', () => {
@@ -235,6 +256,16 @@ describe('the transfer feed', () => {
     expect(report().buffers.at(-1)).toBe(messages.at(-1)?.buffer);
   });
 
+  it('fills its ring to the last frame for a message that fits only in part', () => {
+    takeMessageThatFitsInPart();
+    expect(report().fill).toBe(AUDIO_CAPACITY);
+  });
+
+  it('counts the frames of a message that fits only in part past the room as consumed', () => {
+    takeMessageThatFitsInPart();
+    expect(report().consumed).toBe(SHORT_MESSAGE);
+  });
+
   it('writes the target fill to A_TARGET', () => {
     feed.control(false, TARGET);
     expect(at(A_TARGET)).toBe(TARGET);
@@ -285,12 +316,12 @@ describe('the transfer feed', () => {
 
   it('gives a ring player on its ring the frames of the messages it took', () => {
     const player = new RingPlayer(feed.ring, TRANSFER_REST_FRAMES);
-    const left = new Float32Array(QUANTUM);
+    const left = new Float32Array(QUANTUM_FRAMES);
     feed.control(true, TARGET);
     for (let i = 0; i * TRANSFER_AUDIO_FRAMES < TARGET; i++) {
       feed.take(audio());
     }
-    player.process(left, new Float32Array(QUANTUM));
+    player.process(left, new Float32Array(QUANTUM_FRAMES));
     expect(left[0]).toBe(1);
   });
 });
