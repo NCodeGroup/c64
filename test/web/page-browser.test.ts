@@ -430,6 +430,8 @@ describe('the page in Chromium', () => {
   ): Promise<number> {
     await chooseRoms(page, readOpenRoms() as OpenRoms);
     if (symbolic) {
+      // The ROM panel above the switch changes as it takes each image, and has taken all three once the machine runs.
+      await waitForText(page, 'status-run-state', 'running');
       await page.getByLabel('Map keys by symbol').check();
     }
     await chooseProgram(page, keyWaitPrg(position));
