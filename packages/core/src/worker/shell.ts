@@ -177,7 +177,7 @@ export class WorkerShell {
   private transferAudio: TransferAudio | undefined;
   /** True while the tick armed waits for the worklet's next `audioStatus`, which ends the wait at once. */
   private statusWait = false;
-  /** Whether the page's AudioContext runs, as the last `audioClock` said. */
+  /** Whether the page's audio is on, as the last `audioClock` said. */
   private audioRunning = false;
   /** The AudioContext's rate in hertz, as the last `audioClock` with `running` true said. */
   private audioRate = 0;
@@ -422,12 +422,13 @@ export class WorkerShell {
   }
 
   /**
-   * The AudioContext's state and rate (docs/designs/emulator-design.md, sections 5 and 7): with `running` true, the
-   * SID takes the rate where it has another, and where the command starts the audio clock or names another rate than
-   * the last one, the audio the Worker holds is cleared: the ring's frames are silenced, and on the transfer path the
-   * frames not posted yet are dropped. While the AudioContext runs, the audio clock paces a machine with a SID; when it
-   * stops, the timer paces again from that moment and makes up nothing. `S_PACER` names the pacer in charge, and
-   * `S_AUDIO_FILL` is the fill while the audio clock paces and 0 while the timer does.
+   * Whether the page's audio is on, which the page says while its AudioContext runs and the machine's run state is
+   * running, and the context's rate (docs/designs/emulator-design.md, sections 5 and 7, and ADR-1049): with `running`
+   * true, the SID takes the rate where it has another, and where the command starts the audio clock or names another
+   * rate than the last one, the audio the Worker holds is cleared: the ring's frames are silenced, and on the transfer
+   * path the frames not posted yet are dropped. While the page's audio is on, the audio clock paces a machine with a
+   * SID; when it turns off, the timer paces again from that moment and makes up nothing. `S_PACER` names the pacer in
+   * charge, and `S_AUDIO_FILL` is the fill while the audio clock paces and 0 while the timer does.
    */
   private audioClock(message: Fields): void {
     const { running, sampleRate } = message;
@@ -605,8 +606,8 @@ export class WorkerShell {
   }
 
   /**
-   * Whether the audio clock paces: while the AudioContext runs, for a machine with a SID, since only a SID gives frames
-   * (ADR-1044), on the shared path and on a transfer path whose `init` carried an `audioPort` (ADR-1046).
+   * Whether the audio clock paces: while the page's audio is on, for a machine with a SID, since only a SID gives
+   * frames (ADR-1044), on the shared path and on a transfer path whose `init` carried an `audioPort` (ADR-1046).
    */
   private audioPaces(): boolean {
     return (

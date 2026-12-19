@@ -76,7 +76,10 @@ export interface FrameReturnMessage extends Command {
   readonly type: 'frameReturn';
   readonly buffer: ArrayBuffer;
 }
-/** Whether the AudioContext runs, and its sample rate in hertz, a positive whole number, which both states carry. */
+/**
+ * Whether the page's audio is on, which the page says while its AudioContext runs and the machine's run state is
+ * running (ADR-1049), and the AudioContext's rate in hertz, a positive whole number, which both states carry.
+ */
 export interface AudioClockMessage extends Command {
   readonly type: 'audioClock';
   readonly running: boolean;
