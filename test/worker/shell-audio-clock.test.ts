@@ -247,7 +247,7 @@ describe('audioClock and audioTarget', () => {
     expect(machine.sampleRates).toEqual([]);
   });
 
-  it('passes no rate to setSampleRate while the AudioContext is stopped', async () => {
+  it('passes no rate to setSampleRate while the audio is off', async () => {
     await start('shared');
     await answerTo('audioClock', { running: false, sampleRate: OTHER_RATE });
     expect(machine.sampleRates).toEqual([]);
@@ -400,7 +400,7 @@ describe('audioClock and audioTarget', () => {
     expect(machine.sampleRates).toEqual([rate]);
   });
 
-  it("answers a rate outside the engine's range with ok while the AudioContext is stopped", async () => {
+  it("answers a rate outside the engine's range with ok while the audio is off", async () => {
     await start('shared');
     expect(await answerTo('audioClock', { running: false, sampleRate: BELOW_RANGE })).toBe('ok');
   });
