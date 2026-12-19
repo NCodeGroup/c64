@@ -11,9 +11,12 @@ import {
   audioRing,
   audioTargetFrames,
   silenceAudio,
+  sliceFrames,
   writeAudio,
 } from '../protocol/audio.ts';
 import {
+  A_RATIO_PPM,
+  A_UNDERRUNS,
   A_WAKE,
   AUDIO_BUDGET_MS,
   AUDIO_BYTES,
@@ -43,6 +46,7 @@ import {
   RUN_PAUSED,
   RUN_RUNNING,
   S_AUDIO_FILL,
+  S_AUDIO_RATIO_PPM,
   S_AUDIO_UNDERRUNS,
   S_EMU_US_AVG,
   S_EMU_US_WORST,
@@ -57,6 +61,7 @@ import {
   STATUS_INTERVAL_MS,
   VIDEO_BYTES,
   WARN_SLOW,
+  WARN_UNDERRUN,
 } from '../protocol/layout.ts';
 import { readInput } from '../protocol/input.ts';
 import type { ErrorCode, FromWorkerMessage, TransportMode } from '../protocol/messages.ts';
@@ -142,6 +147,8 @@ class ShellError extends Error {
 type Fields = Record<string, unknown>;
 
 const US_PER_SECOND = 1e6;
+/** The status ticks that find no other count of underruns before WARN_UNDERRUN is cleared: a second's (section 4.4). */
+const UNDERRUN_WARN_TICKS = MS_PER_SECOND / STATUS_INTERVAL_MS;
 const INT32_MAX = 2 ** 31 - 1;
 const INT32_MIN = -(2 ** 31);
 const ADDRESS_DIGITS = 4;
@@ -198,6 +205,9 @@ export class WorkerShell {
   private frameMs = 0;
   private lastStatusTime = 0;
   private lastStatusCycle = 0;
+  /** The `S_AUDIO_UNDERRUNS` the last status tick found, and the ticks WARN_UNDERRUN stays set for. */
+  private underrunsSeen = 0;
+  private underrunTicks = 0;
   private runState = RUN_OFF;
   private ctlWords: Int32Array | undefined;
   private readonly lastInput = new Int32Array(CTL_INPUT_WORDS);
@@ -622,8 +632,7 @@ export class WorkerShell {
     const ring = this.ring;
     const seen = ring === undefined ? 0 : Atomics.load(ring.header, A_WAKE);
     const sliceCycles = Math.floor((AUDIO_SLICE_MS * machine.clockHz) / MS_PER_SECOND);
-    const sliceFrames = Math.round((AUDIO_SLICE_MS * this.audioRate) / MS_PER_SECOND);
-    const gate = audioTargetFrames(this.targetMs, this.audioRate) + sliceFrames;
+    const gate = audioTargetFrames(this.targetMs, this.audioRate) + sliceFrames(this.audioRate);
     const started = this.timers.now();
     let fill = this.audioFill();
     while (fill < gate && this.runState === RUN_RUNNING && this.timers.now() - started < AUDIO_BUDGET_MS) {
@@ -1008,6 +1017,30 @@ export class WorkerShell {
     }
   }
 
+  /**
+   * The worklet's words of the status block (docs/designs/emulator-design.md, section 4.4, and ADR-1049): on the shared
+   * path `S_AUDIO_UNDERRUNS` copies the ring's `A_UNDERRUNS`, and `S_AUDIO_RATIO_PPM` its `A_RATIO_PPM` while the audio
+   * clock paces and 0 while the timer does; on the transfer path `S_AUDIO_UNDERRUNS` holds what the last `audioStatus`
+   * gave. WARN_UNDERRUN is set from the status tick that finds another `S_AUDIO_UNDERRUNS` than the tick before it
+   * until UNDERRUN_WARN_TICKS ticks have found none.
+   */
+  private audioStatusWords(status: StatusBlock): void {
+    const ring = this.ring;
+    if (ring !== undefined) {
+      status.set(S_AUDIO_UNDERRUNS, Atomics.load(ring.header, A_UNDERRUNS));
+      status.set(S_AUDIO_RATIO_PPM, this.audioPaces() ? Atomics.load(ring.header, A_RATIO_PPM) : 0);
+    }
+    const underruns = status.get(S_AUDIO_UNDERRUNS);
+    if (underruns !== this.underrunsSeen) {
+      this.underrunsSeen = underruns;
+      this.underrunTicks = UNDERRUN_WARN_TICKS;
+    } else if (this.underrunTicks > 0) {
+      this.underrunTicks--;
+    }
+    const warnings = status.get(S_WARNINGS);
+    status.set(S_WARNINGS, this.underrunTicks > 0 ? warnings | WARN_UNDERRUN : warnings & ~WARN_UNDERRUN);
+  }
+
   private statusTick(): void {
     const machine = this.machine;
     if (this.status !== undefined && machine !== undefined) {
@@ -1022,6 +1055,7 @@ export class WorkerShell {
       this.status.set(S_SPEED_PPM, ppm);
       this.lastStatusTime = now;
       this.lastStatusCycle = machine.cycle;
+      this.audioStatusWords(this.status);
     }
     this.refreshStatus();
     if (this.mode === 'transfer' && this.status !== undefined) {

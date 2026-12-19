@@ -9,6 +9,7 @@ import {
   audioTargetFrames,
   initAudio,
   silenceAudio,
+  sliceFrames,
   writeAudio,
 } from '../../packages/core/src/protocol/audio.ts';
 import {
@@ -297,5 +298,19 @@ describe('audio target fill', () => {
 
   it('rejects a sample rate of 0', () => {
     expect(() => audioTargetFrames(AUDIO_TARGET_DEFAULT_MS, 0)).toThrow(RangeError);
+  });
+});
+
+describe('audio slice', () => {
+  it('gives 96 frames at 48,000 Hz', () => {
+    expect(sliceFrames(SAMPLE_RATE)).toBe(96);
+  });
+
+  it('rounds 88.2 frames down to 88', () => {
+    expect(sliceFrames(44100)).toBe(88);
+  });
+
+  it('rounds 88.5 frames up to 89', () => {
+    expect(sliceFrames(44250)).toBe(89);
   });
 });

@@ -14,6 +14,7 @@ import {
   AUDIO_HEADROOM_FRAMES,
   AUDIO_LAYOUT_VERSION,
   AUDIO_MAGIC,
+  AUDIO_SLICE_MS,
   AUDIO_TARGET_MAX_MS,
   AUDIO_TARGET_MIN_MS,
   MS_PER_SECOND,
@@ -95,4 +96,12 @@ export function audioTargetFrames(ms: number, sampleRate: number): number {
   }
   checkSampleRate(sampleRate);
   return Math.min(Math.round((ms * sampleRate) / MS_PER_SECOND), AUDIO_CAPACITY - AUDIO_HEADROOM_FRAMES);
+}
+
+/**
+ * The frames of a slice, AUDIO_SLICE_MS of machine time, at `sampleRate` Hz: `AUDIO_SLICE_MS × sampleRate / 1000`,
+ * rounded to a whole frame. The Worker's gate on the fill and the worklet's resting fill both add it to the target.
+ */
+export function sliceFrames(sampleRate: number): number {
+  return Math.round((AUDIO_SLICE_MS * sampleRate) / MS_PER_SECOND);
 }
