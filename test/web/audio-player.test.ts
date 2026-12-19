@@ -157,11 +157,20 @@ describe('the ring player', () => {
     });
   });
 
-  it('plays silence while A_TARGET is 0', () => {
-    Atomics.store(ring.header, A_STATE, AUDIO_RUNNING);
-    write(REST);
-    quantum();
-    expect([[...left], at(A_READ)]).toEqual([ZEROS, 0]);
+  describe('while A_TARGET is 0', () => {
+    beforeEach(() => {
+      Atomics.store(ring.header, A_STATE, AUDIO_RUNNING);
+      write(REST);
+      quantum();
+    });
+
+    it('plays silence', () => {
+      expect([...left]).toEqual(ZEROS);
+    });
+
+    it('leaves the frames in the ring', () => {
+      expect(at(A_READ)).toBe(0);
+    });
   });
 
   describe('while the ring fills after a start', () => {
