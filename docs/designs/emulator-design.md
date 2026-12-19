@@ -364,9 +364,10 @@ ring: to clear it, the Worker writes 0 to every sample and leaves `A_WRITE` as i
 as silence and its fill stays
 ([ADR-1044](../decisions/1044-the-worker-silences-the-audio-ring-and-takes-the-audio-clock-by-command.md)).
 `packages/core/src/protocol/audio.ts` holds the ring's functions, exported through `@ncode-c64/core/protocol`:
-`audioRing` views the buffer, `audioFill` gives the fill, `writeAudio` writes a block, `silenceAudio` clears the ring,
-`audioTargetFrames` gives the target of a setting and refuses a setting outside 20 to 200 ms, and `sliceFrames` gives
-the frames of a slice at a sample rate, which the Worker's gate and the worklet's resting fill both add to the target.
+`audioRing` views the buffer, or on the transfer path the worklet's private ring of the same layout (section 4.6),
+`audioFill` gives the fill, `writeAudio` writes a block, `silenceAudio` clears the ring, `audioTargetFrames` gives the
+target of a setting and refuses a setting outside 20 to 200 ms, and `sliceFrames` gives the frames of a slice at a
+sample rate, which the Worker's gate and the worklet's resting fill both add to the target.
 `packages/core/src/protocol/layout.ts` names the headroom, the setting's range and default, the slice, the real time an
 iteration's slices may take and the wait.
 
@@ -497,15 +498,15 @@ Written by the Worker, read by the performance panel and the page.
 
 The Worker writes `S_AUDIO_FILL` as section 7 says. At each status tick it writes `S_AUDIO_UNDERRUNS` and
 `S_AUDIO_RATIO_PPM`: on the shared path it copies the ring's `A_UNDERRUNS` and `A_RATIO_PPM`, and on the transfer path
-the words hold what the last `audioStatus` gave (section 4.6); `S_AUDIO_RATIO_PPM` is 0 while the timer paces. A tick
-that finds another `S_AUDIO_UNDERRUNS` than the tick before it sets bit 1 of `S_WARNINGS`, which stays set for the nine
-ticks after it and is cleared at the tenth, a second after the last tick that found another count
-([ADR-1049](../decisions/1049-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md)). Until the
-worklet of the transfer path gives its ratio ([#387](https://github.com/NCodeGroup/c64/issues/387)), `S_AUDIO_RATIO_PPM`
-is 0 there. The Worker writes the drive and tape words as 0 until their stories write them. `S_SPEED_PPM` compares the
-cycles run in the last 100 ms with the nominal clock's. Bit 0 of `S_WARNINGS` is set while `S_EMU_US_AVG` is more than a
-frame's period, the cycles of a frame over the nominal clock. On the transfer path the Worker keeps the block in an
-array of its own and `status` copies it, as section 4.6 says.
+they hold what the last `audioStatus` gave, the ratio what the last one that gave a `ratioPpm` gave (section 4.6);
+`S_AUDIO_RATIO_PPM` is 0 while the timer paces. A tick that finds another `S_AUDIO_UNDERRUNS` than the tick before it
+sets bit 1 of `S_WARNINGS`, which stays set for the nine ticks after it and is cleared at the tenth, a second after the
+last tick that found another count
+([ADR-1049](../decisions/1049-the-worklet-steers-by-the-highest-fill-and-the-page-switches-the-audio.md)). The Worker
+writes the drive and tape words as 0 until their stories write them. `S_SPEED_PPM` compares the cycles run in the last
+100 ms with the nominal clock's. Bit 0 of `S_WARNINGS` is set while `S_EMU_US_AVG` is more than a frame's period, the
+cycles of a frame over the nominal clock. On the transfer path the Worker keeps the block in an array of its own and
+`status` copies it, as section 4.6 says.
 
 #### 4.5 Chip state and snapshots
 
