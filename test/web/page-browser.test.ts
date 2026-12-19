@@ -7,14 +7,17 @@
 // where the setting maps keys so, and a key tapped there, which the machine reads and then sees go up, on both paths,
 // and lets Shift+Tab move the focus off the screen, as the text below the screen says; it names the path, says what the
 // browser lacks, shows the Worker's errors and pauses the machine while the page is hidden unless the setting keeps it
-// running; its ROM manager keeps the images across a reload, names and warns about each, empties a slot, keeps, renames
-// and deletes profiles, and shows why where it cannot read its stored index; it keeps the machine running on a profile
-// that lacks an image, runs it from power-on again on one that holds the three and powers it on once as the three are
-// chosen one after another; it wears NCode's theme, in the brand's typeface from the page's own origin, with the
-// licence of each font in the build; its About page links the source at the commit the build was made from and the
-// licences, which the build writes into licenses.txt, the texts of the SID module's libraries among them; and its build
-// carries the SID module, byte for byte, as an asset that its Worker can fetch, and the page says why where it cannot
-// fetch or compile the module.
+// running; its Sound switch starts the audio on both paths, and the audio clock paces the machine until the switch or a
+// hidden page turns the audio off, the page says why where the processor does not load, the AudioContext does not
+// resume or suspend or the Worker refuses the audio clock, and its latency slider shows its setting and sends it; its
+// ROM manager keeps the images across a reload, names and warns about each, empties a slot, keeps, renames and deletes
+// profiles, and shows why where it cannot read its stored index; it keeps the machine running on a profile that lacks
+// an image, runs it from power-on again on one that holds the three and powers it on once as the three are chosen one
+// after another; it wears NCode's theme, in the brand's typeface from the page's own origin, with the licence of each
+// font in the build; its About page links the source at the commit the build was made from and the licences, which the
+// build writes into licenses.txt, the texts of the SID module's libraries among them; and its build carries the SID
+// module, byte for byte, as an asset that its Worker can fetch, and the page says why where it cannot fetch or compile
+// the module.
 // Without the SID module the file skips, or fails where CI is true.
 
 import { createHash } from 'node:crypto';
@@ -27,9 +30,15 @@ import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import { ROM_SIZES } from '../../packages/web/src/lookups/roms.ts';
 import { VICE_WINDOW_FIRST_LINE } from '../../docs/lookups/vice-screens.ts';
-import { MODEL_6569 } from '../../packages/core/src/protocol/layout.ts';
+import {
+  AUDIO_TARGET_DEFAULT_MS,
+  AUDIO_TARGET_TRANSFER_MS,
+  MODEL_6569,
+} from '../../packages/core/src/protocol/layout.ts';
 import { visibleWindow } from '../../packages/core/src/protocol/video.ts';
+import { SID_RATE_MAX, SID_RATE_MIN } from '../../packages/core/src/sid/engine.ts';
 import { ABOUT_PAGE } from '../../packages/web/src/app/source.ts';
+import { LATENCY_STEP_MS } from '../../packages/web/src/audio/output.ts';
 import { KEY_MATRIX } from '../../packages/web/src/lookups/keyboard.ts';
 import { COLOUR_NAMES, DEFAULT_PALETTE, PALETTES } from '../../packages/web/src/lookups/palettes.ts';
 import { letterbox, pixelAspect } from '../../packages/web/src/presenter/geometry.ts';
@@ -49,7 +58,7 @@ import { readOpenRoms } from '../../tools/roms.mjs';
 import { REQUIRE_TEST_DATA } from '../cpu/harte-runner.ts';
 import { OPEN_ROMS_FETCHED } from '../roms.ts';
 import { REQUIRE_SID_MODULE, SID_MODULE } from '../sid/sid-module.ts';
-import { BROWSER_TIMEOUT, ORIGIN, ROOT, routeBuild, startChromium } from './browser.ts';
+import { BROWSER_TIMEOUT, ORIGIN, ROOT, routeBuild, startChromium, WORKLET_THROUGH_FETCH } from './browser.ts';
 
 const WEB = path.join(ROOT, 'packages', 'web');
 /** Building the page and starting Chromium. */
@@ -140,6 +149,35 @@ const HIDE =
 const SHOW =
   "Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); " +
   "document.dispatchEvent(new Event('visibilitychange'));";
+/** The frames the machine must run on the audio clock past the count read: half a second of a PAL machine. */
+const FRAMES_ON_AUDIO = 25;
+/** The errors of an audio processor that does not load, and of an AudioContext that does not resume or suspend. */
+const NO_WORKLET_ERROR = 'the audio processor cannot be loaded';
+const NO_RESUME_ERROR = 'the AudioContext cannot be resumed';
+const NO_SUSPEND_ERROR = 'the AudioContext cannot be suspended';
+/** Refuses each AudioWorklet module with NO_WORKLET_ERROR, as a browser that cannot load the processor does. */
+const NO_WORKLET = `AudioWorklet.prototype.addModule = () => Promise.reject(new Error('${NO_WORKLET_ERROR}'));`;
+/** Has every AudioContext refuse to resume with NO_RESUME_ERROR. */
+const NO_RESUME = `AudioContext.prototype.resume = () => Promise.reject(new Error('${NO_RESUME_ERROR}'));`;
+/** Has every AudioContext refuse to suspend with NO_SUSPEND_ERROR. */
+const NO_SUSPEND = `AudioContext.prototype.suspend = () => Promise.reject(new Error('${NO_SUSPEND_ERROR}'));`;
+/** A rate below SID_RATE_MIN, which the Worker refuses for the SID. */
+const REFUSED_RATE = 1;
+/** Sends each `audioClock` the page posts to the Worker with REFUSED_RATE as its rate. */
+const REFUSE_AUDIO_CLOCK =
+  'const postClock = Worker.prototype.postMessage; ' +
+  'Worker.prototype.postMessage = function (message, ...rest) { ' +
+  `const sent = message.type === 'audioClock' ? { ...message, sampleRate: ${REFUSED_RATE} } : message; ` +
+  'return postClock.call(this, sent, ...rest); };';
+/** Keeps in `audioTargets` the setting of each `audioTarget` the page posts to the Worker. */
+const RECORD_AUDIO_TARGETS =
+  'globalThis.audioTargets = []; const postTarget = Worker.prototype.postMessage; ' +
+  'Worker.prototype.postMessage = function (message, ...rest) { ' +
+  "if (message.type === 'audioTarget') { globalThis.audioTargets.push(message.ms); } " +
+  'return postTarget.call(this, message, ...rest); };';
+const LAST_AUDIO_TARGET = 'globalThis.audioTargets.at(-1)';
+const LATENCY_TEXT = "document.getElementById('latency-label').textContent";
+const SOUND_CHECKED = "document.getElementById('sound').checked";
 /**
  * Holds back the Worker's answer to each `power` command the page sends while `holdingPower` is true, until
  * `RELEASE_POWER` hands the answers on, so that a test can hide the page while a restart waits for its power-on.
@@ -686,6 +724,177 @@ describe('the page in Chromium', () => {
     const paused = await frames(page);
     await page.evaluate(SHOW);
     await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeGreaterThan(paused + FRAMES_WHILE_HIDDEN);
+  });
+
+  /** Runs the machine on ROM images of zeros, switches the sound on and waits until the audio clock paces it. */
+  async function soundOn(page: Page): Promise<void> {
+    await chooseRoms(page, zeroRoms());
+    await waitForText(page, 'status-run-state', 'running');
+    await page.getByLabel('Sound', { exact: true }).check();
+    await waitForText(page, 'status-pacer', 'audio clock');
+  }
+
+  /**
+   * Runs the machine on ROM images of zeros, clicks the sound switch and waits for the error the page shows: a click,
+   * since `check` requires the switch to stay on, which it does not where the processor does not load.
+   */
+  async function soundRefused(page: Page): Promise<void> {
+    await chooseRoms(page, zeroRoms());
+    await waitForText(page, 'status-run-state', 'running');
+    await page.getByLabel('Sound', { exact: true }).click();
+    await page.waitForSelector('#error', { timeout: PAGE_TIMEOUT });
+  }
+
+  /** Switches the sound on, then clicks it off, and waits for the error of a suspend the AudioContext refuses. */
+  async function soundOffRefused(page: Page): Promise<void> {
+    await soundOn(page);
+    await page.getByLabel('Sound', { exact: true }).click();
+    await page.waitForSelector('#error', { timeout: PAGE_TIMEOUT });
+  }
+
+  /** Moves the latency slider one step up from its setting. */
+  async function raiseLatency(page: Page): Promise<void> {
+    await page.getByRole('slider').focus();
+    await page.keyboard.press('ArrowRight');
+  }
+
+  it('paces the machine by the audio clock once the sound is on', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, WORKLET_THROUGH_FETCH);
+    await soundOn(page);
+    expect(await page.locator('#status-pacer').textContent()).toBe('audio clock');
+  });
+
+  it('paces the machine by the audio clock on the transfer path once the sound is on', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, {}, WORKLET_THROUGH_FETCH);
+    await soundOn(page);
+    expect(await page.locator('#status-pacer').textContent()).toBe('audio clock');
+  });
+
+  it('runs the machine on the audio clock', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, WORKLET_THROUGH_FETCH);
+    await soundOn(page);
+    const paced = await frames(page);
+    await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeGreaterThan(paced + FRAMES_ON_AUDIO);
+  });
+
+  it('runs the machine on the audio clock on the transfer path', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, {}, WORKLET_THROUGH_FETCH);
+    await soundOn(page);
+    const paced = await frames(page);
+    await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeGreaterThan(paced + FRAMES_ON_AUDIO);
+  });
+
+  it('paces the machine by the timer once the sound is off again', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, WORKLET_THROUGH_FETCH);
+    await soundOn(page);
+    await page.getByLabel('Sound', { exact: true }).uncheck();
+    await waitForText(page, 'status-pacer', 'timer');
+    expect(await page.locator('#status-pacer').textContent()).toBe('timer');
+  });
+
+  it('paces the machine by the timer on the transfer path once the sound is off again', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, {}, WORKLET_THROUGH_FETCH);
+    await soundOn(page);
+    await page.getByLabel('Sound', { exact: true }).uncheck();
+    await waitForText(page, 'status-pacer', 'timer');
+    expect(await page.locator('#status-pacer').textContent()).toBe('timer');
+  });
+
+  it('paces the machine by the audio clock once the sound is on again', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, WORKLET_THROUGH_FETCH);
+    await soundOn(page);
+    await page.getByLabel('Sound', { exact: true }).uncheck();
+    await waitForText(page, 'status-pacer', 'timer');
+    await page.getByLabel('Sound', { exact: true }).check();
+    await waitForText(page, 'status-pacer', 'audio clock');
+    expect(await page.locator('#status-pacer').textContent()).toBe('audio clock');
+  });
+
+  it('runs the machine on the audio clock again once a hidden page is shown', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, WORKLET_THROUGH_FETCH);
+    await soundOn(page);
+    await page.evaluate(HIDE);
+    await waitForText(page, 'status-pacer', 'timer');
+    await page.evaluate(SHOW);
+    await waitForText(page, 'status-pacer', 'audio clock');
+    const shown = await frames(page);
+    await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeGreaterThan(shown + FRAMES_ON_AUDIO);
+  });
+
+  it('shows the error where the audio processor does not load', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, NO_WORKLET);
+    await soundRefused(page);
+    expect(await page.locator('#error').textContent()).toBe(NO_WORKLET_ERROR);
+  });
+
+  it('switches the sound off where the audio processor does not load', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, NO_WORKLET);
+    await soundRefused(page);
+    expect(await page.evaluate(SOUND_CHECKED)).toBe(false);
+  });
+
+  it('shows the error where the AudioContext does not resume', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, `${WORKLET_THROUGH_FETCH} ${NO_RESUME}`);
+    await soundRefused(page);
+    expect(await page.locator('#error').textContent()).toBe(NO_RESUME_ERROR);
+  });
+
+  it('shows the error where the AudioContext does not suspend', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, `${WORKLET_THROUGH_FETCH} ${NO_SUSPEND}`);
+    await soundOffRefused(page);
+    expect(await page.locator('#error').textContent()).toBe(NO_SUSPEND_ERROR);
+  });
+
+  it('keeps the sound on where the AudioContext does not suspend', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, `${WORKLET_THROUGH_FETCH} ${NO_SUSPEND}`);
+    await soundOffRefused(page);
+    expect(await page.evaluate(SOUND_CHECKED)).toBe(true);
+  });
+
+  it('shows the error where the Worker refuses the audio clock', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, `${WORKLET_THROUGH_FETCH} ${REFUSE_AUDIO_CLOCK}`);
+    await soundRefused(page);
+    expect(await page.locator('#error').textContent()).toBe(
+      `audioClock needs sampleRate from ${SID_RATE_MIN} to ${SID_RATE_MAX} hertz for the SID`,
+    );
+  });
+
+  it('shows the latency of the shared-memory path', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('#rom-kernal:enabled', { state: 'attached', timeout: PAGE_TIMEOUT });
+    expect(await page.evaluate(LATENCY_TEXT)).toBe(`Audio latency: ${AUDIO_TARGET_DEFAULT_MS} ms`);
+  });
+
+  it('shows the latency of the transfer path', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, {});
+    await page.waitForSelector('#rom-kernal:enabled', { state: 'attached', timeout: PAGE_TIMEOUT });
+    expect(await page.evaluate(LATENCY_TEXT)).toBe(`Audio latency: ${AUDIO_TARGET_TRANSFER_MS} ms`);
+  });
+
+  it('shows the latency its slider sets while the sound is on', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, WORKLET_THROUGH_FETCH);
+    await soundOn(page);
+    await raiseLatency(page);
+    await expect
+      .poll(() => page.evaluate(LATENCY_TEXT), { timeout: PAGE_TIMEOUT })
+      .toBe(`Audio latency: ${AUDIO_TARGET_DEFAULT_MS + LATENCY_STEP_MS} ms`);
+  });
+
+  it('sends the latency its slider sets to the Worker while the sound is on', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, `${WORKLET_THROUGH_FETCH} ${RECORD_AUDIO_TARGETS}`);
+    await soundOn(page);
+    await raiseLatency(page);
+    await expect
+      .poll(() => page.evaluate(LAST_AUDIO_TARGET), { timeout: PAGE_TIMEOUT })
+      .toBe(AUDIO_TARGET_DEFAULT_MS + LATENCY_STEP_MS);
   });
 
   it('shows the error where the canvas has no WebGL2 context', { timeout: PAGE_TIMEOUT }, async (context) => {
