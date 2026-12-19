@@ -11,6 +11,7 @@ import {
   A_TARGET,
   A_WAKE,
   AUDIO_BYTES,
+  AUDIO_CHANNELS,
   AUDIO_RUNNING,
   AUDIO_WAIT_MS,
   MS_PER_SECOND,
@@ -36,10 +37,10 @@ function setUp(burst = 1, deviceRate = SAMPLE_RATE) {
   const audio = new SharedArrayBuffer(AUDIO_BYTES);
   const ring = audioRing(audio);
   initAudio(ring.header, SAMPLE_RATE);
-  const frames = new Float32Array(REST * 2);
+  const frames = new Float32Array(REST * AUDIO_CHANNELS);
   for (let i = 0; i < REST; i++) {
-    frames[i * 2] = i + 1;
-    frames[i * 2 + 1] = -(i + 1);
+    frames[i * AUDIO_CHANNELS] = i + 1;
+    frames[i * AUDIO_CHANNELS + 1] = -(i + 1);
   }
   writeAudio(ring, frames, REST);
   Atomics.store(ring.header, A_TARGET, TARGET);
