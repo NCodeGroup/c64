@@ -42,8 +42,11 @@ export interface AudioRing {
   readonly samples: Float32Array;
 }
 
-/** Views the ring of an `audio` buffer; throws a RangeError for a buffer shorter than AUDIO_BYTES. */
-export function audioRing(buffer: SharedArrayBuffer): AudioRing {
+/**
+ * Views the ring of a buffer: the shared path's `audio` buffer, or on the transfer path the worklet's private ring, in
+ * memory of its own (section 4.6). Throws a RangeError for a buffer shorter than AUDIO_BYTES.
+ */
+export function audioRing(buffer: ArrayBufferLike): AudioRing {
   return {
     header: new Int32Array(buffer, 0, AUDIO_HEADER_BYTES / Int32Array.BYTES_PER_ELEMENT),
     samples: new Float32Array(buffer, AUDIO_HEADER_BYTES, AUDIO_CAPACITY * AUDIO_CHANNELS),
