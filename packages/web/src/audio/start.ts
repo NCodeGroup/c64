@@ -30,8 +30,9 @@ export interface PageAudio {
 /**
  * Makes the AudioContext, loads the processor and connects it, with the audio ring on the shared path, or `port`, the
  * worklet's end of the channel whose other end `init` gave the Worker, on the transfer path; `ms` is the latency
- * setting and `fail` takes the error of a `resume` the context refused or of a command the Worker refused. Closes the
- * context and rejects where the processor does not load.
+ * setting and `fail` takes the error of a `resume` the context refused or of a command the Worker refused. Where the
+ * processor does not load or a later part of the start throws, such as the node's construction, closes the context
+ * and rejects with that error.
  */
 export async function startAudio(
   machine: MachineClient,
@@ -40,32 +41,33 @@ export async function startAudio(
   fail: (error: unknown) => void,
 ): Promise<PageAudio> {
   const context = new AudioContext();
-  // Within the gesture: a context the browser made suspended runs once it is resumed in one.
-  context.resume().catch(fail);
   try {
+    // Within the gesture: a context the browser made suspended runs once it is resumed in one.
+    context.resume().catch(fail);
     await context.audioWorklet.addModule(processorUrl);
+    const audio = machine.audio;
+    const transferPath = audio === undefined;
+    const processorOptions: ProcessorOptions = transferPath ? {} : { audio };
+    const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
+      numberOfInputs: 0,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+      processorOptions,
+    });
+    const post = (message: WorkletMessage, transfer: Transferable[] = []) => node.port.postMessage(message, transfer);
+    if (port !== undefined) {
+      post({ type: 'port', port }, [port]);
+    }
+    node.connect(context.destination);
+    const link = transferPath ? transferLink(post) : sharedLink(audioRing(audio).header, context.sampleRate);
+    const output = new AudioOutput(machine, link, context.sampleRate, transferPath, ms, fail);
+    const follow = () => output.setContextRunning(context.state === CONTEXT_RUNNING);
+    context.onstatechange = follow;
+    follow();
+    return { context, output };
   } catch (error) {
-    await context.close();
+    // Best-effort: the start's own error is the one to report, so a close that fails as well is dropped.
+    await context.close().catch(() => {});
     throw error;
   }
-  const audio = machine.audio;
-  const transferPath = audio === undefined;
-  const processorOptions: ProcessorOptions = transferPath ? {} : { audio };
-  const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
-    numberOfInputs: 0,
-    numberOfOutputs: 1,
-    outputChannelCount: [2],
-    processorOptions,
-  });
-  const post = (message: WorkletMessage, transfer: Transferable[] = []) => node.port.postMessage(message, transfer);
-  if (port !== undefined) {
-    post({ type: 'port', port }, [port]);
-  }
-  node.connect(context.destination);
-  const link = transferPath ? transferLink(post) : sharedLink(audioRing(audio).header, context.sampleRate);
-  const output = new AudioOutput(machine, link, context.sampleRate, transferPath, ms, fail);
-  const follow = () => output.setContextRunning(context.state === CONTEXT_RUNNING);
-  context.onstatechange = follow;
-  follow();
-  return { context, output };
 }

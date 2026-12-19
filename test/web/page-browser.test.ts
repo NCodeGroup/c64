@@ -168,6 +168,19 @@ const NO_WORKLET_ONCE =
 const NO_RESUME = `AudioContext.prototype.resume = () => Promise.reject(new Error('${NO_RESUME_ERROR}'));`;
 /** Has every AudioContext refuse to suspend with NO_SUSPEND_ERROR. */
 const NO_SUSPEND = `AudioContext.prototype.suspend = () => Promise.reject(new Error('${NO_SUSPEND_ERROR}'));`;
+/** The errors of an AudioWorkletNode that cannot be made and of an AudioContext that does not close. */
+const NO_NODE_ERROR = 'the AudioWorkletNode cannot be made';
+const NO_CLOSE_ERROR = 'the AudioContext cannot be closed';
+/** Has every AudioWorkletNode throw NO_NODE_ERROR as it is made. */
+const NO_NODE = `globalThis.AudioWorkletNode = class { constructor() { throw new Error('${NO_NODE_ERROR}'); } };`;
+/** Has every AudioContext refuse to close with NO_CLOSE_ERROR. */
+const NO_CLOSE = `AudioContext.prototype.close = () => Promise.reject(new Error('${NO_CLOSE_ERROR}'));`;
+/** Keeps in `audioContexts` each AudioContext the page makes. */
+const RECORD_CONTEXTS =
+  'globalThis.audioContexts = []; globalThis.AudioContext = class extends AudioContext { ' +
+  'constructor(...args) { super(...args); globalThis.audioContexts.push(this); } };';
+/** The state of each AudioContext the page made, which RECORD_CONTEXTS keeps. */
+const CONTEXT_STATES = 'globalThis.audioContexts.map((made) => made.state)';
 /** A rate below SID_RATE_MIN, which the Worker refuses for the SID. */
 const REFUSED_RATE = 1;
 /** Sends each `audioClock` the page posts to the Worker with REFUSED_RATE as its rate. */
@@ -876,6 +889,34 @@ describe('the page in Chromium', () => {
     const page = await open(context, ISOLATION_HEADERS, NO_WORKLET);
     await soundRefused(page);
     expect(await page.evaluate(SOUND_CHECKED)).toBe(false);
+  });
+
+  it('shows the error where the AudioWorkletNode cannot be made', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, `${WORKLET_THROUGH_FETCH} ${NO_NODE}`);
+    await soundRefused(page);
+    expect(await page.locator('#error').textContent()).toBe(NO_NODE_ERROR);
+  });
+
+  it('switches the sound off where the AudioWorkletNode cannot be made', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, `${WORKLET_THROUGH_FETCH} ${NO_NODE}`);
+    await soundRefused(page);
+    expect(await page.evaluate(SOUND_CHECKED)).toBe(false);
+  });
+
+  it('closes the AudioContext where the AudioWorkletNode cannot be made', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, `${WORKLET_THROUGH_FETCH} ${RECORD_CONTEXTS} ${NO_NODE}`);
+    await soundRefused(page);
+    expect(await page.evaluate(CONTEXT_STATES)).toEqual(['closed']);
+  });
+
+  it('shows the error of an audio processor that does not load where the AudioContext does not close', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, `${NO_WORKLET} ${NO_CLOSE}`);
+    await soundRefused(page);
+    expect(await page.locator('#error').textContent()).toBe(NO_WORKLET_ERROR);
   });
 
   it('shows the error where the AudioContext does not resume', { timeout: PAGE_TIMEOUT }, async (context) => {
