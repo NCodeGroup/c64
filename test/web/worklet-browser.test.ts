@@ -15,8 +15,7 @@ const PAGE_HTML = '<!doctype html><title>worklet</title>';
 /** The module the page loads, and the processor it registers. */
 const MODULE_PATH = '/probe.js';
 const PROCESSOR = 'probe';
-const MODULE_JS =
-  `registerProcessor('${PROCESSOR}', ` + 'class extends AudioWorkletProcessor { process() { return true; } });';
+const MODULE_JS = `registerProcessor('${PROCESSOR}', class extends AudioWorkletProcessor { process() { return true; } });`;
 /** What LOAD_MODULE answers where a node of the processor was made; elsewhere it answers the error's name. */
 const LOADED = 'loaded';
 /** The error `addModule` rejects with where it cannot fetch the module. */
