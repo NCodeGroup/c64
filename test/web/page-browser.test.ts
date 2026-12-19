@@ -32,6 +32,7 @@ import { ROM_SIZES } from '../../packages/web/src/lookups/roms.ts';
 import { VICE_WINDOW_FIRST_LINE } from '../../docs/lookups/vice-screens.ts';
 import {
   AUDIO_TARGET_DEFAULT_MS,
+  AUDIO_TARGET_MIN_MS,
   AUDIO_TARGET_TRANSFER_MS,
   MODEL_6569,
 } from '../../packages/core/src/protocol/layout.ts';
@@ -157,6 +158,12 @@ const NO_RESUME_ERROR = 'the AudioContext cannot be resumed';
 const NO_SUSPEND_ERROR = 'the AudioContext cannot be suspended';
 /** Refuses each AudioWorklet module with NO_WORKLET_ERROR, as a browser that cannot load the processor does. */
 const NO_WORKLET = `AudioWorklet.prototype.addModule = () => Promise.reject(new Error('${NO_WORKLET_ERROR}'));`;
+/** Refuses the first AudioWorklet module with NO_WORKLET_ERROR, and loads each later one as before. */
+const NO_WORKLET_ONCE =
+  '{ const addModuleBefore = AudioWorklet.prototype.addModule; let refused = false; ' +
+  'AudioWorklet.prototype.addModule = function (...args) { ' +
+  'if (refused) { return addModuleBefore.apply(this, args); } ' +
+  `refused = true; return Promise.reject(new Error('${NO_WORKLET_ERROR}')); }; }`;
 /** Has every AudioContext refuse to resume with NO_RESUME_ERROR. */
 const NO_RESUME = `AudioContext.prototype.resume = () => Promise.reject(new Error('${NO_RESUME_ERROR}'));`;
 /** Has every AudioContext refuse to suspend with NO_SUSPEND_ERROR. */
@@ -178,6 +185,14 @@ const RECORD_AUDIO_TARGETS =
 const LAST_AUDIO_TARGET = 'globalThis.audioTargets.at(-1)';
 const LATENCY_TEXT = "document.getElementById('latency-label').textContent";
 const SOUND_CHECKED = "document.getElementById('sound').checked";
+/** The rate the page's AudioContext runs at in the tests of the transfer path's least latency, whatever the device. */
+const CONTEXT_RATE = 44_100;
+/** The least latency at CONTEXT_RATE: the time of two `audio` messages, rounded up to a millisecond (ADR-1049). */
+const TRANSFER_LEAST_MS = 24;
+/** Has each AudioContext the page makes run at CONTEXT_RATE. */
+const CONTEXT_AT_RATE =
+  'globalThis.AudioContext = class extends AudioContext { ' +
+  `constructor() { super({ sampleRate: ${CONTEXT_RATE} }); } };`;
 /**
  * Holds back the Worker's answer to each `power` command the page sends while `holdingPower` is true, until
  * `RELEASE_POWER` hands the answers on, so that a test can hide the page while a restart waits for its power-on.
@@ -765,11 +780,17 @@ describe('the page in Chromium', () => {
     await page.waitForSelector('#error', { timeout: PAGE_TIMEOUT });
   }
 
-  /** Moves the latency slider one step up from its setting. */
-  async function raiseLatency(page: Page): Promise<void> {
+  /** Presses `key` on the latency slider, which moves its setting. */
+  async function pressOnSlider(page: Page, key: string): Promise<void> {
     await page.getByRole('slider').focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press(key);
   }
+
+  /** Moves the latency slider one step up from its setting. */
+  const raiseLatency = (page: Page): Promise<void> => pressOnSlider(page, 'ArrowRight');
+
+  /** Moves the latency slider to its least setting. */
+  const lowerLatency = (page: Page): Promise<void> => pressOnSlider(page, 'Home');
 
   it('paces the machine by the audio clock once the sound is on', { timeout: PAGE_TIMEOUT }, async (context) => {
     const page = await open(context, ISOLATION_HEADERS, WORKLET_THROUGH_FETCH);
@@ -858,6 +879,16 @@ describe('the page in Chromium', () => {
     expect(await page.locator('#error').textContent()).toBe(NO_RESUME_ERROR);
   });
 
+  it('starts the sound at the next click after the audio processor did not load', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, `${WORKLET_THROUGH_FETCH} ${NO_WORKLET_ONCE}`);
+    await soundRefused(page);
+    await soundSwitch(page).check();
+    await waitForText(page, 'status-pacer', 'audio clock');
+    expect(await page.locator('#status-pacer').textContent()).toBe('audio clock');
+  });
+
   it('shows the error where the AudioContext does not suspend', { timeout: PAGE_TIMEOUT }, async (context) => {
     const page = await open(context, ISOLATION_HEADERS, `${WORKLET_THROUGH_FETCH} ${NO_SUSPEND}`);
     await soundOffRefused(page);
@@ -923,6 +954,30 @@ describe('the page in Chromium', () => {
     await raiseLatency(page);
     await soundOn(page);
     expect(await page.evaluate(LAST_AUDIO_TARGET)).toBe(AUDIO_TARGET_DEFAULT_MS + LATENCY_STEP_MS);
+  });
+
+  it('holds the latency its slider set before the sound was on to the least of the transfer path', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, {}, `${WORKLET_THROUGH_FETCH} ${CONTEXT_AT_RATE}`);
+    await page.waitForSelector('#rom-kernal:enabled', { state: 'attached', timeout: PAGE_TIMEOUT });
+    await lowerLatency(page);
+    await waitForText(page, 'latency-label', `Audio latency: ${AUDIO_TARGET_MIN_MS} ms`);
+    await soundOn(page);
+    await expect
+      .poll(() => page.evaluate(LATENCY_TEXT), { timeout: PAGE_TIMEOUT })
+      .toBe(`Audio latency: ${TRANSFER_LEAST_MS} ms`);
+  });
+
+  it('holds the latency its slider sets while the sound is on to the least of the transfer path', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, {}, `${WORKLET_THROUGH_FETCH} ${CONTEXT_AT_RATE}`);
+    await soundOn(page);
+    await lowerLatency(page);
+    await expect
+      .poll(() => page.evaluate(LATENCY_TEXT), { timeout: PAGE_TIMEOUT })
+      .toBe(`Audio latency: ${TRANSFER_LEAST_MS} ms`);
   });
 
   it('shows the latency its slider sets while the sound is on', { timeout: PAGE_TIMEOUT }, async (context) => {
