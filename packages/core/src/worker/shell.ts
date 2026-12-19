@@ -651,10 +651,10 @@ export class WorkerShell {
 
   /**
    * A message of the worklet on the transfer path: an `audioStatus` that `TransferAudio` takes, and counts in
-   * `reports`, gives buffers back and the counts of the frames it consumed and of its underruns, which
-   * `S_AUDIO_UNDERRUNS` shows, and ends the wait of the tick armed, also where one of its buffers was refused. A
-   * message refused as a whole changes nothing and leaves the wait as it is. Either refusal makes the Worker post a
-   * `log` message of level `warn` that names why (ADR-1046).
+   * `reports`, gives buffers back, the counts of the frames it consumed and of its underruns, which `S_AUDIO_UNDERRUNS`
+   * shows, and where it gives one its ratio, which the next status tick shows, and ends the wait of the tick armed,
+   * also where one of its buffers was refused. A message refused as a whole changes nothing and leaves the wait as it
+   * is. Either refusal makes the Worker post a `log` message of level `warn` that names why (ADR-1046 and ADR-1049).
    */
   private audioStatus(data: unknown): void {
     const audio = this.transferAudio as TransferAudio;
@@ -1019,16 +1019,19 @@ export class WorkerShell {
 
   /**
    * The worklet's words of the status block (docs/designs/emulator-design.md, section 4.4, and ADR-1049): on the shared
-   * path `S_AUDIO_UNDERRUNS` copies the ring's `A_UNDERRUNS`, and `S_AUDIO_RATIO_PPM` its `A_RATIO_PPM` while the audio
-   * clock paces and 0 while the timer does; on the transfer path `S_AUDIO_UNDERRUNS` holds what the last `audioStatus`
-   * gave. WARN_UNDERRUN is set from the status tick that finds another `S_AUDIO_UNDERRUNS` than the tick before it
-   * until UNDERRUN_WARN_TICKS ticks have found none.
+   * path `S_AUDIO_UNDERRUNS` copies the ring's `A_UNDERRUNS`, and `S_AUDIO_RATIO_PPM` its `A_RATIO_PPM`; on the
+   * transfer path `S_AUDIO_UNDERRUNS` holds what the last `audioStatus` gave, and `S_AUDIO_RATIO_PPM` the last
+   * `ratioPpm` one gave. `S_AUDIO_RATIO_PPM` is 0 while the timer paces. WARN_UNDERRUN is set from the status tick that
+   * finds another `S_AUDIO_UNDERRUNS` than the tick before it until UNDERRUN_WARN_TICKS ticks have found none.
    */
   private audioStatusWords(status: StatusBlock): void {
     const ring = this.ring;
+    const paces = this.audioPaces();
     if (ring !== undefined) {
       status.set(S_AUDIO_UNDERRUNS, Atomics.load(ring.header, A_UNDERRUNS));
-      status.set(S_AUDIO_RATIO_PPM, this.audioPaces() ? Atomics.load(ring.header, A_RATIO_PPM) : 0);
+      status.set(S_AUDIO_RATIO_PPM, paces ? Atomics.load(ring.header, A_RATIO_PPM) : 0);
+    } else if (this.transferAudio !== undefined) {
+      status.set(S_AUDIO_RATIO_PPM, paces ? this.transferAudio.ratioPpm : 0);
     }
     const underruns = status.get(S_AUDIO_UNDERRUNS);
     if (underruns !== this.underrunsSeen) {
