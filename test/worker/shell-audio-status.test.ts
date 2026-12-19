@@ -12,13 +12,16 @@ import {
   A_UNDERRUNS,
   CTL_STATUS_FIRST,
   MS_PER_SECOND,
+  RUN_PAUSED,
+  RUN_RUNNING,
   S_AUDIO_RATIO_PPM,
   S_AUDIO_UNDERRUNS,
   S_WARNINGS,
   STATUS_INTERVAL_MS,
+  WARN_SLOW,
   WARN_UNDERRUN,
 } from '../../packages/core/src/protocol/layout.ts';
-import { PROTOCOL_VERSION } from '../../packages/core/src/protocol/messages.ts';
+import { PROTOCOL_VERSION, type StateMessage } from '../../packages/core/src/protocol/messages.ts';
 import type { SidFactory, WorkerPort } from '../../packages/core/src/worker/shell.ts';
 import { StandInEngine } from '../sid/stand-in-engine.ts';
 import { FakeMachine } from './fake-machine.ts';
@@ -32,6 +35,10 @@ const UNDERRUNS = 3;
 const RATIO_PPM = -250;
 /** The time from the status tick that finds an underrun to the last tick that still shows WARN_UNDERRUN. */
 const WARNED_MS = MS_PER_SECOND - STATUS_INTERVAL_MS;
+/** The time a slow machine takes to emulate a frame, more than a frame's period of about 20 ms, so WARN_SLOW is set. */
+const SLOW_FRAME_MS = 30;
+/** The time the slow machine runs before it pauses. */
+const SLOW_RUN_MS = 400;
 
 describe('the status words of the worklet', () => {
   let host: Host;
@@ -55,9 +62,11 @@ describe('the status words of the worklet', () => {
 
   describe('on the shared path', () => {
     let header: Int32Array;
+    let machine: FakeMachine;
 
     beforeEach(async () => {
-      host = await Host.start({ mode: 'shared', timers, machine: new FakeMachine(), createSid: makeEngine });
+      machine = new FakeMachine();
+      host = await Host.start({ mode: 'shared', timers, machine, createSid: makeEngine });
       await host.init({ sidModule: MODULE, sampleRate: SAMPLE_RATE });
       header = audioRing((host.buffers as { audio: SharedArrayBuffer }).audio).header;
     });
@@ -105,6 +114,32 @@ describe('the status words of the worklet', () => {
       tick();
       tick(MS_PER_SECOND);
       expect((await word(S_WARNINGS)) & WARN_UNDERRUN).toBe(0);
+    });
+
+    describe('while WARN_SLOW is set', () => {
+      beforeEach(async () => {
+        machine.onRun = (cycles) => timers.skip((cycles / machine.frameCycles) * SLOW_FRAME_MS);
+        host.post({ type: 'power', on: true });
+        await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_PAUSED);
+        host.post({ type: 'run' });
+        await host.waitFor<StateMessage>('state', (m) => m.runState === RUN_RUNNING);
+        tick(SLOW_RUN_MS);
+        host.post({ type: 'pause' });
+        await host.settle();
+      });
+
+      it('keeps WARN_SLOW beside WARN_UNDERRUN at the status tick that sets WARN_UNDERRUN', async () => {
+        Atomics.store(header, A_UNDERRUNS, UNDERRUNS);
+        tick();
+        expect(await word(S_WARNINGS)).toBe(WARN_SLOW | WARN_UNDERRUN);
+      });
+
+      it('keeps WARN_SLOW alone at the status tick that clears WARN_UNDERRUN', async () => {
+        Atomics.store(header, A_UNDERRUNS, UNDERRUNS);
+        tick();
+        tick(MS_PER_SECOND);
+        expect(await word(S_WARNINGS)).toBe(WARN_SLOW);
+      });
     });
   });
 
