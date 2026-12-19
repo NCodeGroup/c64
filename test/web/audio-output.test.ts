@@ -339,6 +339,31 @@ describe('the audio output', () => {
     expect(callsOf('link')).toEqual([]);
   });
 
+  it('hands the error of a setting the Worker refuses while the audio is on to fail', async () => {
+    await start();
+    refuseTarget = REFUSAL;
+    output.setLatency(OTHER_MS);
+    await settle();
+    expect(failures).toEqual([REFUSAL]);
+  });
+
+  it('tells the worklet nothing of a setting the Worker refuses while the audio is on', async () => {
+    await start();
+    refuseTarget = REFUSAL;
+    output.setLatency(OTHER_MS);
+    await settle();
+    expect(calls).toEqual([...START, `audioTarget ${OTHER_MS}`]);
+  });
+
+  it('starts at the next change after a setting the Worker refused at the start', async () => {
+    refuseTarget = REFUSAL;
+    await start();
+    refuseTarget = undefined;
+    output.setMachineRunning(true);
+    await settle();
+    expect(calls).toEqual([`audioTarget ${LATENCY_MS}`, ...START]);
+  });
+
   it('starts at the next change after a start the Worker refused', async () => {
     refuse = REFUSAL;
     await start();
