@@ -57,6 +57,22 @@ const LATENCIES: readonly (readonly [string, number, number, boolean, number])[]
   ['rounds a setting to a whole millisecond', FRACTIONAL_MS, SAMPLE_RATE, false, LATENCY_MS],
   ['raises a setting below the least to the least', BELOW_LEAST_MS, SAMPLE_RATE, false, AUDIO_TARGET_MIN_MS],
   ['lowers a setting above the greatest to the greatest', ABOVE_GREATEST_MS, SAMPLE_RATE, false, AUDIO_TARGET_MAX_MS],
+  [
+    'raises a setting one below the least to the least',
+    AUDIO_TARGET_MIN_MS - 1,
+    SAMPLE_RATE,
+    false,
+    AUDIO_TARGET_MIN_MS,
+  ],
+  ['keeps the least setting', AUDIO_TARGET_MIN_MS, SAMPLE_RATE, false, AUDIO_TARGET_MIN_MS],
+  ['keeps the greatest setting', AUDIO_TARGET_MAX_MS, SAMPLE_RATE, false, AUDIO_TARGET_MAX_MS],
+  [
+    'lowers a setting one above the greatest to the greatest',
+    AUDIO_TARGET_MAX_MS + 1,
+    SAMPLE_RATE,
+    false,
+    AUDIO_TARGET_MAX_MS,
+  ],
   ['gives the least setting for a setting that is no number', Number.NaN, SAMPLE_RATE, false, AUDIO_TARGET_MIN_MS],
   [
     'raises a setting to two messages at 48,000 Hz on the transfer path',
