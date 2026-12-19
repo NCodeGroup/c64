@@ -25,7 +25,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { crc32 as zlibCrc32 } from 'node:zlib';
-import type { Browser, Page } from 'playwright-core';
+import type { Browser, Locator, Page } from 'playwright-core';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import { ROM_SIZES } from '../../packages/web/src/lookups/roms.ts';
@@ -726,11 +726,14 @@ describe('the page in Chromium', () => {
     await expect.poll(() => frames(page), { timeout: PAGE_TIMEOUT }).toBeGreaterThan(paused + FRAMES_WHILE_HIDDEN);
   });
 
+  /** The Sound switch, whose label the slider's `Audio latency` does not share. */
+  const soundSwitch = (page: Page): Locator => page.getByLabel('Sound', { exact: true });
+
   /** Runs the machine on ROM images of zeros, switches the sound on and waits until the audio clock paces it. */
   async function soundOn(page: Page): Promise<void> {
     await chooseRoms(page, zeroRoms());
     await waitForText(page, 'status-run-state', 'running');
-    await page.getByLabel('Sound', { exact: true }).check();
+    await soundSwitch(page).check();
     await waitForText(page, 'status-pacer', 'audio clock');
   }
 
@@ -741,14 +744,24 @@ describe('the page in Chromium', () => {
   async function soundRefused(page: Page): Promise<void> {
     await chooseRoms(page, zeroRoms());
     await waitForText(page, 'status-run-state', 'running');
-    await page.getByLabel('Sound', { exact: true }).click();
+    await soundSwitch(page).click();
     await page.waitForSelector('#error', { timeout: PAGE_TIMEOUT });
   }
 
   /** Switches the sound on, then clicks it off, and waits for the error of a suspend the AudioContext refuses. */
   async function soundOffRefused(page: Page): Promise<void> {
     await soundOn(page);
-    await page.getByLabel('Sound', { exact: true }).click();
+    await soundSwitch(page).click();
+    await page.waitForSelector('#error', { timeout: PAGE_TIMEOUT });
+  }
+
+  /** Switches the sound on and off, clicks it on again, and waits for the error of a resume the context refuses. */
+  async function soundOnAgainRefused(page: Page): Promise<void> {
+    await soundOn(page);
+    await soundSwitch(page).uncheck();
+    await waitForText(page, 'status-pacer', 'timer');
+    await page.evaluate(NO_RESUME);
+    await soundSwitch(page).click();
     await page.waitForSelector('#error', { timeout: PAGE_TIMEOUT });
   }
 
@@ -789,7 +802,7 @@ describe('the page in Chromium', () => {
   it('paces the machine by the timer once the sound is off again', { timeout: PAGE_TIMEOUT }, async (context) => {
     const page = await open(context, ISOLATION_HEADERS, WORKLET_THROUGH_FETCH);
     await soundOn(page);
-    await page.getByLabel('Sound', { exact: true }).uncheck();
+    await soundSwitch(page).uncheck();
     await waitForText(page, 'status-pacer', 'timer');
     expect(await page.locator('#status-pacer').textContent()).toBe('timer');
   });
@@ -799,7 +812,7 @@ describe('the page in Chromium', () => {
   }, async (context) => {
     const page = await open(context, {}, WORKLET_THROUGH_FETCH);
     await soundOn(page);
-    await page.getByLabel('Sound', { exact: true }).uncheck();
+    await soundSwitch(page).uncheck();
     await waitForText(page, 'status-pacer', 'timer');
     expect(await page.locator('#status-pacer').textContent()).toBe('timer');
   });
@@ -807,9 +820,9 @@ describe('the page in Chromium', () => {
   it('paces the machine by the audio clock once the sound is on again', { timeout: PAGE_TIMEOUT }, async (context) => {
     const page = await open(context, ISOLATION_HEADERS, WORKLET_THROUGH_FETCH);
     await soundOn(page);
-    await page.getByLabel('Sound', { exact: true }).uncheck();
+    await soundSwitch(page).uncheck();
     await waitForText(page, 'status-pacer', 'timer');
-    await page.getByLabel('Sound', { exact: true }).check();
+    await soundSwitch(page).check();
     await waitForText(page, 'status-pacer', 'audio clock');
     expect(await page.locator('#status-pacer').textContent()).toBe('audio clock');
   });
@@ -857,6 +870,22 @@ describe('the page in Chromium', () => {
     expect(await page.evaluate(SOUND_CHECKED)).toBe(true);
   });
 
+  it('switches the sound off where the AudioContext does not resume after a stop', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, WORKLET_THROUGH_FETCH);
+    await soundOnAgainRefused(page);
+    expect(await page.evaluate(SOUND_CHECKED)).toBe(false);
+  });
+
+  it('shows the error where the AudioContext does not resume after a stop', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, WORKLET_THROUGH_FETCH);
+    await soundOnAgainRefused(page);
+    expect(await page.locator('#error').textContent()).toBe(NO_RESUME_ERROR);
+  });
+
   it('shows the error where the Worker refuses the audio clock', { timeout: PAGE_TIMEOUT }, async (context) => {
     const page = await open(context, ISOLATION_HEADERS, `${WORKLET_THROUGH_FETCH} ${REFUSE_AUDIO_CLOCK}`);
     await soundRefused(page);
@@ -875,6 +904,25 @@ describe('the page in Chromium', () => {
     const page = await open(context, {});
     await page.waitForSelector('#rom-kernal:enabled', { state: 'attached', timeout: PAGE_TIMEOUT });
     expect(await page.evaluate(LATENCY_TEXT)).toBe(`Audio latency: ${AUDIO_TARGET_TRANSFER_MS} ms`);
+  });
+
+  it('shows the latency its slider sets before the sound is on', { timeout: PAGE_TIMEOUT }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS);
+    await page.waitForSelector('#rom-kernal:enabled', { state: 'attached', timeout: PAGE_TIMEOUT });
+    await raiseLatency(page);
+    await expect
+      .poll(() => page.evaluate(LATENCY_TEXT), { timeout: PAGE_TIMEOUT })
+      .toBe(`Audio latency: ${AUDIO_TARGET_DEFAULT_MS + LATENCY_STEP_MS} ms`);
+  });
+
+  it('sends the latency its slider set before the sound was on to the Worker with the start', {
+    timeout: PAGE_TIMEOUT,
+  }, async (context) => {
+    const page = await open(context, ISOLATION_HEADERS, `${WORKLET_THROUGH_FETCH} ${RECORD_AUDIO_TARGETS}`);
+    await page.waitForSelector('#rom-kernal:enabled', { state: 'attached', timeout: PAGE_TIMEOUT });
+    await raiseLatency(page);
+    await soundOn(page);
+    expect(await page.evaluate(LAST_AUDIO_TARGET)).toBe(AUDIO_TARGET_DEFAULT_MS + LATENCY_STEP_MS);
   });
 
   it('shows the latency its slider sets while the sound is on', { timeout: PAGE_TIMEOUT }, async (context) => {
