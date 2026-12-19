@@ -137,6 +137,8 @@ describe('the audio output', () => {
   let failures: unknown[];
   /** What the next audioClock rejects with. */
   let refuse: Error | undefined;
+  /** While set, each audioTarget rejects with it. */
+  let refuseTarget: Error | undefined;
   /** While set, an audioClock waits for it. */
   let hold: Promise<void> | undefined;
   let output: AudioOutput;
@@ -153,6 +155,9 @@ describe('the audio output', () => {
     },
     audioTarget: async (ms) => {
       calls.push(`audioTarget ${ms}`);
+      if (refuseTarget !== undefined) {
+        throw refuseTarget;
+      }
     },
   };
 
@@ -165,6 +170,9 @@ describe('the audio output', () => {
       ms,
       (error) => failures.push(error),
     );
+
+  /** The calls the output made of `name`, which is `audioClock`, `audioTarget` or `link`. */
+  const callsOf = (name: string): string[] => calls.filter((call) => call.startsWith(`${name} `));
 
   /** Turns the audio on: the AudioContext and the machine run. */
   const start = async (): Promise<void> => {
@@ -189,6 +197,7 @@ describe('the audio output', () => {
     calls = [];
     failures = [];
     refuse = undefined;
+    refuseTarget = undefined;
     hold = undefined;
     output = make();
   });
@@ -294,6 +303,24 @@ describe('the audio output', () => {
     refuse = REFUSAL;
     await start();
     expect(calls).toEqual(START.slice(0, -1));
+  });
+
+  it('hands the error of a setting the Worker refuses at the start to fail', async () => {
+    refuseTarget = REFUSAL;
+    await start();
+    expect(failures).toEqual([REFUSAL]);
+  });
+
+  it('tells the Worker no start where it refuses the setting', async () => {
+    refuseTarget = REFUSAL;
+    await start();
+    expect(callsOf('audioClock')).toEqual([]);
+  });
+
+  it('tells the worklet nothing where the Worker refuses the setting', async () => {
+    refuseTarget = REFUSAL;
+    await start();
+    expect(callsOf('link')).toEqual([]);
   });
 
   it('starts at the next change after a start the Worker refused', async () => {
