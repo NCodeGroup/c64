@@ -53,7 +53,8 @@ both. An accepted record's text is not edited beyond its status line ([this fold
 
 ## References
 
-- [ADR-1039](1039-the-6569-shows-both-bits-of-a-frozen-sprites-multicolour-pair.md)
+- [ADR-1039](1039-the-6569-shows-both-bits-of-a-frozen-sprites-multicolour-pair.md): The 6569 shows both bits of a
+  frozen sprite's multicolour pair.
 - [vice-testprogs.md](../references/vice-testprogs.md), "`VICII/spritefetchbug`"
 - [vice.md](../references/vice.md), "Command line used for headless testing"
 - [The VIC-II's design](../designs/vic-ii.md), section 18 and Q20

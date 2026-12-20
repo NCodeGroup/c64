@@ -57,7 +57,8 @@ boot changes, and [this folder's rules](README.md) keep an accepted record's tex
 
 ## References
 
-- [ADR-1029](1029-the-time-of-day-counts-the-mains-pulses-through-vices-divider.md)
+- [ADR-1029](1029-the-time-of-day-counts-the-mains-pulses-through-vices-divider.md): The time of day counts the mains'
+  pulses through VICE's divider.
 - [VICE's summary](../references/vice-cia-tod.md), "The hzsync programs"
 - [The measurement](https://github.com/NCodeGroup/c64/issues/131#issuecomment-7646904061)
 - [#131](https://github.com/NCodeGroup/c64/issues/131)

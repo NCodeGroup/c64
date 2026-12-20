@@ -74,4 +74,4 @@ The project adopts the Open ROMs' generic set as a built-in ROM profile.
 
 - [The original brief](../designs/emulator-prompt.md), "Platform", "A library of programs".
 - [The design](../designs/emulator-design.md), section 9.
-- [ADR-1000](1000-the-project-is-licensed-under-gpl-3-0-or-later.md).
+- [ADR-1000](1000-the-project-is-licensed-under-gpl-3-0-or-later.md): The project is licensed under GPL-3.0-or-later.

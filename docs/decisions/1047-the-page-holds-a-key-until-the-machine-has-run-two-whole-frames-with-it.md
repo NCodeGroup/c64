@@ -45,4 +45,5 @@ and the machine never sees the tap. The page cannot tell from its clock what the
 
 ## References
 
-- [ADR-1002](1002-the-emulator-runs-in-a-worker-over-shared-memory-with-a-transfer-fallback.md).
+- [ADR-1002](1002-the-emulator-runs-in-a-worker-over-shared-memory-with-a-transfer-fallback.md): The emulator runs in a
+  Worker over shared memory, with a transfer fallback.

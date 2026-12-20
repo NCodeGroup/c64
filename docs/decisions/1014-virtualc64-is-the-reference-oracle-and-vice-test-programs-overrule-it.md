@@ -72,4 +72,5 @@ emulator that writes what it does, cycle by cycle. The candidates, read 2026-12-
 
 - [The original brief](../designs/emulator-prompt.md), "Verifying it".
 - [The design](../designs/emulator-design.md), section 11.
-- [ADR-1010](1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md).
+- [ADR-1010](1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md): The SID builds with wasi-sdk, and the
+  oracle with CMake.

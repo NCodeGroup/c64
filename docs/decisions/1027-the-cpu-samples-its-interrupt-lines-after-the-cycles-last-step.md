@@ -81,9 +81,11 @@ reference until a VICE test program overrules it.
 
 ## References
 
-- [ADR-1022](1022-the-loop-steps-the-chips-in-the-oracles-order.md)
-- [ADR-1025](1025-the-time-of-day-ticks-in-the-first-cycle-of-a-raster-line.md)
-- [ADR-1014](1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md)
+- [ADR-1022](1022-the-loop-steps-the-chips-in-the-oracles-order.md): The loop steps the chips in the oracle's order.
+- [ADR-1025](1025-the-time-of-day-ticks-in-the-first-cycle-of-a-raster-line.md): The time of day ticks in the first
+  cycle of a raster line.
+- [ADR-1014](1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md): VirtualC64 is the reference
+  oracle, and VICE's test programs overrule it.
 - [The interrupt lines' summary](../references/virtualc64-c64-interrupts.md), "The expansion port"
 - [6510-interrupt-timing.md](../references/6510-interrupt-timing.md)
 - [The design](../designs/emulator-design.md), section 2

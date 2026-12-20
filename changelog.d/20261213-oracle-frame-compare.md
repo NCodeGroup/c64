@@ -1,3 +1,0 @@
-### Added
-
-- The oracle comparison of scope `c64` compares pixels as well as cycles: with `--frame`, `node tools/trace.mjs` and the oracle's runner each write the last whole frame of a run as a frame file of palette indexes, the 384 by 284 pixels VirtualC64 draws, and `pnpm trace:compare <file.start.json> --frame` compares the two once the traces are equal and prints the first pixel that differs. CI compares the frame of every start state whose run holds one, the opened border of `c64-vic-side-border` among them ([ADR-1036](docs/decisions/1036-the-oracle-comparison-compares-the-last-whole-frame-of-a-run.md), [#181](https://github.com/NCodeGroup/c64/issues/181)).

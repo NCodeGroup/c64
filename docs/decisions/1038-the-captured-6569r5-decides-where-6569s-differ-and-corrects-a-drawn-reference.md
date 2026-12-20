@@ -85,4 +85,5 @@ differences on the captures"; the pixels are those of the planning run of 2026-1
 - [vice-vicii-captures.md](../references/vice-vicii-captures.md), "How the references were made", "When each file was
   made" and "The core's differences on the captures".
 - [The VIC-II's design](../designs/vic-ii.md), section 15, Q13 and Q14.
-- [ADR-1037](1037-a-measurement-of-the-6569-corrects-a-vice-reference-screenshot.md).
+- [ADR-1037](1037-a-measurement-of-the-6569-corrects-a-vice-reference-screenshot.md): A measurement of the 6569 corrects
+  a VICE reference screenshot.

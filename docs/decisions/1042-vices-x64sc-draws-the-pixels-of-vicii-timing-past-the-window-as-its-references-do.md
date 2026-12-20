@@ -62,7 +62,8 @@ folder's rules](README.md)).
 
 ## References
 
-- [ADR-1040](1040-the-references-of-vicii-timing-are-corrected-where-the-core-keeps-the-6569r5s-and-the-oracles-pixels.md)
+- [ADR-1040](1040-the-references-of-vicii-timing-are-corrected-where-the-core-keeps-the-6569r5s-and-the-oracles-pixels.md):
+  The references of `VICII/vicii_timing` are corrected where the core keeps the 6569R5's and the oracle's pixels.
 - [vice-vicii-captures.md](../references/vice-vicii-captures.md), "The 45 pixels of vicii_reg_timing"
 - [vice.md](../references/vice.md), "Command line used for headless testing"
 - [The VIC-II's design](../designs/vic-ii.md), Q21

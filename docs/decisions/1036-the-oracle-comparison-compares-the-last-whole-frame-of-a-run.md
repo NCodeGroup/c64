@@ -57,4 +57,5 @@ whose thread the runner does not use ([virtualc64-vicii.md](../references/virtua
 ## References
 
 - [The design](../designs/emulator-design.md), section 11.5.
-- [ADR-1014](1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md).
+- [ADR-1014](1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md): VirtualC64 is the reference
+  oracle, and VICE's test programs overrule it.

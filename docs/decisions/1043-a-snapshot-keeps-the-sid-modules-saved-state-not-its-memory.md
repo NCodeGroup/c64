@@ -50,5 +50,7 @@ The build shows otherwise ([the summary](../references/resid-fp.md), measured 20
 - [The SID's design](../designs/sid.md)
 - [The summary of libresidfp](../references/resid-fp.md)
 - [The whole design](../designs/emulator-design.md#45-chip-state-and-snapshots), section 4.5
-- [ADR-1010](1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md)
-- [ADR-1007](1007-each-chip-keeps-its-state-in-one-block-at-offsets-from-one-layout-file.md)
+- [ADR-1010](1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md): The SID builds with wasi-sdk, and the
+  oracle with CMake.
+- [ADR-1007](1007-each-chip-keeps-its-state-in-one-block-at-offsets-from-one-layout-file.md): Each chip keeps its state
+  in one block, at offsets from one layout file.

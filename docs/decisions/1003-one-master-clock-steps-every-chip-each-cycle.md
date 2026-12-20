@@ -57,4 +57,5 @@ UNCONFIRMED against a primary source).
 
 - [The original brief](../designs/emulator-prompt.md), decision 4.
 - [The design](../designs/emulator-design.md), sections 2, 3 and 6.
-- [ADR-1014](1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md).
+- [ADR-1014](1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md): VirtualC64 is the reference
+  oracle, and VICE's test programs overrule it.

@@ -53,4 +53,5 @@ The loop, the controller's formula and its starting constants are in
 ## References
 
 - [The original brief](../designs/emulator-prompt.md), decision 6.
-- [ADR-1002](1002-the-emulator-runs-in-a-worker-over-shared-memory-with-a-transfer-fallback.md).
+- [ADR-1002](1002-the-emulator-runs-in-a-worker-over-shared-memory-with-a-transfer-fallback.md): The emulator runs in a
+  Worker over shared memory, with a transfer fallback.

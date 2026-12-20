@@ -48,4 +48,5 @@ shape.
 ## References
 
 - [The original brief](../designs/emulator-prompt.md), decision 8.
-- [ADR-1001](1001-the-core-is-typescript-and-the-sid-is-cpp-compiled-to-webassembly.md).
+- [ADR-1001](1001-the-core-is-typescript-and-the-sid-is-cpp-compiled-to-webassembly.md): The core is TypeScript, and the
+  SID is C++ compiled to WebAssembly.
