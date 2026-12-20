@@ -60,8 +60,9 @@ can observe it.
 
 ## References
 
-- [ADR-1003](1003-one-master-clock-steps-every-chip-each-cycle.md)
+- [ADR-1003](1003-one-master-clock-steps-every-chip-each-cycle.md): One master clock steps every chip each cycle.
 - ADR-1008
-- [ADR-1014](1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md)
+- [ADR-1014](1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md): VirtualC64 is the reference
+  oracle, and VICE's test programs overrule it.
 - [The loop's summary](../references/virtualc64-c64-loop.md)
 - [The design](../designs/emulator-design.md), section 2.

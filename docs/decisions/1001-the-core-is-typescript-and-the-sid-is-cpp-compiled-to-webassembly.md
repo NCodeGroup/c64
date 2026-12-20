@@ -51,4 +51,5 @@ JavaScript engines may round differently from one engine to the next.
 ## References
 
 - [The original brief](../designs/emulator-prompt.md), decision 2 and "Performance rules for the core's hot path".
-- [ADR-1010](1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md).
+- [ADR-1010](1010-the-sid-builds-with-wasi-sdk-and-the-oracle-with-cmake.md): The SID builds with wasi-sdk, and the
+  oracle with CMake.
