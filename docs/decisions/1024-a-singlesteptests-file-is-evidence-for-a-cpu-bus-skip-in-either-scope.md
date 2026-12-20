@@ -48,6 +48,7 @@ ADR-1018 says.
 
 ## References
 
-- [ADR-1018](1018-in-scope-cpu-a-singlesteptests-file-is-evidence-for-a-skip.md).
+- [ADR-1018](1018-in-scope-cpu-a-singlesteptests-file-is-evidence-for-a-skip.md): In scope `cpu`, a SingleStepTests file
+  is evidence for a skip.
 - [The CPU design](../designs/cpu.md), D8.
 - [The design](../designs/emulator-design.md), section 11.2.

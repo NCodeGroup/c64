@@ -63,9 +63,12 @@ a dummy read waits in.
 
 ## References
 
-- [ADR-1024](1024-a-singlesteptests-file-is-evidence-for-a-cpu-bus-skip-in-either-scope.md)
-- [ADR-1018](1018-in-scope-cpu-a-singlesteptests-file-is-evidence-for-a-skip.md)
-- [ADR-1014](1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md)
+- [ADR-1024](1024-a-singlesteptests-file-is-evidence-for-a-cpu-bus-skip-in-either-scope.md): A SingleStepTests file is
+  evidence for a CPU bus skip in either scope.
+- [ADR-1018](1018-in-scope-cpu-a-singlesteptests-file-is-evidence-for-a-skip.md): In scope `cpu`, a SingleStepTests file
+  is evidence for a skip.
+- [ADR-1014](1014-virtualc64-is-the-reference-oracle-and-vice-test-programs-overrule-it.md): VirtualC64 is the reference
+  oracle, and VICE's test programs overrule it.
 - [The CPU design](../designs/cpu.md), sections 7 and 11
 - [The design](../designs/emulator-design.md), sections 11.1 and 11.2
 - [#80](https://github.com/NCodeGroup/c64/issues/80)
