@@ -49,4 +49,5 @@ A browser test is a Vitest test in Node that starts Chromium through `playwright
 ## References
 
 - `test/web/browser.ts`, `test/web/presenter.html` and `test/web/presenter-browser.test.ts`.
-- [ADR-1006](1006-the-core-outputs-palette-indexes-and-webgl2-draws-them.md).
+- [ADR-1006](1006-the-core-outputs-palette-indexes-and-webgl2-draws-them.md): The core outputs palette indexes, and
+  WebGL2 draws them.

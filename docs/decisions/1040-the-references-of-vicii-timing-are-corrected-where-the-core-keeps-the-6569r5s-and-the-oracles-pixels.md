@@ -93,4 +93,5 @@ groups (the planning run of 2026-12-15 on the patched Open ROMs and on the oracl
 - [vice-vicii-captures.md](../references/vice-vicii-captures.md), "How the references were made", "The photographs of
   vicii_reg_timing" and "The 45 pixels of vicii_reg_timing".
 - [The VIC-II's design](../designs/vic-ii.md), section 15, Q13, Q14 and Q21.
-- [ADR-1038](1038-the-captured-6569r5-decides-where-6569s-differ-and-corrects-a-drawn-reference.md).
+- [ADR-1038](1038-the-captured-6569r5-decides-where-6569s-differ-and-corrects-a-drawn-reference.md): The captured 6569R5
+  decides where 6569s differ, and corrects a reference drawn to match a C64.
